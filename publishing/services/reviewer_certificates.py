@@ -3,23 +3,30 @@ Certificates that thank a reviewer for the reviews of one year in one journal.
 
 A certificate must never tell which paper somebody reviewed, or that a review is still running. Therefore:
 
-- a review counts only once the paper is decided, and in the year of that decision
+- a review counts only once the paper is decided, and in the year of the last decision that ended its review. A paper
+  that was opened again counts nowhere until it is decided again. So a year that is over can lose a paper, but never
+  gets one, and a new certificate for that year is no news about a paper that was just decided
 - only years that are over have certificates, and the certificate names the year, never a date of a review
-- a journal needs ``MIN_PAPERS`` decided papers and ``MIN_REVIEWERS`` reviewers in that year
-- the number is "at least" so many, and never more than half of the papers of that year. Somebody who reviewed
-  every paper would otherwise be known as the reviewer of each of them
+- the number is "at least" so many, and never more than half of the papers that this person could have reviewed.
+  Somebody who reviewed every paper would otherwise be known as the reviewer of each of them. Papers the person wrote
+  or decided on are left out, because everybody can know that this person did not review them
+- the person needs ``MIN_PAPERS`` such papers
+- in the same way a paper counts only when ``MIN_REVIEWERS`` of the people with a certificate could have reviewed it,
+  and at most half of them did. Its author would otherwise know who did
+- a certificate that replaces another one has the number of the first one, so two of them compared tell nothing
+- without the name of the reviewer the check page looks the same for everybody, see ``public_verify_certificate.html``
 - there is no link from a certificate to a review, and no log or message names a paper
 - who wrote a paper that the journal decided in that year sees and issues nothing for it, see ``access_rules``
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import Exists, F, OuterRef, Subquery
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape
@@ -35,6 +42,8 @@ from publishing.models import (
     EditorialDecisionRecord,
     Journal,
     Manuscript,
+    ManuscriptAuthor,
+    ManuscriptStateTransition,
     ReviewerCertificate,
     ReviewerCertificateBatch,
     ReviewerCertificateBatchItem,
@@ -67,27 +76,85 @@ def years() -> range:
 
 
 def reviews_of(journal, year: int) -> YearOfReviews:
-    decision = EditorialDecisionRecord.objects.final().filter(
-        manuscript=OuterRef('manuscript'), created_at__gte=OuterRef('completed_at')
-    ).order_by('created_at')
+    if year not in years():
+        return YearOfReviews()
+    reviewers_by_paper = _reviewers_by_paper(journal, year)
+    shut_out = _shut_out(reviewers_by_paper)
+    reviewers_by_paper = _without_clues(reviewers_by_paper, shut_out)
+    done = Counter(person for reviewers in reviewers_by_paper.values() for person in reviewers)
+    return YearOfReviews({
+        person: min(number, _could_review(person, reviewers_by_paper, shut_out) // 2) for person, number in done.items()
+    }, enough=bool(done))
+
+
+def _reviewers_by_paper(journal, year: int) -> dict:
+    """The papers whose review ended in this year, each with the people whose review counts."""
+    decisions = EditorialDecisionRecord.objects.final().filter(manuscript=OuterRef('manuscript'))
+    opened_again = ManuscriptStateTransition.objects.filter(
+        manuscript=OuterRef('manuscript'), to_status__in=Manuscript.UNDECIDED, created_at__gt=OuterRef('decided_at')
+    )
     pairs = (
         reviews_that_count()
-        .filter(manuscript__journal=journal)
+        .filter(~Exists(decisions.filter(editor=OuterRef('reviewer'))), manuscript__journal=journal)
         .exclude(manuscript__status__in=Manuscript.UNDECIDED)
-        .annotate(decided_at=Subquery(decision.values('created_at')[:1]), decided_by=Subquery(decision.values('editor')[:1]))
-        .filter(decided_at__year=year)
-        .exclude(decided_by=F('reviewer'))
+        .annotate(decided_at=Subquery(decisions.order_by('-created_at').values('created_at')[:1]))
+        .filter(~Exists(opened_again), decided_at__year=year, completed_at__lte=F('decided_at'))
         .order_by()
-        .values_list('reviewer', 'manuscript')
+        .values_list('manuscript', 'reviewer')
         .distinct()
     )
-    papers = defaultdict(set)
-    for reviewer, paper in pairs:
-        papers[reviewer].add(paper)
-    decided = len(set().union(*papers.values()))
-    if year not in years() or decided < MIN_PAPERS or len(papers) < MIN_REVIEWERS:
-        return YearOfReviews()
-    return YearOfReviews({reviewer: min(len(own), decided // 2) for reviewer, own in papers.items()}, enough=True)
+    reviewers = defaultdict(set)
+    for paper, person in pairs:
+        reviewers[paper].add(person)
+    return dict(reviewers)
+
+
+def _shut_out(reviewers_by_paper: dict) -> dict:
+    """For each paper the reviewers of the year who cannot have reviewed it: they wrote it or decided on it."""
+    papers, people = list(reviewers_by_paper), set().union(*reviewers_by_paper.values())
+    by_address = {email.lower(): pk for pk, email in User.objects.filter(pk__in=people).values_list('pk', 'email')}
+    named = ManuscriptAuthor.objects.filter(manuscript__in=papers, denial_accepted_at__isnull=True)
+    shut_out = defaultdict(set)
+    for paper, person in (
+        *Manuscript.objects.filter(pk__in=papers).values_list('pk', 'submitting_author'),
+        *EditorialDecisionRecord.objects.final().filter(manuscript__in=papers).values_list('manuscript', 'editor'),
+        *((paper, by_address.get(email.lower())) for paper, email in named.values_list('manuscript', 'email')),
+    ):
+        if person in people:
+            shut_out[paper].add(person)
+    return shut_out
+
+
+def _could_review(person, papers, shut_out: dict) -> int:
+    return sum(person not in shut_out[paper] for paper in papers)
+
+
+def _without_clues(reviewers_by_paper: dict, shut_out: dict) -> dict:
+    """
+    Leave out papers and people until nobody can tell who reviewed one paper. See the rules at the top.
+
+    Whoever is left out makes the circle smaller for the others, so the rules are asked again until nothing changes.
+    """
+    while True:
+        people = set().union(*reviewers_by_paper.values())
+        papers = {}
+        for paper, reviewers in reviewers_by_paper.items():
+            could = len(people - shut_out[paper])
+            if could >= MIN_REVIEWERS and len(reviewers) <= could // 2:
+                papers[paper] = reviewers
+        enough = {person for person in people if _could_review(person, papers, shut_out) >= MIN_PAPERS}
+        papers = {paper: reviewers & enough for paper, reviewers in papers.items() if reviewers & enough}
+        if papers == reviewers_by_paper:
+            return papers
+        reviewers_by_paper = papers
+
+
+def _first_numbers(journal, year: int) -> dict:
+    """The number on the first certificate of each person, also when it was revoked. Every later one repeats it."""
+    return dict(
+        ReviewerCertificate.objects.filter(journal=journal, year=year)
+        .order_by('-issued_at').values_list('reviewer', 'review_count')
+    )
 
 
 def journals_of(issuer):
@@ -123,10 +190,14 @@ def _reason_left_out(person, *, issuer, has_certificate: bool) -> str:
 
 
 def reviewers_of(issuer, journal, year: int) -> list[dict]:
-    """Everybody with a review that counts, with the printed number and the reason when there is no certificate."""
+    """
+    Everybody with a review that counts, with the printed number and the reason when there is no certificate.
+
+    Who had a certificate for this year stays on the list, whatever happened to the papers since.
+    """
     require_issuer(issuer, journal, year)
-    counted = reviews_of(journal, year)
-    if not counted.enough:
+    numbers = {**reviews_of(journal, year).printed, **_first_numbers(journal, year)}
+    if not numbers:
         raise ValidationError(TOO_FEW)
     have = set(ReviewerCertificate.objects.filter(
         journal=journal, year=year, status=ReviewerCertificate.Status.VALID
@@ -134,10 +205,10 @@ def reviewers_of(issuer, journal, year: int) -> list[dict]:
     return [
         {
             'person': person,
-            'count': counted.printed[person.pk],
+            'count': numbers[person.pk],
             'reason': _reason_left_out(person, issuer=issuer, has_certificate=person.pk in have),
         }
-        for person in User.objects.filter(pk__in=counted.printed).order_by('full_name', 'email')
+        for person in User.objects.filter(pk__in=numbers).order_by('full_name', 'email')
     ]
 
 
@@ -183,7 +254,8 @@ def start_batch(batch_id, ids, *, journal, year: int, by, request=None) -> Revie
         resource_id=str(batch.pk),
         actor=by,
         request=request,
-        metadata={'journal': journal.code, 'year': year, 'people': sum(not row['reason'] for row in rows)},
+        # Without the number of people. It is lower when the one who issues is a reviewer too.
+        metadata={'journal': journal.code, 'year': year},
     )
     batches.send(batch.items.all(), issue_reviewer_certificate)
     return batch
@@ -205,7 +277,7 @@ def issue(reviewer_id, *, journal, year: int, by) -> ReviewerCertificate:
     require_issuer(by, journal, year)
     # Two people who issue at the same moment take turns, so nobody ends up with two certificates.
     person = User.objects.select_for_update().get(pk=reviewer_id)
-    count = reviews_of(journal, year).printed.get(person.pk)
+    count = _first_numbers(journal, year).get(person.pk) or reviews_of(journal, year).printed.get(person.pk)
     if not count:
         raise ValidationError('There are no reviews that count for this year.')
     has_certificate = ReviewerCertificate.objects.filter(

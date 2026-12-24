@@ -3,7 +3,7 @@
 import io
 import uuid
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest import mock
 
 from django.core import mail
@@ -15,13 +15,21 @@ from django.urls import reverse
 from django.utils import timezone
 from pypdf import PdfReader
 
+from accounts.audit import events_visible_to
 from accounts.models import AuditEvent, UserRoleAssignment
 from accounts.role_catalogue import DIVISION_MANAGER
 from accounts.role_services import end_grant
 from internships.models import CertificateVerificationLog
 from multition.certificates.batches import MAX_IN_ONE_BATCH
 from multition.testing import grant, make_journal, make_manuscript, make_user
-from publishing.access_rules import ADMINISTRATOR, EDITOR, EDITOR_IN_CHIEF, PRODUCTION_EDITOR, REVIEWER
+from publishing.access_rules import (
+    ADMINISTRATOR,
+    EDITOR,
+    EDITOR_IN_CHIEF,
+    ISSUE_CERTIFICATES,
+    PRODUCTION_EDITOR,
+    REVIEWER,
+)
 from publishing.models import (
     AuthorProfile,
     EditorialDecisionRecord,
@@ -36,6 +44,7 @@ from publishing.models import (
     ReviewerCertificateCheck,
 )
 from publishing.services import reviewer_certificates as service
+from publishing.services.lifecycle import transition_manuscript_status
 from publishing.tasks import issue_reviewer_certificate
 from security_ops.privacy import collect_personal_data, plan_or_execute_erasure
 
@@ -170,6 +179,160 @@ class CountingTests(ReviewersSetUp):
                 transaction.set_rollback(True)
 
 
+class AnonymityTests(ReviewersSetUp):
+    """What is known about papers and people must not add up to who reviewed one paper."""
+
+    @staticmethod
+    def name_on(paper, person):
+        order = ManuscriptAuthor.objects.filter(manuscript=paper).count() + 1
+        ManuscriptAuthor.objects.create(
+            manuscript=paper, order=order, full_name='Named', email=person.email, affiliation='X', city='X', country='X',
+        )
+
+    def test_the_number_is_at_most_half_of_the_papers_that_the_person_could_have_reviewed(self):
+        writer = make_user()
+        for _ in range(3):
+            self.decided_paper(self.ada, self.others[0], author=writer)
+        for paper in self.papers[:4]:
+            self.review(paper, writer)
+        # Nine papers, but the person wrote three of them.
+        self.assertEqual((self.printed(writer), self.printed(self.ada)), (3, 4))
+
+    def test_papers_that_the_person_decided_on_do_not_raise_the_number(self):
+        decider = make_user()
+        for _ in range(3):
+            self.decided_paper(self.ada, self.others[0])
+        EditorialDecisionRecord.objects.filter(manuscript__in=self.papers[4:]).update(editor=decider)
+        for paper in self.papers[:4]:
+            self.review(paper, decider)
+        self.assertEqual(self.printed(decider), 3)
+
+    def test_who_wrote_most_papers_of_a_year_gets_no_certificate_for_it(self):
+        writer = make_user()
+        for paper in self.papers[:4]:
+            self.review(paper, writer)
+        self.assertEqual(self.printed(writer), 3)
+        for paper in self.papers[4:]:
+            self.name_on(paper, writer)
+        self.assertEqual((self.printed(writer), self.printed(self.ada)), (0, 3))
+        self.assertNotIn(writer, [row['person'] for row in service.reviewers_of(self.chief, self.journal, self.year)])
+
+    def test_a_paper_that_most_reviewers_of_the_year_reviewed_does_not_count(self):
+        paper = self.papers[5]
+        for person in (self.others[0], self.others[2]):
+            self.review(paper, person)
+        # Four of five people reviewed it, so its author would guess right about each of them.
+        self.assertEqual([self.printed(person) for person in self.others], [2, 1, 1, 1])
+        self.assertEqual(self.printed(self.ada), 2)
+
+    def test_a_paper_that_few_reviewers_of_the_year_could_have_reviewed_does_not_count(self):
+        paper = self.decided_paper(self.ada, self.others[3])
+        self.assertEqual(self.printed(self.others[3]), 2)
+        self.name_on(paper, self.others[0])
+        self.assertEqual(self.printed(self.others[3]), 1)
+
+    def test_a_paper_decided_again_counts_in_the_year_of_its_last_decision(self):
+        person = make_user()
+        paper = self.decided_paper(person, year=self.year - 1, decision=Decision.REJECT)
+        self.assertEqual(self.printed(person), 0)
+        self.decide(paper, Decision.ACCEPT)
+        self.assertEqual(self.printed(person), 1)
+
+    def test_a_year_that_is_over_never_gets_a_paper_back(self):
+        person = make_user()
+        paper = self.decided_paper(person, decision=Decision.REJECT, status=Manuscript.Status.REJECTED)
+        withdrawn = self.decided_paper(person, decision=Decision.REJECT, status=Manuscript.Status.REJECTED)
+        self.assertEqual(self.printed(person), 2)
+        for reopened in (paper, withdrawn):
+            transition_manuscript_status(reopened, Manuscript.Status.UNDER_REVIEW, actor=self.chief)
+        self.assertEqual(self.printed(person), 0)
+        transition_manuscript_status(paper, Manuscript.Status.REJECTED, actor=self.chief)
+        EditorialDecisionRecord.objects.create(
+            manuscript=paper, editor=self.chief, decision=Decision.REJECT, decision_letter='Dear author.'
+        )
+        transition_manuscript_status(withdrawn, Manuscript.Status.WITHDRAWN)
+        self.assertEqual(self.printed(person), 0)
+
+    def test_a_certificate_that_replaces_another_one_keeps_the_first_number(self):
+        first = self.issue()
+        service.revoke(first, reason='The name was wrong', by=self.chief)
+        reopened = self.papers[:3]
+        Manuscript.objects.filter(pk__in=[paper.pk for paper in reopened]).update(status=Manuscript.Status.UNDER_REVIEW)
+        self.assertFalse(service.reviews_of(self.journal, self.year).enough)
+        rows = service.reviewers_of(self.chief, self.journal, self.year)
+        self.assertEqual([(row['person'], row['count'], row['reason']) for row in rows], [(self.ada, 3, '')])
+        second = self.issue()
+        self.assertEqual(second.review_count, first.review_count)
+        # More papers do not raise it either.
+        service.revoke(second, reason='The name was wrong again', by=self.chief)
+        Manuscript.objects.filter(pk__in=[paper.pk for paper in reopened]).update(status=Manuscript.Status.ACCEPTED)
+        for _ in range(4):
+            self.decided_paper(self.ada, self.others[0])
+        self.assertEqual(self.issue().review_count, first.review_count)
+        with self.assertRaises(ValidationError):
+            service.issue(self.author.pk, journal=self.journal, year=self.year, by=self.chief)
+
+    def test_without_the_name_the_check_page_looks_the_same_for_every_reviewer(self):
+        for paper in self.papers[:2]:
+            self.review(paper, self.chief)
+        EditorialDecisionRecord.objects.update(editor=make_user())
+        boss = make_user(full_name='Boss')
+        grant(boss, ADMINISTRATOR, self.journal)
+        certificates = [self.issue(self.others[0]), service.issue(self.chief.pk, journal=self.journal, year=self.year, by=boss)]
+        self.assertEqual([certificate.chief_name for certificate in certificates], ['Chief Editor', ''])
+        ReviewerCertificate.objects.filter(pk=certificates[1].pk).update(issued_at=timezone.now() - timedelta(days=9))
+
+        def pages():
+            shown = []
+            for certificate in certificates:
+                page = self.client.get(certificate.get_check_url()).content.decode()
+                shown.append(page.replace(certificate.certificate_number, 'NUMBER').partition('<main')[2])
+            return shown
+
+        self.assertIn('Chief Editor', pages()[0])
+        for certificate in certificates:
+            AuthorProfile.objects.update_or_create(user=certificate.reviewer, defaults={'named_on_certificates': False})
+        first, second = pages()
+        self.assertIn('chose not to be named', first)
+        self.assertNotIn('Chief Editor', first)
+        self.assertEqual(first, second)
+        # The PDF always has the name of the reviewer, so a missing line tells nothing there.
+        self.assertIn('Chief Editor', self.text_of(service.pdf_of(certificates[1])))
+
+    def test_the_log_hides_certificates_from_who_wrote_a_paper_of_that_year(self):
+        colleague = make_user()
+        grant(colleague, EDITOR_IN_CHIEF, self.journal)
+        self.review(self.papers[0], colleague)
+        batch = self.start(self.others[0], colleague)
+        own = ReviewerCertificate.objects.get(reviewer=colleague)
+        self.client.force_login(colleague)
+        self.assertEqual(self.client.get(reverse('publishing:certificate_manage', args=[own.pk])).status_code, 403)
+        self.client.get(reverse('publishing:certificate_batch_zip', args=[batch.pk]))
+        service.revoke(own, reason='Issued by mistake', by=self.chief)
+        boss = make_user(is_superuser=True, is_staff=True)
+        self.client.force_login(boss)
+        self.assertEqual(self.client.get(reverse('publishing:certificate_manage', args=[own.pk])).status_code, 200)
+
+        about = AuditEvent.objects.filter(resource_type__startswith='reviewer_certificate')
+        self.assertEqual({event.action for event in about}, {
+            'publishing.reviewer_certificate_batch.started', 'publishing.reviewer_certificate_batch.downloaded',
+            'publishing.reviewer_certificate.issued', 'publishing.reviewer_certificate.revoked',
+            f'permission.denied.{ISSUE_CERTIFICATES}', 'superuser.opened',
+        })
+        writer, elsewhere = make_user(is_superuser=True), make_user(is_superuser=True)
+        self.decided_paper(author=writer)
+        self.decided_paper(author=elsewhere, year=self.year - 1)
+        self.assertFalse(events_visible_to(writer).filter(pk__in=about).exists())
+        self.assertEqual(events_visible_to(elsewhere).filter(pk__in=about).count(), about.count())
+
+    def test_the_log_has_no_numbers_that_depend_on_who_asks(self):
+        batch = self.start(self.ada)
+        self.client.force_login(self.chief)
+        self.client.get(reverse('publishing:certificate_batch_zip', args=[batch.pk]))
+        for event in AuditEvent.objects.filter(resource_type='reviewer_certificate_batch'):
+            self.assertEqual(event.metadata, {'journal': self.journal.code, 'year': self.year}, event.action)
+
+
 class IssueTests(ReviewersSetUp):
     def test_a_list_gives_everybody_one_certificate(self):
         batch = self.start(self.ada, *self.others)
@@ -197,7 +360,7 @@ class IssueTests(ReviewersSetUp):
         for person, change in ((self.others[1], {'is_active': False}), (self.others[2], {'full_name': ''}), (self.others[3], {'full_name': '\u5f20\u4f1f'})):
             type(person).objects.filter(pk=person.pk).update(**change)
         self.review(self.papers[0], self.chief)
-        EditorialDecisionRecord.objects.filter(manuscript=self.papers[0]).update(editor=make_user())
+        EditorialDecisionRecord.objects.update(editor=make_user())
         batch = self.start(self.ada, self.chief, *self.others)
         reasons = {item.reviewer_id: item.message for item in batch.items.all()}
         self.assertEqual(reasons[self.ada.pk], '')
@@ -255,6 +418,7 @@ class IssueTests(ReviewersSetUp):
         with self.assertRaises(ValidationError):
             service.revoke(certificate, reason='Once more, please', by=self.chief)
         self.assertEqual(self.issue().status, 'valid')
+
 
 
 class SecretTests(ReviewersSetUp):
@@ -452,8 +616,8 @@ class PageTests(ReviewersSetUp):
         queries()
         before = queries()
         self.others = [*self.others, *(make_user() for _ in range(5))]
-        for person in self.others[4:]:
-            self.review(self.papers[0], person)
+        for paper, person in zip(self.papers, self.others[4:], strict=False):
+            self.review(paper, person)
         for person in self.others[:3]:
             batch.items.create(reviewer=person, certificate=self.issue(person), status=Line.ISSUED)
         self.assertEqual(queries(), before)

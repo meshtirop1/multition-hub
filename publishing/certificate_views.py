@@ -261,7 +261,8 @@ def certificate_batch_zip_view(request, batch_id):
     log_audit_event(
         action='publishing.reviewer_certificate_batch.downloaded', resource_type='reviewer_certificate_batch',
         resource_id=str(batch.pk), request=request,
-        metadata={'journal': batch.journal.code, 'year': batch.year, 'files': len(certificates)},
+        # Without the number of files. It is lower when a reviewer of this list downloads it.
+        metadata={'journal': batch.journal.code, 'year': batch.year},
     )
     return zip_response(f'reviewers-{batch.journal.slug}-{batch.year}.zip', (
         (
