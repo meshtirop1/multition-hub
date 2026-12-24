@@ -178,7 +178,7 @@ class ResearchCheckoutAccessAndPaymentTests(TestCase):
         self.assertFalse(PaymentTransaction.objects.exists())
 
     @override_settings(**NO_KEYS, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
-    def test_public_submission_emails_private_link_and_redirects_to_it(self):
+    def test_the_old_public_form_makes_no_paper_and_sends_no_mail(self):
         resp = self.client.post(
             reverse('research_public:submit_manuscript'),
             {
@@ -191,10 +191,9 @@ class ResearchCheckoutAccessAndPaymentTests(TestCase):
                 'coi_declaration': 'None declared.',
             },
         )
-        self.assertEqual(resp.status_code, 302, getattr(resp, 'context', None) and resp.context['form'].errors)
-        sub = ManuscriptSubmission.objects.get(title='Anonymous Abstract')
-        self.assertEqual(resp['Location'], sub.get_checkout_url())
-        self.assertTrue(any(sub.get_checkout_url() in m.body for m in mail.outbox))
+        self.assertRedirects(resp, reverse('publishing:submit_manuscript'), fetch_redirect_response=False)
+        self.assertFalse(ManuscriptSubmission.objects.filter(title='Anonymous Abstract').exists())
+        self.assertEqual(mail.outbox, [])
 
     @override_settings(**NO_KEYS)
     def test_signed_webhook_checks_amount_currency_and_is_idempotent(self):

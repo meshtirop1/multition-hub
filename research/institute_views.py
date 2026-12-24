@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -14,6 +14,7 @@ from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
 from multition.form_ids import own_ids
+from publishing.models import Journal
 from research import desk_rules
 from research.assistant import answer_research_query
 from research.citations import build_literature_bibtex, generate_sample_qr_svg
@@ -639,6 +640,24 @@ def calls_manage_view(request):
                 messages.success(request, f'Call "{call.title}" published.')
                 return redirect('research:calls_manage')
 
+        elif action == 'set_journal' and can_manage:
+            call = get_object_or_404(
+                ResearchCall, pk=request.POST.get('call_pk'), call_type=ResearchCall.CallType.ABSTRACT_CALL
+            )
+            journal = get_object_or_404(Journal.objects.accepting_submissions(), pk=request.POST.get('journal'))
+            before = call.journal.code if call.journal else ''
+            call.journal = journal
+            call.save(update_fields=['journal'])
+            log_audit_event(
+                action='research.call.journal_set',
+                resource_type='research_call',
+                resource_id=str(call.id),
+                request=request,
+                metadata={'slug': call.slug, 'journal_before': before, 'journal': journal.code},
+            )
+            messages.success(request, f'New papers for "{call.title}" go to {journal.title}.')
+            return redirect('research:calls_manage')
+
         elif action == 'update_application' and can_manage:
             app = get_object_or_404(ResearcherApplication, pk=request.POST.get('app_pk'))
             new_stage = request.POST.get('stage', app.stage)
@@ -699,7 +718,7 @@ def calls_manage_view(request):
             )
             return redirect('research:calls_manage')
 
-    calls = ResearchCall.objects.all()
+    calls = ResearchCall.objects.select_related('journal').annotate(paper_count=Count('papers'))
     applications = ResearcherApplication.objects.select_related('call', 'onboarded_user').all()
     research_roles = Role.objects.filter(can_access_research=True)
     return render(
@@ -850,9 +869,7 @@ def submission_detail_view(request, pk):
         'research/submission_detail.html',
         {
             'submission': sub,
-            'val_form': val_form,
-            'review_form': review_form,
-            'decision_form': decision_form,
+            **own_ids(val_form=val_form, review_form=review_form, decision_form=decision_form),
             'peer_reviews': peer_reviews,
             'decisions': sub.editorial_decisions.select_related('editor').all() if can_edit else [],
             'reviewers_pool': User.objects.filter(is_active=True).exclude(pk=request.user.pk).order_by('full_name', 'email')

@@ -455,6 +455,11 @@ class Publication(models.Model):
 
     objects = PublicationQuerySet.as_manager()
 
+    @property
+    def public_doi(self) -> str:
+        """For public pages, see ``ManuscriptSubmission.public_doi``."""
+        return '' if is_invented(self.doi) else self.doi.strip()
+
     class Meta:
         ordering = ['-published_date', '-created_at']
 
@@ -1250,6 +1255,14 @@ class ResearchCall(models.Model):
     call_type = models.CharField(max_length=24, choices=CallType.choices, default=CallType.ABSTRACT_CALL)
     field = models.CharField(max_length=140, default='Cardiometabolic & Biomedical AI')
     description = models.TextField()
+    journal = models.ForeignKey(
+        'publishing.Journal',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='research_calls',
+        help_text='The journal that takes the papers of a call for papers. Its review rules and fees apply.',
+    )
     review_mode = models.CharField(max_length=20, choices=ReviewMode.choices, default=ReviewMode.DOUBLE_BLIND)
     submission_fee_usd = models.DecimalField(
         max_digits=8,
@@ -1277,6 +1290,17 @@ class ResearchCall(models.Model):
 
     def __str__(self):
         return f'{self.title} ({self.get_call_type_display()})'
+
+
+class CallPaper(models.Model):
+    """A journal paper that was sent as an answer to a call."""
+
+    call = models.ForeignKey(ResearchCall, on_delete=models.CASCADE, related_name='papers')
+    manuscript = models.OneToOneField('publishing.Manuscript', on_delete=models.CASCADE, related_name='call_answer')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'{self.manuscript.manuscript_number} for {self.call.title}'
 
 
 class ResearcherApplication(models.Model):

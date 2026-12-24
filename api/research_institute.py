@@ -13,6 +13,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from api.permissions import CanAccessFinance, CanAccessResearch
+from payments.fees import journal_fees
+from research.calls import journal_of
 from research.desk_rules import fees_hidden_from, visible_submissions
 from research.models import (
     AnalysisSession,
@@ -233,6 +235,40 @@ class ResearchGrantSerializer(serializers.ModelSerializer):
 
 
 class PublicResearchCallSerializer(serializers.ModelSerializer):
+    """
+    The review mode and the fees are those of the journal. Without a journal, or for a call for people, the fees
+    are null. A fee in another currency than USD is null as well.
+    """
+
+    journal = serializers.SerializerMethodField()
+    review_mode = serializers.SerializerMethodField()
+    submission_fee_usd = serializers.SerializerMethodField()
+    publication_fee_usd = serializers.SerializerMethodField()
+
+    def get_journal(self, call) -> str | None:
+        journal = journal_of(call)
+        return journal.slug if journal else None
+
+    def get_review_mode(self, call) -> str | None:
+        journal = journal_of(call)
+        return journal.review_model if journal else None
+
+    @staticmethod
+    def _usd(call, kind) -> str | None:
+        journal = journal_of(call)
+        if journal is None:
+            return None
+        quote = getattr(journal_fees(journal), kind)
+        if quote is None:
+            return '0.00'
+        return f'{quote.amount:.2f}' if quote.currency == 'USD' else None
+
+    def get_submission_fee_usd(self, call) -> str | None:
+        return self._usd(call, 'submission')
+
+    def get_publication_fee_usd(self, call) -> str | None:
+        return self._usd(call, 'publication')
+
     class Meta:
         model = ResearchCall
         fields = [
@@ -241,6 +277,7 @@ class PublicResearchCallSerializer(serializers.ModelSerializer):
             'call_type',
             'field',
             'description',
+            'journal',
             'review_mode',
             'submission_fee_usd',
             'publication_fee_usd',
@@ -423,10 +460,10 @@ class ResearchGrantViewSet(viewsets.ReadOnlyModelViewSet):
 
 class PublicResearchCallViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.AllowAny]
-    queryset = ResearchCall.objects.filter(is_open=True)
+    queryset = ResearchCall.objects.filter(is_open=True).select_related('journal__division')
     serializer_class = PublicResearchCallSerializer
     lookup_field = 'slug'
-    filterset_fields = ['call_type', 'review_mode']
+    filterset_fields = ['call_type']
 
 
 class PublicApprovedPaperViewSet(viewsets.ReadOnlyModelViewSet):

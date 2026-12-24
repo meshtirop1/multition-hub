@@ -213,8 +213,9 @@ class ResearchGrantAdmin(admin.ModelAdmin):
 
 @admin.register(ResearchCall)
 class ResearchCallAdmin(admin.ModelAdmin):
-    list_display = ('title', 'call_type', 'field', 'submission_fee_usd', 'publication_fee_usd', 'deadline', 'is_open')
+    list_display = ('title', 'call_type', 'field', 'journal', 'deadline', 'is_open')
     list_filter = ('call_type', 'is_open', 'review_mode')
+    list_select_related = ('journal',)
     search_fields = ('title', 'field')
 
 

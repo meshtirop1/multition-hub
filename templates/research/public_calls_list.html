@@ -12,7 +12,7 @@
       <h1 class="mt-title">{{ cms_page.headline|default:"Open calls for researchers and submissions" }}</h1>
       <section class="mt-lead mt-prose">{% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Join our fellowships, computational and wet-lab tracks or peer-review panels, or submit original research for validation and publication.</p>{% endif %}</section>
       <menu class="mt-res-actions">
-        <li><a href="{% url 'research_public:submit_manuscript' %}" class="mt-button">Submit an abstract</a></li>
+        <li><a href="{% url 'research_public:submit_manuscript' %}" class="mt-button">Submit a paper</a></li>
         <li><a href="{% url 'research_public:papers_list' %}" class="mt-button mt-button--outline">Approved papers</a></li>
       </menu>
     </section>
@@ -29,7 +29,7 @@
                   <li class="mt-res-tag mt-res-tag--accent">{{ call.get_call_type_display }}</li>
                 </ul>
                 <h2 class="mt-row-title">{{ call.title }}</h2>
-                <p class="mt-muted">{{ call.field }} &middot; {{ call.get_review_mode_display }}</p>
+                <p class="mt-muted">{{ call.field }}{% if call.open_journal %} &middot; {{ call.open_journal.get_review_model_display }}{% endif %}</p>
               </section>
               <section class="mt-stack">
                 <p>{{ call.description }}</p>
@@ -42,9 +42,13 @@
                 </menu>
               </section>
               <ul class="mt-facts">
-                <li>Submission fee USD {{ call.submission_fee_usd }}</li>
-                <li>Publication fee USD {{ call.publication_fee_usd }}</li>
-                <li>Waivers available</li>
+                {% if call.open_journal %}
+                  <li>Journal: <a href="{% url 'publishing:journal_detail' call.open_journal.slug %}">{{ call.open_journal.title }}</a></li>
+                  <li>Submission fee: {{ call.open_journal.fees.submission|default:"none" }}</li>
+                  <li>Publication fee: {{ call.open_journal.fees.publication|default:"none" }}</li>
+                {% elif call.call_type == 'abstract_call' %}
+                  <li>The journal you choose sets the fees</li>
+                {% endif %}
                 {% if call.deadline %}
                   <li>Closes <time datetime="{{ call.deadline|date:'Y-m-d' }}">{{ call.deadline|date:"j M Y" }}</time></li>
                 {% endif %}

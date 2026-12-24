@@ -135,7 +135,8 @@ flowchart LR
 
 ### M12. Abstract Submission, Six Validation Checks, Peer Review & Immutable Editorial Decisions
 - **Models**: `ManuscriptSubmission`, `PeerReviewAssignment`, `EditorialDecision`
-- **Public Route**: `/research/submit/`
+- **Public Route**: `/research/submit/` leads to the form of the journals (`/publishing/portal/author/submit/`). New papers go to a journal, by its review rules and fees. The desk below only finishes the papers that were sent to it before.
+- **Calls and journals** (`research/calls.py`): a call for papers names the journal that takes its papers. `CallPaper` remembers which paper answers which call. A call without a journal lets the author choose one. The old fee and review fields of a call count only for papers already on the desk.
 - **Internal Routes**: `/workspace/research/submissions/` and `/workspace/research/submissions/<uuid>/`
 - **Capabilities**:
   - Strictly private **Under-Review Editorial Desk** (never publicly visible).
