@@ -79,7 +79,7 @@ def accept_delivery(deliverable: Deliverable, *, by, request=None) -> ServiceInv
     invoice = raise_invoice(milestone, by=by, request=request)
     if not engagement.milestones.exclude(status__in=(Status.ACCEPTED, Status.CANCELLED)).exists():
         move(engagement, Engagement.Status.COMPLETED, closed_at=now)
-        record('project_completed', service_request, by=by, request=request)
+        record('project_completed', service_request, by=by, request=request, team_roles_ended=_end_team(engagement))
         tell_client(service_request, 'Your project is complete', 'All parts of the project are accepted. Thank you.')
     return invoice
 
@@ -129,7 +129,7 @@ def cancel_project(engagement: Engagement, *, reason: str, by, request=None) -> 
     for milestone in engagement.milestones.exclude(status__in=(Status.ACCEPTED, Status.CANCELLED)):
         move(milestone, Status.CANCELLED)
     move(engagement, Engagement.Status.CANCELLED, closed_at=timezone.now(), close_reason=reason)
-    record('project_cancelled', service_request, by=by, request=request)
+    record('project_cancelled', service_request, by=by, request=request, team_roles_ended=_end_team(engagement))
     tell_client(service_request, 'Project stopped', 'We stopped this project. You can read why in the client space.')
     return engagement
 
@@ -145,10 +145,26 @@ def mark_personal_data(engagement: Engagement, *, by, request=None) -> Engagemen
     return engagement
 
 
+def _end_team(engagement: Engagement) -> int:
+    """
+    A closed project has no team. Every ended role gets its own audit entry. The system ends them, and not the
+    client who accepted the last milestone: that person controls no team roles. The roles of the client belong to the
+    organization, so the client still reads deliveries and invoices.
+    """
+    # Locked, so that somebody who gives up their role at the same moment does not stop the closing.
+    grants = list(
+        UserRoleAssignment.objects.not_ended().select_for_update(of=('self',))
+        .filter(scope_type='project', scope_id=str(engagement.pk))
+    )
+    for grant in grants:
+        end_grant(grant, note=f'The project is {engagement.get_status_display().lower()}.')
+    return len(grants)
+
+
+@step
 def add_member(engagement: Engagement, email: str, *, by, request=None) -> User:
     """Put somebody of Multition on the team of this project."""
-    if engagement.status != Engagement.Status.ACTIVE:
-        raise StepRefused('This project is closed.')
+    _service_request, engagement = _locked(engagement)  # So nobody joins while the project closes.
     person = User.objects.filter(email__iexact=email, is_active=True, portal=WORKSPACE).first()
     if person is None:
         raise StepRefused('There is no active workspace account with this email address.')

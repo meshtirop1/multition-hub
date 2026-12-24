@@ -12,4 +12,5 @@ urlpatterns = [
     path('invoices/<uuid:pk>/', client_views.invoice_view, name='service_invoice'),
     path('invoices/<uuid:pk>/verify/', client_views.invoice_verify_view, name='service_invoice_verify'),
     path('invoices/<uuid:pk>/receipt.txt', client_views.invoice_receipt_view, name='service_invoice_receipt'),
+    path('colleagues/', client_views.colleague_view, name='service_colleagues'),
 ]

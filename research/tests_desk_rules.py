@@ -22,6 +22,8 @@ from research.models import (
 Status = ManuscriptSubmission.Status
 FAKE_DOI = '10.5555/mlt.2026.ms-desk-1'
 REAL_DOI = '10.1234/real.2026.7'
+# The fee of these tests as a number of its own. The random ids in links and options can contain the same digits.
+FEE_AMOUNT = r'(?:(?<![\w-])|(?<=USD))151(?![\w-])'
 
 
 class DeskCase(TestCase):
@@ -301,8 +303,7 @@ class PublishingTests(DeskCase):
         self.decide(self.manager)
         response = self.desk(self.manager, 'publish_paper')
         self.assertEqual(self.paper.status, Status.APPROVED)
-        # Not the bare digits: the random id of an account can contain them.
-        self.assertNotRegex(response.content.decode(), r'(?<![\w-])151(?![\w-])')
+        self.assertNotRegex(response.content.decode(), FEE_AMOUNT)
 
     def test_a_notice_only_on_a_public_paper_and_only_a_known_one(self):
         self.desk(self.manager, 'post_notice', notice_type='retraction', notice_text='Never published.')
@@ -409,8 +410,9 @@ class PaymentTests(DeskCase):
                 reverse('research:overview'),
             ):
                 text = self.client.get(url).content.decode()
-                for secret in ('MLT-PAY-SECRET', '151', self.paper.access_token, 'Paystack Ledger'):
+                for secret in ('MLT-PAY-SECRET', self.paper.access_token, 'Paystack Ledger'):
                     self.assertNotIn(secret, text, url)
+                self.assertNotRegex(text, FEE_AMOUNT, url)
             page = reverse('research_public:submission_checkout', args=[self.paper.submission_code])
             self.assertEqual(self.client.get(page).status_code, 404)
 

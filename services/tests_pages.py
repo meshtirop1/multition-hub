@@ -62,7 +62,7 @@ class AddressTests(FilesTestCase):
             'requests', 'request', 'quote', 'file', 'invoices', 'invoice', 'offerings', 'offering_new', 'offering',
         })
         self.assertEqual({pattern.name.removeprefix('service_') for pattern in client_urls.urlpatterns}, {
-            'requests', 'request', 'file', 'invoices', 'invoice', 'invoice_verify', 'invoice_receipt',
+            'requests', 'request', 'file', 'invoices', 'invoice', 'invoice_verify', 'invoice_receipt', 'colleagues',
         })
 
     def test_workspace_addresses(self):
@@ -92,6 +92,7 @@ class AddressTests(FilesTestCase):
         for address in (portal('request', pk=self.record.pk), portal('file', pk=self.file.pk)):
             self.check(address, {**outsiders, 'owner': 200, 'reviewer': 200, 'other_owner': 404})
         self.check(portal('invoices'), {**outsiders, 'owner': 200, 'other_owner': 200})
+        self.check(portal('colleagues'), {**outsiders, 'owner': 200, 'reviewer': 403, 'other_owner': 200})
         self.check(portal('invoice', pk=self.invoice.pk), {
             **outsiders, 'owner': 200, 'reviewer': 404, 'other_owner': 404,
         })
@@ -112,6 +113,7 @@ class AddressTests(FilesTestCase):
         for address in (
             portal('requests'), portal('request', pk=self.record.pk), portal('file', pk=self.file.pk),
             portal('invoices'), portal('invoice', pk=self.invoice.pk), portal('invoice_receipt', pk=self.invoice.pk),
+            portal('colleagues'),
         ):
             self.check(address, {'owner': 403})
 
