@@ -53,6 +53,10 @@ class SimultaneousTests(ClientWorld, TransactionTestCase):
 
         return step
 
+    def one_call_a_month(self):
+        ReleaseContract.objects.filter(pk=self.contract.pk).update(calls_each_month=1)
+        self.contract = ReleaseContract.objects.get(pk=self.contract.pk)
+
     def test_one_request_number_sent_twice_runs_once(self):
         self.assertCountEqual(self.together(self.begin('n-1'), self.begin('n-1')), [True, False])
         self.assertEqual(Call.objects.count(), 1)
@@ -65,12 +69,12 @@ class SimultaneousTests(ClientWorld, TransactionTestCase):
         self.assertEqual(self.counts()[0] + self.counts(other)[0], 1)
 
     def test_the_last_call_of_the_month_is_given_once(self):
-        ReleaseContract.objects.filter(pk=self.contract.pk).update(calls_each_month=1)
+        self.one_call_a_month()
         self.assertCountEqual(self.together(self.begin('n-1'), self.begin('n-2')), [True, 'used up'])
         self.assertEqual(self.counts(), (1, 0, 0))
 
     def test_the_twin_of_the_last_call_is_a_repeat_and_not_used_up(self):
-        ReleaseContract.objects.filter(pk=self.contract.pk).update(calls_each_month=1)
+        self.one_call_a_month()
         self.assertCountEqual(self.together(self.begin('n-1'), self.begin('n-1')), [True, False])
 
     def test_an_answer_and_the_end_of_a_lost_call(self):
