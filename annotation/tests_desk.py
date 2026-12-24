@@ -508,7 +508,7 @@ class DeskTests(PageTestCase):
         page = self.page.get(desk('projects'), {'q': 'coffee'})
         self.assertEqual([row.name for row in page.context['page_obj']], ['Coffee beans'])
         self.assertEqual(self.page.get(desk('projects'), {'q': '"><b>&x='}).status_code, 200)
-        self.assertEqual(self.page.get(desk('projects'), {'q': 'cof\x00fee'}).context['q'], 'coffee')
+        self.assertEqual(self.page.get(desk('projects'), {'q': 'cof\x00fee'}).status_code, 400)
         self.assertContains(self.page.get(desk('projects'), {'q': 'tea'}), 'Show all label projects')
 
     def test_the_button_to_the_guide_says_what_can_be_done(self):

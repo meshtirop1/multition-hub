@@ -70,7 +70,7 @@ def projects_view(request):
     rows = allowed(request.user, RUN, _projects()).annotate(
         open_batches=Count('batches', filter=Q(batches__status=Batch.Status.OPEN)),
     ).order_by('-created_at', 'pk')  # A query with counts ignores the order of the model.
-    words = request.GET.get('q', '').replace('\x00', '').strip()[:80]
+    words = request.GET.get('q', '').strip()[:80]
     if words:
         rows = rows.filter(
             Q(name__icontains=words) | Q(engagement__request__reference__icontains=words)
