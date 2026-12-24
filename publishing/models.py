@@ -841,6 +841,9 @@ class ManuscriptAuthor(models.Model):
     coauthor_confirmed = models.BooleanField(default=False)
     confirmation_token = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
     confirmed_at = models.DateTimeField(null=True, blank=True)
+    denied_at = models.DateTimeField(
+        null=True, blank=True, help_text='When the listed person said they are not an author of this paper.'
+    )
 
     class Meta:
         ordering = ['order', 'full_name']
@@ -1243,8 +1246,14 @@ class ResearchIntegrityCheck(models.Model):
 
 class PeerReviewQuerySet(models.QuerySet):
     def open(self):
-        """Reviews that are not finished or declined. Only these let the reviewer read the paper."""
-        return self.filter(status__in=(PeerReview.Status.ASSIGNED, PeerReview.Status.ACCEPTED))
+        """
+        Reviews that are not finished or declined, of papers still waiting for a decision. Only these let the
+        reviewer read the paper.
+        """
+        return self.filter(
+            status__in=(PeerReview.Status.ASSIGNED, PeerReview.Status.ACCEPTED),
+            manuscript__status__in=Manuscript.UNDECIDED,
+        )
 
 
 class PeerReview(models.Model):
@@ -1315,7 +1324,10 @@ class PeerReview(models.Model):
     @property
     def is_open(self) -> bool:
         """The same rule as ``objects.open()``."""
-        return self.status in {self.Status.ASSIGNED, self.Status.ACCEPTED}
+        return (
+            self.status in {self.Status.ASSIGNED, self.Status.ACCEPTED}
+            and self.manuscript.status in Manuscript.UNDECIDED
+        )
 
     @property
     def is_overdue(self) -> bool:

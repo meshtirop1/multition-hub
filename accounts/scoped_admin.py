@@ -12,14 +12,12 @@ class ScopedRecordAdmin(admin.ModelAdmin):
     """
     Set ``view_action`` and ``change_action``. The model must be registered with ``register_subject``.
 
-    The admin is for work, so being the author of a record opens nothing here. Records are made by the portal
-    pages, where the rules are, so only a superuser adds one by hand.
+    The admin is for work, so being the author of a record opens nothing here. Records are made and changed by
+    the portal pages, where the rules and the history are. Here only a superuser does that, for repairs.
     """
 
     view_action = ''
     change_action = ''
-    # The fields that decide whose record this is. Changing them would move it out of reach of the rules.
-    place_fields: tuple[str, ...] = ()
 
     def _may(self, request, action, obj) -> bool:
         return obj is None or can(request.user, action, obj, by_role_only=True)
@@ -31,7 +29,9 @@ class ScopedRecordAdmin(admin.ModelAdmin):
         return super().has_view_permission(request, obj) and self._may(request, self.view_action, obj)
 
     def has_change_permission(self, request, obj=None):
-        return super().has_change_permission(request, obj) and self._may(request, self.change_action, obj)
+        return super().has_change_permission(request, obj) and request.user.is_superuser and self._may(
+            request, self.change_action, obj
+        )
 
     def has_delete_permission(self, request, obj=None):
         return super().has_delete_permission(request, obj) and request.user.is_superuser and self._may(
@@ -40,12 +40,6 @@ class ScopedRecordAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return super().has_add_permission(request) and request.user.is_superuser
-
-    def get_readonly_fields(self, request, obj=None):
-        fields = tuple(super().get_readonly_fields(request, obj))
-        if obj is not None and not request.user.is_superuser:
-            fields += tuple(field for field in self.place_fields if field not in fields)
-        return fields
 
     def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
         if obj is not None and request.user.is_superuser:

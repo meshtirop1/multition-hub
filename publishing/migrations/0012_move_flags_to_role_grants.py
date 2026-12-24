@@ -71,10 +71,13 @@ def move(apps, schema_editor):
             name = f'{name} ({slug})'
         roles[slug], _ = Role.objects.get_or_create(slug=slug, defaults={'name': name})
     journals = list(apps.get_model('publishing', 'Journal').objects.order_by('pk').values_list('pk', 'code', 'title'))
+    held = set(Grant.objects.filter(revoked_at__isnull=True).values_list('user_id', 'role__slug', 'scope_id'))
     grants = []
     for user, slugs in planned.items():
         for slug in sorted(slugs):
             if slug == ADMINISTRATOR:
+                if (user, slug, '') in held:
+                    continue
                 grants.append(Grant(user_id=user, role=roles[slug], scope='The whole group', note=NOTE))
                 continue
             grants += [
@@ -83,13 +86,19 @@ def move(apps, schema_editor):
                     scope=f'{code} - {title}'[:120], note=NOTE,
                 )
                 for pk, code, title in journals
+                if (user, slug, str(pk)) not in held
             ]
     Grant.objects.bulk_create(grants, batch_size=500)
 
 
 def undo(apps, schema_editor):
-    """The flags are still there, so only the grants made here go. Grants made by people stay."""
-    apps.get_model('accounts', 'UserRoleAssignment').objects.filter(note=NOTE, assigned_by__isnull=True).delete()
+    """
+    The flags are still there, so only the open grants made here go. Grants made by people stay, and so do
+    ended ones, because they are the record of who had access.
+    """
+    apps.get_model('accounts', 'UserRoleAssignment').objects.filter(
+        note=NOTE, assigned_by__isnull=True, revoked_at__isnull=True
+    ).delete()
 
 
 class Migration(migrations.Migration):
