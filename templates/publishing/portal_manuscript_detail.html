@@ -23,10 +23,10 @@
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:article_detail' manuscript.slug %}">View Published Article</a></li>
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">Download Branded Final PDF</a></li>
         {% endif %}
-        {% if is_pub_editor %}
+        {% if can_handle_paper %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:editorial_manage' manuscript.manuscript_number %}">Open Editorial Workstation</a></li>
         {% endif %}
-        {% if is_pub_publisher and manuscript.status in 'accepted,in_production,proof_review,published,retracted' %}
+        {% if can_produce_paper %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:production_manage' manuscript.manuscript_number %}">Open Publisher Studio</a></li>
         {% endif %}
       </menu>

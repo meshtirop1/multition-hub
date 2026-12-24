@@ -546,7 +546,7 @@ class ExternalProviderConfig(models.Model):
 
 
 class AuthorProfile(models.Model):
-    """Academic profile and publishing role flags attached to an accounts.User."""
+    """Academic profile attached to an accounts.User."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(
@@ -566,6 +566,8 @@ class AuthorProfile(models.Model):
     )
     biography = models.TextField(blank=True)
     reviewer_expertise = models.CharField(max_length=280, blank=True, help_text='Comma-separated peer review domains')
+    # Not read any more. Roles are granted for a journal, see publishing/access_rules.py. These four stay for
+    # one release, so that going back to the release before still works.
     is_editor = models.BooleanField(default=False)
     is_editor_in_chief = models.BooleanField(
         default=False,
@@ -613,6 +615,26 @@ class Manuscript(models.Model):
         REJECTED = 'rejected', 'Rejected'
         WITHDRAWN = 'withdrawn', 'Withdrawn'
         RETRACTED = 'retracted', 'Retracted (Visible Notice)'
+
+    # Before the editor has accepted or rejected the paper.
+    UNDECIDED = (
+        Status.DRAFT,
+        Status.SUBMITTED,
+        Status.VERIFYING,
+        Status.COMPLIANCE_REVISION,
+        Status.EDITORIAL_ASSESSMENT,
+        Status.UNDER_REVIEW,
+        Status.MINOR_REVISION,
+        Status.MAJOR_REVISION,
+    )
+    # From acceptance on, when the production team works on the paper.
+    PRODUCTION_STATUSES = (
+        Status.ACCEPTED,
+        Status.IN_PRODUCTION,
+        Status.PROOF_REVIEW,
+        Status.PUBLISHED,
+        Status.RETRACTED,
+    )
 
     class AIDisclosureType(models.TextChoices):
         NONE = 'none', 'No AI tools were used in preparing this manuscript'
@@ -1219,6 +1241,12 @@ class ResearchIntegrityCheck(models.Model):
         return f'Integrity Check for {self.manuscript.manuscript_number}'
 
 
+class PeerReviewQuerySet(models.QuerySet):
+    def open(self):
+        """Reviews that are not finished or declined. Only these let the reviewer read the paper."""
+        return self.filter(status__in=(PeerReview.Status.ASSIGNED, PeerReview.Status.ACCEPTED))
+
+
 class PeerReview(models.Model):
     """Structured peer review assignment supporting single-blind, double-blind, and open review."""
 
@@ -1274,6 +1302,8 @@ class PeerReview(models.Model):
     assigned_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
+    objects = PeerReviewQuerySet.as_manager()
+
     class Meta:
         unique_together = ('manuscript', 'reviewer', 'round_number')
         ordering = ['-assigned_at']
@@ -1283,9 +1313,14 @@ class PeerReview(models.Model):
         ]
 
     @property
+    def is_open(self) -> bool:
+        """The same rule as ``objects.open()``."""
+        return self.status in {self.Status.ASSIGNED, self.Status.ACCEPTED}
+
+    @property
     def is_overdue(self) -> bool:
         return bool(
-            self.status in {self.Status.ASSIGNED, self.Status.ACCEPTED}
+            self.is_open
             and self.due_date
             and self.due_date < timezone.now().date()
         )

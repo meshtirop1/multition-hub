@@ -26,7 +26,7 @@
             <button type="submit" class="pub-btn pub-btn-ghost">Re-Run Stage 1 &amp; 2 Checks</button>
           </form>
         </li>
-        {% if is_pub_publisher and manuscript.status in 'accepted,in_production,proof_review,published,retracted' %}
+        {% if can_produce_paper %}
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:production_manage' manuscript.manuscript_number %}">Proceed to Publisher Studio &rarr;</a></li>
         {% endif %}
       </menu>
@@ -267,7 +267,7 @@
               <strong>Appeal Status:</strong> {{ ap.get_status_display }} ({{ ap.created_at|date:"Y-m-d" }})<br>
               <span class="text-sm"><strong>Grounds:</strong> {{ ap.grounds }}</span>
               {% if ap.resolution_notes %}<br><span class="text-sm"><strong>Resolution:</strong> {{ ap.resolution_notes }}</span>{% endif %}
-              {% if ap.status == 'open' and is_pub_eic %}
+              {% if ap.status == 'open' and can_resolve_appeal %}
                 <form method="post" class="pub-form" style="margin-top: 0.5rem;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="resolve_appeal">

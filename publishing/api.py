@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Q, Value, When
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
+from accounts.access import NOTHING, access_rule, allowed, can_anywhere
+from accounts.audit import log_audit_event
+from publishing.access_rules import HANDLE_PAPER, OPEN_PAPER, PRODUCE_PAPER, VIEW_REPORTS
 from publishing.models import (
     ExternalProviderConfig,
     Journal,
@@ -19,12 +22,7 @@ from publishing.models import (
     PublicationRecord,
     TemplateFormattingRule,
 )
-from publishing.permissions import (
-    is_double_blind_masked_for_user,
-    is_publishing_admin,
-    is_publishing_editor,
-    is_publishing_publisher,
-)
+from publishing.permissions import author_names_visible
 
 
 class TemplateFormattingRuleSerializer(serializers.ModelSerializer):
@@ -152,8 +150,7 @@ class ScopedManuscriptSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(ManuscriptAuthorSerializer(many=True))
     def get_authors(self, obj) -> list[dict]:
-        request = self.context.get('request')
-        if request and is_double_blind_masked_for_user(request.user, obj):
+        if not obj.shows_authors:
             return [{'full_name': 'Anonymized (Double-Blind Review)'}]
         return ManuscriptAuthorSerializer(obj.authors.all(), many=True).data
 
@@ -212,7 +209,27 @@ class PublicPublicationViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['manuscript__title', 'manuscript__abstract', 'manuscript__keywords', 'doi', 'article_number']
 
 
-class ScopedManuscriptViewSet(viewsets.ReadOnlyModelViewSet):
+class RecordsSuperuserVisits:
+    """One record opened only because the caller is a superuser leaves a trace, as on the portal pages."""
+
+    def retrieve(self, request, *args, **kwargs):
+        response = super().retrieve(request, *args, **kwargs)
+        if request.user.is_superuser:
+            record = self.get_queryset().filter(pk=kwargs['pk'])
+            if not self.open_without_superuser(record).exists():
+                paper = record.get()
+                paper = getattr(paper, 'manuscript', paper)
+                log_audit_event(
+                    action='superuser.opened',
+                    resource_type='manuscript',
+                    resource_id=paper.manuscript_number,
+                    request=request,
+                    metadata={'path': request.path},
+                )
+        return response
+
+
+class ScopedManuscriptViewSet(RecordsSuperuserVisits, viewsets.ReadOnlyModelViewSet):
     serializer_class = ScopedManuscriptSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -220,37 +237,46 @@ class ScopedManuscriptViewSet(viewsets.ReadOnlyModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return Manuscript.objects.none()
         user = self.request.user
-        base = Manuscript.objects.select_related('journal').prefetch_related('authors', 'versions__verification_reports')
-        if is_publishing_admin(user) or is_publishing_editor(user) or is_publishing_publisher(user):
-            return base
-        return base.filter(
-            Q(submitting_author=user)
-            | Q(authors__email__iexact=user.email)
-            | Q(peer_reviews__reviewer=user)
-        ).distinct()
+        papers = Manuscript.objects.select_related('journal').prefetch_related('authors', 'versions__verification_reports')
+        return allowed(user, OPEN_PAPER, papers).annotate(
+            shows_authors=Case(When(author_names_visible(user), then=Value(True)), default=Value(False))
+        )
+
+    def open_without_superuser(self, papers):
+        return allowed(self.request.user, OPEN_PAPER, papers, superuser_counts=False)
 
 
-class ScopedPeerReviewViewSet(viewsets.ReadOnlyModelViewSet):
+class ScopedPeerReviewViewSet(RecordsSuperuserVisits, viewsets.ReadOnlyModelViewSet):
     serializer_class = ScopedPeerReviewSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return PeerReview.objects.none()
+        return self._readable(PeerReview.objects.select_related('manuscript'))
+
+    def open_without_superuser(self, reviews):
+        return self._readable(reviews, superuser_counts=False)
+
+    def _readable(self, reviews, **options):
+        """The caller's own reviews, and those of papers they handle as an editor."""
         user = self.request.user
-        base = PeerReview.objects.select_related('manuscript')
-        if is_publishing_admin(user) or is_publishing_editor(user):
-            return base
-        return base.filter(reviewer=user)
+        return reviews.filter(Q(reviewer=user) | access_rule(user, HANDLE_PAPER, PeerReview, **options))
 
 
 @extend_schema(responses={200: OpenApiTypes.OBJECT})
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def publishing_dashboard_stats_api(request):
-    if not (is_publishing_admin(request.user) or is_publishing_editor(request.user) or is_publishing_publisher(request.user)):
+    user = request.user
+    actions = (HANDLE_PAPER, PRODUCE_PAPER, VIEW_REPORTS)
+    if not any(can_anywhere(user, action) for action in actions):
         return Response({'detail': 'Editorial, publisher, or administrator role required.'}, status=403)
-    counts = {row['status']: row['total'] for row in Manuscript.objects.values('status').annotate(total=Count('id'))}
+    rule = NOTHING
+    for action in actions:
+        rule |= access_rule(user, action, Manuscript)
+    papers = Manuscript.objects.filter(rule)
+    counts = {row['status']: row['total'] for row in papers.order_by().values('status').annotate(total=Count('id'))}
     providers = [
         {
             'service_type': p.service_type,
@@ -263,7 +289,7 @@ def publishing_dashboard_stats_api(request):
     return Response(
         {
             'journals_active': Journal.objects.filter(is_active=True).count(),
-            'manuscripts_total': Manuscript.objects.count(),
+            'manuscripts_total': sum(counts.values()),
             'publications_live': PublicationRecord.objects.filter(is_published=True).count(),
             'status_breakdown': counts,
             'external_providers': providers,

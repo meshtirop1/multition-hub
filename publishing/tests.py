@@ -26,6 +26,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 from accounts.models import AuditEvent, User
+from accounts.role_services import grant_role
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -147,7 +148,8 @@ class AcademicPublishingPlatformTests(TestCase):
             password='StrongReviewerPassword2026!',
             full_name='Dr. Blind Reviewer',
         )
-        AuthorProfile.objects.create(user=cls.reviewer, affiliation='Kenyatta National Hospital', is_reviewer=True)
+        AuthorProfile.objects.create(user=cls.reviewer, affiliation='Kenyatta National Hospital')
+        grant_role(cls.reviewer, 'publishing-reviewer')
 
         cls.editor = User.objects.create_user(
             email='editor@multitionhealth.com',
@@ -157,9 +159,9 @@ class AcademicPublishingPlatformTests(TestCase):
         AuthorProfile.objects.create(
             user=cls.editor,
             affiliation='Multition Academic Press',
-            is_editor=True,
-            is_publisher=True,
         )
+        grant_role(cls.editor, 'publishing-editor')
+        grant_role(cls.editor, 'publishing-production-editor')
 
         cls.admin = User.objects.create_superuser(
             email='pub-admin@multitionhealth.com',
@@ -1069,28 +1071,32 @@ class SpecV2PublishingGovernanceTests(TestCase):
             password='V2StrongPassword!2026',
             full_name='Prof. Handling Editor',
         )
-        AuthorProfile.objects.create(user=self.editor, is_editor=True, affiliation='Multition Editorial Board')
+        AuthorProfile.objects.create(user=self.editor, affiliation='Multition Editorial Board')
+        grant_role(self.editor, 'publishing-editor')
 
         self.eic = User.objects.create_user(
             email='v2eic@multition.org',
             password='V2StrongPassword!2026',
             full_name='Prof. Editor In Chief',
         )
-        AuthorProfile.objects.create(user=self.eic, is_editor=True, is_editor_in_chief=True, affiliation='Multition Board')
+        AuthorProfile.objects.create(user=self.eic, affiliation='Multition Board')
+        grant_role(self.eic, 'publishing-editor-in-chief')
 
         self.reviewer = User.objects.create_user(
             email='v2reviewer@hospital.org',
             password='V2StrongPassword!2026',
             full_name='Dr. Independent Reviewer',
         )
-        AuthorProfile.objects.create(user=self.reviewer, is_reviewer=True, affiliation='Cardiology Center')
+        AuthorProfile.objects.create(user=self.reviewer, affiliation='Cardiology Center')
+        grant_role(self.reviewer, 'publishing-reviewer')
 
         self.publisher = User.objects.create_user(
             email='v2publisher@multition.org',
             password='V2StrongPassword!2026',
             full_name='Multition Production Lead',
         )
-        AuthorProfile.objects.create(user=self.publisher, is_publisher=True, affiliation='Multition Academic Press')
+        AuthorProfile.objects.create(user=self.publisher, affiliation='Multition Academic Press')
+        grant_role(self.publisher, 'publishing-production-editor')
 
         self.admin_user = User.objects.create_superuser(
             email='v2admin@multition.org',

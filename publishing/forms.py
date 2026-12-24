@@ -489,10 +489,11 @@ class PublishingFeeInvoiceForm(forms.ModelForm):
         model = PublishingFeeInvoice
         fields = ['manuscript', 'fee_type', 'amount', 'currency']
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, manuscripts, **kwargs):
         super().__init__(*args, **kwargs)
+        # ``manuscripts`` are the papers whose fees this person manages.
         # A sliced queryset cannot validate the chosen value (Django filters it on clean), so every
         # submission used to fail with "Select a valid choice". Limit by state instead of by slicing.
-        self.fields['manuscript'].queryset = Manuscript.objects.exclude(
+        self.fields['manuscript'].queryset = manuscripts.exclude(
             status__in=[Manuscript.Status.DRAFT, Manuscript.Status.WITHDRAWN]
         ).order_by('-created_at')

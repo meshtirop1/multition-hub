@@ -7,12 +7,15 @@
     <section class="container">
       <p class="pub-hero-kicker">Publishing Administrator Control Tower</p>
       <h1>Academic Publishing System Dashboard</h1>
+      {% if request.user.is_staff %}
       <menu class="pub-actions" style="margin-bottom: 1rem;">
         <li><a class="pub-btn pub-btn-primary" href="/admin/publishing/journal/" target="_blank" rel="noopener">Manage Journals in Admin</a></li>
         <li><a class="pub-btn pub-btn-ghost" href="/admin/publishing/journalauthortemplate/" target="_blank" rel="noopener">Author Templates &amp; Rules</a></li>
         <li><a class="pub-btn pub-btn-ghost" href="/admin/publishing/publisherbrandtemplate/" target="_blank" rel="noopener">Publisher Brand Templates</a></li>
         <li><a class="pub-btn pub-btn-ghost" href="/admin/publishing/externalproviderconfig/" target="_blank" rel="noopener">AI / Similarity / DOI APIs</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="/admin/accounts/userroleassignment/" target="_blank" rel="noopener">Roles</a></li>
       </menu>
+      {% endif %}
 
       <ul class="pub-stats-grid">
         <li class="pub-stat-card"><strong>{{ overview.total_submissions }}</strong><span>Total Submissions</span></li>
@@ -38,6 +41,7 @@
   <section class="pub-section">
     <section class="container">
       <section class="pub-grid-2" style="margin-bottom: 1.25rem;">
+        {% if sees_whole_group %}
         <article class="pub-card">
           <h2>External Screening &amp; DOI Provider Status</h2>
           <section class="pub-table-wrap">
@@ -65,6 +69,7 @@
             </table>
           </section>
         </article>
+        {% endif %}
 
         <article class="pub-card">
           <h2>Configured Journals &amp; Templates</h2>
@@ -84,6 +89,7 @@
         </article>
       </section>
 
+      {% if manages_fees %}
       <article class="pub-card" style="margin-bottom: 1.25rem;">
         <h2>Optional Submission &amp; APC Fee Ledger (Admin/Finance Only)</h2>
         <p class="text-sm text-muted">
@@ -149,7 +155,9 @@
           </table>
         </section>
       </article>
+      {% endif %}
 
+      {% if sees_whole_group %}
       <article class="pub-card">
         <h2>Recent Publishing Audit Logs</h2>
         <section class="pub-table-wrap">
@@ -179,6 +187,7 @@
           </table>
         </section>
       </article>
+      {% endif %}
     </section>
   </section>
 {% endblock %}

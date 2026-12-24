@@ -93,6 +93,7 @@ def _days_since(moment) -> int:
 
 def peer_review_rules(today: date) -> Iterable[Reminder]:
     from publishing.models import PeerReview
+    from publishing.permissions import editors_to_tell
     from publishing.services.notifications import notify_user
 
     # 1. Invitations nobody answered: chase on day 3 and day 7.
@@ -143,9 +144,9 @@ def peer_review_rules(today: date) -> Iterable[Reminder]:
                 manuscript=ms,
             )
             PeerReview.objects.filter(pk=review.pk).update(reminder_sent_at=timezone.now())
-            if stage == 'overdue-7' and ms.assigned_editor and ms.assigned_editor.email:
+            for editor in editors_to_tell(ms) if stage == 'overdue-7' else []:
                 notify_user(
-                    ms.assigned_editor,
+                    editor,
                     subject=f'Overdue review on {ms.manuscript_number}',
                     body=(
                         f'{review.reviewer.full_name or review.reviewer.email} has not submitted their review of '
