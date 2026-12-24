@@ -7,6 +7,8 @@ Supports:
   2. Multi-modality clinical feature extraction & transparent risk factor attribution for
      ECG (CardioAI), Blood Sugar / CGM (MetabolicAI), Chest X-Ray / Scans (VisionAI), and Lab Panels.
   3. HL7 FHIR R4 DiagnosticReport generation completely inside the hospital LAN (zero outbound PHI).
+
+When no trained bundle answers, the fixed threshold rules do, and the report is labelled as a demonstration.
 """
 
 from __future__ import annotations
@@ -23,6 +25,14 @@ CLINICAL_SAFETY_NOTICE = (
     'Must be reviewed and interpreted alongside patient history by a licensed clinician. '
     'Not for autonomous clinical diagnosis or unverified treatment decisions.'
 )
+
+# Used instead whenever fixed threshold rules, not a trained bundle, produced the answer.
+DEMONSTRATION_NOTICE = (
+    'Demonstration output from fixed threshold rules. No trained or validated model produced it. '
+    'It must not be used for diagnosis, triage or treatment.'
+)
+DEMONSTRATION_REF = 'Fixed threshold rules (demonstration, no trained model)'
+TRAINED_ENGINE = 'trained_ml_artifact'
 
 PACKAGE_MODALITY_MAP = {
     'PKG-CARDIO-ECG-01': 'ecg_biosignal',
@@ -117,6 +127,14 @@ class LocalModelRuntime:
         else:
             res = self._analyze_lab(payload, effective_ref)
 
+        res['demonstration'] = res['inference_engine'] != TRAINED_ENGINE
+        if res['demonstration']:
+            effective_ref = DEMONSTRATION_REF
+            report = res['clinical_report']
+            report['summary'] = f"DEMONSTRATION ONLY: {report['summary']}"
+            report['model_reference'] = DEMONSTRATION_REF
+            report['safety_disclaimer'] = DEMONSTRATION_NOTICE
+
         fhir = build_edge_fhir_report(
             reference_code=reference_code or f'EDGE-{package_code}',
             external_study_ref=external_study_ref,
@@ -180,7 +198,7 @@ class LocalModelRuntime:
             'risk_score': risk_score,
             'risk_tier': tier,
             'confidence_score': 0.89 if ml_prob is not None else 0.85,
-            'inference_engine': 'trained_ml_artifact' if ml_prob is not None else 'clinical_rule_engine',
+            'inference_engine': TRAINED_ENGINE if ml_prob is not None else 'clinical_rule_engine',
             'clinical_report': {
                 'summary': f'Edge CardioAI ECG Analysis: Risk Tier {tier.upper()} (Score {risk_score:.2f}).',
                 'model_reference': model_ref,
@@ -239,7 +257,7 @@ class LocalModelRuntime:
             'risk_score': risk_score,
             'risk_tier': tier,
             'confidence_score': 0.88 if ml_prob is not None else 0.84,
-            'inference_engine': 'trained_ml_artifact' if ml_prob is not None else 'clinical_rule_engine',
+            'inference_engine': TRAINED_ENGINE if ml_prob is not None else 'clinical_rule_engine',
             'clinical_report': {
                 'summary': f'Edge MetabolicAI Assessment: TIR {tir:.1f}%, Mean {mean_g:.1f} mmol/L, Risk {tier.upper()}.',
                 'model_reference': model_ref,
@@ -350,7 +368,11 @@ def build_edge_fhir_report(
             'resourceType': 'Observation',
             'id': 'obs-confidence',
             'status': 'preliminary',
-            'code': {'text': 'Model Confidence'},
+            'code': {
+                'text': 'Demonstration confidence (set by rules, not calibrated)'
+                if model_ref == DEMONSTRATION_REF
+                else 'Model Confidence'
+            },
             'valueQuantity': {'value': confidence_score, 'unit': 'probability'},
         },
     ]
@@ -365,5 +387,5 @@ def build_edge_fhir_report(
         'conclusion': clinical_report.get('summary', ''),
         'contained': observations,
         'result': [{'reference': f"#{obs['id']}"} for obs in observations],
-        'extension': [{'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer', 'valueString': CLINICAL_SAFETY_NOTICE}],
+        'extension': [{'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer', 'valueString': clinical_report.get('safety_disclaimer') or CLINICAL_SAFETY_NOTICE}],
     }

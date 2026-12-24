@@ -15,7 +15,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
@@ -28,11 +28,34 @@ from deployments.models import (
     DeploymentInvoice,
     InferenceJob,
     InvoiceLineItem,
+    ModelPackage,
     RegisteredEdgeDevice,
 )
 
 DEFAULT_KES_PER_USD = Decimal('129.0000')
 TWO_DP = Decimal('0.01')
+
+
+class PackageNotForSale(ValueError):
+    """The client has no package that may be sold, so there is nothing to invoice."""
+
+
+def packages_for_sale(deployment: ClientDeployment) -> list[ModelPackage]:
+    packages = deployment.licensed_packages.filter(is_active=True).select_related('model_version')
+    return [pkg for pkg in packages if pkg.can_be_sold]
+
+
+def _is_pilot(deployment: ClientDeployment) -> bool:
+    return deployment.commercial_model == ClientDeployment.CommercialModel.PILOT_TRIAL
+
+
+def _agreed_price(contract_usd: Decimal, list_prices: list[Decimal], capped: bool) -> Decimal:
+    """
+    The contracted flat price. When it also covers packages that are not for sale (``capped``), charge
+    no more than the list prices of the packages that are.
+    """
+    list_total = sum(list_prices, Decimal('0.00'))
+    return min(contract_usd, list_total) if capped else contract_usd
 
 
 def _quantize_money(val: Decimal) -> Decimal:
@@ -59,12 +82,26 @@ def generate_deployment_invoice(
     include_perpetual_if_unbilled: bool = True,
     created_by=None,
     notes: str = '',
+    enforce_sale_status: bool = True,
 ) -> DeploymentInvoice:
     """
     Meter a client deployment's usage over [period_start, period_end] and generate an itemized invoice.
     Idempotent on (deployment, billing_period_start, billing_period_end) for non-void invoices if already issued:
     creates a fresh invoice when none exists for that period, or returns the existing open/paid invoice.
+
+    Only packages that may be sold are charged. A client with none raises PackageNotForSale, except a
+    pilot, whose statement is always zero. Demo data passes ``enforce_sale_status=False``.
     """
+    enforce = enforce_sale_status and not _is_pilot(deployment)
+    licensed = list(deployment.licensed_packages.filter(is_active=True))
+    packages = packages_for_sale(deployment) if enforce else licensed
+    if enforce and not packages:
+        raise PackageNotForSale(
+            f'{deployment.client_code} has no package that is for sale, so no invoice can be made. '
+            'Packages stay not for sale until a trained, validated model is running.'
+        )
+    mixed = len(packages) < len(licensed)
+
     if period_start is None or period_end is None:
         period_start, period_end = resolve_billing_period()
 
@@ -85,9 +122,16 @@ def generate_deployment_invoice(
         created_at__lte=end_dt,
         status=InferenceJob.Status.COMPLETED,
     ).select_related('package')
+    if enforce:
+        period_jobs = period_jobs.filter(package__in=packages)
 
     metered_calls = int(period_jobs.aggregate(total=Sum('billable_units'))['total'] or 0)
     active_devices_qs = deployment.devices.exclude(status=RegisteredEdgeDevice.Status.DECOMMISSIONED)
+    if enforce:
+        # A device tied to a licence for a package that is not for sale is not charged.
+        active_devices_qs = active_devices_qs.filter(
+            Q(license_certificate__isnull=True) | Q(license_certificate__package__in=packages)
+        )
     active_devices = active_devices_qs.count()
     edge_inferences = int(active_devices_qs.aggregate(total=Sum('local_inference_count'))['total'] or 0)
 
@@ -96,16 +140,18 @@ def generate_deployment_invoice(
         overage_calls = metered_calls - deployment.monthly_call_quota
 
     line_specs: list[dict] = []
-    packages = list(deployment.licensed_packages.filter(is_active=True))
 
     if deployment.commercial_model == ClientDeployment.CommercialModel.RENT_SUBSCRIPTION:
         if deployment.monthly_contract_value_usd > 0:
+            monthly_fee = _agreed_price(
+                deployment.monthly_contract_value_usd, [p.monthly_rent_usd for p in packages], mixed
+            )
             line_specs.append({
                 'category': InvoiceLineItem.Category.SUBSCRIPTION,
                 'description': f'Monthly Hosted/On-Prem AI Subscription ({deployment.get_delivery_mode_display()})',
                 'quantity': 1,
-                'unit_price_usd': deployment.monthly_contract_value_usd,
-                'amount_usd': _quantize_money(deployment.monthly_contract_value_usd),
+                'unit_price_usd': monthly_fee,
+                'amount_usd': _quantize_money(monthly_fee),
             })
         else:
             for pkg in packages:
@@ -168,8 +214,11 @@ def generate_deployment_invoice(
         ).exclude(invoice__status=DeploymentInvoice.Status.VOID).exists()
 
         if include_perpetual_if_unbilled and not has_prior_perpetual:
-            purchase_total = deployment.one_time_purchase_usd or sum(
-                (p.perpetual_buy_usd for p in packages), Decimal('0.00')
+            list_prices = [p.perpetual_buy_usd for p in packages]
+            purchase_total = (
+                _agreed_price(deployment.one_time_purchase_usd, list_prices, mixed)
+                if deployment.one_time_purchase_usd
+                else sum(list_prices, Decimal('0.00'))
             )
             if purchase_total > 0:
                 line_specs.append({
@@ -508,10 +557,15 @@ def generate_monthly_invoices_for_all_active(
     currency: str = DeploymentInvoice.Currency.USD,
     created_by=None,
 ) -> list[DeploymentInvoice]:
-    """Batch-generate invoices for all active commercial deployments for a billing month."""
+    """
+    Batch-generate invoices for all active commercial deployments for a billing month.
+    Paying clients with no package for sale are skipped. Pilots still get their zero statement.
+    """
     period_start, period_end = resolve_billing_period(year=year, month=month)
     created: list[DeploymentInvoice] = []
     for dep in ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE):
+        if not _is_pilot(dep) and not packages_for_sale(dep):
+            continue
         inv = generate_deployment_invoice(
             dep,
             period_start=period_start,

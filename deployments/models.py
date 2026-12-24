@@ -16,10 +16,18 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from deployments.engine import (
+    DEMONSTRATION_REF,
+    ENGINE_TRAINED_MODEL,
+    has_trained_runtime,
+    label_demonstration_fhir,
+    label_demonstration_report,
+)
 from deployments.licensing import (
     generate_api_key_material,
     generate_webhook_secret,
@@ -34,6 +42,9 @@ def _generate_license_code() -> str:
 
 def _generate_inference_ref() -> str:
     return f'INF-{timezone.now():%Y%m%d}-{secrets.token_hex(3).upper()}'
+
+
+PILOT_LICENSE_ONLY_MESSAGE = 'This package is not for sale. Only an evaluation or pilot licence can be issued for it.'
 
 
 class ModelPackage(models.Model):
@@ -107,6 +118,14 @@ class ModelPackage(models.Model):
         choices=RegulatoryStage.choices,
         default=RegulatoryStage.RESEARCH_EVAL,
     )
+    is_for_sale = models.BooleanField(
+        'for sale',
+        default=False,
+        help_text=(
+            'Off until a trained, validated model is approved and running. While off, the package can only be '
+            'tried with a test key or a pilot licence, and it is never invoiced.'
+        ),
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -116,6 +135,38 @@ class ModelPackage(models.Model):
 
     def __str__(self):
         return f'{self.code} - {self.name} (v{self.release_tag})'
+
+    def sale_blockers(self) -> list[str]:
+        """Why this package may not be sold. An empty list means nothing stands in the way."""
+        from research.models import ModelVersion
+
+        blockers = []
+        if not has_trained_runtime(self.code):
+            blockers.append('No trained model is running for this package. Answers come from fixed threshold rules.')
+        version = self.model_version
+        if version is None:
+            blockers.append('No model version is linked.')
+        elif version.release_state != ModelVersion.ReleaseState.PILOT_APPROVED or not version.approved_by_id:
+            blockers.append('The linked model version has not been approved by a named person.')
+        if not self.artifact_sha256:
+            blockers.append('No model file checksum is recorded.')
+        elif version is not None and self.artifact_sha256 != version.artifact_checksum:
+            blockers.append('The model file checksum does not match the linked model version.')
+        if self.regulatory_stage == self.RegulatoryStage.RESEARCH_EVAL:
+            blockers.append('The regulatory stage is still research and evaluation only.')
+        return blockers
+
+    @property
+    def can_be_sold(self) -> bool:
+        """The check every sale must use. The flag alone is not enough: it can be set without clean()."""
+        return self.is_for_sale and not self.sale_blockers()
+
+    def clean(self):
+        super().clean()
+        if self.is_for_sale:
+            blockers = self.sale_blockers()
+            if blockers:
+                raise ValidationError({'is_for_sale': blockers})
 
     @property
     def model_ref_label(self) -> str:
@@ -298,6 +349,10 @@ class DeploymentApiKey(models.Model):
         return obj, raw_key
 
     @property
+    def is_test_key(self) -> bool:
+        return self.key_prefix.startswith('mht_test_')
+
+    @property
     def is_valid_now(self) -> bool:
         if not self.is_active:
             return False
@@ -361,6 +416,13 @@ class ModelLicenseCertificate(models.Model):
 
     def __str__(self):
         return f'{self.license_key} ({self.package.code} -> {self.deployment.client_code})'
+
+    def clean(self):
+        """Refuse a new paid licence for a package that is not for sale. Existing ones can still be edited."""
+        super().clean()
+        if self._state.adding and self.package_id and self.license_type != self.LicenseType.PILOT_TRIAL:
+            if not self.package.can_be_sold:
+                raise ValidationError({'license_type': PILOT_LICENSE_ONLY_MESSAGE})
 
     def build_canonical_claims(self) -> dict:
         return {
@@ -544,6 +606,28 @@ class InferenceJob(models.Model):
 
     def __str__(self):
         return f'{self.reference_code} ({self.package.code} / {self.risk_tier})'
+
+    # Jobs stored before the demonstration labels existed still carry the old wording, so every place
+    # that shows a report reads it through these properties.
+    @property
+    def is_demonstration(self) -> bool:
+        return (self.clinical_report or {}).get('engine') != ENGINE_TRAINED_MODEL
+
+    @property
+    def answered_by(self) -> str:
+        return DEMONSTRATION_REF if self.is_demonstration else self.package.model_ref_label
+
+    @property
+    def labelled_report(self) -> dict:
+        if self.clinical_report and self.is_demonstration:
+            return label_demonstration_report(self.clinical_report)
+        return self.clinical_report
+
+    @property
+    def labelled_fhir(self) -> dict:
+        if self.fhir_diagnostic_report and self.is_demonstration:
+            return label_demonstration_fhir(self.fhir_diagnostic_report, self.package.name)
+        return self.fhir_diagnostic_report
 
 
 def _generate_invoice_number() -> str:

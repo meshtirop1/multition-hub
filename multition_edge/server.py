@@ -158,6 +158,7 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                     'reference_code': ref_code,
                     'execution_mode': 'offline_hospital_edge',
                     'inference_engine': result.get('inference_engine', 'edge'),
+                    'demonstration': result['demonstration'],
                     'device_id': config.device_id,
                     'package_code': package_code,
                     'modality': result['modality'],

@@ -28,6 +28,7 @@ class Command(BaseCommand):
             currency=options['currency'],
         )
         self.stdout.write(self.style.SUCCESS(f'Generated/verified {len(invoices)} deployment invoice(s):'))
+        self.stdout.write('  Paying clients with no package for sale are skipped.')
         for inv in invoices:
             self.stdout.write(
                 f'  - {inv.invoice_number} | {inv.deployment.client_code} | '

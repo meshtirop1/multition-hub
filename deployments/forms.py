@@ -1,11 +1,16 @@
 from django import forms
 
 from deployments.models import (
+    PILOT_LICENSE_ONLY_MESSAGE,
     ClientDeployment,
     ModelLicenseCertificate,
     ModelPackage,
     RegisteredEdgeDevice,
 )
+
+
+def package_choice_label(package: ModelPackage) -> str:
+    return str(package) if package.can_be_sold else f'{package} [Not for sale]'
 
 
 class ClientDeploymentForm(forms.ModelForm):
@@ -40,6 +45,24 @@ class ClientDeploymentForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'rows': 2}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields['licensed_packages']
+        field.queryset = field.queryset.select_related('model_version')
+        field.label_from_instance = package_choice_label
+
+    def clean(self):
+        cleaned = super().clean()
+        packages = cleaned.get('licensed_packages') or []
+        blocked = [pkg.code for pkg in packages if not pkg.can_be_sold]
+        if blocked and cleaned.get('commercial_model') != ClientDeployment.CommercialModel.PILOT_TRIAL:
+            self.add_error(
+                'licensed_packages',
+                f'Not for sale: {", ".join(blocked)}. Choose the commercial model '
+                f'"{ClientDeployment.CommercialModel.PILOT_TRIAL.label}" or remove these packages.',
+            )
+        return cleaned
+
 
 class IssueApiKeyForm(forms.Form):
     name = forms.CharField(max_length=120, label='Key Label (e.g. KenyaEMR Production)')
@@ -70,6 +93,21 @@ class IssueLicenseForm(forms.Form):
         initial=365,
         label='Validity Days (leave blank for Perpetual Buy)',
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['package'].label_from_instance = package_choice_label
+
+    def clean(self):
+        cleaned = super().clean()
+        package = cleaned.get('package')
+        license_type = cleaned.get('license_type')
+        if package and license_type and not package.can_be_sold:
+            if license_type != ModelLicenseCertificate.LicenseType.PILOT_TRIAL:
+                self.add_error('license_type', PILOT_LICENSE_ONLY_MESSAGE)
+            elif not cleaned.get('valid_days') and 'valid_days' not in self.errors:
+                self.add_error('valid_days', 'A pilot licence for a package that is not for sale needs an end date.')
+        return cleaned
 
 
 class RegisterDeviceForm(forms.ModelForm):

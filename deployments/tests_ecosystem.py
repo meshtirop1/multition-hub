@@ -41,6 +41,7 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.tasks import execute_inference_job
+from deployments.tests_not_for_sale import make_sellable
 from research.models import (
     EvaluationReport,
     ExperimentRun,
@@ -122,6 +123,7 @@ class CommercialBillingAndPaystackTests(TestCase):
             perpetual_buy_usd=Decimal('16500.00'),
             oem_per_device_usd=Decimal('30.00'),
         )
+        make_sellable(self, self.pkg_cgm, self.admin)
         self.hosp_dep = ClientDeployment.objects.create(
             client_code='CLI-BILL-HOSP',
             organization_name='Nairobi Heart Hospital',

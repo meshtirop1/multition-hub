@@ -116,10 +116,18 @@ def deployments_hub_view(request):
     recent_jobs = InferenceJob.objects.select_related('deployment', 'package')[:15]
     devices = RegisteredEdgeDevice.objects.select_related('deployment', 'license_certificate')[:12]
 
-    mrr_total = clients.filter(status=ClientDeployment.Status.ACTIVE).aggregate(
+    # Contract values count as income only where the client holds a package that may be sold.
+    paying = ClientDeployment.objects.exclude(
+        commercial_model=ClientDeployment.CommercialModel.PILOT_TRIAL
+    ).filter(
+        pk__in=ClientDeployment.objects.filter(
+            licensed_packages__in=[pkg.pk for pkg in packages if pkg.can_be_sold]
+        ).values('pk')
+    )
+    mrr_total = paying.filter(status=ClientDeployment.Status.ACTIVE).aggregate(
         total=Sum('monthly_contract_value_usd')
     )['total'] or 0
-    perpetual_total = clients.aggregate(total=Sum('one_time_purchase_usd'))['total'] or 0
+    perpetual_total = paying.aggregate(total=Sum('one_time_purchase_usd'))['total'] or 0
     local_hw_inferences = RegisteredEdgeDevice.objects.aggregate(total=Sum('local_inference_count'))['total'] or 0
 
     return render(
@@ -215,6 +223,7 @@ def client_detail_view(request, pk):
                 )
                 messages.success(request, f'Signed portable license {cert.license_key} issued for {cert.package.code}.')
                 return redirect('deployments:client_detail', pk=deployment.pk)
+            messages.error(request, 'The licence was not issued. Please correct the errors in the licence form.')
 
         elif action == 'register_device':
             device_form = RegisterDeviceForm(request.POST)
@@ -302,7 +311,7 @@ def license_download_view(request, pk):
 @require_workspace_permission('can_access_research')
 def inference_sandbox_view(request):
     """Interactive Multi-Modality Clinical Analysis & HL7 FHIR R4 Sandbox for ECG, Blood Sugar, X-Ray, and Labs."""
-    packages = ModelPackage.objects.filter(is_active=True)
+    packages = ModelPackage.objects.filter(is_active=True).select_related('model_version')
     clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE)
     selected_modality = request.GET.get('modality') or 'ecg_biosignal'
     if selected_modality not in SANDBOX_PRESETS:
@@ -351,7 +360,7 @@ def inference_sandbox_view(request):
             'selected_client': selected_client,
             'payload_text': payload_text,
             'job': job,
-            'fhir_pretty': json.dumps(job.fhir_diagnostic_report, indent=2) if job else '',
+            'fhir_pretty': json.dumps(job.labelled_fhir, indent=2) if job else '',
         },
     )
 
@@ -365,7 +374,7 @@ def inference_report_detail_view(request, pk):
         'deployments/report_detail.html',
         {
             'job': job,
-            'fhir_pretty': json.dumps(job.fhir_diagnostic_report, indent=2),
+            'fhir_pretty': json.dumps(job.labelled_fhir, indent=2),
             'input_pretty': json.dumps(job.input_summary, indent=2),
         },
     )
@@ -375,6 +384,7 @@ def inference_report_detail_view(request, pk):
 def billing_hub_view(request):
     """Automated hospital, app, and OEM billing ledger with monthly invoice generation and settlement."""
     from deployments.billing import (
+        PackageNotForSale,
         generate_deployment_invoice,
         generate_monthly_invoices_for_all_active,
     )
@@ -385,12 +395,20 @@ def billing_hub_view(request):
         currency = request.POST.get('currency') or DeploymentInvoice.Currency.USD
         if action == 'generate_all':
             invoices = generate_monthly_invoices_for_all_active(currency=currency, created_by=request.user)
-            messages.success(request, f'Generated or verified {len(invoices)} active client invoice(s) in {currency}.')
+            messages.success(
+                request,
+                f'Generated or verified {len(invoices)} active client invoice(s) in {currency}. '
+                'Paying clients with no package for sale were skipped.',
+            )
             return redirect('deployments:billing_hub')
         if action == 'generate_single':
             client_id = request.POST.get('client_id')
             dep = get_object_or_404(ClientDeployment, pk=client_id)
-            inv = generate_deployment_invoice(dep, currency=currency, created_by=request.user)
+            try:
+                inv = generate_deployment_invoice(dep, currency=currency, created_by=request.user)
+            except PackageNotForSale as exc:
+                messages.error(request, str(exc))
+                return redirect('deployments:billing_hub')
             messages.success(request, f'Invoice {inv.invoice_number} ready for {dep.organization_name}.')
             return redirect('deployments:invoice_detail', pk=inv.pk)
 

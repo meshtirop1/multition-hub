@@ -14,10 +14,20 @@ from deployments.models import (
 
 @admin.register(ModelPackage)
 class ModelPackageAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'modality', 'release_tag', 'artifact_format', 'monthly_rent_usd', 'perpetual_buy_usd', 'oem_per_device_usd', 'is_active')
-    list_filter = ('modality', 'artifact_format', 'regulatory_stage', 'is_active')
+    list_display = ('code', 'name', 'modality', 'release_tag', 'artifact_format', 'monthly_rent_usd', 'perpetual_buy_usd', 'oem_per_device_usd', 'is_for_sale', 'sale_allowed', 'is_active')
+    list_filter = ('is_for_sale', 'modality', 'artifact_format', 'regulatory_stage', 'is_active')
+    list_select_related = ('model_version',)
     search_fields = ('code', 'name', 'slug')
     prepopulated_fields = {'slug': ('name',)}
+    readonly_fields = ('why_not_for_sale',)
+
+    @admin.display(boolean=True, description='Can be sold')
+    def sale_allowed(self, obj):
+        return obj.can_be_sold
+
+    @admin.display(description='What stops a sale')
+    def why_not_for_sale(self, obj):
+        return ' '.join(obj.sale_blockers()) or 'Nothing. Tick "for sale" to sell this package.'
 
 
 @admin.register(ClientDeployment)

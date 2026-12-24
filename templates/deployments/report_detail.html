@@ -11,19 +11,20 @@
       <p class="text-small text-muted" style="margin: 0;">
         <span class="font-mono">{{ job.reference_code }}</span> &middot;
         External Study Ref: <span class="font-mono">{{ job.external_study_ref|default:"-" }}</span> &middot;
-        Model: <span class="font-mono">{{ job.package.model_ref_label }}</span> &middot;
+        Answered by: <span class="font-mono">{{ job.answered_by }}</span> &middot;
         Latency: {{ job.latency_ms }} ms
       </p>
     </section>
     <span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">
       {{ job.risk_tier|upper }} RISK ({{ job.risk_score|floatformat:2 }})
     </span>
+    {% if job.is_demonstration %}<span class="badge badge-warning">Demonstration</span>{% endif %}
   </section>
 
   <section class="split-2">
     <section class="card">
       <h2 style="margin-top: 0;">Structured Clinical Findings &amp; Risk Factors</h2>
-      <p class="text-small">{{ job.clinical_report.summary }}</p>
+      <p class="text-small">{{ job.labelled_report.summary }}</p>
 
       {% for f in job.clinical_report.risk_factors %}
         <section style="padding: 0.65rem 0.85rem; border-left: 3px solid {% if f.direction == 'risk_up' %}#D9534F{% elif f.direction == 'quality_warn' %}#E67E22{% else %}#159A9C{% endif %}; background: #F8F9FA; margin-bottom: 0.55rem; border-radius: 0 8px 8px 0;">
@@ -45,7 +46,7 @@
       {% endif %}
 
       <p class="text-xs text-muted" style="border-top: 1px solid var(--border); padding-top: 0.65rem; margin-top: 1rem;">
-        {{ job.clinical_report.safety_disclaimer }}
+        {{ job.labelled_report.safety_disclaimer }}
       </p>
     </section>
 

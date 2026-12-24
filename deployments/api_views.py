@@ -134,7 +134,8 @@ def _serialize_job(job: InferenceJob, include_fhir: bool = False) -> dict:
         'reference_code': job.reference_code,
         'status': job.status,
         'package_code': job.package.code,
-        'model_reference': job.package.model_ref_label,
+        'model_reference': job.answered_by,
+        'demonstration': job.is_demonstration,
         'modality': job.modality,
         'external_study_ref': job.external_study_ref,
         'risk_tier': job.risk_tier,
@@ -142,13 +143,13 @@ def _serialize_job(job: InferenceJob, include_fhir: bool = False) -> dict:
         'confidence_score': job.confidence_score,
         'latency_ms': job.latency_ms,
         'clinician_disposition': job.clinician_disposition,
-        'clinical_report': job.clinical_report,
+        'clinical_report': job.labelled_report,
         'created_at': job.created_at.isoformat(),
         'completed_at': job.completed_at.isoformat() if job.completed_at else None,
         'fhir_url': f'/api/v1/deployments/inference/{job.id}/fhir/',
     }
     if include_fhir:
-        data['fhir_diagnostic_report'] = job.fhir_diagnostic_report
+        data['fhir_diagnostic_report'] = job.labelled_fhir
     return data
 
 
@@ -181,6 +182,7 @@ class LicensedModelsCatalogApiView(APIView):
                 'supported_standards': pkg.supported_standards,
                 'min_hardware_spec': pkg.min_hardware_spec,
                 'regulatory_stage': pkg.regulatory_stage,
+                'for_sale': pkg.can_be_sold,
             }
             for pkg in packages
         ]
@@ -226,6 +228,18 @@ class InferenceSubmitApiView(APIView):
         if not package:
             return Response(
                 {'detail': f'Model package "{package_code}" is not licensed for {deployment.organization_name}.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not package.can_be_sold and not api_key.is_test_key:
+            return Response(
+                {
+                    'detail': (
+                        f'Model package "{package.code}" is not for sale: no trained, validated model is running for it. '
+                        'It can only be tried with a test key (mht_test_).'
+                    ),
+                    'for_sale': False,
+                },
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -323,7 +337,7 @@ class InferenceFhirExportApiView(APIView):
             return err
 
         job = get_object_or_404(InferenceJob, pk=job_id, deployment=api_key.deployment)
-        return Response(job.fhir_diagnostic_report, content_type='application/fhir+json')
+        return Response(job.labelled_fhir, content_type='application/fhir+json')
 
 
 class InferenceClinicianFeedbackApiView(APIView):

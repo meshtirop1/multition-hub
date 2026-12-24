@@ -9,7 +9,8 @@
       <a href="{% url 'deployments:hub' %}" class="text-xs">&larr; Back to Model Distribution Hub</a>
       <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">Multi-Modality Clinical Analysis &amp; HL7 FHIR R4 Sandbox</h1>
       <p class="text-small text-muted" style="margin: 0;">
-        Simulate exactly what hospitals, mobile diabetes apps, X-ray PACS gateways, and OEM medical hardware receive from <code class="font-mono">POST /api/v1/deployments/inference/</code>.
+        <strong>Demonstration:</strong> while a package is not for sale, its answers come from fixed threshold rules, not a trained model. Do not use them for patient care.
+        See what hospitals, mobile diabetes apps, X-ray PACS gateways, and OEM medical hardware receive from <code class="font-mono">POST /api/v1/deployments/inference/</code>.
       </p>
     </section>
   </section>
@@ -34,7 +35,7 @@
             <select name="package_id">
               {% for pkg in packages %}
                 <option value="{{ pkg.pk }}" {% if selected_package and pkg.pk == selected_package.pk %}selected{% endif %}>
-                  {{ pkg.code }} - {{ pkg.name }}
+                  {{ pkg.code }} - {{ pkg.name }}{% if not pkg.can_be_sold %} [Not for sale]{% endif %}
                 </option>
               {% endfor %}
             </select>
@@ -67,7 +68,7 @@
       {% if job %}
         <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.9rem 1rem; border-radius: 12px; background: #F8F9FA; border: 1px solid var(--border); margin-bottom: 1rem;">
           <section>
-            <section class="text-xs font-mono text-muted">{{ job.reference_code }} &middot; {{ job.package.model_ref_label }}</section>
+            <section class="text-xs font-mono text-muted">{{ job.reference_code }} &middot; {{ job.answered_by }}</section>
             <strong style="font-size: 1.08rem; color: var(--navy);">{{ job.clinical_report.primary_classification }}</strong>
           </section>
           <section style="text-align: right;">
@@ -78,7 +79,7 @@
           </section>
         </section>
 
-        <p class="text-small" style="margin-bottom: 1rem;">{{ job.clinical_report.summary }}</p>
+        <p class="text-small" style="margin-bottom: 1rem;">{{ job.labelled_report.summary }}</p>
 
         <h3 style="font-size: 0.95rem; margin-bottom: 0.5rem;">Multi-Factor Drivers</h3>
         {% for f in job.clinical_report.risk_factors %}
@@ -104,7 +105,7 @@
         </details>
 
         <p class="text-xs text-muted" style="margin: 0.85rem 0 0; border-top: 1px solid var(--border); padding-top: 0.65rem;">
-          <strong>Safety Boundary:</strong> {{ job.clinical_report.safety_disclaimer }}
+          <strong>Safety Boundary:</strong> {{ job.labelled_report.safety_disclaimer }}
         </p>
       {% else %}
         <p class="text-small text-muted">

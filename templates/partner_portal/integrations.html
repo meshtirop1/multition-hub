@@ -30,8 +30,11 @@
           <ul class="text-small" style="margin: 0 0 1rem; padding-left: 1.15rem;">
             {% for pkg in dep.licensed_packages.all %}
               <li style="margin-bottom: 0.35rem;">
-                <strong class="font-mono">{{ pkg.code }}</strong>: {{ pkg.name }}
+                <strong class="font-mono">{{ pkg.code }}</strong>: {{ pkg.name }}{% if not pkg.can_be_sold %} <span class="badge badge-warning">Not for sale</span>{% endif %}
                 <section class="text-xs text-muted">Artifact: {{ pkg.get_artifact_format_display }} ({{ pkg.artifact_size_mb }} MB) &middot; SHA-256: <span class="font-mono">{{ pkg.artifact_sha256|truncatechars:18 }}</span></section>
+                {% if not pkg.can_be_sold %}
+                  <section class="text-xs text-muted">Demonstration only. Answers come from fixed rules, not a trained model, and must not guide patient care. Use a test key (mht_test_); live keys are refused.</section>
+                {% endif %}
               </li>
             {% empty %}
               <li class="text-muted">No licensed packages yet.</li>
@@ -91,7 +94,7 @@
         <h3 style="font-size: 0.95rem;">1. Run Blood Sugar / ECG / X-Ray Inference (REST + HL7 FHIR R4)</h3>
         <pre style="padding: 0.85rem; background: #102D43; color: #E2F1F3; border-radius: 10px; font-size: 0.76rem; overflow-x: auto;">curl -X POST "{{ base_url }}/api/v1/deployments/inference/" \
   -H "Content-Type: application/json" \
-  -H "X-Multition-Key: mht_live_YOUR_SECRET_KEY" \
+  -H "X-Multition-Key: mht_test_YOUR_SECRET_KEY" \
   -d '{
     "package_code": "PKG-METABOLIC-CGM-01",
     "external_study_ref": "ENC-2026-0091",

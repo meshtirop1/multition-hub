@@ -8,7 +8,7 @@
     <section>
       <h1 style="font-size: 1.55rem; margin: 0 0 0.25rem; color: var(--navy);">Clinical AI Delivery, Model Licensing &amp; Edge Hardware Fleet</h1>
       <p class="text-small text-muted" style="margin: 0;">
-        Rent via Multition Cloud API, sell perpetual on-premise hospital appliances, or embed cryptographically licensed models inside OEM medical hardware.
+        Manage cloud API access, on-premise hospital appliances and licences for medical hardware. Packages can be rented or sold only once a trained, validated model is running.
       </p>
     </section>
     <section style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
@@ -47,7 +47,7 @@
     <section style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
       <section>
         <h2 style="margin: 0 0 0.2rem;">Commercial Model Package Catalog ({{ stats.packages_count }})</h2>
-        <p class="text-xs text-muted" style="margin: 0;">Each package links to a governed ModelVersion and supports Cloud Rent, Perpetual On-Prem Buy, or Embedded OEM Hardware.</p>
+        <p class="text-xs text-muted" style="margin: 0;">Each package links to a governed ModelVersion and is built for Cloud Rent, Perpetual On-Prem Buy, or Embedded OEM Hardware. A package marked "Not for sale" has no trained, validated model running: its answers are demonstrations from fixed rules, and only pilots and test keys can use it.</p>
       </section>
     </section>
     <section class="table-wrap">
@@ -74,12 +74,19 @@
                 <span class="badge badge-navy">{{ pkg.get_artifact_format_display }}</span>
                 <section class="text-muted" style="margin-top: 0.25rem;">{{ pkg.artifact_size_mb }} MB &middot; {{ pkg.min_hardware_spec|truncatechars:46 }}</section>
               </td>
-              <td class="text-small font-mono">
-                ${{ pkg.monthly_rent_usd|floatformat:0 }}/mo
-                <section class="text-xs text-muted">${{ pkg.price_per_1k_calls_usd }}/1k calls</section>
-              </td>
-              <td class="text-small font-mono">${{ pkg.perpetual_buy_usd|floatformat:0 }}</td>
-              <td class="text-small font-mono">${{ pkg.oem_per_device_usd|floatformat:0 }}/unit</td>
+              {% if pkg.can_be_sold %}
+                <td class="text-small font-mono">
+                  ${{ pkg.monthly_rent_usd|floatformat:0 }}/mo
+                  <section class="text-xs text-muted">${{ pkg.price_per_1k_calls_usd }}/1k calls</section>
+                </td>
+                <td class="text-small font-mono">${{ pkg.perpetual_buy_usd|floatformat:0 }}</td>
+                <td class="text-small font-mono">${{ pkg.oem_per_device_usd|floatformat:0 }}/unit</td>
+              {% else %}
+                <td colspan="3" class="text-small">
+                  <span class="badge badge-warning">Not for sale</span>
+                  <section class="text-xs text-muted" style="margin-top: 0.25rem;">{{ pkg.sale_blockers|join:" " }}</section>
+                </td>
+              {% endif %}
               <td><span class="badge badge-info">{{ pkg.get_regulatory_stage_display }}</span></td>
             </tr>
           {% empty %}
@@ -192,6 +199,7 @@
         <section style="margin-top: 0.75rem;">
           <label class="text-xs" style="font-weight: 700; display: block; margin-bottom: 0.25rem;">Licensed AI Model Packages</label>
           <section style="display: grid; gap: 0.25rem; font-size: 0.85rem;">{{ form.licensed_packages }}</section>
+          {{ form.licensed_packages.errors }}
         </section>
         <section style="margin-top: 0.75rem;">
           <label class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>

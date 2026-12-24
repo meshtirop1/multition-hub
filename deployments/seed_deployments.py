@@ -308,6 +308,7 @@ def seed_deployments_demo() -> dict[str, int]:
             )
             execute_inference_job(job)
 
+    # The demo packages are not for sale, so these sample invoices skip the sale check on purpose.
     # Seed commercial billing invoices (Hospital SaaS Rent open invoice + OEM Perpetual Buy settled invoice)
     from deployments.billing import generate_deployment_invoice, mark_invoice_paid, resolve_billing_period
     from deployments.models import DeploymentInvoice
@@ -319,6 +320,7 @@ def seed_deployments_demo() -> dict[str, int]:
         period_end=p_end,
         currency=DeploymentInvoice.Currency.USD,
         notes='Monthly hospital CardioAI + VisionAI + Lab Panel SaaS subscription.',
+        enforce_sale_status=False,
     )
     generate_deployment_invoice(
         app_dep,
@@ -326,6 +328,7 @@ def seed_deployments_demo() -> dict[str, int]:
         period_end=p_end,
         currency=DeploymentInvoice.Currency.KES,
         notes='Metered diabetes app API usage + platform tier (KES billing).',
+        enforce_sale_status=False,
     )
     oem_inv = generate_deployment_invoice(
         oem_dep,
@@ -333,6 +336,7 @@ def seed_deployments_demo() -> dict[str, int]:
         period_end=p_end,
         currency=DeploymentInvoice.Currency.USD,
         notes='Perpetual OEM embedded license purchase for portable ECG & X-ray hardware fleet.',
+        enforce_sale_status=False,
     )
     if oem_inv.status != DeploymentInvoice.Status.PAID:
         mark_invoice_paid(

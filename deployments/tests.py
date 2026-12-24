@@ -73,10 +73,12 @@ class ClinicalModelDistributionTests(TestCase):
         self.hosp_key_obj, self.hosp_raw_key = DeploymentApiKey.issue_key(
             deployment=self.hospital,
             name='Test Hospital EMR Key',
+            environment='test',  # the demo packages are not for sale, so live keys are refused
         )
         self.app_key_obj, self.app_raw_key = DeploymentApiKey.issue_key(
             deployment=self.app_client,
             name='Test Diabetes App Key',
+            environment='test',
         )
         self.oem_key_obj, self.oem_raw_key = DeploymentApiKey.issue_key(
             deployment=self.oem_client,
