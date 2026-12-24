@@ -508,6 +508,7 @@ class DeskTests(PageTestCase):
         page = self.page.get(desk('projects'), {'q': 'coffee'})
         self.assertEqual([row.name for row in page.context['page_obj']], ['Coffee beans'])
         self.assertEqual(self.page.get(desk('projects'), {'q': '"><b>&x='}).status_code, 200)
+        self.assertEqual(self.page.get(desk('projects'), {'q': 'cof\x00fee'}).context['q'], 'coffee')
 
     def test_the_lists_need_the_same_queries_for_any_number_of_rows(self):
         project = self.running(items=1)

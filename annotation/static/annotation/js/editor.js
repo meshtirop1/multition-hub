@@ -51,7 +51,7 @@ function drawn(box, colour) {
 
 /* A drawing that nobody changes, and the names below it. */
 export function showAnswer(article, answer, names, width, height) {
-  const count = {};
+  const count = Object.create(null); // A label can have the name of something every object has, like "constructor".
   const drawing = article.querySelector('[data-drawing]');
   if (answer.boxes) {
     drawing.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -520,6 +520,17 @@ export function createEditor(form, { onChange, say }) {
     missing: () => (hasBoxes || label ? '' : 'Choose a label first.'),
 
     isEmpty: () => hasBoxes && !boxes.length,
+
+    /* Nothing of the picture or text stays on the page. */
+    clear() {
+      boxes = [];
+      chosen = -1;
+      earlier = [];
+      grip = null;
+      if (text) text.textContent = '';
+      picture?.removeAttribute('src');
+      if (hasBoxes) showAll();
+    },
 
     /*
      * Show another picture or text. The old one is gone at once. An answer from before is put in before anything is

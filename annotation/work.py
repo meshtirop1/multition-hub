@@ -364,7 +364,7 @@ def ask_checker(label: Label, *, note: str = '', by, request=None) -> None:
     if waiting_questions(annotator).count() >= MOST_QUESTIONS:
         raise StepRefused(TOO_MANY_QUESTIONS)
     label.status, label.saved_at = Label.Status.ASKED, timezone.now()
-    label.note = ' '.join(note.split())[:500]
+    label.note = ' '.join(note.replace('\x00', '').split())[:500]  # PostgreSQL stores no zero characters.
     label.by_intern = bool(intern_state(by))
     label.save()
     if not label.known and label.item.status == Item.Status.OPEN:
