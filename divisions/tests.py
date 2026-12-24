@@ -229,9 +229,11 @@ class ModuleTests(CacheCleanTestCase):
         self.assertFalse(shown(close_date=today - timedelta(days=1)))
 
     def test_module_without_an_app_stays_hidden(self):
-        self.assertNotIn(Module.SERVICES, providers)
         self.assertTrue(DivisionModule.objects.filter(division=health_division(), module='services').exists())
-        self.assertEqual(self.client.get('/health/services/').status_code, 404)
+        with mock.patch.dict(providers):
+            del providers[Module.SERVICES]
+            self.assertNotIn('services', self.keys(health_division()))
+            self.assertEqual(self.client.get('/health/services/').status_code, 404)
 
     def test_registration_mistakes_are_reported(self):
         with self.assertRaises(ValueError):
