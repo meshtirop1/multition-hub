@@ -103,6 +103,7 @@ class ModelVersionAdmin(admin.ModelAdmin):
     )
     list_filter = ('release_state', 'model_family', 'leakage_check_passed')
     search_fields = ('model_id', 'architecture', 'artifact_checksum')
+    readonly_fields = ('approved_by', 'approved_at')  # Written by the approval on the page of the model.
     inlines = [EvaluationReportInline, MonitoringSnapshotInline]
 
 

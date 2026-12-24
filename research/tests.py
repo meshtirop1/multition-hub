@@ -540,7 +540,7 @@ class ResearchInstituteModulesTests(TestCase):
             roc_auc=Decimal('0.9100'),
             subgroup_audit_passed=True,
             limitations='Synthetic fixture only.',
-            reviewer=self.editor,
+            reviewer=self.second_steward,
         )
         self.model_ver.leakage_check_passed = True
         self.model_ver.save(update_fields=['leakage_check_passed'])

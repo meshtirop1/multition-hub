@@ -63,13 +63,14 @@ def make_sellable(testcase, package: ModelPackage, approver: User) -> ModelPacka
     from deployments import engine
 
     checksum = 'a' * 64
+    owner, _ = User.objects.get_or_create(email='model-owner@multitionhealth.com')
     package.model_version = ModelVersion.objects.create(
         model_id=f'validated-{package.code.lower()}',
         version='1.0.0',
         architecture='Test',
         intended_use='Test',
         artifact_checksum=checksum,
-        owner=approver,
+        owner=owner,
         approved_by=approver,
         release_state=ModelVersion.ReleaseState.PILOT_APPROVED,
     )
