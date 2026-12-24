@@ -221,6 +221,7 @@ class SignedVersionTests(ReleaseTestCase):
         self.training.created_by = self.nobody
         with self.assertRaisesMessage(ValidationError, 'People signed for an AI release'):
             self.training.save()
+        self.assertTrue(AuditEvent.objects.filter(action='research.training_run.signed_change_refused').exists())
 
     def test_who_made_it_cannot_step_out_to_sign(self):
         """The reason why the owner and the training run are among the locked fields."""

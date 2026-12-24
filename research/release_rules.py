@@ -149,9 +149,10 @@ def fixed_fields(version) -> tuple[str, ...]:
     return tuple(RELEASED) if has_signed_release(version) else ()
 
 
-def write_down_refusal(version) -> None:
+def write_down_refusal(record, kind: str = 'model') -> None:
     log_audit_event(
-        action='research.model.signed_change_refused', resource_type='model_version', resource_id=str(version.pk),
+        action=f'research.{kind}.signed_change_refused', resource_type=record._meta.verbose_name.replace(' ', '_'),
+        resource_id=str(record.pk),
         outcome=AuditEvent.Outcome.DENIED,
     )
 
@@ -202,6 +203,7 @@ def check_training_run(run) -> None:
     if any(was_approved(version) for version in versions):
         raise ValidationError('An approved model version comes from this training run, so it cannot be changed.')
     if any(has_signed_release(version) for version in versions):
+        write_down_refusal(run, 'training_run')
         raise ValidationError('People signed for an AI release that comes from this training run, so it cannot be changed.')
 
 

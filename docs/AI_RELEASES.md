@@ -49,7 +49,7 @@ To add a kind, add it to `Kind` and to one group in `GROUPS`, and make a migrati
 | Model version | ID, version, architecture, training run, owner, file, checksum, intended and prohibited use, limits. The leakage check stays open until the version is approved | A new version |
 | Training run of the version | Everything | |
 
-A refusal or a stop counts as a signature here. The rules are in `deployments/package_rules.py` and `research/release_rules.py`, and hold for forms, the admin, the API and code, also for superusers. The audit log records an attempt to change a signed package or model version, and every change of these fields of a package that is still allowed in the admin.
+A refusal or a stop counts as a signature here. The rules are in `deployments/package_rules.py` and `research/release_rules.py`, and hold for forms, the admin, the API and code, also for superusers. The audit log records an attempt to change a signed package, model version or training run on a page, in the admin or through the API, and every change of these fields of a package that is still allowed in the admin.
 
 ## The file
 
