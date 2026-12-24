@@ -22,6 +22,7 @@ from typing import Any
 
 from multition_edge.engine import LocalModelRuntime, UnsupportedModalityError
 from multition_edge.license_guard import EdgeLicenseGuard
+from multition_edge.readings import ReadingsRefused
 from multition_edge.telemetry import OfflineTelemetryQueue
 
 
@@ -43,6 +44,10 @@ class EdgeHTTPServer(ThreadingHTTPServer):
         exc_type, _, tb = sys.exc_info()
         print(f'Request failed: {exc_type.__name__}', file=sys.stderr)
         traceback.print_tb(tb)
+
+
+def _refuse_json_constant(name: str) -> None:
+    raise ValueError('NaN and Infinity are not valid JSON.')
 
 
 def _is_loopback(host: str) -> bool:
@@ -152,7 +157,7 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                 return
             raw_body = self.rfile.read(min(content_len, 5 * 1024 * 1024)) if content_len > 0 else b'{}'
             try:
-                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                body = json.loads(raw_body.decode('utf-8'), parse_constant=_refuse_json_constant) if raw_body else {}
             except ValueError:
                 self._send_json({'detail': 'Invalid JSON body.'}, HTTPStatus.BAD_REQUEST)
                 return
@@ -197,6 +202,9 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                     )
                 except UnsupportedModalityError as exc:
                     self._send_json({'detail': str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                except ReadingsRefused as exc:
+                    self._send_json({'detail': str(exc), 'fields': exc.fields}, HTTPStatus.BAD_REQUEST)
                     return
                 latency_ms = max(1, int((time.perf_counter() - started) * 1000))
                 config.telemetry.record_local_run(

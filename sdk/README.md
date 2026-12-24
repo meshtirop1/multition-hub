@@ -8,7 +8,7 @@ Python client library for hospitals, digital health applications, diagnostic lab
 - **Clinician-in-the-Loop Feedback**: Submit clinician disposition (`agreed`, `modified`, `overridden`) back to Multition safety governance.
 - **Webhook Verification**: Constant-time HMAC-SHA256 verification of `X-Multition-Signature` headers with replay-window protection. Your webhook address must be a public `https://` address on port 443 or 8443 (for example `https://emr.hospital.example/multition/webhook/`). Redirects are not followed.
 - **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates with Multition's Ed25519 public key, and local model artifact SHA-256 checksums (`model_bundle.json` for the edge appliance), without internet connectivity.
-- **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`.
+- **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`. A count that cannot be right, such as a negative one, raises `MultitionApiError`.
 
 ## Quickstart
 
@@ -46,6 +46,16 @@ client.submit_feedback(
     notes="Confirmed nocturnal hypoglycemia excursion; adjusted evening dose.",
 )
 ```
+
+## Runs without a result
+
+`risk_tier`, `risk_score` and `confidence_score` are `None` until the `status` is `completed`. This is so for a run sent with `run_async=True`, for a failed run and in the `inference.failed` webhook. `get_fhir_report()` and `submit_feedback()` then raise `MultitionApiError` with status `409`.
+
+## Readings that cannot be used
+
+A reading that is not a finite number, or that cannot be measured at all, is refused. `predict()` raises `MultitionApiError` with status `400`. Leave out a reading that was not measured, or send `None`: the report then names it in `report["clinical_report"]["readings_not_given"]` and its metric is `None`. `readings_not_scored` names readings that were sent but did not count, and `unknown_fields_count` is the number of fields with a name we do not know, such as a misspelled one.
+
+Always send `unit` (`"mg/dL"` or `"mmol/L"`) with glucose readings. A list of glucose readings is always refused without it, and so are a `fasting_glucose_mmol` above 35 without it and values that contradict it. `fasting_glucose_mgdl` is always mg/dL.
 
 ## Checking a License Offline
 

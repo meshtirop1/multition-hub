@@ -72,6 +72,7 @@ MODELS_URL = '/api/v1/deployments/models/'
 PUBLIC_IP = '93.184.215.14'
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class AtomicLimitsAndQuotaTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -405,12 +406,12 @@ class DeploymentsQueriesAndPaginationTests(TestCase):
                 status=InferenceJob.Status.COMPLETED,
                 billable_units=1,
             )
-        for _ in range(with_invoices):
+        for number in range(with_invoices):
             inv_n = self._next()
             inv = DeploymentInvoice.objects.create(
                 deployment=dep,
-                billing_period_start=date(2026, 1, 1),
-                billing_period_end=date(2026, 1, 31),
+                billing_period_start=date(2026 - number, 1, 1),
+                billing_period_end=date(2026 - number, 1, 31),
                 total_usd=Decimal('100.00'),
                 total_currency_amount=Decimal('100.00'),
             )
@@ -715,6 +716,7 @@ class WebhookQueueIsolationTests(TestCase):
                 post_webhook('https://hooks.hospital.example/slow-dns/', b'{}', {})
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class StoredImpactPrivacyTests(TestCase):
     @classmethod
     def setUpTestData(cls):

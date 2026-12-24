@@ -89,12 +89,46 @@ class RegisteredEdgeDeviceAdmin(admin.ModelAdmin):
     search_fields = ('device_id', 'device_name', 'hardware_fingerprint', 'deployment__organization_name')
 
 
+class RiskFilter(admin.SimpleListFilter):
+    """Only completed jobs: the others are stored as low, which is not a result."""
+
+    title = 'risk'
+    parameter_name = 'risk'
+
+    def lookups(self, request, model_admin):
+        return InferenceJob.RiskTier.choices
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(status=InferenceJob.Status.COMPLETED, risk_tier=self.value())
+        return queryset
+
+
 @admin.register(InferenceJob)
 class InferenceJobAdmin(admin.ModelAdmin):
-    list_display = ('reference_code', 'deployment', 'package', 'status', 'risk_tier', 'risk_score', 'clinician_disposition', 'latency_ms', 'created_at')
-    list_filter = ('status', 'risk_tier', 'modality', 'clinician_disposition')
+    list_display = ('reference_code', 'deployment', 'package', 'status', 'risk', 'score', 'clinician_disposition', 'latency_ms', 'created_at')
+    list_filter = ('status', RiskFilter, 'modality', 'clinician_disposition')
     search_fields = ('reference_code', 'external_study_ref', 'deployment__organization_name')
-    readonly_fields = ('reference_code', 'input_fingerprint', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms')
+    # Only the analysis itself completes a job. Completed by hand, it would show the stored "low" as its result.
+    readonly_fields = (
+        'reference_code', 'status', 'risk_tier', 'risk_score', 'confidence_score',
+        'input_fingerprint', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms',
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(ordering='risk_score')
+    def risk(self, obj):
+        return obj.result['risk_tier']
+
+    @admin.display(ordering='risk_score')
+    def score(self, obj):
+        return obj.result['risk_score']
+
+    def get_fields(self, request, obj=None):
+        hidden = () if obj is None or obj.has_result else obj.result
+        return [name for name in super().get_fields(request, obj) if name not in hidden]
 
 
 class InvoiceLineItemInline(admin.TabularInline):

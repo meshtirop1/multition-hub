@@ -11,6 +11,7 @@ from __future__ import annotations
 import calendar
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from typing import NamedTuple
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -36,8 +37,26 @@ DEFAULT_KES_PER_USD = Decimal('129.0000')
 TWO_DP = Decimal('0.01')
 
 
-class PackageNotForSale(ValueError):
+class BillingRefused(ValueError):
+    """An invoice that must not be made. The text is written for staff and holds no secrets."""
+
+
+class PackageNotForSale(BillingRefused):
     """The client has no package that may be sold, so there is nothing to invoice."""
+
+
+class MonthNotOver(BillingRefused):
+    """The month still runs, so an invoice for it would miss the calls that are yet to come."""
+
+
+class NotAClientThen(BillingRefused):
+    """The contract began after the period or ended before it, and no calls were made in it."""
+
+
+class Billed(NamedTuple):
+    invoice: DeploymentInvoice
+    created: bool
+    calls: int  # Billable calls recorded for the period now. An older invoice may hold fewer.
 
 
 def packages_for_sale(deployment: ClientDeployment) -> list[ModelPackage]:
@@ -69,15 +88,63 @@ def _quantize_money(val: Decimal) -> Decimal:
 
 
 def resolve_billing_period(year: int | None = None, month: int | None = None) -> tuple[date, date]:
-    """Return inclusive (period_start, period_end) dates for the requested calendar month (defaults to current month)."""
-    today = timezone.localdate()
-    y = year or today.year
-    m = month or today.month
-    last_day = calendar.monthrange(y, m)[1]
-    return date(y, m, 1), date(y, m, last_day)
+    """
+    First and last day of a calendar month, by default the last month that is over.
+
+    Give both the year and the month, or neither. The current month is allowed here, because pages and
+    sample data ask for it; ``generate_deployment_invoice`` refuses to bill it.
+    """
+    if (year is None) != (month is None):
+        raise BillingRefused('Give both the year and the month.')
+    if year is None:
+        last_day = timezone.localdate().replace(day=1) - timedelta(days=1)
+        return last_day.replace(day=1), last_day
+    try:
+        return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+    except (ValueError, OverflowError) as exc:
+        raise BillingRefused('That is not a month of the calendar.') from exc
 
 
-def generate_deployment_invoice(
+def is_over(period_end: date) -> bool:
+    """Whether the last day has passed in local time (``TIME_ZONE``), the time zone of every invoice."""
+    return period_end < timezone.localdate()
+
+
+def client_since(deployment: ClientDeployment) -> date:
+    return deployment.contract_start or timezone.localdate(deployment.created_at)
+
+
+def billable_calls(period_start: date, period_end: date):
+    """Completed analyses that were accepted in the period, in local time."""
+    tz = timezone.get_current_timezone()
+    return InferenceJob.objects.filter(
+        created_at__gte=timezone.make_aware(datetime.combine(period_start, time.min), tz),
+        created_at__lt=timezone.make_aware(datetime.combine(period_end + timedelta(days=1), time.min), tz),
+        status=InferenceJob.Status.COMPLETED,
+    )
+
+
+def _check_was_client(deployment: ClientDeployment, period_start: date, period_end: date) -> None:
+    since = client_since(deployment)
+    if since > period_end:
+        raise NotAClientThen(
+            f'{deployment.client_code} is a client since {since:%d %b %Y}, which is after {period_end:%d %b %Y}. '
+            'There is nothing to bill.'
+        )
+    if deployment.contract_end and deployment.contract_end < period_start:
+        raise NotAClientThen(
+            f'The contract of {deployment.client_code} ended on {deployment.contract_end:%d %b %Y}, before '
+            f'{period_start:%d %b %Y}, and no calls were made since. There is nothing to bill.'
+        )
+
+
+def generate_deployment_invoice(deployment: ClientDeployment, **options) -> DeploymentInvoice:
+    """The invoice of one client for one period: the one that exists, or else a new one. See ``bill_client``."""
+    return bill_client(deployment, **options).invoice
+
+
+@transaction.atomic
+def bill_client(
     deployment: ClientDeployment,
     *,
     period_start: date | None = None,
@@ -89,15 +156,32 @@ def generate_deployment_invoice(
     created_by=None,
     notes: str = '',
     enforce_sale_status: bool = True,
-) -> DeploymentInvoice:
+    open_month_sample: bool = False,
+) -> Billed:
     """
     Meter a client deployment's usage over [period_start, period_end] and generate an itemized invoice.
-    Idempotent on (deployment, billing_period_start, billing_period_end) for non-void invoices if already issued:
-    creates a fresh invoice when none exists for that period, or returns the existing open/paid invoice.
+
+    Without a period this is the last month that is over. A period that still runs is refused. There is one
+    invoice per client and period, not counting void ones: the client row is locked, so a second run waits
+    and then gets the invoice of the first one back.
 
     Only packages that may be sold are charged. A client with none raises PackageNotForSale, except a
-    pilot, whose statement is always zero. Demo data passes ``enforce_sale_status=False``.
+    pilot, whose statement is always zero. Demo data passes ``enforce_sale_status=False``. Only demo data
+    may also pass ``open_month_sample=True`` for the current month; the invoice then says that it is a sample.
     """
+    if open_month_sample and enforce_sale_status:
+        raise ValueError('A sample for a running month is only for demo data.')
+    if period_start is None or period_end is None:
+        period_start, period_end = resolve_billing_period()
+    is_sample = open_month_sample and not is_over(period_end)
+    if not is_over(period_end) and not is_sample:
+        raise MonthNotOver(
+            f'The period {period_start:%d %b %Y} to {period_end:%d %b %Y} is not over yet. Bill it from '
+            f'{period_end + timedelta(days=1):%d %b %Y}, so that no calls are missed.'
+        )
+
+    # Saving a call must not wait for this lock, so it leaves the key of the client free for foreign keys.
+    deployment = ClientDeployment.objects.select_for_update(no_key=True).get(pk=deployment.pk)
     enforce = enforce_sale_status and not _is_pilot(deployment)
     licensed = list(deployment.licensed_packages.filter(is_active=True))
     packages = packages_for_sale(deployment) if enforce else licensed
@@ -108,30 +192,20 @@ def generate_deployment_invoice(
         )
     mixed = len(packages) < len(licensed)
 
-    if period_start is None or period_end is None:
-        period_start, period_end = resolve_billing_period()
+    period_jobs = billable_calls(period_start, period_end).filter(deployment=deployment)
+    if enforce:
+        period_jobs = period_jobs.filter(package__in=packages)
+    metered_calls = int(period_jobs.aggregate(total=Sum('billable_units'))['total'] or 0)
 
     existing = deployment.invoices.exclude(status=DeploymentInvoice.Status.VOID).filter(
         billing_period_start=period_start,
         billing_period_end=period_end,
     ).first()
     if existing:
-        return existing
+        return Billed(existing, False, metered_calls)
+    if enforce_sale_status and not metered_calls:
+        _check_was_client(deployment, period_start, period_end)
 
-    tz = timezone.get_current_timezone()
-    start_dt = timezone.make_aware(datetime.combine(period_start, time.min), tz)
-    end_dt = timezone.make_aware(datetime.combine(period_end, time.max), tz)
-
-    period_jobs = InferenceJob.objects.filter(
-        deployment=deployment,
-        created_at__gte=start_dt,
-        created_at__lte=end_dt,
-        status=InferenceJob.Status.COMPLETED,
-    )
-    if enforce:
-        period_jobs = period_jobs.filter(package__in=packages)
-
-    metered_calls = int(period_jobs.aggregate(total=Sum('billable_units'))['total'] or 0)
     active_devices_qs = deployment.devices.exclude(status=RegisteredEdgeDevice.Status.DECOMMISSIONED)
     if enforce:
         # A device tied to a licence for a package that is not for sale is not charged.
@@ -273,6 +347,15 @@ def generate_deployment_invoice(
             'amount_usd': Decimal('0.00'),
         })
 
+    if is_sample:
+        line_specs.append({
+            'category': InvoiceLineItem.Category.SUPPORT,
+            'description': 'SAMPLE DATA, not a bill: this month is not over yet',
+            'quantity': 1,
+            'unit_price_usd': Decimal('0.0000'),
+            'amount_usd': Decimal('0.00'),
+        })
+
     subtotal_usd = _quantize_money(sum((item['amount_usd'] for item in line_specs), Decimal('0.00')))
     tax_usd = _quantize_money(subtotal_usd * (tax_rate_pct / Decimal('100')))
     total_usd = _quantize_money(subtotal_usd + tax_usd)
@@ -287,35 +370,34 @@ def generate_deployment_invoice(
         DeploymentInvoice.Status.PAID if total_usd == Decimal('0.00') else DeploymentInvoice.Status.ISSUED
     )
 
-    with transaction.atomic():
-        invoice = DeploymentInvoice.objects.create(
-            deployment=deployment,
-            billing_period_start=period_start,
-            billing_period_end=period_end,
-            currency=currency_norm,
-            fx_rate_kes_per_usd=fx_rate_kes_per_usd,
-            metered_cloud_calls=metered_calls,
-            overage_calls=overage_calls,
-            active_edge_devices=active_devices,
-            edge_local_inferences=edge_inferences,
-            subtotal_usd=subtotal_usd,
-            tax_rate_pct=tax_rate_pct,
-            tax_usd=tax_usd,
-            total_usd=total_usd,
-            total_currency_amount=total_currency_amount,
-            status=initial_status,
-            due_date=period_end + timedelta(days=14),
-            paid_at=timezone.now() if initial_status == DeploymentInvoice.Status.PAID else None,
-            payer_email=deployment.contact_email or '',
-            notes=notes,
-            created_by=created_by,
-        )
-        for spec in line_specs:
-            InvoiceLineItem.objects.create(invoice=invoice, **spec)
-        invoice.receipt_sha256 = invoice.compute_receipt_hash()
-        invoice.save(update_fields=['receipt_sha256'])
+    invoice = DeploymentInvoice.objects.create(
+        deployment=deployment,
+        billing_period_start=period_start,
+        billing_period_end=period_end,
+        currency=currency_norm,
+        fx_rate_kes_per_usd=fx_rate_kes_per_usd,
+        metered_cloud_calls=metered_calls,
+        overage_calls=overage_calls,
+        active_edge_devices=active_devices,
+        edge_local_inferences=edge_inferences,
+        subtotal_usd=subtotal_usd,
+        tax_rate_pct=tax_rate_pct,
+        tax_usd=tax_usd,
+        total_usd=total_usd,
+        total_currency_amount=total_currency_amount,
+        status=initial_status,
+        due_date=period_end + timedelta(days=14),
+        paid_at=timezone.now() if initial_status == DeploymentInvoice.Status.PAID else None,
+        payer_email=deployment.contact_email or '',
+        notes=notes,
+        created_by=created_by,
+    )
+    for spec in line_specs:
+        InvoiceLineItem.objects.create(invoice=invoice, **spec)
+    invoice.receipt_sha256 = invoice.compute_receipt_hash()
+    invoice.save(update_fields=['receipt_sha256'])
 
-    return invoice
+    return Billed(invoice, True, metered_calls)
 
 
 def initialize_invoice_paystack_checkout(
@@ -555,30 +637,3 @@ def apply_discount_code(invoice: DeploymentInvoice, raw_code: str, *, payer_user
         )
         return True, f'Code {redemption.code.code} applied. Invoice {invoice.invoice_number} is settled.'
     return True, f'Code {redemption.code.code} applied: you now pay {invoice.currency} {invoice.total_currency_amount}.'
-
-
-def generate_monthly_invoices_for_all_active(
-    *,
-    year: int | None = None,
-    month: int | None = None,
-    currency: str = DeploymentInvoice.Currency.USD,
-    created_by=None,
-) -> list[DeploymentInvoice]:
-    """
-    Batch-generate invoices for all active commercial deployments for a billing month.
-    Paying clients with no package for sale are skipped. Pilots still get their zero statement.
-    """
-    period_start, period_end = resolve_billing_period(year=year, month=month)
-    created: list[DeploymentInvoice] = []
-    for dep in ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE):
-        if not _is_pilot(dep) and not packages_for_sale(dep):
-            continue
-        inv = generate_deployment_invoice(
-            dep,
-            period_start=period_start,
-            period_end=period_end,
-            currency=currency,
-            created_by=created_by,
-        )
-        created.append(inv)
-    return created

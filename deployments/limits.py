@@ -59,7 +59,7 @@ class QuotaReservation:
 
 
 def current_billing_month_start(now=None):
-    """Start of the current local calendar month, matching deployments.billing.resolve_billing_period."""
+    """Start of the current local calendar month, in the time zone that deployments.billing also uses."""
     current = now or timezone.now()
     if timezone.is_aware(current):
         current = timezone.localtime(current)

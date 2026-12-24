@@ -47,6 +47,7 @@ from research.models import (
     WorkflowPipeline,
     WorkflowRun,
 )
+from research.release_rules import OwnWork, own_part
 
 
 def build_model_card_payload(model_version: ModelVersion) -> dict:
@@ -453,6 +454,15 @@ def model_detail_view(request, pk):
                     metadata={'model_id': model_version.model_id, 'version': model_version.version, 'approver': request.user.email},
                 )
                 messages.success(request, f'Model {model_version} approved for controlled pilot release by {request.user}.')
+            except OwnWork as exc:
+                log_audit_event(
+                    action='research.model.own_approval_blocked',
+                    resource_type='model_version',
+                    resource_id=str(model_version.id),
+                    outcome='denied',
+                    request=request,
+                )
+                messages.error(request, exc.messages[0])
             except ValidationError as exc:
                 messages.error(request, f'Responsible AI Gate Blocked: {" ".join(exc.messages)}')
             return redirect('research:model_detail', pk=model_version.pk)
@@ -502,6 +512,7 @@ def model_detail_view(request, pk):
             'partner_reviews': partner_reviews,
             'monitoring_snapshots': monitoring_snapshots,
             'approval_blockers': model_version.approval_blockers(),
+            'own_part': own_part(model_version, request.user),
             'eval_form': eval_form,
             'monitor_form': monitor_form,
         },

@@ -197,7 +197,7 @@ sequenceDiagram
     Guard->>Guard: Check WAF rules & block raw PHI (National ID / SSN / phone)
     Guard->>Guard: SHA-256 hash key -> check active, IP allowlist, scope, rate limit
     Guard->>API: Authorized Tenant Context
-    API->>API: Verify package is licensed & monthly quota remaining
+    API->>API: Verify package is licensed, refuse unusable readings (400), then check monthly quota
     API->>Worker: Execute ECG / Glycemic / X-Ray / Lab model pipeline
     Worker->>Worker: Compute risk_score, risk_tier, factor drivers & HL7 FHIR R4 bundle
     Worker->>Worker: Store the result and a keyed fingerprint of the input, never the input
@@ -269,7 +269,7 @@ flowchart LR
 - **Customer**: Startup building a mobile app for patients logging glucometer readings or connecting continuous glucose monitors (CGMs).
 - **Commercial Setup**: `client_type=app_developer`, `delivery_mode=hosted_cloud`, `commercial_model=rent_pay_per_call` (metered `$15 / 1,000` analyses).
 - **Workflow**:
-  1. App backend sends 24-hour glucose series (automatically normalizing `mmol/L` or `mg/dL`), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`.
+  1. App backend sends 24-hour glucose series (in `mmol/L` or `mg/dL`, named in `unit`), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`.
   2. Engine computes **Time-in-Range (TIR %)**, **Time-Below-Range (TBR %)**, **Time-Above-Range (TAR %)**, **Glycemic Variability (%CV)**, **Estimated GMI**, and flags dangerous nocturnal hypoglycemia dips that average HbA1c alone hides.
   3. App renders the explainable factor breakdown and clinician review alert to the care team.
 
@@ -306,12 +306,14 @@ Calls made with a sandbox key and staff sandbox runs use no quota and are never 
 | Method & Path | Required Scope | Purpose | Key Status Codes |
 | :--- | :--- | :--- | :--- |
 | `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |
-| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400`, `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429` |
+| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400` (also for [readings that cannot be used](#readings-what-is-accepted)), `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429`, `503` (also while the [analysis is paused](#pausing-the-analysis)) |
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
-| `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
-| `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
+| `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404`, `409` (no result) |
+| `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404`, `409` (no result) |
 | `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding. Send `signature_hex` from the license file to get the license details and the reason for a refusal; without it the answer is only `valid` | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
-| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400` (missing field or device cannot be registered), `401`, `403` (limit/quarantined/mismatch) |
+| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400` (missing field, device cannot be registered, or `offline_inferences_since_last_sync` is not a whole number from 0 to 10000000; nothing is changed), `401`, `403` (limit/quarantined/mismatch) |
+
+Until an analysis has the status `completed`, `risk_tier`, `risk_score` and `confidence_score` are `null` in every answer, also in the `inference.failed` webhook. The FHIR export and the feedback call then answer `409` with the `status`.
 
 ### What we store
 
@@ -321,6 +323,66 @@ We do not store the data you submit. For each analysis we keep the result (risk 
 - **Asynchronous jobs** cross our queue encrypted (AES-256-GCM) and are not written to the database. If a job ends as `failed`, submit it again: we have no copy to run it from.
 - **Do not put health data in `external_study_ref` or in feedback `notes`.** Those are stored as you send them.
 - **Keeping submitted data is optional.** If a client asks us in writing, staff set "Keep submitted data until" on the client, at most one year ahead. From then on we keep an encrypted copy of new submissions. It stops being readable on that date and the daily retention task deletes it. Clearing the date has the same effect. Copies inside database backups go when those backups are rotated out.
+
+### Readings: what is accepted
+
+A reading that cannot be used is refused. It is never replaced by a normal value.
+
+- **What counts as a number.** A JSON number, or text that holds one, such as `"72"`. `true`, `false`, empty text, `"nan"`, `NaN` and `Infinity` are not numbers. In a list, one bad item refuses the whole list, and the message gives its position.
+- **Limits.** Each reading has limits for what can be measured at all (table below). They are not normal ranges. Zero is accepted where it is possible, such as ST deviation or a score, and refused where it is not, such as a heart rate.
+- **Refused requests** get `400` with `detail` and `fields`, the names of the readings at fault. They use no quota, are not billed and nothing is stored. The answer and our logs never repeat the value. A body that contains `NaN` or `Infinity` is not valid JSON, so that `400` has only `detail`.
+- **Main readings.** At least one reading marked "main" is needed, otherwise the request is refused.
+- **Readings you leave out.** Leave out a reading that was not measured, or send `null`. The rules then use a reference value for the score, and the report says so: `clinical_report.readings_not_given` lists the names, the summary repeats them, and the FHIR report has them in its `conclusion` and in the extension `https://multition.com/fhir/StructureDefinition/readings-not-given`. Their `metrics` are `null` and no risk factor quotes them as measured. When nothing is missing, `readings_not_given` is absent.
+- **Readings that do not count.** A reading that was sent but is not used in the score is named in `clinical_report.readings_not_scored`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-not-scored`. On the hosted service these are a fasting glucose of 10.0 mmol/L or less when a glucose series is sent, the second form when both forms of a reading are sent, and readings of another package type. The edge appliance has more, see its README.
+- **Unknown names.** Fields with a name we do not know, such as a misspelled reading, are counted in `clinical_report.unknown_fields_count`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/unknown-fields-count`. Their names are not repeated. `unit`, `scan_type` and `modality` are known.
+- **Worked out values.** Without `heart_rate_bpm`, the rate is worked out from `rr_intervals_ms` and the summary says so. Without `rr_intervals_ms` and `irregular_rhythm`, the report says "rhythm not given" and does not call the rhythm normal. Without a glucose series, time in range, mean glucose and variability are `null`.
+- **Flags.** `irregular_rhythm` takes `true`, `false`, `1`, `0`, `"true"` or `"false"`. Anything else is refused.
+
+| Package type | Reading | Limits | Main |
+| :--- | :--- | :--- | :--- |
+| ECG | `heart_rate_bpm` | 10 to 400 BPM | yes |
+| ECG | `rr_intervals_ms` | list of 3 or more, each 200 to 10000 ms | yes |
+| ECG | `pr_interval_ms` | 20 to 1000 ms | |
+| ECG | `qrs_duration_ms` | 20 to 500 ms | |
+| ECG | `qtc_ms` | 100 to 1000 ms | |
+| ECG | `st_deviation_mm` | -30 to 30 mm | |
+| ECG | `irregular_rhythm` | true or false | |
+| Glycemic | `fasting_glucose_mmol` or `fasting_glucose_mgdl` | 0.1 to 150 mmol/L or 2 to 2700 mg/dL | yes |
+| Glycemic | `hba1c_pct` | 1 to 30 % | yes |
+| Glycemic | `glucose_readings_24h` or `glucose_readings` | list, see [glucose units](#always-send-the-unit-of-glucose-readings) | yes |
+| Glycemic | `resting_hr_bpm` | 10 to 400 BPM | |
+| Glycemic | `systolic_bp_mmhg` | 20 to 400 mmHg | |
+| Glycemic | `bmi` | 5 to 250 kg/m2 | |
+| X-ray | `cardiothoracic_ratio` | 0.1 to 1 | yes |
+| X-ray | `pulmonary_opacity_score`, `pleural_effusion_score`, `pneumothorax_score` | 0 to 1 | yes |
+| X-ray | `suspicious_nodule_mm` | 0 to 500 mm | |
+| X-ray | `image_quality_snr_db` | -50 to 150 dB | |
+| X-ray | `scan_type` | text; without it the report says "Scan (type not given)" | |
+| Lab, multimodal | `egfr_ml_min` | 0 to 300 mL/min/1.73m2 | yes |
+| Lab, multimodal | `crp_mg_l` | 0 to 1500 mg/L | yes |
+| Lab, multimodal | `spo2_pct` | 1 to 100 % | yes |
+| Lab, multimodal | `systolic_bp_mmhg` | 20 to 400 mmHg | yes |
+| Lab, multimodal | `ldl_mmol_l` | 0 to 50 mmol/L | |
+| Lab, multimodal | `hba1c_pct` | 1 to 30 % | |
+
+#### Always send the unit of glucose readings
+
+`unit` must be `mg/dL` or `mmol/L` (also `mgdl` and `mmol`; upper case and spaces do not matter). Any other value is refused. We do not guess: 32 is a severe low in mg/dL and a severe high in mmol/L.
+
+| `unit` | `glucose_readings_24h`, `glucose_readings` | `fasting_glucose_mmol` |
+| :--- | :--- | :--- |
+| `mg/dL` | every item is mg/dL, 2 to 2700 | over 30 is read as mg/dL. 30 or less is refused, because the field is named for mmol/L: use `fasting_glucose_mgdl` |
+| `mmol/L` | every item is mmol/L, 0.1 to 35. An item over 35 refuses the list | mmol/L, 0.1 to 150 |
+| not sent | always refused, and `fields` names `unit` | up to 35 is read as mmol/L. Above 35 is refused, and `fields` names `unit`: send it, or use `fasting_glucose_mgdl` |
+
+`fasting_glucose_mgdl` is always mg/dL and needs no unit.
+
+The edge appliance has the same table and gives the same refusals.
+
+#### What the rules do not judge
+
+- **High glucose.** The rules do not score how severe high glucose is. As an interim safeguard that no clinician has confirmed, glucose above range is never below the tier `elevated` (score 0.42 or more), its first factor is "Glucose Above Range (severity not scored)", and the first action is a prompt review by a clinician. Above range means a fasting value above 10.0 mmol/L, or a series with 25% or more of its readings above 10.0 mmol/L or with any reading of 13.9 mmol/L (250 mg/dL) or more. The 25% is the target in table 3 of Battelino T, et al. *Diabetes Care* 2019;42(8):1593-1603 ([doi:10.2337/dci19-0028](https://doi.org/10.2337/dci19-0028)). The single reading is the level at which the CDC tells people with diabetes to test for ketones ([About Diabetic Ketoacidosis](https://www.cdc.gov/diabetes/about/diabetic-ketoacidosis.html), May 15, 2024). The edge appliance does the same, with trained weights too.
+- **Dangerous values without a limit.** The rules have no limit for some dangerous values, such as a very low blood pressure, and the tier is then `low`. When no rule reacts, the report says "No Limit Reached in These Rules". That does not mean that the person is well.
 
 ### Example Request (`POST /api/v1/deployments/inference/`)
 
@@ -355,19 +417,19 @@ We do not store the data you submit. For each analysis we keep the result (risk 
   "modality": "glycemic_metabolic",
   "external_study_ref": "ENC-2026-0091",
   "risk_tier": "critical",
-  "risk_score": 0.94,
+  "risk_score": 0.98,
   "confidence_score": 0.9,
   "latency_ms": 2,
   "clinician_disposition": "pending",
   "clinical_report": {
-    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL.",
+    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL. Sent but not used in the score: fasting_glucose_mmol.",
     "primary_classification": "Hypoglycemia Alert Pattern",
     "metrics": {
       "time_in_range_pct": 55.6,
       "time_below_range_pct": 22.2,
       "time_above_range_pct": 22.2,
-      "estimated_gmi_pct": 6.66,
-      "glycemic_variability_cv_pct": 42.1
+      "estimated_gmi_pct": 6.67,
+      "glycemic_variability_cv_pct": 42.5
     },
     "risk_factors": [
       {
@@ -383,7 +445,8 @@ We do not store the data you submit. For each analysis we keep the result (risk 
         "direction": "risk_up"
       }
     ],
-    "uncertainty_interval": [0.88, 1.0],
+    "readings_not_scored": ["fasting_glucose_mmol"],
+    "uncertainty_interval": [0.92, 1.0],
     "recommended_clinical_actions": [
       "Review nocturnal and pre-prandial hypoglycemia safety protocol immediately.",
       "Correlate automated glycemic metrics with laboratory HbA1c and clinical medication history."
@@ -437,6 +500,16 @@ uv run python manage.py seed_multition --demo
 - **Live Clinical Analysis & HL7 FHIR R4 Sandbox**: `http://127.0.0.1:8000/workspace/deployments/sandbox/`
 - **Private Partner Integration Hub**: `http://127.0.0.1:8000/partner-portal/integrations/` (login as `partner@demo-hospital.org`, password printed by the seed command)
 
+### Monthly Invoices
+
+On the 1st at 04:00 (Nairobi time) every client is billed for the month before. Staff can do the same for all clients or for one on the billing page, or with `python manage.py generate_deployment_invoices --year 2026 --month 11`.
+
+- A month can be billed only when it is over. Calls count in the month in which they were accepted, in Nairobi time.
+- There is one invoice for a client and a period, not counting void ones, so a run can be repeated.
+- A client who left during the month is billed when they made calls in it, or when their contract end date is in it. A client record has no date of leaving. When neither is known, the client is not billed and is listed for staff to decide.
+- When one client fails, the others are still billed. The billing page names the client and the reason under "Last monthly run".
+- Demo data is the only exception for a running month. Its invoices carry a line that says "SAMPLE DATA, not a bill".
+
 ### Run Verification Tests
 ```bash
 uv run python manage.py test deployments api --verbosity=2
@@ -448,7 +521,19 @@ uv run python manage.py spectacular --validate --fail-on-warn --file NUL
 MULTITION_ENABLE_API_DOCS=false
 MULTITION_LICENSE_PRIVATE_KEY=<private key from generate_license_keys>
 CELERY_WEBHOOK_QUEUE=webhooks
+CLINICAL_ANALYSIS_ENABLED=false
 ```
+
+### Pausing the Analysis
+`CLINICAL_ANALYSIS_ENABLED` switches the hosted analysis of health readings. Without the setting it is on with `DJANGO_DEBUG=true` and off otherwise. Set it for the site and for the Celery workers, then restart both. Turn it on in production only when the clinical owner has approved the rules (HAZ-08 and HAZ-09 in the [PPB annex](regulatory/PPB_SAMD_READINESS_ANNEX.md)).
+
+While it is off:
+- A new request gets `503` with a plain message after the key check. No job is stored, and no quota or invoice changes.
+- A job that was already waiting fails without a result when a worker picks it up. It costs nothing, and its quota is given back.
+- The sandbox shows the message instead of a result, and the sample data has no analysed jobs.
+- Earlier results can still be read. The API answer has a `notice` and the report page a warning not to rely on them. The FHIR export has no such warning.
+
+**An edge appliance is not switched by this setting.** It runs at the client and does not ask Multition before it answers. Revoking its license or quarantining the device in the workspace is reported to online checks and heartbeats, but it does not stop an appliance that is already running, and `offline_grace_days` is not enforced there. An appliance stops answering when its license expires, which it checks at every request. A perpetual license never expires. Otherwise the client has to stop the program, or remove the license file and restart it.
 
 ### License Keys and Reissuing
 1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.

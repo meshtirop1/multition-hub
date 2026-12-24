@@ -503,6 +503,12 @@ SECURITY_ENFORCE_PRIVILEGED_MFA = os.environ.get(
     'SECURITY_ENFORCE_PRIVILEGED_MFA',
     'false' if DEBUG else 'true',
 ).lower() in {'1', 'true', 'yes', 'on'}
+# The hosted analysis of health readings. While it is off, no reading is analysed or stored. No clinician has
+# confirmed the rules yet, so without DEBUG somebody must turn it on.
+CLINICAL_ANALYSIS_ENABLED = os.environ.get(
+    'CLINICAL_ANALYSIS_ENABLED',
+    'true' if DEBUG else 'false',
+).lower() in {'1', 'true', 'yes', 'on'}
 SESSION_IDLE_TIMEOUT_SECONDS = int(os.environ.get('SESSION_IDLE_TIMEOUT_SECONDS', '1800'))
 LOGIN_MAX_ATTEMPTS = int(os.environ.get('LOGIN_MAX_ATTEMPTS', '5'))
 LOGIN_LOCKOUT_SECONDS = int(os.environ.get('LOGIN_LOCKOUT_SECONDS', '900'))

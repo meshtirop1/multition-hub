@@ -8,6 +8,7 @@ import hashlib
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.utils import timezone
 
 from deployments.licensing import LicenseSigningUnavailable
@@ -289,7 +290,7 @@ def seed_deployments_demo() -> dict[str, int]:
     )
 
     # Seed illustrative completed inference jobs across ECG, Blood Sugar, and Chest X-Ray
-    if not InferenceJob.objects.exists():
+    if settings.CLINICAL_ANALYSIS_ENABLED and not InferenceJob.objects.exists():
         sample_jobs = [
             (
                 hosp_dep,
@@ -301,7 +302,7 @@ def seed_deployments_demo() -> dict[str, int]:
                 app_dep,
                 packages['PKG-METABOLIC-CGM-01'],
                 'AFYA-CGM-2281',
-                {'fasting_glucose_mmol': 6.9, 'hba1c_pct': 7.4, 'glucose_readings_24h': [3.4, 3.8, 6.2, 11.4, 9.2, 7.6, 12.1, 8.4, 5.1], 'resting_hr_bpm': 91, 'systolic_bp_mmhg': 138},
+                {'unit': 'mmol/L', 'fasting_glucose_mmol': 6.9, 'hba1c_pct': 7.4, 'glucose_readings_24h': [3.4, 3.8, 6.2, 11.4, 9.2, 7.6, 12.1, 8.4, 5.1], 'resting_hr_bpm': 91, 'systolic_bp_mmhg': 138},
             ),
             (
                 hosp_dep,
@@ -325,7 +326,8 @@ def seed_deployments_demo() -> dict[str, int]:
     from deployments.billing import generate_deployment_invoice, mark_invoice_paid, resolve_billing_period
     from deployments.models import DeploymentInvoice
 
-    p_start, p_end = resolve_billing_period()
+    # The sample calls were made today, so the sample invoices are for the running month and say so.
+    p_start, p_end = resolve_billing_period(today.year, today.month)
     generate_deployment_invoice(
         hosp_dep,
         period_start=p_start,
@@ -333,6 +335,7 @@ def seed_deployments_demo() -> dict[str, int]:
         currency=DeploymentInvoice.Currency.USD,
         notes='Monthly hospital CardioAI + VisionAI + Lab Panel SaaS subscription.',
         enforce_sale_status=False,
+        open_month_sample=True,
     )
     generate_deployment_invoice(
         app_dep,
@@ -341,6 +344,7 @@ def seed_deployments_demo() -> dict[str, int]:
         currency=DeploymentInvoice.Currency.KES,
         notes='Metered diabetes app API usage + platform tier (KES billing).',
         enforce_sale_status=False,
+        open_month_sample=True,
     )
     oem_inv = generate_deployment_invoice(
         oem_dep,
@@ -349,6 +353,7 @@ def seed_deployments_demo() -> dict[str, int]:
         currency=DeploymentInvoice.Currency.USD,
         notes='Perpetual OEM embedded license purchase for portable ECG & X-ray hardware fleet.',
         enforce_sale_status=False,
+        open_month_sample=True,
     )
     if oem_inv.status != DeploymentInvoice.Status.PAID:
         mark_invoice_paid(

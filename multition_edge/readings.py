@@ -1,0 +1,411 @@
+"""
+Which readings each modality takes, and the only way the engines read them from a request.
+
+The hosted service uses deployments/readings.py and the edge appliance uses multition_edge/readings.py.
+The two files are the same, because the edge appliance runs without Django and is shipped alone. Change
+one, copy it over the other, and the test in deployments/tests_unreadable_readings.py stays green.
+
+Rules:
+  - A reading that was sent must be a finite number that can be measured at all. Otherwise the request is
+    refused with the name of the reading. It is never replaced, and the message never repeats the value.
+  - null, a missing name and an empty list mean "not given". The rules then use the reference value below,
+    and the report must name that reading (see Readings.not_given).
+  - A reading that was sent but does not count in the score is named in the report too. Fields with a name
+    we do not know are counted, and their names are never repeated.
+  - The unit of a glucose reading is never guessed from its size. The engines get mmol/L.
+  - Without any main reading there is nothing to analyse, so the request is refused.
+
+The limits below say what can be measured at all, with room to spare. They are not normal ranges and
+must not be used as clinical thresholds.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+MG_DL_PER_MMOL_L = 18.0182
+NOTE_FHIR_URLS = {
+    'readings_not_given': 'https://multition.com/fhir/StructureDefinition/readings-not-given',
+    'readings_not_scored': 'https://multition.com/fhir/StructureDefinition/readings-not-scored',
+    'unknown_fields_count': 'https://multition.com/fhir/StructureDefinition/unknown-fields-count',
+}
+
+
+class ReadingsRefused(ValueError):
+    """The request cannot be analysed. Holds the names of the readings at fault, never their values."""
+
+    def __init__(self, message: str, fields: tuple[str, ...]):
+        super().__init__(message)
+        self.fields = fields
+
+
+def finite_number(raw: Any) -> float | None:
+    """A number, or text holding one such as "72". True and False are not numbers."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        return None
+    if isinstance(raw, str) and '_' in raw:  # Python reads "7_2" as 72
+        return None
+    try:
+        value = float(raw)
+    except (ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+@dataclass(frozen=True)
+class Number:
+    """
+    One measured number. ``main`` marks a finding that both engines score. ``other_form_of`` names the
+    reading that this one is another way to send.
+    """
+
+    low: float
+    high: float
+    unit: str
+    reference: float | None = None
+    main: bool = False
+    other_form_of: str = ''
+
+    def read(self, name: str, raw: Any) -> tuple[Any, str]:
+        """Return (value, problem). The problem is empty when the value can be used."""
+        value = finite_number(raw)
+        if value is None or not self.low <= value <= self.high:
+            return None, f'{name} must be a number from {self.low:g} to {self.high:g}{self.unit and " " + self.unit}.'
+        return value, ''
+
+
+@dataclass(frozen=True)
+class NumberList:
+    """A list of measured numbers. One bad item refuses the list, because dropping it would hide it."""
+
+    low: float
+    high: float
+    unit: str
+    at_least: int = 1
+    main: bool = False
+    other_form_of: str = ''
+    reference: None = None
+
+    def read(self, name: str, raw: Any) -> tuple[Any, str]:
+        if not isinstance(raw, list):
+            return None, f'{name} must be a list of numbers.'
+        item_rule = Number(self.low, self.high, self.unit)
+        values = []
+        for position, item in enumerate(raw, start=1):
+            value, problem = item_rule.read(f'{name} item {position}', item)
+            if problem:
+                return None, problem
+            values.append(value)
+        if len(values) < self.at_least:
+            return None, f'{name} must hold at least {self.at_least} values.'
+        return values, ''
+
+
+@dataclass(frozen=True)
+class Flag:
+    """True or false, also as 1, 0, "true" or "false"."""
+
+    reference: bool = False
+    main: bool = False
+    other_form_of: str = ''
+
+    def read(self, name: str, raw: Any) -> tuple[Any, str]:
+        text = raw.strip().lower() if isinstance(raw, str) else raw
+        if isinstance(text, (bool, int, str)):
+            for value, forms in ((True, (1, 'true')), (False, (0, 'false'))):
+                if text in forms:
+                    return value, ''
+        return None, f'{name} must be true or false.'
+
+
+ECG_READINGS = {
+    'heart_rate_bpm': Number(10, 400, 'BPM', reference=72.0, main=True),
+    # The rhythm rules do not count an interval shorter than 200 ms (300 BPM), and need three.
+    'rr_intervals_ms': NumberList(200, 10000, 'ms', at_least=3, main=True),
+    'pr_interval_ms': Number(20, 1000, 'ms', reference=160.0),
+    'qrs_duration_ms': Number(20, 500, 'ms', reference=88.0),
+    'qtc_ms': Number(100, 1000, 'ms', reference=410.0),
+    'st_deviation_mm': Number(-30, 30, 'mm', reference=0.0),
+    'irregular_rhythm': Flag(),
+}
+
+GLYCEMIC_READINGS = {
+    'fasting_glucose_mmol': Number(0.1, 150, 'mmol/L', reference=5.6, main=True),
+    'fasting_glucose_mgdl': Number(2, 2700, 'mg/dL', main=True, other_form_of='fasting_glucose_mmol'),
+    'hba1c_pct': Number(1, 30, '%', reference=5.8, main=True),
+    'glucose_readings_24h': NumberList(0.1, 2700, 'mg/dL or mmol/L', main=True),
+    'glucose_readings': NumberList(0.1, 2700, 'mg/dL or mmol/L', main=True, other_form_of='glucose_readings_24h'),
+    'resting_hr_bpm': Number(10, 400, 'BPM', reference=74.0),
+    'systolic_bp_mmhg': Number(20, 400, 'mmHg', reference=122.0),
+    'bmi': Number(5, 250, 'kg/m2', reference=24.5),
+}
+
+# "unit" is the unit of the glucose readings. It is compared in lower case and without spaces.
+GLUCOSE_UNITS = {'mg/dl': 'mg/dL', 'mgdl': 'mg/dL', 'mmol/l': 'mmol/L', 'mmol': 'mmol/L'}
+GLUCOSE_SERIES = ('glucose_readings_24h', 'glucose_readings')
+
+# Rules that replace those above. None is for a request without a unit: see _glucose_in_mmol.
+GLYCEMIC_READINGS_BY_UNIT = {
+    None: {'fasting_glucose_mmol': Number(0.1, 2700, 'mg/dL or mmol/L')},
+    'mg/dL': {
+        'fasting_glucose_mmol': Number(2, 2700, 'mg/dL'),
+        **dict.fromkeys(GLUCOSE_SERIES, NumberList(2, 2700, 'mg/dL, the unit that was sent')),
+    },
+    'mmol/L': dict.fromkeys(GLUCOSE_SERIES, NumberList(0.1, 35, 'mmol/L, the unit that was sent')),
+}
+# Without a unit, a value above this in the field named for mmol/L is more likely to be mg/dL.
+FASTING_NO_UNIT_LIMIT = 35
+# With mg/dL, a value up to this in the field named for mmol/L is more likely to be mmol/L.
+FASTING_MMOL_NAME_LIMIT = 30
+
+# INTERIM LIMITS FOR HIGH GLUCOSE, NOT CONFIRMED BY A CLINICIAN (HAZ-08 in docs/regulatory/PPB_SAMD_READINESS_ANNEX.md).
+# Until a clinician decides, glucose above range is never below the tier "elevated". There is no finer grading.
+# Source: Battelino T, et al. Clinical targets for continuous glucose monitoring data interpretation. Diabetes Care
+# 2019;42(8):1593-1603, doi:10.2337/dci19-0028, table 3, adults with type 1 or type 2 diabetes: less than 25% of the
+# readings above 10.0 mmol/L. The table has no target for one fasting value, so that one uses the top of the range.
+GLUCOSE_HIGH = 10.0  # mmol/L
+GLUCOSE_HIGH_PERCENT = 25
+# One reading this high in a series is enough. The table allows up to 5% of them, which would hide one reading of 33
+# among many. Source: CDC, About Diabetic Ketoacidosis (page of May 15, 2024), https://www.cdc.gov/diabetes/about/
+# diabetic-ketoacidosis.html: people with diabetes should test for ketones at 250 mg/dL or above.
+GLUCOSE_VERY_HIGH = 250 / MG_DL_PER_MMOL_L  # 13.9 mmol/L
+ABOVE_RANGE_LOWEST_SCORE = 0.42  # where the tier "elevated" starts in both engines
+ABOVE_RANGE_TEXT = 'Glucose is above range, and these rules do not score how severe it is.'
+ABOVE_RANGE_ACTION = 'Glucose is above range: a clinician should review this person promptly.'
+
+# Shown when no rule reacts. The rules have no limit for many dangerous values, such as a very low blood
+# pressure, so no report may call the readings normal, within range or routine.
+NOTHING_REACHED = 'No Limit Reached in These Rules'
+
+IMAGING_READINGS = {
+    'cardiothoracic_ratio': Number(0.1, 1, '', reference=0.46, main=True),
+    'pulmonary_opacity_score': Number(0, 1, '', reference=0.12, main=True),
+    'pleural_effusion_score': Number(0, 1, '', reference=0.05, main=True),
+    'pneumothorax_score': Number(0, 1, '', reference=0.02, main=True),
+    'suspicious_nodule_mm': Number(0, 500, 'mm', reference=0.0),
+    'image_quality_snr_db': Number(-50, 150, 'dB', reference=26.0),
+}
+
+LAB_READINGS = {
+    'egfr_ml_min': Number(0, 300, 'mL/min/1.73m2', reference=92.0, main=True),
+    'ldl_mmol_l': Number(0, 50, 'mmol/L', reference=2.8),
+    'crp_mg_l': Number(0, 1500, 'mg/L', reference=2.2, main=True),
+    'hba1c_pct': Number(1, 30, '%', reference=5.6),
+    'spo2_pct': Number(1, 100, '%', reference=98.0, main=True),
+    'systolic_bp_mmhg': Number(20, 400, 'mmHg', reference=120.0, main=True),
+}
+
+READINGS = {
+    'ecg_biosignal': ECG_READINGS,
+    'glycemic_metabolic': GLYCEMIC_READINGS,
+    'chest_xray_dicom': IMAGING_READINGS,
+    'clinical_lab_panel': LAB_READINGS,
+    'multimodal_risk': LAB_READINGS,
+}
+READING_NAMES = tuple(dict.fromkeys(name for table in READINGS.values() for name in table))
+OTHER_FORMS = {name: rule.other_form_of for name, rule in GLYCEMIC_READINGS.items() if rule.other_form_of}
+# Known fields that hold no reading. "modality" is the DICOM kind of picture, such as CR.
+OTHER_FIELDS = frozenset({'unit', 'scan_type', 'modality'})
+
+
+@dataclass(frozen=True)
+class Readings:
+    """The readings of one request, with a reference value for each one that was not given."""
+
+    values: dict[str, Any]
+    not_given: tuple[str, ...]
+    sent: tuple[str, ...] = ()  # names as they were sent
+    unused: tuple[str, ...] = ()  # sent, but no engine can use them in this modality or next to the other form
+    unknown_fields: int = 0
+    rate_from_intervals: bool = False
+
+    def __getitem__(self, name: str) -> Any:
+        return self.values[name]
+
+    def given(self, name: str) -> bool:
+        return name not in self.not_given
+
+    def metric(self, name: str, value: Any) -> Any:
+        """``value`` for the report's metrics, or None when the reading behind it was not given."""
+        return value if self.given(name) else None
+
+    def measured(self, *parts: tuple[str, str]) -> str:
+        """The text of each part whose reading was given, so a reference value is never quoted as measured."""
+        return ', '.join(text for name, text in parts if self.given(name)) or 'Not given'
+
+    def high_fasting(self) -> bool:
+        return self.given('fasting_glucose_mmol') and self['fasting_glucose_mmol'] > GLUCOSE_HIGH
+
+    def high_glucose(self) -> str:
+        """What was measured above range, or an empty text. See the interim limits above."""
+        parts = []
+        series = self['glucose_readings_24h'] or []
+        if series:
+            percent = sum(item > GLUCOSE_HIGH for item in series) * 100 / len(series)
+            if percent >= GLUCOSE_HIGH_PERCENT or max(series) >= GLUCOSE_VERY_HIGH:
+                parts.append(f'{percent:.1f}% above {GLUCOSE_HIGH} mmol/L (max {max(series):.1f} mmol/L)')
+        if self.high_fasting():
+            parts.append(f'Fasting {self["fasting_glucose_mmol"]:.1f} mmol/L')
+        return ', '.join(parts)
+
+    def add_notes(self, report: dict[str, Any], not_scored: tuple[str, ...] = ()) -> dict[str, Any]:
+        """
+        Copy a report and say, there and in its summary, which readings were not given and which were sent but
+        did not count. ``not_scored`` names the readings of this modality that the engine's score does not use.
+        """
+        summary = report['summary']
+        if self.rate_from_intervals:
+            summary = f'{summary} heart_rate_bpm was worked out from rr_intervals_ms.'
+            if 'heart_rate_bpm' not in not_scored:
+                not_scored = tuple(name for name in not_scored if name != 'rr_intervals_ms')
+        ignored = [name for name in self.sent if name in self.unused or OTHER_FORMS.get(name, name) in not_scored]
+        notes = {
+            'readings_not_given': list(self.not_given),
+            'readings_not_scored': ignored,
+            'unknown_fields_count': self.unknown_fields,
+        }
+        report = {**report, **{key: value for key, value in notes.items() if value}}
+        return {**report, 'summary': f'{summary}{notes_text(report)}'}
+
+
+def above_range_factor(measured: str) -> dict[str, Any]:
+    return {
+        'factor': 'Glucose Above Range (severity not scored)',
+        'measured': measured,
+        'impact': 0.34,  # what lifts the 0.08 that every glycemic score starts with to ABOVE_RANGE_LOWEST_SCORE
+        'direction': 'risk_up',
+        'detail': ABOVE_RANGE_TEXT,
+    }
+
+
+def nothing_reached_factor(measured: str) -> dict[str, Any]:
+    return {
+        'factor': NOTHING_REACHED,
+        'measured': measured,
+        'impact': 0.02,
+        'direction': 'neutral',
+        'detail': 'These rules have no limit for many dangerous values, so this does not mean that the person is well.',
+    }
+
+
+def notes_text(report: dict[str, Any]) -> str:
+    """The sentences that follow a summary, or nothing when every reading was given and scored."""
+    text = ''
+    if names := report.get('readings_not_given'):
+        text += f' Not given, so a reference value was used: {", ".join(names)}.'
+    if names := report.get('readings_not_scored'):
+        text += f' Sent but not used in the score: {", ".join(names)}.'
+    if count := report.get('unknown_fields_count'):
+        text += ' 1 field with an unknown name was' if count == 1 else f' {count} fields with unknown names were'
+        text += ' ignored.'
+    return text
+
+
+def note_extensions(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same notes as FHIR extensions, as a list to add."""
+    extensions = []
+    for key, url in NOTE_FHIR_URLS.items():
+        if value := report.get(key):
+            content = {'valueInteger': value} if isinstance(value, int) else {'valueString': ', '.join(value)}
+            extensions.append({'url': url, **content})
+    return extensions
+
+
+def read_readings(modality: str, payload: dict[str, Any]) -> Readings:
+    """Read every reading of a modality, or raise ReadingsRefused naming each one that cannot be used."""
+    table = READINGS[modality]
+    values: dict[str, Any] = {}
+    problems: dict[str, str] = {}
+    unit = None
+    if modality == 'glycemic_metabolic':
+        unit, problem = _glucose_unit(payload.get('unit'))
+        if problem:
+            problems['unit'] = problem
+    unit_rules = GLYCEMIC_READINGS_BY_UNIT[unit] if modality == 'glycemic_metabolic' else {}
+    for name, rule in table.items():
+        raw = payload.get(name)
+        if raw is None or (isinstance(rule, NumberList) and raw == []):
+            continue
+        value, problem = unit_rules.get(name, rule).read(name, raw)
+        if problem:
+            problems[name] = problem
+        else:
+            values[name] = value
+    if modality == 'glycemic_metabolic':
+        _glucose_in_mmol(values, problems, unit)
+    if modality == 'chest_xray_dicom' and not isinstance(payload.get('scan_type'), (str, type(None))):
+        problems['scan_type'] = 'scan_type must be text.'
+    if problems:
+        raise ReadingsRefused(
+            f'{" ".join(problems.values())} Leave out a reading that was not measured.', tuple(problems)
+        )
+    main = tuple(name for name, rule in table.items() if rule.main)
+    if not any(name in values for name in main):
+        raise ReadingsRefused(f'There is no reading to analyse. Send at least one of: {", ".join(main)}.', main)
+
+    unused = {name for name in READING_NAMES if name not in table}
+    if 'fasting_glucose_mgdl' in values:
+        if 'fasting_glucose_mmol' in values:
+            unused.add('fasting_glucose_mgdl')
+        values.setdefault('fasting_glucose_mmol', values['fasting_glucose_mgdl'] / MG_DL_PER_MMOL_L)
+    if 'glucose_readings' in values:
+        if 'glucose_readings_24h' in values:
+            unused.add('glucose_readings_24h')
+        values['glucose_readings_24h'] = values['glucose_readings']
+    rate_from_intervals = 'rr_intervals_ms' in values and 'heart_rate_bpm' not in values
+    if rate_from_intervals:
+        intervals = values['rr_intervals_ms']
+        values['heart_rate_bpm'] = round(60000.0 / (sum(intervals) / len(intervals)), 1)
+
+    not_given = tuple(name for name, rule in table.items() if name not in values and not rule.other_form_of)
+    return Readings(
+        values={**{name: rule.reference for name, rule in table.items()}, **values},
+        not_given=not_given,
+        sent=tuple(name for name in dict.fromkeys((*table, *READING_NAMES)) if payload.get(name) not in (None, [])),
+        unused=tuple(unused),
+        # Counted only: an unknown name is free text from outside and could hold anything.
+        unknown_fields=sum(
+            1 for name, raw in payload.items() if raw is not None and name not in READING_NAMES and name not in OTHER_FIELDS
+        ),
+        rate_from_intervals=rate_from_intervals,
+    )
+
+
+def scan_label(payload: dict[str, Any]) -> tuple[str | None, str]:
+    """(scan type as sent, name to use in the report). An unknown type is not called a chest X-ray."""
+    given = (payload.get('scan_type') or '').strip() or None
+    return given, given or 'Scan (type not given)'
+
+
+def _glucose_unit(raw: Any) -> tuple[str | None, str]:
+    """Return (unit, problem). The unit is None when it was not sent."""
+    if raw is None:
+        return None, ''
+    unit = GLUCOSE_UNITS.get(''.join(raw.lower().split())) if isinstance(raw, str) else None
+    return unit, '' if unit else 'unit must be mg/dL or mmol/L.'
+
+
+def _glucose_in_mmol(values: dict[str, Any], problems: dict[str, str], unit: str | None) -> None:
+    """Turn the glucose readings into mmol/L, or add a problem when their unit is not certain."""
+    if unit == 'mg/dL' and 'fasting_glucose_mmol' in values:
+        if values['fasting_glucose_mmol'] <= FASTING_MMOL_NAME_LIMIT:
+            problems['fasting_glucose_mmol'] = (
+                'fasting_glucose_mmol is named for mmol/L but unit says mg/dL. '
+                f'For a value of {FASTING_MMOL_NAME_LIMIT} mg/dL or less, use fasting_glucose_mgdl.'
+            )
+        values['fasting_glucose_mmol'] /= MG_DL_PER_MMOL_L
+
+    if unit is None and 'unit' not in problems:
+        if any(name in values or name in problems for name in GLUCOSE_SERIES):
+            problems['unit'] = 'Send unit as mg/dL or mmol/L with a list of glucose readings.'
+        elif values.get('fasting_glucose_mmol', 0) > FASTING_NO_UNIT_LIMIT:
+            problems['unit'] = (
+                f'Send unit as mg/dL or mmol/L with a fasting_glucose_mmol above {FASTING_NO_UNIT_LIMIT}, '
+                'or use fasting_glucose_mgdl.'
+            )
+    if unit == 'mg/dL':
+        for name in GLUCOSE_SERIES:
+            if name in values:
+                values[name] = [item / MG_DL_PER_MMOL_L for item in values[name]]

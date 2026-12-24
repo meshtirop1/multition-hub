@@ -15,16 +15,19 @@
         Latency: {{ job.latency_ms }} ms
       </p>
     </section>
-    <span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">
-      {{ job.risk_tier|upper }} RISK ({{ job.risk_score|floatformat:2 }})
-    </span>
+    {% include "deployments/_risk_badge.html" %}
     {% if job.is_demonstration %}<span class="badge badge-warning">Demonstration</span>{% endif %}
   </section>
+  {% if notice %}<p class="card" role="alert"><strong>{{ notice }}</strong></p>{% endif %}
 
   <section class="split-2">
     <section class="card">
       <h2 style="margin-top: 0;">Structured Clinical Findings &amp; Risk Factors</h2>
-      <p class="text-small">{{ job.labelled_report.summary }}</p>
+      {% if job.has_result %}
+        <p class="text-small">{{ job.labelled_report.summary }}</p>
+      {% else %}
+        <p class="text-small">This analysis has no result, so there is no risk to show. {{ job.error_message }}</p>
+      {% endif %}
 
       {% for f in job.clinical_report.risk_factors %}
         <section style="padding: 0.65rem 0.85rem; border-left: 3px solid {% if f.direction == 'risk_up' %}#D9534F{% elif f.direction == 'quality_warn' %}#E67E22{% else %}#159A9C{% endif %}; background: #F8F9FA; margin-bottom: 0.55rem; border-radius: 0 8px 8px 0;">
@@ -38,7 +41,7 @@
 
       <h3 style="font-size: 0.95rem; margin: 1.15rem 0 0.45rem;">Clinician-in-the-Loop Disposition</h3>
       <p class="text-small">
-        Status: <span class="badge badge-info">{{ job.get_clinician_disposition_display }}</span>
+        Status: <span class="badge badge-info">{% if job.has_result %}{{ job.get_clinician_disposition_display }}{% else %}Nothing to review{% endif %}</span>
         {% if job.reviewed_by_label %} &middot; Reviewed by {{ job.reviewed_by_label }} ({{ job.reviewed_at|date:"Y-m-d H:i" }}){% endif %}
       </p>
       {% if job.clinician_notes %}

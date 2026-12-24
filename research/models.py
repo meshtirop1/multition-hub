@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from divisions.visibility import DivisionRecordQuerySet, in_public_division
+from research import release_rules
 from research.doi import is_invented
 
 
@@ -312,6 +313,16 @@ class ModelVersion(models.Model):
     def __str__(self):
         return f'{self.model_id} v{self.version}'
 
+    def clean(self):
+        super().clean()
+        if release_rules.is_newly_approved(self):
+            raise ValidationError({'release_state': release_rules.APPROVE_ON_ITS_PAGE})
+        release_rules.check_before_saving(self)
+
+    def save(self, *args, **kwargs):
+        release_rules.check_before_saving(self, kwargs.get('update_fields'))
+        super().save(*args, **kwargs)
+
     def get_absolute_url(self):
         return reverse('research:model_detail', kwargs={'pk': self.pk})
 
@@ -339,6 +350,8 @@ class ModelVersion(models.Model):
         return blockers
 
     def approve_for_release(self, approver) -> None:
+        """The only way to an approved version. Nobody approves their own work, see ``research.release_rules``."""
+        release_rules.refuse_own_work(self, approver)
         blockers = self.approval_blockers()
         if blockers:
             raise ValidationError(' '.join(blockers))

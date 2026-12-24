@@ -246,11 +246,9 @@
                   <section class="text-muted">{{ job.package.code }} &middot; {{ job.latency_ms }} ms</section>
                 </td>
                 <td>
-                  <span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">
-                    {{ job.risk_tier|upper }} ({{ job.risk_score|floatformat:2 }})
-                  </span>
+                  {% include "deployments/_risk_badge.html" %}
                 </td>
-                <td class="text-xs">{{ job.get_clinician_disposition_display }}</td>
+                <td class="text-xs">{% if job.has_result %}{{ job.get_clinician_disposition_display }}{% else %}-{% endif %}</td>
                 <td><a href="{% url 'deployments:report_detail' pk=job.pk %}" class="btn btn-outline btn-sm">Report</a></td>
               </tr>
             {% empty %}

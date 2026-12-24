@@ -24,7 +24,12 @@ from django.views.decorators.http import require_POST
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import enforce_workspace_permission, require_workspace_permission
-from deployments.engine import UnsupportedModalityError, validate_modality
+from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
+    OLD_RESULT_NOTICE,
+    UnsupportedModalityError,
+    validate_modality,
+)
 from deployments.forms import (
     ClientDeploymentForm,
     IssueApiKeyForm,
@@ -45,6 +50,7 @@ from deployments.models import (
     ModelPackage,
     RegisteredEdgeDevice,
 )
+from deployments.readings import ReadingsRefused, read_readings
 from deployments.tasks import execute_inference_job
 
 DEPLOYMENTS_PER_PAGE = 20
@@ -117,6 +123,10 @@ SANDBOX_PRESETS = {
         },
     },
 }
+
+
+def _refuse_json_constant(name: str):
+    raise ValueError('NaN and Infinity are not valid JSON.')
 
 
 @require_workspace_permission('can_access_research')
@@ -403,7 +413,10 @@ def inference_sandbox_view(request):
     selected_client = clients.first()
 
     response_status = 200
-    if request.method == 'POST':
+    paused = '' if settings.CLINICAL_ANALYSIS_ENABLED else ANALYSIS_PAUSED_MESSAGE
+    if request.method == 'POST' and paused:
+        response_status = 503
+    elif request.method == 'POST':
         package_id = request.POST.get('package_id')
         client_id = request.POST.get('client_id')
         external_ref = (request.POST.get('external_study_ref') or 'SANDBOX-DEMO-001').strip()[:120]
@@ -435,9 +448,13 @@ def inference_sandbox_view(request):
                 response_status = 400
             else:
                 try:
-                    parsed_payload = json.loads(payload_text)
+                    parsed_payload = json.loads(payload_text, parse_constant=_refuse_json_constant)
                     if not isinstance(parsed_payload, dict):
                         raise ValueError('Payload must be a JSON object.')
+                    read_readings(selected_package.modality, parsed_payload)
+                except ReadingsRefused as exc:
+                    messages.error(request, str(exc))
+                    response_status = 400
                 except (ValueError, RecursionError):
                     # Messages are kept in the session, so never repeat what was submitted.
                     messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
@@ -469,6 +486,7 @@ def inference_sandbox_view(request):
             'payload_text': payload_text,
             'job': job if report else None,
             'report': report,
+            'paused': paused,
             'fhir_pretty': json.dumps(fhir, indent=2) if fhir else '',
         },
         status=response_status,
@@ -516,45 +534,72 @@ def inference_report_detail_view(request, pk):
             'fhir_pretty': json.dumps(job.labelled_fhir, indent=2),
             'input_pretty': input_pretty,
             'input_note': input_note,
+            'notice': OLD_RESULT_NOTICE if job.has_result and not settings.CLINICAL_ANALYSIS_ENABLED else '',
         },
     )
+
+
+def _month_from_form(request) -> tuple[int | None, int | None]:
+    """The chosen month ("2026-11"), or nothing for the last month that is over."""
+    from deployments.billing import BillingRefused
+
+    value = request.POST.get('month', '').strip()
+    if not value:
+        return None, None
+    year, _, month = value.partition('-')
+    if not (year.isdecimal() and month.isdecimal()):
+        raise BillingRefused('Choose a month from the list.')
+    return int(year), int(month)
+
+
+def _bill_all_clients(request, currency) -> None:
+    from deployments.monthly_billing import run_monthly_billing
+
+    year, month = _month_from_form(request)
+    run = run_monthly_billing(year=year, month=month, currency=currency, created_by=request.user, request=request)
+    messages.success(
+        request,
+        f'{run.month}: {len(run.created)} new invoice(s), {len(run.already_made)} made before. '
+        'Paying clients with no package for sale were skipped.',
+    )
+    if run.failed:
+        messages.error(request, f'{len(run.failed)} client(s) could not be billed. See "Last monthly run" for the reasons.')
 
 
 @require_workspace_permission('can_access_research')
 def billing_hub_view(request):
     """Automated hospital, app, and OEM billing ledger with monthly invoice generation and settlement."""
-    from deployments.billing import (
-        PackageNotForSale,
-        generate_deployment_invoice,
-        generate_monthly_invoices_for_all_active,
-    )
+    from deployments.billing import BillingRefused, bill_client, resolve_billing_period
     from deployments.models import DeploymentInvoice
+    from deployments.monthly_billing import last_run, missing_calls, months_to_choose
 
     if request.method == 'POST':
         action = request.POST.get('action')
         currency = request.POST.get('currency') or DeploymentInvoice.Currency.USD
-        if action == 'generate_all':
-            invoices = generate_monthly_invoices_for_all_active(currency=currency, created_by=request.user)
-            messages.success(
-                request,
-                f'Generated or verified {len(invoices)} active client invoice(s) in {currency}. '
-                'Paying clients with no package for sale were skipped.',
-            )
-            return redirect('deployments:billing_hub')
-        if action == 'generate_single':
-            client_id = request.POST.get('client_id')
-            dep = get_object_or_404(ClientDeployment, pk=client_id)
-            try:
-                inv = generate_deployment_invoice(dep, currency=currency, created_by=request.user)
-            except PackageNotForSale as exc:
-                messages.error(request, str(exc))
-                return redirect('deployments:billing_hub')
-            messages.success(request, f'Invoice {inv.invoice_number} ready for {dep.organization_name}.')
-            return redirect('deployments:invoice_detail', pk=inv.pk)
+        try:
+            if action == 'generate_all':
+                _bill_all_clients(request, currency)
+            elif action == 'generate_single':
+                dep = get_object_or_404(ClientDeployment, pk=request.POST.get('client_id'))
+                start, end = resolve_billing_period(*_month_from_form(request))
+                billed = bill_client(
+                    dep, period_start=start, period_end=end, currency=currency, created_by=request.user
+                )
+                inv = billed.invoice
+                if missing := missing_calls(billed):
+                    messages.warning(request, missing)
+                messages.success(request, f'Invoice {inv.invoice_number} for {start:%B %Y} ready for {dep.organization_name}.')
+                return redirect('deployments:invoice_detail', pk=inv.pk)
+        except BillingRefused as exc:
+            messages.error(request, str(exc))
+        return redirect('deployments:billing_hub')
 
     invoices_qs = DeploymentInvoice.objects.select_related('deployment').order_by('-issued_at', '-created_at', 'pk')
     invoices_page = Paginator(invoices_qs, INVOICES_PER_PAGE).get_page(request.GET.get('page'))
-    clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE).only('id', 'client_code')
+    # Clients who left are listed too: their last month is billed after they are gone.
+    clients = ClientDeployment.objects.exclude(status=ClientDeployment.Status.PENDING_REVIEW).only(
+        'id', 'client_code', 'status'
+    ).order_by('client_code')
     open_statuses = [DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]
     invoice_stats = DeploymentInvoice.objects.aggregate(
         total_invoices=Count('pk'),
@@ -572,6 +617,8 @@ def billing_hub_view(request):
             'page_obj': invoices_page,
             'clients': clients,
             'stats': invoice_stats,
+            'months': months_to_choose(),
+            'last_run': last_run(),
         },
     )
 

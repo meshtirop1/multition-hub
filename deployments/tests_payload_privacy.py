@@ -47,7 +47,10 @@ SUBMISSIONS = {
         ['137.4', '137 BPM', '493.7', '494 ms', '1.37', '+1.4 mm', '437.31', '611.17'],
     ),
     'glycemic_metabolic': (
-        {'fasting_glucose_mmol': 9.137, 'hba1c_pct': 8.73, 'glucose_readings_24h': [3.171, 14.931, 17.313], 'bmi': 33.71},
+        {
+            'unit': 'mmol/L', 'fasting_glucose_mmol': 9.137, 'hba1c_pct': 8.73,
+            'glucose_readings_24h': [3.171, 14.931, 17.313], 'bmi': 33.71,
+        },
         ['9.137', '9.14', '8.73', '8.7%', '3.171', '14.931', '17.313', '11.8 mmol', 'TIR ', '33.71', '33.7 kg'],
     ),
     'chest_xray_dicom': (
@@ -77,6 +80,7 @@ def database_text() -> str:
     return without_times('\n'.join(parts))
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class PayloadPrivacyTestCase(TestCase):
     def setUp(self):
         cache.clear()
@@ -233,7 +237,7 @@ class NoPayloadStoredTests(PayloadPrivacyTestCase):
         def explode(**kwargs):
             raise ValueError(f'could not read {kwargs["payload"]}')
 
-        payload = {'note': 'ZEBRA-FAIL'}
+        payload = {'note': 'ZEBRA-FAIL', 'heart_rate_bpm': 72}
         with (
             mock.patch('deployments.tasks.run_model_analysis', side_effect=explode),
             self.assertLogs('deployments.tasks', 'ERROR') as logs,
@@ -428,6 +432,7 @@ class RetentionOptInTests(PayloadPrivacyTestCase):
         self.assertNotContains(page, 'enc:v1:')
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class NoStoredPayloadsMigrationTests(TransactionTestCase):
     """Runs the real migration over rows as they looked before it."""
 
