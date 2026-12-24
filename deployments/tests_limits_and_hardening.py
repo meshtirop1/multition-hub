@@ -405,12 +405,12 @@ class DeploymentsQueriesAndPaginationTests(TestCase):
                 status=InferenceJob.Status.COMPLETED,
                 billable_units=1,
             )
-        for _ in range(with_invoices):
+        for number in range(with_invoices):
             inv_n = self._next()
             inv = DeploymentInvoice.objects.create(
                 deployment=dep,
-                billing_period_start=date(2026, 1, 1),
-                billing_period_end=date(2026, 1, 31),
+                billing_period_start=date(2026 - number, 1, 1),
+                billing_period_end=date(2026 - number, 1, 31),
                 total_usd=Decimal('100.00'),
                 total_currency_amount=Decimal('100.00'),
             )
