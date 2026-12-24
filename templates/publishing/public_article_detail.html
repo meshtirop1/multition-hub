@@ -122,13 +122,8 @@
           <h2 class="mt-heading">About this article</h2>
           <dl class="mt-pub-dl">
             <dt>Journal</dt>
-<<<<<<< HEAD
-            <dd><a href="{% url 'publishing:journal_detail' slug=publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
-            <dt>Article Type</dt>
-=======
             <dd><a href="{% url 'publishing:journal_detail' slug=publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
             <dt>Kind of article</dt>
->>>>>>> feature/launch-pages
             <dd>{{ manuscript.article_type }}</dd>
             <dt>Article number</dt>
             <dd>{{ publication.article_number }} (Vol. {{ publication.volume }}, Issue {{ publication.issue }}{% if publication.page_range %}, pp. {{ publication.page_range }}{% endif %})</dd>
