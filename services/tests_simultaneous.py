@@ -10,7 +10,9 @@ from django.test import TransactionTestCase, skipUnlessDBFeature
 
 from accounts.models import User
 from divisions.migrations._seed import SEEDED, ensure_division
-from services import invoicing, projects, quotes, requests
+from multition.testing import grant
+from services import colleagues, invoicing, projects, quotes, requests
+from services.access_rules import CLIENT_OWNER
 from services.models import Deliverable, Engagement, Quote, ServiceInvoice, ServiceRequest
 from services.states import StepRefused
 from services.testing import World, request_details
@@ -94,6 +96,13 @@ class SimultaneousTests(World, TransactionTestCase):
         ]
         self.assertEqual(self.together(*steps), ['done', 'refused'])
         self.assertEqual(User.objects.filter(email='ann@client.example').count(), 1)
+
+    def test_two_owners_leave_and_one_stays(self):
+        grant(self.other_owner, CLIENT_OWNER, self.client_org)
+        self.assertEqual(self.together(
+            lambda: colleagues.leave(self.client_org, by=User.objects.get(pk=self.owner.pk)),
+            lambda: colleagues.leave(self.client_org, by=User.objects.get(pk=self.other_owner.pk)),
+        ), ['done', 'refused'])
 
     def test_a_bank_payment_is_recorded_once(self):
         invoice = projects.accept_delivery(self.delivered(), by=self.owner)

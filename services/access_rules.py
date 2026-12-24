@@ -31,7 +31,7 @@ SEE_MONEY = 'services.see_money'
 MANAGE_INVOICES = 'services.manage_invoices'
 MANAGE_OFFERINGS = 'services.manage_offerings'
 GRANT_ROLES = 'services.grant_roles'
-# No role holds this one, so only a superuser can appoint finance officers and client users by hand.
+# No role holds this one, so only a superuser can appoint finance officers and client owners by hand.
 APPOINT = 'services.appoint'
 
 # The client's side.
@@ -39,6 +39,7 @@ OPEN_SPACE = 'services.open_space'
 TAKE_PART = 'services.take_part'
 DECIDE = 'services.decide'
 CLIENT_MONEY = 'services.client_money'
+GRANT_REVIEWER = 'services.grant_client_reviewer'
 
 CLIENT_ACTIONS = {OPEN_SPACE, TAKE_PART, DECIDE, CLIENT_MONEY}
 
@@ -149,11 +150,12 @@ def register() -> None:
         MANAGE_INVOICES: 'Record bank payments and cancel invoices.',
         MANAGE_OFFERINGS: 'Add, change and switch off the services a division sells.',
         GRANT_ROLES: 'Grant the roles for the services of a division.',
-        APPOINT: 'Appoint finance officers for services, and more users of a client.',
+        APPOINT: 'Appoint finance officers for services, and more owners of a client.',
         OPEN_SPACE: 'Client: open the requests and projects of the own organization.',
         TAKE_PART: 'Client: send messages and files.',
         DECIDE: 'Client: ask for work, accept quotes, and accept or return deliveries.',
         CLIENT_MONEY: 'Client: see quotes and invoices, and pay.',
+        GRANT_REVIEWER: 'Client: add and remove the reviewers of the own organization.',
     })
 
     staff = {OPEN_WORK, HANDLE_REQUEST, WRITE_QUOTE, SEE_MONEY, WORK_ON_PROJECT, RUN_PROJECT}
@@ -187,9 +189,11 @@ def register() -> None:
     register_role(
         CLIENT_OWNER,
         name='Client owner',
-        description='Decides for a client: asks for work, accepts quotes and deliveries, and pays invoices.',
+        description=(
+            'Decides for a client: asks for work, accepts quotes and deliveries, pays invoices, and adds reviewers.'
+        ),
         places=('client',),
-        actions=CLIENT_ACTIONS,
+        actions=CLIENT_ACTIONS | {GRANT_REVIEWER},
         grant_action=APPOINT,
     )
     register_role(
@@ -198,7 +202,7 @@ def register() -> None:
         description='Follows the projects of a client and sends messages and files. Sees no prices.',
         places=('client',),
         actions={OPEN_SPACE, TAKE_PART},
-        grant_action=APPOINT,
+        grant_action=GRANT_REVIEWER,
     )
 
 

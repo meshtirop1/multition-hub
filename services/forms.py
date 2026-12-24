@@ -367,6 +367,15 @@ class BankPaymentForm(forms.Form):
 # ------------------------------------------------------------------------------ the client's side
 
 
+class ColleagueForm(forms.Form):
+    email = forms.EmailField(label='Email of your colleague', max_length=254)
+    full_name = forms.CharField(label='Full name', max_length=120)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _style(self)
+
+
 class AcceptQuoteForm(forms.Form):
     full_name = forms.CharField(label='Your full name', max_length=150)
     agree = forms.BooleanField(label='I accept the price, the milestones and the terms, and I may do so for my organization.')

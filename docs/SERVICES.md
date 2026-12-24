@@ -58,13 +58,14 @@ Each record moves only along these lines. `services/states.py` holds the chart, 
 | Service coordinator `service-coordinator` | division | Take and decline requests, write quotes, run projects, see money |
 | Finance officer for services `service-finance` | division, group | Approve quotes, see money, record bank payments, cancel invoices. No messages, no files, no contact details |
 | Project member `project-member` | one project | Deliver, write messages, share files. No prices |
-| Client owner `client-owner` | one client | Ask for work, accept quotes and deliveries, pay, write messages, share files |
+| Client owner `client-owner` | one client | Ask for work, accept quotes and deliveries, pay, write messages, share files, add and remove reviewers |
 | Client reviewer `client-reviewer` | one client | Read the projects, write messages, share files. No prices |
 
 - Nobody approves a quote they wrote or submitted, not even a superuser. Everybody who changed the draft counts as a writer.
 - Somebody who belongs to a client has no staff rights over the work of that client.
 - Being a superuser never opens the client pages. Only a client role does.
-- Finance officers and further client users are appointed by a superuser in the admin under **Accounts, Role grants**. The first client owner is appointed when a coordinator opens the client space.
+- Finance officers and further client owners are appointed by a superuser in the admin under **Accounts, Role grants**. The first client owner is appointed when a coordinator opens the client space.
+- An owner adds and removes the reviewers of their own client on the page **Colleagues**: at most 25 people, and 10 invitations an hour. Accounts of staff and of the other portals are refused, without a reason. The last owner cannot give up the role.
 - Project members are added on the page of the request.
 - A record of somebody else answers "not found", and the attempt is recorded.
 
