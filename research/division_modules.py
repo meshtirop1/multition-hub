@@ -9,4 +9,9 @@ def divisions_with_studies():
 
 
 def register():
-    register_module('research', published_division_ids=divisions_with_studies, watches=[ResearchStudy])
+    register_module(
+        'research',
+        published_division_ids=divisions_with_studies,
+        watches=[ResearchStudy],
+        view='research.division_views.studies',
+    )

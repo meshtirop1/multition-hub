@@ -113,6 +113,14 @@ def module_url(division: Division, module: str) -> str:
     return reverse('divisions:module', kwargs={'division': division.slug, 'module': module})
 
 
+def published_module_url(slug: str, module: str) -> str:
+    """Address of a module page that has something to show, or an empty string."""
+    division = live_division(slug)
+    if division is None or Module(module) not in visible_modules(division):
+        return ''
+    return module_url(division, module)
+
+
 def division_menu(division: Division) -> list[dict]:
     """Menu entries (``key``, ``label``, ``url``) for the visible modules."""
     return [

@@ -10,6 +10,9 @@ from django.urls import reverse
 from django.utils.safestring import mark_safe
 
 
+INDEXABLE = 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
+
+
 def safe_jsonld(payload: dict[str, Any] | list[dict[str, Any]]) -> str:
     """Serialize Schema.org JSON-LD safely for embedding inside <script type='application/ld+json'>."""
     raw = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
@@ -110,11 +113,7 @@ def build_base_seo(request, site_dict: dict[str, Any]) -> dict[str, Any]:
         ],
     }
 
-    robots_value = (
-        'noindex, follow'
-        if request.GET
-        else 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
-    )
+    robots_value = 'noindex, follow' if request.GET else INDEXABLE
 
     return {
         'canonical_url': canonical_url(request),
@@ -272,7 +271,7 @@ def build_job_posting_schema(request, role) -> dict[str, Any]:
     return schema
 
 
-def build_item_list_schema(request, name: str, items: list[tuple[str, str]]) -> dict[str, Any]:
+def build_item_list_schema(request, name: str, items: list[tuple[str, str]], *, start: int = 1) -> dict[str, Any]:
     return {
         '@context': 'https://schema.org',
         '@type': 'ItemList',
@@ -284,7 +283,7 @@ def build_item_list_schema(request, name: str, items: list[tuple[str, str]]) -> 
                 'name': label,
                 'url': absolute_url(request, url),
             }
-            for idx, (label, url) in enumerate(items, start=1)
+            for idx, (label, url) in enumerate(items, start=start)
         ],
     }
 

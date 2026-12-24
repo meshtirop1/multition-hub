@@ -13,5 +13,15 @@ def divisions_with_news():
 
 
 def register():
-    register_module('products', published_division_ids=divisions_with_products, watches=[Product])
-    register_module('news', published_division_ids=divisions_with_news, watches=[NewsArticle])
+    register_module(
+        'products',
+        published_division_ids=divisions_with_products,
+        watches=[Product],
+        view='website.division_views.products',
+    )
+    register_module(
+        'news',
+        published_division_ids=divisions_with_news,
+        watches=[NewsArticle],
+        view='website.division_views.news',
+    )

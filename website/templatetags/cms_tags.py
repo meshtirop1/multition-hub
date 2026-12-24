@@ -66,8 +66,10 @@ def _render_table(lines: list[str], site_dict: dict | None = None) -> str:
         tds = ''.join(f'<td>{_format_inline(c, site_dict)}</td>' for c in row)
         tbody_parts.append(f'<tr>{tds}</tr>')
     tbody_html = ''.join(tbody_parts)
+    label = escape(f"Table: {', '.join(header)}")
     return (
-        '<figure class="table-wrap">'
+        # Wide tables scroll inside this box, so it has a name and can be reached with the keyboard.
+        f'<figure class="table-wrap" role="region" tabindex="0" aria-label="{label}">'
         '<table class="data-table">'
         f'<thead><tr>{thead_html}</tr></thead>'
         f'<tbody>{tbody_html}</tbody>'

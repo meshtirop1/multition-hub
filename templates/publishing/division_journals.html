@@ -1,0 +1,32 @@
+{% extends 'base_division_list.html' %}
+
+{% block records %}
+  <ul class="mt-rows">
+    {% for journal in page_obj %}
+      <li>
+        <h2 class="mt-row-title"><a href="{{ journal.get_absolute_url }}">{{ journal.title }}</a></h2>
+        <p>{{ journal.tagline|default:journal.description|truncatewords:36 }}</p>
+        <section>
+          <ul class="mt-facts">
+            <li><strong>Open for submissions</strong></li>
+            <li>{{ journal.get_review_model_display }}</li>
+            <li>{% if journal.article_count %}{{ journal.article_count }} published article{{ journal.article_count|pluralize }}{% else %}No articles published yet{% endif %}</li>
+          </ul>
+          <a class="mt-text-link" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}" rel="nofollow" aria-label="Submit a paper to {{ journal.title }}">Submit a paper</a>
+        </section>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}
+
+{% block after_records %}
+  <section class="mt-section mt-section--division">
+    <section class="mt-wrap mt-split">
+      <section class="mt-stack">
+        <h2 class="mt-heading">Before you submit</h2>
+        <p>Read the author guidelines and use our manuscript template. You submit with a publishing account, which is separate from internship and staff accounts.</p>
+      </section>
+      <a class="mt-button mt-button--light" href="{% url 'publishing:author_guidelines' %}">Read the guidelines</a>
+    </section>
+  </section>
+{% endblock %}

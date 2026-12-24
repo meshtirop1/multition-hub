@@ -1,0 +1,25 @@
+{% extends 'base_division.html' %}
+{# The list page behind a division's menu entry. Drawn by divisions.listing.render_module_list. #}
+
+{% block content %}
+<section class="mt-hero mt-section--tint">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">{{ heading }}</h1>
+    <p class="mt-lead">{{ description }}</p>
+    {% block intro %}{% endblock %}
+  </section>
+</section>
+
+<section class="mt-section">
+  <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+    {% if page_obj %}
+      {% block records %}{% endblock %}
+      {% include 'partials/site/pagination.html' %}
+    {% else %}
+      <p class="mt-lead">There is nothing to show here today. Please come back later.</p>
+    {% endif %}
+  </section>
+</section>
+
+{% block after_records %}{% endblock %}
+{% endblock %}

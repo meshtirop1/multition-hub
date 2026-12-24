@@ -9,4 +9,9 @@ def divisions_with_journals():
 
 
 def register():
-    register_module('journals', published_division_ids=divisions_with_journals, watches=[Journal])
+    register_module(
+        'journals',
+        published_division_ids=divisions_with_journals,
+        watches=[Journal],
+        view='publishing.division_views.journals',
+    )

@@ -1,0 +1,14 @@
+{% extends 'base_division_list.html' %}
+
+{% block records %}
+  <ul class="mt-rows">
+    {% for article in page_obj %}
+      <li>
+        <h2 class="mt-row-title"><a href="{{ article.get_absolute_url }}">{{ article.title }}</a></h2>
+        <p>{{ article.summary }}</p>
+        <p class="mt-muted"><time datetime="{{ article.published_at|date:'Y-m-d' }}">{{ article.published_at|date:'j F Y' }}</time><br>{{ article.get_category_display }}</p>
+      </li>
+    {% endfor %}
+  </ul>
+  <p><a class="mt-text-link" href="{% url 'website:insights' %}">News from all of Multition</a></p>
+{% endblock %}
