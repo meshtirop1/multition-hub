@@ -4,11 +4,16 @@ This document describes the architecture, end-to-end flows, commercial models, r
 
 It enables hospitals, diagnostic laboratories, health-tech app developers, and medical hardware OEMs to consume Multition AI models through **Hosted Cloud SaaS (Rent)**, **Metered Pay-Per-Analysis**, **On-Premise Hospital Appliances (Rent or Buy Perpetual)**, and **Embedded Offline Medical Hardware Licenses** while keeping internal API documentation (`/api/v1/docs/`) strictly hidden from the public internet.
 
+> **Current status: no AI package is for sale.** The hosted service answers from fixed threshold rules in `deployments/engine.py`. No trained or validated model is loaded, and every report says it is a demonstration that must not be used for diagnosis, triage or treatment. The commercial flows, prices and use cases below describe how the platform is designed to work once validated models are running.
+>
+> - A package can be sold only when `ModelPackage.can_be_sold` is true: `is_for_sale` is ticked **and** `sale_blockers()` is empty (trained runtime loaded, model version approved by a named person, matching file checksum, regulatory stage past research).
+> - Until then: live keys get `403` on inference and test keys (`mht_test_`) still work; only `pilot_trial` clients and pilot licences with an end date can use the package; no invoice is made for it; the catalogue returns `"for_sale": false`.
+
 ---
 
 ## 1. Strategic Overview: Rent, Buy, Host, or Embed
 
-Every clinical AI model begins inside the governed Research Institute (`research.ModelVersion`), passes the Eight-Gate Clinical Maturity Pathway and leakage/bias audits, and is packaged as a commercial `deployments.ModelPackage`. From that single governed release, Multition supports four delivery architectures:
+Every clinical AI model is meant to begin inside the governed Research Institute (`research.ModelVersion`) and pass the Eight-Gate Clinical Maturity Pathway and leakage/bias audits before its `deployments.ModelPackage` can be sold. No current package has done so. From that single governed release, Multition supports four delivery architectures:
 
 | Delivery Mode | Commercial Model | Where Inference Runs | Where Patient Data Lives | How IP & Billing Are Enforced |
 | :--- | :--- | :--- | :--- | :--- |
@@ -279,7 +284,7 @@ flowchart LR
 - **Commercial Setup**: `client_type=diagnostic_lab`, `delivery_mode=hybrid_edge`, `commercial_model=rent_subscription`.
 - **Workflow**:
   1. Lab LIMS submits de-identified renal (`egfr_ml_min`), inflammatory (`crp_mg_l`), lipid (`ldl_mmol_l`), glycemic (`hba1c_pct`), and vital (`spo2_pct`, `systolic_bp_mmhg`) markers to `PKG-LAB-RISK-01`.
-  2. Engine returns a holistic multi-organ risk score, individual biomarker contributions, calibrated uncertainty interval, and structured clinician action prompts.
+  2. Engine returns a holistic multi-organ risk score, individual biomarker contributions, an uncertainty interval (a fixed band today, not calibrated), and structured clinician action prompts.
 
 ### Use Case 5: Controlled Academic / Clinical Validation Pilot
 - **Customer**: Teaching hospital or university clinical research team evaluating a model prior to commercial adoption.
@@ -292,12 +297,12 @@ flowchart LR
 
 ## 6. External API Reference (`/api/v1/deployments/`)
 
-All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `Authorization: Bearer mht_live_<secret>`), except `/licenses/verify/` which validates the signed certificate directly.
+All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `Authorization: Bearer mht_live_<secret>`; sandbox keys start with `mht_test_`), except `/licenses/verify/` which validates the signed certificate directly.
 
 | Method & Path | Required Scope | Purpose | Key Status Codes |
 | :--- | :--- | :--- | :--- |
-| `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota & artifact SHA-256 | `200`, `401`, `403`, `429` |
-| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400`, `401`, `402` (quota), `403` (unlicensed/IP/DLP), `429` |
+| `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |
+| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400`, `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429` |
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
 | `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
 | `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
@@ -332,7 +337,8 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
   "reference_code": "INF-20261124-9C2E1A",
   "status": "completed",
   "package_code": "PKG-METABOLIC-CGM-01",
-  "model_reference": "cardioai-ecg-baseline v0.1.0",
+  "model_reference": "Fixed threshold rules (demonstration, no trained model)",
+  "demonstration": true,
   "modality": "glycemic_metabolic",
   "external_study_ref": "ENC-2026-0091",
   "risk_tier": "critical",
@@ -341,7 +347,7 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
   "latency_ms": 2,
   "clinician_disposition": "pending",
   "clinical_report": {
-    "summary": "Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL.",
+    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL.",
     "primary_classification": "Hypoglycemia Alert Pattern",
     "metrics": {
       "time_in_range_pct": 55.6,
@@ -369,7 +375,7 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
       "Review nocturnal and pre-prandial hypoglycemia safety protocol immediately.",
       "Correlate automated glycemic metrics with laboratory HbA1c and clinical medication history."
     ],
-    "safety_disclaimer": "Assistive analysis output generated by a governed Multition Health Tech model pipeline. Must be reviewed and interpreted alongside patient history by a licensed clinician."
+    "safety_disclaimer": "Demonstration output from fixed threshold rules. No trained or validated model produced it. It must not be used for diagnosis, triage or treatment."
   },
   "fhir_url": "/api/v1/deployments/inference/a91f7f04-.../fhir/",
   "fhir_diagnostic_report": {
@@ -397,7 +403,7 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
 5. **Tenant Isolation**:
    - Every inference job, FHIR bundle, clinician feedback call, hardware heartbeat, and Partner Portal view is strictly filtered by `deployment=api_key.deployment` or the partner's authorized `PartnerOrganization`.
 6. **Clinical Oversight Boundary**:
-   - Every report carries calibrated uncertainty intervals, image/signal quality flags, and an explicit clinician-assistive safety notice prohibiting autonomous unverified diagnosis.
+   - Every report carries an uncertainty interval, image/signal quality flags, and an explicit safety notice. While the threshold rules answer, the interval is a fixed band, not calibrated, and the notice says the report is a demonstration that must not be used for diagnosis, triage or treatment.
 
 ---
 

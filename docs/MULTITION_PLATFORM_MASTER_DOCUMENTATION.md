@@ -6,6 +6,8 @@
 
 ---
 
+> **Current status: no AI package is for sale.** The hosted analysis answers from fixed threshold rules, not trained or validated models, and every report says it is a demonstration. Prices and commercial use cases in this document describe the design, not a current offer. See [the rules for selling a package](CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md).
+
 ## Table of Contents
 
 1. [Executive Overview & Platform Domain Map](#1-executive-overview--platform-domain-map)
@@ -196,6 +198,8 @@ erDiagram
 
 ### 6.1 Eight-Gate Clinical AI Model Maturity & Commercial Deployment Lifecycle
 
+No current package has passed these gates, so all are marked not for sale.
+
 ```mermaid
 stateDiagram-v2
     [*] --> ResearchDraft : Gate 1-2 (Need & IRB/Ethics)
@@ -345,6 +349,8 @@ sequenceDiagram
 
 ## 8. Seven Concrete Real-World Use Cases
 
+Use cases 1 to 4 show planned commercial use. They are not available until validated models are running.
+
 ### Use Case 1: Referral Hospital Renting CardioAI & VisionAI via Hosted Cloud + HL7 FHIR R4
 - **Who**: Major county or private referral hospital using KenyaEMR / OpenMRS and a radiology PACS.
 - **Commercial Contract**: `client_type=hospital`, `delivery_mode=hosted_cloud`, `commercial_model=rent_subscription` (`$1,600/mo`, `25,000` calls/mo, pinned to hospital firewall CIDR).
@@ -388,7 +394,7 @@ sequenceDiagram
 import requests
 
 BASE_URL = "https://platform.multitionhealth.com"
-API_KEY = "mht_live_YOUR_SCOPED_TENANT_KEY"
+API_KEY = "mht_test_YOUR_SCOPED_TENANT_KEY"  # live keys are refused while a package is not for sale
 HEADERS = {
     "X-Multition-Key": API_KEY,
     "Content-Type": "application/json",

@@ -8,7 +8,7 @@
 
 ## 1. Regulatory Boundary & Current Product Status (Honesty Statement)
 
-All Multition Health Tech AI modules (`CardioAI`, `MetabolicAI`, `VisionAI`, `Multi-Factor Clinical Lab Panel`) are currently in **Research / Evaluation and Controlled Institutional Pilot** stages (`regulatory_stage = research_evaluation | pilot_only`).
+All Multition Health Tech AI modules (`CardioAI`, `MetabolicAI`, `VisionAI`, `Multi-Factor Clinical Lab Panel`) are currently in **Research / Evaluation and Controlled Institutional Pilot** stages (`regulatory_stage = research_evaluation | pilot_only`). No trained or validated model is running in the hosted service: its answers come from fixed threshold rules, are labelled as demonstrations, and no package is for sale (`ModelPackage.can_be_sold` is false for all of them).
 
 - **Intended Use (Current Stage)**: Clinician-assistive research triage, structured quantitative feature extraction, and workflow prioritization under direct supervision of licensed physicians, cardiologists, endocrinologists, or radiologists.
 - **Strictly Prohibited Use**: Autonomous clinical diagnosis, unsupervised screening, automated medication dosing, or replacement of standard-of-care 12-lead ECG, laboratory HbA1c, or radiologist film interpretation.

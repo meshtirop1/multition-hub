@@ -9,6 +9,10 @@ Turnkey offline clinical AI inference appliance designed for hospital LANs, radi
 - **Artifact SHA-256 Integrity**: Verifies local ONNX and JSON model artifacts before inference.
 - **Zero-PHI Telemetry Queue**: Buffers aggregate inference counters in local SQLite (`edge_telemetry.sqlite3`) and syncs non-PHI heartbeats to `/api/v1/deployments/devices/heartbeat/` only when configured and online.
 
+## What Answers a Request
+
+A trained `model_bundle.json` answers only when one is present for the package (ECG and glycemic today). The bundled baselines are trained on synthetic data and are not clinically validated. In every other case fixed threshold rules answer: the response has `"demonstration": true` and the report says it must not be used for diagnosis, triage or treatment.
+
 ## CLI Usage
 
 ```bash

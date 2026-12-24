@@ -25,4 +25,4 @@ uv run python -m ml_pipelines.run_pipeline --all
 uv run python manage.py register_ml_pipeline --all
 ```
 
-> **Scientific Honesty Notice**: Built-in cohorts are deterministic synthetic physiological simulations for concept-stage verification and pipeline testing. Real clinical deployment requires IRB/ERC-approved external hospital validation datasets.
+> **Scientific Honesty Notice**: Built-in cohorts are deterministic synthetic physiological simulations for concept-stage verification and pipeline testing. Registering one of these models does not make its package saleable. Real clinical deployment requires IRB/ERC-approved external hospital validation datasets.

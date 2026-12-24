@@ -16,7 +16,7 @@ Zero-dependency Python client library for hospitals, digital health applications
 from multition_sdk import MultitionClient, verify_webhook_signature
 
 client = MultitionClient(
-    api_key="mht_live_YOUR_SECRET_KEY",
+    api_key="mht_test_YOUR_SECRET_KEY",
     base_url="https://api.multitionhealth.com",
 )
 
@@ -47,4 +47,4 @@ client.submit_feedback(
 )
 ```
 
-> **Clinical Safety Notice**: Outputs are clinician-assistive research/evaluation reports and must be interpreted by a licensed healthcare professional. Never transmit raw patient names, National IDs, or phone numbers in API payloads.
+> **Clinical Safety Notice**: No AI package is for sale yet. Hosted answers are demonstrations from fixed threshold rules, not a trained or validated model, and must not be used for diagnosis, triage or treatment. Live keys (`mht_live_`) get `403` on these packages; use a test key. Never transmit raw patient names, National IDs, or phone numbers in API payloads.
