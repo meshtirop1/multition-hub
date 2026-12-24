@@ -75,6 +75,8 @@ class DepartmentJournalTests(TestCase):
             html = self.client.get(reverse(name)).content.decode()
             places = [html.index(f'mt-pub-department__name">{name}<') for name in ('Agriculture', 'Transport', 'Tourism')]
             self.assertEqual(places, sorted(places))
+            self.assertIn('.mt-division--tourism { --division: #8A2F5B;', html)
+            self.assertIn('mt-division--tourism"', html)
         self.assertContains(self.client.get(reverse('publishing:publications_repository')), '<optgroup label="Tourism">')
 
     def test_the_form_groups_journals_and_still_checks_the_choice(self):

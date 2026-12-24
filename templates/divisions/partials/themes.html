@@ -1,0 +1,2 @@
+{# The colours of each division of a list as a class, for a page that shows several of them. Include inside the extra_head block. #}
+{% regroup records by division as groups %}{% if groups %}<style>{% for group in groups %}{% if group.grouper.theme.css_variables %}.mt-division--{{ group.grouper.slug }} { {{ group.grouper.theme.css_variables }} } {% endif %}{% endfor %}</style>{% endif %}

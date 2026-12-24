@@ -1,6 +1,7 @@
 {% extends "base_site.html" %}
 {% load static %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
+{% block extra_head %}{{ block.super }}{% include 'divisions/partials/themes.html' with records=journals only %}{% endblock %}
 {% block content %}
   {% include "publishing/_public_subnav.html" %}
 
@@ -17,7 +18,7 @@
       {% if journals %}
         {% regroup journals by division as departments %}
         {% for department in departments %}
-        <section class="mt-stack mt-pub-department" id="{{ department.grouper.slug }}" style="{{ department.grouper.theme.css_variables }}">
+        <section class="mt-stack mt-pub-department mt-division--{{ department.grouper.slug }}" id="{{ department.grouper.slug }}">
         <h2 class="mt-pub-department__name">{{ department.grouper.name }}</h2>
         <section class="mt-columns">
           {% for journal in department.list %}
