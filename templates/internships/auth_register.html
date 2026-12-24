@@ -28,7 +28,7 @@
 
         <form method="post" class="mt-acc-form">
           {% csrf_token %}
-          <input type="hidden" name="next" value="{{ next|default:request.POST.next }}">
+          <input type="hidden" name="next" value="{% firstof next request.POST.next %}">
 
           <p class="mt-acc-field">
             <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
