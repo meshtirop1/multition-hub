@@ -1390,6 +1390,14 @@ def generate_submission_access_token() -> str:
     return secrets.token_urlsafe(24)
 
 
+class ManuscriptSubmissionQuerySet(models.QuerySet):
+    def public(self):
+        """Published and retracted papers. One that moved to a journal is as public as that journal."""
+        shown = models.Q(moved_to__isnull=True) | models.Q(moved_to__manuscript__journal__is_active=True)
+        states = (ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED)
+        return self.filter(shown, status__in=states, published_at__isnull=False)
+
+
 class ManuscriptSubmission(models.Model):
     """
     M12 & M13: Abstract/manuscript submission, 6-check validation, peer review, and publication lifecycle.
@@ -1513,6 +1521,8 @@ class ManuscriptSubmission(models.Model):
     published_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ManuscriptSubmissionQuerySet.as_manager()
 
     class Meta:
         ordering = ['-updated_at']

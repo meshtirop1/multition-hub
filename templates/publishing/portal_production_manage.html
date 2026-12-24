@@ -16,7 +16,7 @@
         {% if pub_record.preview_pdf_file or pub_record.final_pdf_file %}
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:production_preview_pdf' manuscript.manuscript_number %}" target="_blank" rel="noopener">Preview Official Branded PDF</a></li>
         {% endif %}
-        {% if pub_record.is_published %}
+        {% if pub_record.is_public %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_detail' manuscript.slug %}">Open Public Article Page</a></li>
         {% endif %}
         <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:production_studio' %}">Back to Production Queue</a></li>
@@ -176,7 +176,7 @@
                 <li class="text-sm" style="margin-bottom: 0.45rem;">
                   <strong>Version {{ snap.version_number }}</strong> ({{ snap.get_notice_type_display }}, {{ snap.created_at|date:"Y-m-d H:i" }})
                   {% if snap.archived_by %} by {{ snap.archived_by }}{% endif %}
-                  {% if pub_record.is_published and snap.archived_pdf_name %}
+                  {% if pub_record.is_public and snap.archived_pdf_name %}
                     - <a href="{% url 'publishing:article_download_version_pdf' manuscript.slug snap.pk %}">Download Archived PDF</a>
                   {% endif %}
                   {% if snap.notice_text %}<br><span class="text-xs text-muted">{{ snap.notice_text }}</span>{% endif %}

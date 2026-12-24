@@ -68,10 +68,7 @@ def _approved_papers_queryset():
     and rejected papers are NEVER returned here.
     """
     return (
-        ManuscriptSubmission.objects.filter(
-            status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
-            published_at__isnull=False,
-        )
+        ManuscriptSubmission.objects.public()
         .select_related('call', 'related_study', 'linked_workflow_run', 'moved_to__manuscript__publication_record')
         .order_by('-published_at')
     )

@@ -8,7 +8,8 @@ paper is published, it can move into a journal. A person does this by hand with 
 ## Before you start
 
 1. Choose the journal, the volume and the issue. The commands have no default. The journal needs a public page.
-   For a journal that shall only keep old articles, switch off "Takes new papers" in the admin.
+   For a journal that shall only keep old articles, switch off "Takes new papers" in the admin. Do not switch off
+   "Is active": that hides the journal and its articles, also at the old addresses of the papers.
 2. Count what is there. This prints numbers only: `python manage.py check_research_move`
 3. Make a backup of the database.
 

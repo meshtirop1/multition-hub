@@ -26,10 +26,8 @@ class PublicUpdatesFeed(Feed):
     def items(self):
         articles = list(NewsArticle.objects.public()[:12])
         papers = list(
-            ManuscriptSubmission.objects.filter(
-                status=ManuscriptSubmission.Status.PUBLISHED,
-                published_at__isnull=False,
-            )
+            ManuscriptSubmission.objects.public()
+            .filter(status=ManuscriptSubmission.Status.PUBLISHED)
             .exclude(moved_to__manuscript__status='retracted')
             .select_related('moved_to__manuscript__publication_record')
             .order_by('-published_at')[:12]

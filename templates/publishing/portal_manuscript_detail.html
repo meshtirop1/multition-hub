@@ -19,9 +19,11 @@
         {% if latest_version %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:download_manuscript_version' latest_version.pk %}">Download Manuscript (v{{ latest_version.version_number }})</a></li>
         {% endif %}
-        {% if pub_record and pub_record.is_published %}
+        {% if pub_record.is_public %}
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:article_detail' manuscript.slug %}">View Published Article</a></li>
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">Download Branded Final PDF</a></li>
+        {% elif pub_record.is_published %}
+          <li>This journal is not public now, so the article has no public page.</li>
         {% endif %}
         {% if can_handle_paper %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:editorial_manage' manuscript.manuscript_number %}">Open Editorial Workstation</a></li>

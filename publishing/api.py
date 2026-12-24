@@ -200,7 +200,7 @@ class PublicTemplateViewSet(viewsets.ReadOnlyModelViewSet):
 
 class PublicPublicationViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = (
-        PublicationRecord.objects.filter(is_published=True)
+        PublicationRecord.objects.public()
         .select_related('manuscript', 'journal')
         .prefetch_related('manuscript__authors')
     )

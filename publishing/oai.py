@@ -79,7 +79,7 @@ def _parse_datestamp(raw: str, *, end_of_day: bool) -> datetime:
 
 def _published():
     return (
-        PublicationRecord.objects.filter(is_published=True)
+        PublicationRecord.objects.public()
         .select_related('journal', 'manuscript', 'brand_template')
         .prefetch_related('manuscript__authors')
         .order_by('updated_at', 'pk')

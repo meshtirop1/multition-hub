@@ -120,7 +120,7 @@ class _JournalSitemap(Sitemap):
     def items(self):
         from publishing.models import PublicationRecord
 
-        articles = PublicationRecord.objects.filter(journal__slug=self.slug, is_published=True)
+        articles = PublicationRecord.objects.public().filter(journal__slug=self.slug)
         issues = articles.order_by('volume', 'issue').values_list('volume', 'issue').distinct()
         return [
             ('journal_detail', {'slug': self.slug}),
