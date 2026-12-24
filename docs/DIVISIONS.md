@@ -21,7 +21,9 @@ A division that still owns records cannot be deleted. Set it to Draft instead.
 
 `/` shows one panel for each live division, in menu order. The panel's sentence and short points are the fields "introduction" and "highlights" in Admin, Divisions. Nothing else is needed for a new division.
 
-The other words are edited in Admin, Site Pages, Home. `website/home.py` says where each link leads. The page says "No model is for sale yet" until a model package can really be sold.
+The other words are edited in Admin, Site Pages, Home. `website/home.py` says where each link leads. "I want to rent a model" leads to the AI cloud, else to the AI models of the first live division that has some, else to its products, else to the contact form.
+
+The page makes two statements, each with its own condition. "No model is for sale yet" goes when a public model package can really be sold. "None of our work is a cleared medical device" goes when a product of a regulated division, published or not, has the stage "authorized".
 
 ## Read divisions in code
 
@@ -223,7 +225,7 @@ The template extends `base_division_list.html` and fills the block `records`, lo
 
 ### Addresses that moved
 
-`/technologies/` is a permanent redirect to `/health/products/` and keeps its parameters. While Health has no published product it leads to the home page for the time being. Product pages stay at `/technologies/<slug>/`. In templates use `PRODUCTS_URL`, in code `products_url()`, never the old address.
+`/technologies/` is a permanent redirect to `/health/products/` and keeps its parameters. While Health has no published product it leads to the home page for the time being. Product pages stay at `/technologies/<slug>/`. In templates use `PRODUCTS_URL`, in code `products_url()`, never the old address. They lead to the products of the first live division that has some.
 
 `/partner-portal/` moves to `/cloud/` when that page exists. `divisions/tests_addresses.py` proves that every public address from before divisions still works. Add a line there when an address moves.
 

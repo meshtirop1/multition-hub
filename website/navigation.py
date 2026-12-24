@@ -14,11 +14,9 @@ from django.urls import Resolver404, resolve, reverse
 
 from accounts.portals import INTERNSHIPS, PORTAL_LOGIN_URLS, PUBLISHING, WORKSPACE, portal_for_path
 from divisions.registry import Module
-from divisions.services import live_divisions, published_module_url
+from divisions.services import first_module_url, live_divisions
 
 AI_CLOUD_ADDRESS = '/ai/'
-# The first products of the group belong to this division, and /technologies/ moved to its products page.
-PRODUCTS_DIVISION = 'health'
 
 SIGN_IN_CHOICES = [
     (PUBLISHING, 'Publishing', 'Authors, reviewers and editors'),
@@ -48,8 +46,8 @@ def page_exists(address: str) -> bool:
 
 
 def products_url() -> str:
-    """The page that replaced /technologies/, or an empty string while it has nothing to show."""
-    return published_module_url(PRODUCTS_DIVISION, Module.PRODUCTS)
+    """The products page of the first division that has products, or an empty string."""
+    return first_module_url(Module.PRODUCTS)
 
 
 def group_menu(request) -> list[dict]:
@@ -104,8 +102,9 @@ def group_footer_links() -> list[dict]:
             ('Accessibility', 'website:legal_accessibility'),
         ]
     ]
-    if products_url():
-        links.append(('Products', products_url()))
+    products = products_url()
+    if products:
+        links.append(('Products', products))
     return [{'label': label, 'url': url} for label, url in links]
 
 

@@ -10,6 +10,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
+from deployments.models import ModelPackage
 from divisions.models import Division
 from website.cms import get_cms_context
 from website.models import NewsArticle, PageSection, Product, SitePage, SiteSettings
@@ -81,6 +82,39 @@ class HomePageTests(TestCase):
             response = self.client.get('/')
         self.assertNotContains(response, 'No model is for sale yet.')
         self.assertContains(response, 'href="/ai/">See the AI cloud</a>')
+
+    def test_the_two_statements_are_separate(self):
+        sale, device = 'No model is for sale yet.', 'None of our work is a cleared medical device.'
+        product = Product.objects.create(
+            division=Division.objects.get(slug='transport'), slug='r', name='R', tagline='x', maturity_stage='authorized'
+        )
+        self.assertContains(self.client.get('/'), device)  # Not a medical product.
+        with mock.patch('website.views.any_package_for_sale', return_value=True):
+            response = self.client.get('/')
+        self.assertContains(response, device)
+        self.assertNotContains(response, sale)
+        product.division = Division.objects.get(slug='health')
+        product.save()
+        response = self.client.get('/')
+        self.assertContains(response, sale)
+        self.assertNotContains(response, device)
+        with mock.patch('website.views.any_package_for_sale', return_value=True):
+            self.assertNotContains(self.client.get('/'), 'class="mt-notice"')
+
+    def test_links_follow_what_any_division_offers(self):
+        transport = Division.objects.get(slug='transport')
+        response = self.client.get('/')
+        self.assertContains(response, 'href="/contact/?topic=data-labelling#form"')
+        self.assertContains(self.client.get('/contact/?topic=data-labelling'), 'value="Data labelling"')
+        Product.objects.create(division=transport, slug='routeai', name='RouteAI', tagline='x')
+        response = self.client.get('/')
+        self.assertContains(response, 'href="/transport/products/">See what we are building</a>')
+        self.assertNotContains(response, 'RouteAI')
+        self.assertContains(self.client.get('/about/'), 'href="/transport/products/"')
+        ModelPackage.objects.create(division=transport, code='R', slug='r', name='Route', description='d')
+        response = self.client.get('/')
+        self.assertContains(response, 'href="/transport/ai-models/">See our AI models</a>')
+        self.assertEqual(response.context['paths'][-1]['url'], '/transport/ai-models/')
 
     def test_editors_change_the_words(self):
         page = SitePage.objects.get(slug='home')

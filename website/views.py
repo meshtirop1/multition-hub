@@ -17,7 +17,6 @@ from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
 from website.home import home_paths, models_link
 from website.models import CareerRole, Inquiry, NewsArticle, Product, SitePage
-from website.navigation import products_url
 from website.seo import (
     build_item_list_schema,
     build_job_posting_schema,
@@ -100,27 +99,23 @@ def _check_session_rate_limit(request, key: str, cooldown_seconds: int = 30) -> 
 
 
 def home_view(request):
-    products = Product.objects.filter(is_published=True).only('name', 'slug', 'display_order')
     cms_ctx = get_cms_context('home')
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
         fallback_title='Multition | Research, software and AI for health, farming and transport',
-        page_type='WebPage',
-        extra_schemas=[
-            build_item_list_schema(
-                request,
-                'Multition Proposed AI Product Portfolio',
-                [(p.name, p.get_absolute_url()) for p in products],
-            )
-        ],
     )
+    models = models_link()
     context = {
         'divisions': live_divisions(),
-        'paths': home_paths(cms_ctx['cms_groups'].get('paths', [])),
-        'models_link': models_link(),
+        'paths': home_paths(cms_ctx['cms_groups'].get('paths', []), models['url']),
+        'models_link': models,
         'models_for_sale': any_package_for_sale(),
-        'latest_insights': NewsArticle.objects.filter(is_published=True)[:3],
+        # A medical product counts even when it has no public page: the sentence is about all of our work.
+        'cleared_device_exists': Product.objects.filter(
+            division__is_regulated=True, maturity_stage=Product.MaturityStage.AUTHORIZED
+        ).exists(),
+        'latest_insights': NewsArticle.objects.public()[:3],
         **cms_ctx,
         **seo_ctx,
     }
@@ -140,8 +135,8 @@ def about_view(request):
 
 
 def technologies_moved_view(request):
-    """/technologies/ moved to the products of the Health division."""
-    target = products_url()
+    """/technologies/ listed the products of Health before divisions existed, so it leads to them for good."""
+    target = published_module_url('health', Module.PRODUCTS)
     if not target:
         # Nothing to show there today. Temporary, so browsers do not remember it.
         return redirect('website:home')
