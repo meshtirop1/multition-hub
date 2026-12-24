@@ -181,11 +181,7 @@ def release_view(request, pk):
     open_gate = gates.next_gate(release, passed)
     check = gates.latest_check(release)
     may_sign = bool(open_gate and can(request.user, open_gate.action, release))
-    blocker = ''
-    if open_gate:
-        blocker = gates.file_blocker(check)
-        if not blocker and open_gate.gate == GateDecision.Gate.APPROVED:
-            blocker = gates.version_blocker(release)
+    blocker = gates.blocker(release, open_gate.gate, check) if open_gate else ''
     is_test_gate = bool(open_gate and open_gate.gate == GateDecision.Gate.TESTED)
     return render(request, 'ai_cloud/release.html', {
         'release': release,

@@ -34,7 +34,7 @@ from research.models import (
     WorkflowPipeline,
     WorkflowRun,
 )
-from research.release_rules import FIXED, was_approved
+from research.release_rules import fixed_fields, was_approved
 
 
 @admin.register(ResearchStudy)
@@ -118,7 +118,7 @@ class ModelVersionAdmin(admin.ModelAdmin):
     inlines = [EvaluationReportInline, MonitoringSnapshotInline]
 
     def get_readonly_fields(self, request, obj=None):
-        fixed = FIXED if obj and was_approved(obj) else ()
+        fixed = fixed_fields(obj) if obj else ()
         return [*self.readonly_fields, *(name for name in fixed if name not in self.readonly_fields)]
 
     def has_delete_permission(self, request, obj=None):
