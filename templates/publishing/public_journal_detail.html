@@ -17,7 +17,7 @@
         {% if journal.accepts_submissions %}
           <li><a class="mt-button mt-button--outline" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to This Journal</a></li>
         {% endif %}
-        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:journal_archive' journal.slug %}">Browse All Issues</a></li>
+        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:journal_archive' slug=journal.slug %}">Browse All Issues</a></li>
       </menu>
       {% if not journal.accepts_submissions %}
         <p class="mt-notice">This journal does not accept new submissions at the moment. Its published articles stay available.</p>
@@ -102,7 +102,7 @@
               </section>
               <ul class="mt-facts">
                 <li>Article {{ pub.article_number }}</li>
-                <li><a href="{% url 'publishing:journal_issue' journal.slug pub.volume pub.issue %}">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</a></li>
+                <li><a href="{% url 'publishing:journal_issue' slug=journal.slug volume=pub.volume issue=pub.issue %}">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</a></li>
               </ul>
               <menu class="mt-pub-actions">
                 <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">View Article</a></li>

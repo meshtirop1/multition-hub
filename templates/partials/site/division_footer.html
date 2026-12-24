@@ -3,7 +3,7 @@
     <p><strong>{{ division.name }}</strong> is a division of Multition</p>
     <nav class="mt-footer__links" aria-label="Footer">
       <ul>
-        <li><a href="{% url 'website:home' %}#divisions">All divisions</a></li>
+        <li><a href="{{ SITE_FRAME.home }}#divisions">All divisions</a></li>
         <li><a href="{% url 'website:legal_privacy' %}">Privacy</a></li>
         <li><a href="{% url 'website:legal_terms' %}">Terms</a></li>
         <li><a href="mailto:{{ SITE.CONTACT_EMAIL }}">{{ SITE.CONTACT_EMAIL }}</a></li>

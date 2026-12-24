@@ -9,7 +9,7 @@
       <p class="mt-pub-kicker">{{ journal.code }} &middot; Archive</p>
       <h1 class="mt-title">All issues of {{ journal.title }}</h1>
       <p class="mt-lead">Every published volume and issue, newest first.</p>
-      <a class="mt-button mt-button--outline" href="{% url 'publishing:journal_detail' journal.slug %}">Back to journal</a>
+      <a class="mt-button mt-button--outline" href="{% url 'publishing:journal_detail' slug=journal.slug %}">Back to journal</a>
     </section>
   </section>
 
@@ -21,7 +21,7 @@
           <ul class="mt-rows">
             {% for row in vol.issues %}
               <li>
-                <h3 class="mt-row-title"><a href="{% url 'publishing:journal_issue' journal.slug vol.volume row.issue %}">Issue {{ row.issue }}</a></h3>
+                <h3 class="mt-row-title"><a href="{% url 'publishing:journal_issue' slug=journal.slug volume=vol.volume issue=row.issue %}">Issue {{ row.issue }}</a></h3>
                 {% if row.latest %}<p class="mt-muted">{{ row.latest|date:"F Y" }}</p>{% endif %}
                 <p>{{ row.articles }} article{{ row.articles|pluralize }}</p>
               </li>
