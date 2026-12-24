@@ -5,10 +5,12 @@ Checks enforced on every pull request and push:
   1. Zero <div> tags across every template, and no JavaScript that creates <div> elements.
   2. Zero em or en dashes (U+2014, U+2013 or their HTML entities) across repository code, templates, and docs.
   3. Public API documentation (/api/v1/docs/) remains hidden by default in settings and Nginx configs.
+  4. Model files are never read with pickle or its relatives, and model_runtime/ uses nothing from the website.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -90,11 +92,51 @@ def check_api_docs_hidden() -> list[str]:
     return errors
 
 
+# These can run code that is hidden in a file.
+UNSAFE_READERS = {'cloudpickle', 'dill', 'joblib', 'keras', 'marshal', 'pickle', 'shelve', 'tensorflow', 'torch'}
+RUNTIME_PACKAGES = {'model_runtime', 'numpy', 'onnxruntime'}
+# The checks of the runtime write their model files with this. The service itself does not use it.
+CHECK_PACKAGES = {'ml_pipelines'}
+
+
+def check_model_files_are_only_data() -> list[str]:
+    errors: list[str] = []
+    for folder in ('model_runtime', 'ai_cloud'):
+        for path in sorted((ROOT / folder).rglob('*.py')):
+            if any(part in SKIP_DIRS for part in path.relative_to(ROOT).parts):
+                continue
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            used = _imported_packages(tree)
+            rel = path.relative_to(ROOT)
+            if unsafe := used & UNSAFE_READERS:
+                errors.append(f'{rel} imports {", ".join(sorted(unsafe))}, which can run code from a file.')
+            if any(isinstance(node, ast.keyword) and node.arg == 'allow_pickle' for node in ast.walk(tree)):
+                errors.append(f'{rel} uses allow_pickle, which can run code from a file.')
+            if folder == 'model_runtime':
+                allowed = RUNTIME_PACKAGES | set(sys.stdlib_module_names)
+                if path.stem.startswith(('check_', 'tests_', 'measure_')):
+                    allowed |= CHECK_PACKAGES
+                if other := used - allowed:
+                    errors.append(f'{rel} imports {", ".join(sorted(other))}. The runtime stands on its own.')
+    return errors
+
+
+def _imported_packages(tree: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names |= {alias.name.partition('.')[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            names.add((node.module or '').partition('.')[0])
+    return names
+
+
 def run_all_guards() -> tuple[bool, list[str]]:
     all_errors: list[str] = []
     all_errors.extend(check_public_templates_zero_div())
     all_errors.extend(check_zero_em_dashes())
     all_errors.extend(check_api_docs_hidden())
+    all_errors.extend(check_model_files_are_only_data())
     return (len(all_errors) == 0), all_errors
 
 

@@ -231,3 +231,65 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # Linux with systemd: the only place where the walls around the model runtime can be tried. No check in here is
+  # skipped. Without the walls it fails.
+  model-runtime:
+    name: Model runtime is shut in
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUNTIME: /opt/model-runtime
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Lockfile matches pyproject.toml
+        run: uv lock --check --directory model_runtime
+
+      - name: Install it in an environment of its own
+        env:
+          UV_PYTHON_INSTALL_DIR: /opt/model-runtime/python
+          UV_PROJECT_ENVIRONMENT: /opt/model-runtime/.venv
+          UV_LINK_MODE: copy
+        run: |
+          sudo groupadd --system model-callers
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin model-runtime
+          sudo install -d -o "$USER" "$RUNTIME"
+          cp -r model_runtime ml_pipelines "$RUNTIME"
+          uv sync --managed-python --directory "$RUNTIME/model_runtime"
+          chmod -R go+rX "$RUNTIME"
+
+      - name: It runs models, refuses bad files and keeps the time limit
+        working-directory: /opt/model-runtime
+        run: .venv/bin/python -m unittest -v model_runtime.tests_file model_runtime.check_process
+
+      - name: Start it under systemd
+        run: |
+          sudo cp docker/systemd/model-runtime.service docker/systemd/model-runtime.socket /etc/systemd/system/
+          systemd-analyze verify /etc/systemd/system/model-runtime.service
+          sudo systemctl daemon-reload
+          sudo systemctl start model-runtime.socket
+
+      - name: The same questions to the shut in runtime
+        working-directory: /opt/model-runtime
+        run: >-
+          sudo MODEL_RUNTIME_SOCKET=/run/model-runtime/runtime.sock .venv/bin/python -m unittest -v
+          model_runtime.check_process.RunTests model_runtime.check_process.InspectTests
+          model_runtime.check_process.TimeAndDeathTests
+
+      - name: Nothing gets out
+        working-directory: /opt/model-runtime
+        run: sudo .venv/bin/python -m unittest -v model_runtime.check_shut_in
+
+      - name: Memory
+        working-directory: /opt/model-runtime
+        run: sudo .venv/bin/python -m model_runtime.measure_memory | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Log of the runtime
+        if: always()
+        run: sudo journalctl -u model-runtime.service -o cat --no-pager -n 100

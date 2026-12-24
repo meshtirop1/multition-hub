@@ -1,0 +1,16 @@
+# Example. systemd opens this socket and hands it to the service, because the service itself may open none.
+[Unit]
+Description=Where the website asks for a run of an AI model
+
+[Socket]
+ListenStream=/run/model-runtime/runtime.sock
+SocketUser=model-runtime
+# Only the website belongs to this group.
+SocketGroup=model-callers
+SocketMode=0660
+DirectoryMode=0755
+Backlog=16
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
