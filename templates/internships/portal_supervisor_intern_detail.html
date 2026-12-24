@@ -7,6 +7,7 @@
       <p class="ims-hero-kicker">{{ enrollment.reference_number }} | {{ enrollment.department.name }}</p>
       <h1>Intern Supervision: {{ enrollment.intern.full_name|default:enrollment.intern.email }}</h1>
       <p class="ims-hero-lead">{{ enrollment.title }} ({{ enrollment.get_category_display }}) | Status: <strong>{{ enrollment.get_status_display }}</strong></p>
+      <p><a class="ims-btn ims-btn-outline" href="{% url 'internships_chat:conversation' enrollment.pk %}">Messages with the intern</a></p>
     </section>
   </section>
 

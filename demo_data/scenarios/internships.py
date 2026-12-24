@@ -15,6 +15,7 @@ different points of the programme, all driven through the real portal views.
 from __future__ import annotations
 
 from datetime import timedelta
+from uuid import uuid4
 
 from django.urls import reverse
 from django.utils import timezone
@@ -715,9 +716,9 @@ def seed(ctx):
             },
         )
     ctx.as_user("intern_active").post(
-        reverse("internships:intern_dashboard"),
+        reverse("internships_chat:conversation", args=[enr.pk]),
         {
-            "action": "send_direct_message",
+            "client_key": str(uuid4()),
             "body": "Could we move Thursday's check-in to Friday morning?",
         },
     )
