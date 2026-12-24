@@ -16,9 +16,20 @@ from django.views.decorators.cache import never_cache
 from accounts.access import allowed
 from payments import paystack
 from payments.discounts import redemption_for
-from services import files, forms, invoicing, projects, quotes, requests
+from research.models import PartnerOrganization
+from services import colleagues, files, forms, invoicing, projects, quotes, requests
 from services import messages as space_messages
-from services.access_rules import CLIENT_MONEY, DECIDE, OPEN_SPACE, TAKE_PART, find, is_client
+from services.access_rules import (
+    CLIENT_MONEY,
+    CLIENT_REVIEWER,
+    DECIDE,
+    GRANT_REVIEWER,
+    OPEN_SPACE,
+    TAKE_PART,
+    find,
+    ids_with,
+    is_client,
+)
 from services.models import Deliverable, ProjectFile, Quote, ServiceInvoice, ServiceRequest
 from services.pages import Step, actions_on, download, full_requests, project_of, run_step, space, target_of
 from services.states import StepRefused
@@ -168,6 +179,66 @@ def request_view(request, pk):
 def file_view(request, pk):
     row = find(request, (OPEN_SPACE,), ProjectFile.objects.select_related('engagement__request'), pk=pk)
     return download(request, row, back=_back(row.engagement.request))
+
+
+# ------------------------------------------------------------------------------ colleagues
+
+
+def _invite(request, organizations, form, target):
+    email = form.cleaned_data['email']
+    colleagues.invite(
+        target_of(organizations, target), email=email, full_name=form.cleaned_data['full_name'], by=request.user,
+        request=request,
+    )
+    return f'We sent an email to {email}.'
+
+
+def _remove_colleague(request, organizations, form, target):
+    reviewers = colleagues.people(organizations.values_list('pk', flat=True)).filter(role__slug=CLIENT_REVIEWER)
+    grant = target_of(reviewers, target)
+    colleagues.remove(grant, by=request.user, request=request)
+    return f'{grant.user.email} can no longer open the client space.'
+
+
+def _leave(request, organizations, form, target):
+    colleagues.leave(target_of(organizations, target), by=request.user, request=request)
+    messages.success(request, 'You are no longer an owner of this client.')
+    return redirect('partner_portal:dashboard')
+
+
+COLLEAGUE_STEPS = {
+    'invite': Step(_invite, forms.ColleagueForm),
+    'remove-colleague': Step(_remove_colleague),
+    'leave': Step(_leave),
+}
+
+
+@client_page
+def colleague_view(request):
+    """One block for each client the person is an owner of. Almost everybody has one."""
+    # From the roles and not from being a superuser, who would see every client here.
+    organizations = PartnerOrganization.objects.filter(
+        pk__in=ids_with(request.user, GRANT_REVIEWER, 'client'), is_active=True
+    )
+    if not organizations:
+        raise PermissionDenied('Only an owner of a client can open this page.')
+    shown_again = {}
+    if request.method == 'POST':
+        response, shown_again = run_step(
+            request, COLLEAGUE_STEPS, organizations, back=reverse('partner_portal:service_colleagues')
+        )
+        if response:
+            return response
+    grants = list(colleagues.people([organization.pk for organization in organizations]))
+    return render(request, 'services/client/colleagues.html', {
+        'clients': [
+            (organization, [grant for grant in grants if grant.scope_id == str(organization.pk)])
+            for organization in organizations
+        ],
+        'reviewer': CLIENT_REVIEWER,
+        'forms': shown_again,
+        'colleague_form': forms.ColleagueForm(),
+    })
 
 
 # ------------------------------------------------------------------------------ invoices

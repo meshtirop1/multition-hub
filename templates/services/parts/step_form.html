@@ -5,6 +5,6 @@
     <input type="hidden" name="step" value="{{ step }}">
     {% if target %}<input type="hidden" name="target" value="{{ target }}">{% endif %}
     {% if form %}{% include 'partials/form_generic.html' %}{% endif %}
-    <button type="submit" class="btn btn-{{ look }}">{{ button }}</button>
+    <button type="submit" class="btn btn-{{ look }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ button }}</button>
   </form>
 {% if summary %}</details>{% endif %}

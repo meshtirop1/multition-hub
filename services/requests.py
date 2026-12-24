@@ -212,14 +212,7 @@ def open_client_space(service_request, *, organization_name: str = '', organizat
     note = f'Client space for {service_request.reference}, opened by {by}.'
     if str(organization.pk) not in ids_with(user, DECIDE, 'client'):
         _grant(user, CLIENT_OWNER, organization, note, request)
-    if not user.is_partner_only:
-        # This older role keeps people of a client out of the workspace pages.
-        Role.objects.get_or_create(
-            slug=PARTNER_ROLE,
-            defaults={'name': 'Clinical Validation Partner', 'can_access_partner_portal': True},
-        )
-        if not user.active_roles.exists():
-            _grant(user, PARTNER_ROLE, None, note, request)
+    keep_to_client_pages(user, note=note, request=request)
 
     service_request.organization = organization
     service_request.requester = user
@@ -236,6 +229,17 @@ def open_client_space(service_request, *, organization_name: str = '', organizat
     else:
         tell_client(service_request, 'Your client space is open', 'You can now follow your request online.')
     return service_request
+
+
+def keep_to_client_pages(user, *, note: str, request=None) -> None:
+    """An older role keeps people of a client out of the workspace pages."""
+    if user.is_partner_only:
+        return
+    Role.objects.get_or_create(
+        slug=PARTNER_ROLE, defaults={'name': 'Clinical Validation Partner', 'can_access_partner_portal': True}
+    )
+    if not user.active_roles.exists():
+        _grant(user, PARTNER_ROLE, None, note, request)
 
 
 def _grant(user, role, place, note, request) -> None:

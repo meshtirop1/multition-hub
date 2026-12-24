@@ -1,0 +1,29 @@
+{% extends 'services/client/base.html' %}
+{% load services_tags %}
+{% block title %}Colleagues{% endblock %}
+{% block page %}
+  <h1 class="svc-title">Colleagues</h1>
+  {% include 'services/parts/mistake.html' %}
+  <p>A reviewer follows your projects and sends messages and files, and sees no prices. An owner also asks for work, accepts quotes and pays. If you need another owner, ask Multition.</p>
+  {% for client, grants in clients %}
+    <section class="card svc-block">
+      <h2>{{ client.name }}</h2>
+      <ul class="svc-files">
+        {% for grant in grants %}
+          <li>
+            <section><strong class="svc-text">{{ grant.user.email }}</strong><p class="svc-meta">{% if grant.role.slug == reviewer %}Reviewer{% else %}Owner{% endif %}, since {{ grant.assigned_at|date:"j M Y" }}</p></section>
+            {% if grant.role.slug == reviewer %}
+              {% with 'Remove '|add:grant.user.email as remove_label %}{% step_form 'remove-colleague' 'Remove' target=grant.pk look='outline' label=remove_label %}{% endwith %}
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% step_form 'invite' 'Send invitation' colleague_form target=client.pk summary='Add a reviewer' %}
+      <details class="svc-fold">
+        <summary>Give up your owner role</summary>
+        <p>You will no longer decide for this client. Only Multition can make you an owner again.</p>
+        {% step_form 'leave' 'Give up my role' target=client.pk look='outline' %}
+      </details>
+    </section>
+  {% endfor %}
+{% endblock %}

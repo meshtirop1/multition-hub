@@ -8,9 +8,10 @@ from itertools import product
 from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import AuditEvent, User
+from accounts.models import AuditEvent, User, UserRoleAssignment
 from accounts.portals import PUBLISHING
 from accounts.role_services import end_grant
 from multition.testing import grant, make_user
@@ -29,7 +30,15 @@ from services.models import (
     ServiceRequest,
 )
 from services.states import STEPS, StepRefused, can_move, move
-from services.testing import ServicesTestCase, make_offering, milestone, quote_details, request_details
+from services.testing import (
+    FilesTestCase,
+    ServicesTestCase,
+    make_offering,
+    milestone,
+    pdf,
+    quote_details,
+    request_details,
+)
 
 
 class StateChartTests(ServicesTestCase):
@@ -481,6 +490,70 @@ class DeliveryTests(ServicesTestCase):
         ):
             with self.assertRaises(PermissionDenied):
                 step(self.member)
+
+
+class ClosedProjectTests(FilesTestCase):
+    """The team leaves when a project closes. The client still reads what it got and what it paid."""
+
+    def close(self, engagement, how: str):
+        with self.captureOnCommitCallbacks(execute=True):  # The file is checked for malware after the commit.
+            first = projects.deliver(engagement.milestones.get(position=1), note='Part one.', uploads=[pdf()], by=self.member)
+        projects.accept_delivery(first, by=self.owner)
+        if how == 'cancelled':
+            projects.cancel_project(engagement, reason='The client stopped.', by=self.manager)
+        else:
+            second = projects.deliver(engagement.milestones.get(position=2), note='Part two.', by=self.member)
+            projects.accept_delivery(second, by=self.owner)
+        return first
+
+    def test_the_team_leaves_and_the_client_can_still_read(self):
+        for how in ('completed', 'cancelled'):
+            with self.subTest(how=how):
+                engagement = self.project()
+                other = self.project()
+                projects.add_member(engagement, self.other_manager.email, by=self.manager)
+                self.client.force_login(self.member)
+                page = reverse('services:request', kwargs={'pk': engagement.request.pk})
+                self.assertEqual(self.client.get(page).status_code, 200)
+                delivery = self.close(engagement, how)
+
+                engagement.refresh_from_db()
+                self.assertEqual(engagement.status, how)
+                self.assertFalse(projects.team(engagement).exists())
+                self.assertEqual(self.client.get(page).status_code, 404, 'also in a session that is open')
+                self.assertEqual(self.client.get(reverse('services:request', kwargs={'pk': other.request.pk})).status_code, 200)
+                ended = AuditEvent.objects.filter(action='role.ended', metadata__scope_id=str(engagement.pk))
+                self.assertEqual(
+                    {event.metadata['person'] for event in ended}, {str(self.member.pk), str(self.other_manager.pk)}
+                )
+                self.assertEqual({event.actor for event in ended}, {None}, 'the system ends them, not the client')
+                event = AuditEvent.objects.get(action=f'services.project_{how}', resource_id=str(engagement.request.pk))
+                self.assertEqual(event.metadata['team_roles_ended'], 2)
+
+                file, invoice = delivery.files.get(), engagement.invoices.order_by('pk').first()
+                self.client.force_login(self.owner)
+                for address in (
+                    reverse('partner_portal:service_request', kwargs={'pk': engagement.request.pk}),
+                    reverse('partner_portal:service_invoice', kwargs={'pk': invoice.pk}),
+                    reverse('partner_portal:service_file', kwargs={'pk': file.pk}),
+                ):
+                    self.assertEqual(self.client.get(address).status_code, 200, address)
+                self.assertContains(
+                    self.client.get(reverse('partner_portal:service_request', kwargs={'pk': engagement.request.pk})), 'Part one.'
+                )
+
+    def test_a_role_that_starts_later_ends_too(self):
+        engagement = self.project()
+        self.member.role_assignments.filter(scope_type='project').update(starts_at=timezone.now() + timedelta(days=3))
+        projects.cancel_project(engagement, reason='x', by=self.manager)
+        self.assertFalse(UserRoleAssignment.objects.not_ended().filter(scope_type='project').exists())
+
+    def test_a_page_from_before_the_closing_adds_nobody(self):
+        engagement = self.project()
+        old = Engagement.objects.get(pk=engagement.pk)
+        projects.cancel_project(engagement, reason='x', by=self.manager)
+        with self.assertRaisesMessage(StepRefused, 'closed'):
+            projects.add_member(old, self.other_manager.email, by=self.manager)
 
 
 class TwoSidesTests(ServicesTestCase):
