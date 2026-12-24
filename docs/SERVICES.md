@@ -110,4 +110,4 @@ An annotation project belongs to one `Engagement`, which already has the client,
 
 ## Try it out
 
-`python manage.py seed_demo` makes two services, one client and requests at different steps. All of them say "Sample". It runs only in development.
+`python manage.py seed_demo` makes two services, one client and requests at different steps. All of them say "Sample". It runs only in development. It also makes a sample labelling project, see [ANNOTATION.md](ANNOTATION.md#try-it-out).

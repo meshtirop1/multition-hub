@@ -27,7 +27,7 @@
       {% if row.client_note %}<blockquote class="svc-text">{{ row.client_note|linebreaksbr }}</blockquote>{% endif %}
     {% endfor %}
     <p class="svc-row">
-      <a class="btn btn-outline" href="{% url 'annotation:guide' project.pk %}">Read and send</a>
+      {% if guide or open_guides %}<a class="btn btn-outline" href="{% url 'annotation:guide' project.pk %}">{% if open_guides.0.status == 'draft' %}Read and send{% else %}Read the versions{% endif %}</a>{% endif %}
       {% if is_active %}<a class="btn btn-outline" href="{% url 'annotation:write_guide' project.pk %}">Write a version</a>{% endif %}
     </p>
   </section>

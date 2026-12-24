@@ -19,6 +19,6 @@
       </details>
       {% if guide.status == 'draft' and project.engagement.status == 'active' %}{% step_form 'send' 'Send to the client' target=guide.pk %}{% endif %}
     </article>
-  {% empty %}<p class="card">There is no guide yet.</p>{% endfor %}
+  {% empty %}<p class="card">There is no guide yet. Write the first version, then send it to the client.</p>{% endfor %}
   {% include 'partials/pagination.html' with aria_label='Pages of versions' %}
 {% endblock %}

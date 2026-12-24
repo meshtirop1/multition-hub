@@ -2,7 +2,59 @@
 
 People label the images or texts of a client, and the numbers show how good the labels are. The code is in `annotation/`. Quotes, contract, files, deliveries and invoices stay in `services/`, see [SERVICES.md](SERVICES.md).
 
-This describes the rules, the steps, the pages and the export. The demo data is not built yet.
+The first part is for the owner and everybody who runs a project. From "The way of an item" on it is for people who change the code.
+
+## In short
+
+### Who does what
+
+| Who | Does | Page |
+| --- | --- | --- |
+| Client owner | Sends the request, accepts the quote, uploads the files, agrees to the label guide, accepts the result | Partner portal, **Services** |
+| Colleague of the client | Uploads files, follows the progress, downloads the result. Decides nothing | Partner portal, **Services** |
+| Division manager | Approves the quote and chooses the team. Can also do everything a coordinator does | Workspace, **Label Projects** |
+| Coordinator | Sets up the project, writes the guide, prepares the batches, delivers the result | Workspace, **Label Projects** |
+| Annotator | Takes a short test and then labels one item after the other | Workspace, **Label Tasks**, or the internship portal |
+| Checker, or a clinician for health data | Gives known answers, decides where two people differ or somebody asked | Workspace, **Label Checks** |
+
+One person cannot do everything. Whoever knows the project from the inside, such as its manager or checker, cannot label in it.
+
+### How to start a project
+
+The first two steps are the same for every service, see [SERVICES.md](SERVICES.md).
+
+1. **Request and quote.** The client sends a request on the page of the service. A coordinator takes it, opens the client space and writes a quote. The division manager approves it, and the client owner accepts it.
+2. **Files.** The client uploads the files in the client space. A coordinator can do it too.
+3. **Set it up.** The coordinator opens the request in **Service Requests** and chooses "Set up a labelling project". The name must not say who the client is.
+4. **Guide.** The coordinator writes what to mark and what to leave out, and sends it. The client owner agrees or asks for changes. No work starts before.
+5. **Team.** The division manager adds at least two annotators and one checker by their email address. They need an account first. For health data the checker is a clinician.
+6. **Batch.** The coordinator makes a batch and adds files to it. The checker gives five items the right answer for the test, and one more in each batch of up to 50 items as a hidden check.
+7. **Safeguard.** The coordinator looks through the items and confirms with their full name what the division asks for, for example that the name and the location of the farm are hidden.
+8. **Open the batch.** The page of the batch lists what is still missing. When nothing is missing, it opens, and the annotators can start.
+
+During the work, the page of the project shows the progress and the quality. Look at **Label Checks** every day: items wait there when two people differ or when somebody asked.
+
+### How the client gets the result
+
+1. When every item of a batch has a final answer, the coordinator makes a file on the page of the project: CSV for a table, COCO or YOLO for boxes. The coordinator chooses the last day for the download.
+2. The coordinator delivers the file with a part of the quote. The client gets an email.
+3. The client signs in, opens the project under **Services**, and presses "Download". The file is a zip with the labels and a data sheet that explains them. It holds no names of our people.
+4. The client owner accepts the delivery, and the invoice is made. Or they ask for changes, as often as the quote allows.
+
+After the last day the file is deleted. Until the project is cancelled, a coordinator can make it again.
+
+### Try it out
+
+`python manage.py seed_demo` makes one sample project of the Agriculture division, with pictures of leaves that a program draws. It runs only in development, and running it again adds nothing. To make only this part, add `--only annotation --skip-base`. The command lists the accounts under "Labelling".
+
+| Sign in as | To see |
+| --- | --- |
+| `label.manager`, `label.coordinator` | One finished batch, one that is open and one that is being prepared. A new guide waits for the client |
+| `label.checker` | Two items to decide: two answers that differ, and a question |
+| `annotator.one` | An item to label. `annotator.three` did not pass the test, and `annotator.four` has not started |
+| `farm.owner`, `farm.reviewer` | What a client sees: the guide to agree to, the progress and two results to download |
+
+The addresses end in `@demo.multition.test`. The client accounts come from a request on the public form and an invitation, as for a real client, and staff pages refuse them.
 
 ## The way of an item
 
@@ -59,6 +111,7 @@ An annotator never learns the client, the farm, the other answer, or which items
 - The own score and the number of accepted items change once a night, and appear after ten finished ordinary items. Hidden checks count in both like any other item.
 - A question about a hidden check gets the same answer as any other question, counts towards the limit below, and stops counting when a checker decides a question that came later.
 - When the time for an item runs out, the answer is refused for all items alike.
+- When an item is not with a person any more, because it was taken out, the project was stopped or the time ran out, the server refuses its picture and its answer. The page asks every ten minutes and then takes the picture off the screen.
 - Names, guides and texts are refused when they hold the name of the client, its contact person, the address or the reference. This finds whole names only, so somebody still has to look.
 - The audit log and the export of personal data leave out what would show a check. The export says so in fixed words for each kind of record, never for a single one.
 

@@ -26,6 +26,6 @@
     </ul>
     {% include 'partials/pagination.html' with aria_label='Project pages' querystring=filter_query %}
   {% else %}
-    <p class="card">{% if q %}Nothing was found.{% else %}There is no labelling project yet.{% endif %}</p>
+    <p class="card">{% if q %}Nothing was found. <a class="svc-file-link" href="{% url 'annotation:projects' %}">Show all label projects</a>{% else %}There is no labelling project yet.{% endif %}</p>
   {% endif %}
 {% endblock %}

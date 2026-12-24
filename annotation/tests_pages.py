@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.portals import INTERNSHIPS
-from annotation import checking, guides, projects, work
+from annotation import batches, checking, guides, projects, work
 from annotation.access_rules import CHECKER
 from annotation.models import Annotator, Item, Label
 from annotation.pages import PAGE_POLICY
@@ -95,6 +95,8 @@ class LabellingPageTests(PageTestCase):
         for note in (None, {}, {'note': 5}, []):
             self.assertEqual(self.send(client, task['addresses']['ask'], note).status_code, 409)
         self.assertEqual(Label.objects.get(pk=task['id']).status, 'claimed')
+        self.send(client, task['addresses']['ask'], {'note': 'Is this\x00 rust?'})
+        self.assertEqual(Label.objects.get(pk=task['id']).note, 'Is this rust?', 'PostgreSQL refuses the zero character')
 
     def test_nothing_changes_without_the_token_of_the_page(self):
         project = self.running()
@@ -385,6 +387,56 @@ class OutsiderPageTests(PageTestCase):
             for method, address in checks:
                 with self.subTest(person=person, address=address):
                     self.assertIn(getattr(client, method)(address).status_code, (403, 404))
+
+    def test_an_item_of_the_other_annotator_of_the_same_project(self):
+        project = self.running(items=1)
+        label, ben = self.claim_work(project, self.anna), self.browser(self.ben)
+        self.assertEqual(self.claim_work(project, self.ben).item_id, label.item_id, 'even when both have the same item')
+        unknown = uuid.uuid4()
+        for name, method, body in (
+            ('content', 'get', None), ('save', 'post', RUST), ('ask', 'post', {'note': ''}), ('keep', 'post', {}),
+        ):
+            # The id of the item itself opens nothing either, and none of them differs from an id that does not exist.
+            for pk in (label.pk, label.item_id, unknown):
+                with self.subTest(name=name, pk=pk):
+                    address = reverse(f'labelling:{name}', args=[pk])
+                    reply = ben.get(address) if method == 'get' else self.send(ben, address, body)
+                    self.assertEqual(reply.status_code, 404)
+        label.refresh_from_db()
+        self.assertEqual((label.status, label.answer), ('claimed', None))
+
+    def test_an_item_that_was_taken_back_shows_nothing_and_takes_nothing(self):
+        def taken_out(project, label):
+            batches.withdraw_item(label.item, reason='A face', by=self.coordinator)
+
+        def closed(project, label):
+            batches.close_early(label.item.batch, reason='x', by=self.coordinator)
+
+        def stopped(project, label):
+            projects.stop(project, reason='A secret reason', by=self.coordinator)
+
+        def left_the_team(project, label):
+            projects.remove_member(project, self.anna.pk, by=self.manager)
+
+        for end, status in ((taken_out, 409), (closed, 409), (stopped, 409), (left_the_team, 404)):
+            project = self.running(items=2)
+            client = self.browser(self.anna)
+            task = self.take(client, project)
+            label = Label.objects.get(pk=task['id'])
+            self.assertEqual(client.get(task['addresses']['content']).status_code, 200)
+            end(project, label)
+            with self.subTest(end=end.__name__):
+                replies = [
+                    client.get(task['addresses']['content']), self.send(client, task['addresses']['keep']),
+                    self.send(client, task['addresses']['ask'], {'note': 'x'}),
+                    self.send(client, task['addresses']['save'], RUST),
+                ]
+                self.assertEqual({reply.status_code for reply in replies}, {status})
+                for reply in replies:
+                    self.assertNotIn('A secret reason', reply.content.decode())
+                    self.assertNotIn('A face', reply.content.decode())
+                label.refresh_from_db()
+                self.assertIsNone(label.answer)
 
     def test_an_id_that_does_not_exist_gets_the_same_answer(self):
         project = self.running()

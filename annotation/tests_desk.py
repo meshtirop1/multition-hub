@@ -508,6 +508,16 @@ class DeskTests(PageTestCase):
         page = self.page.get(desk('projects'), {'q': 'coffee'})
         self.assertEqual([row.name for row in page.context['page_obj']], ['Coffee beans'])
         self.assertEqual(self.page.get(desk('projects'), {'q': '"><b>&x='}).status_code, 200)
+        self.assertEqual(self.page.get(desk('projects'), {'q': 'cof\x00fee'}).context['q'], 'coffee')
+        self.assertContains(self.page.get(desk('projects'), {'q': 'tea'}), 'Show all label projects')
+
+    def test_the_button_to_the_guide_says_what_can_be_done(self):
+        project = self.new_project()
+        self.assertNotContains(self.page.get(desk('project', project)), 'Read the versions')
+        guide = guides.save_draft(project, text='Mark it.', labels=LABELS, by=self.coordinator)
+        self.assertContains(self.page.get(desk('project', project)), 'Read and send')
+        guides.send(guide, by=self.coordinator)
+        self.assertNotContains(self.page.get(desk('project', project)), 'Read and send')
 
     def test_the_lists_need_the_same_queries_for_any_number_of_rows(self):
         project = self.running(items=1)

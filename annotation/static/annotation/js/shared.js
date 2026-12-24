@@ -37,6 +37,7 @@ export async function post(form, address, body = {}) {
 export const WORDS = {
   lost: 'The connection was lost, so this is not sent yet. Your work is kept on this page. Please try again.',
   signedOut: 'You are signed out. Your work is kept in this tab. Sign in again and come back to this page.',
+  over: 'This item is not with you any more. Load the page again to go on.',
   closed: 'This page is out of date, or the work is not open to you any more. Your work is kept in this tab. Load the page again.',
 };
 
