@@ -31,7 +31,7 @@ from multition_edge.telemetry import OfflineTelemetryQueue
 STUDY_REF = 'ZEBRA-WARD-551'
 SUBMISSIONS = {
     'PKG-CARDIO-ECG-01': {'heart_rate_bpm': 137.4, 'qtc_ms': 493.7, 'rr_intervals_ms': [437.31, 611.17, 439.73]},
-    'PKG-METABOLIC-CGM-01': {'hba1c_pct': 8.73, 'glucose_readings_24h': [3.171, 14.931, 17.313]},
+    'PKG-METABOLIC-CGM-01': {'unit': 'mmol/L', 'hba1c_pct': 8.73, 'glucose_readings_24h': [3.171, 14.931, 17.313]},
     'PKG-VISION-CXR-01': {'scan_type': 'ZEBRA-SCAN-LABEL', 'cardiothoracic_ratio': 0.5737},
     'PKG-LAB-RISK-01': {'egfr_ml_min': 41.37, 'crp_mg_l': 73.19, 'note': 'ZEBRA-NOTE'},
 }

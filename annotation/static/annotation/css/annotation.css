@@ -1,0 +1,94 @@
+/* The screens for labelling and checking. Lists, facts and forms come from services.css, everything else from portal.css. */
+
+.ann-hear { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app .app-content { padding: 1.5rem clamp(1rem, 0.4rem + 2vw, 2rem) 3rem; }
+.app-content .svc-head h1 { margin-top: 0; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); }
+.ann-work { display: grid; flex: 1 1 14rem; min-width: 0; margin: 0.6rem 0; overflow-wrap: anywhere; }
+/* In sight wherever somebody presses "Save and next", also at the end of a long page. */
+[data-status] { position: sticky; top: 0.5rem; z-index: 45; }
+[data-status] .alert { margin: 0 0 1rem; }
+.ann { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.ann[hidden] { display: none; }
+.ann:focus { outline: none; } /* It gets the focus so that the keys work. It is not a control. */
+.ann > * { min-width: 0; margin: 0; }
+.ann h2, .ann-title { margin: 0 0 0.6rem; font-size: 1.125rem; }
+.ann-test { padding: 0.75rem 1rem; border: 1px solid var(--portal-line); border-left: 4px solid var(--division); background: var(--white); }
+:is(.ann, .ann-sides) :is(button, input, select, textarea, a, summary, [tabindex="0"]):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+
+/* Labels to choose from: whole buttons for a finger, with the number key at the end. */
+.ann-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ann-choices label { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0.35rem 0.75rem; border: 1px solid var(--portal-field); border-radius: 2px; background: var(--white); cursor: pointer; overflow-wrap: anywhere; }
+.ann-choices label:has(:checked) { border-color: var(--division); background: var(--division-tint); font-weight: 700; box-shadow: inset 0 0 0 1px var(--division); }
+.ann-choices input { flex: none; margin: 0; }
+.ann-swatch { flex: none; width: 1.25rem; height: 1.25rem; border: 1px solid var(--ink); }
+.ann kbd, .ann-names kbd { padding: 0 0.4rem; border: 1px solid var(--portal-field); border-radius: 2px; background: var(--white); color: var(--ink); font: 0.875rem var(--font-sans); }
+.ann-names { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
+.ann-names li { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; }
+
+.ann-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
+.ann-tools li { margin: 0; }
+.ann-tools .btn[aria-pressed="true"] { background: var(--division); border-color: var(--division); color: var(--division-on); }
+
+/* The picture, and the drawing exactly over it. */
+.ann-stage { max-width: 100%; max-height: max(76vh, 260px); overflow: auto; border: 1px solid var(--portal-field); background: var(--gray-100); }
+.ann-sheet { position: relative; margin: 0; }
+.ann-sheet :is(img, svg) { display: block; width: 100%; height: 100%; max-width: none; user-select: none; -webkit-user-drag: none; }
+.ann-sides .ann-sheet img { height: auto; }
+.ann-sheet svg { position: absolute; inset: 0; }
+.ann-stage[data-mode="draw"] svg { touch-action: none; cursor: crosshair; }
+.ann-stage[data-mode="move"] svg { pointer-events: none; }
+.ann-sheet rect { vector-effect: non-scaling-stroke; }
+.ann-line-dark { stroke: var(--ink); stroke-width: 6; }
+.ann-line-light { stroke: var(--white); stroke-width: 4; }
+.ann-line { stroke-width: 2.5; }
+.is-chosen .ann-line-light { stroke-width: 7; }
+.is-chosen .ann-line-dark { stroke-width: 10; }
+.ann-corner { fill: var(--white); stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ann-name { fill: var(--white); stroke: var(--ink); stroke-width: 0.25em; paint-order: stroke; font-weight: 700; pointer-events: none; }
+.ann-text { max-width: 46rem; margin: 0 0 0.75rem; padding: 1rem 1.25rem; border: 1px solid var(--portal-field); border-radius: 0; background: var(--white); color: var(--ink); font-size: 1.125rem; font-style: normal; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The boxes in words. */
+.ann-list { display: grid; gap: 0.35rem; max-height: 20rem; margin: 0.75rem 0; padding: 4px; overflow: auto; list-style: none; }
+.ann-list li { margin: 0; }
+.ann-list button { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0.35rem 0.75rem; border: 1px solid var(--portal-line); border-radius: 2px; background: var(--white); color: var(--ink); font: 1rem var(--font-sans); text-align: left; cursor: pointer; }
+.ann-list button[aria-pressed="true"] { border-color: var(--division); background: var(--division-tint); box-shadow: inset 0 0 0 1px var(--division); }
+.ann-chosen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; min-width: 0; margin: 0; padding: 0.75rem; border: 1px solid var(--portal-field); border-radius: 2px; background: var(--white); }
+.ann-chosen[hidden] { display: none; }
+.ann-chosen legend { padding: 0 0.35rem; font-weight: 700; }
+.ann-chosen p { margin: 0; }
+.ann-chosen input { width: 100%; }
+.ann-wide { grid-column: 1 / -1; }
+
+.ann-send > .btn { width: 100%; max-width: 26rem; }
+.ann-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.ann-sides > article { min-width: 0; margin: 0; }
+.ann-sides h3 { margin-top: 0; }
+.ann-sides .ann-sheet { margin-bottom: 0.75rem; }
+
+@media (min-width: 1200px) {
+  .ann { grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: repeat(3, auto) 1fr; }
+  .ann > :is(.ann-test, .ann-title) { grid-column: 1 / -1; grid-row: 1; }
+  .ann > .ann-view { grid-column: 1; grid-row: 2 / -1; }
+  .ann > .ann-labels { grid-column: 2; grid-row: 2; }
+  .ann > .ann-boxes { grid-column: 2; grid-row: 3; }
+  .ann > .ann-send { grid-column: 2; grid-row: 4; }
+  .ann-labels .ann-choices { display: grid; }
+}
+
+/* The pages of managers and of the client. */
+.svc-form label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.svc-form label > input[type="checkbox"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; }
+.ann-use { margin: 0 0 1rem; }
+.ann-send .btn-lg + p { margin-top: 0.75rem; }
+.ann-use legend { padding: 0; font-weight: 700; }
+.ann-whole { width: 100%; margin: 0; }
+.ann-whole img { display: block; width: auto; max-width: 100%; height: auto; max-height: 80vh; }
+.ann-choose fieldset { min-width: 0; margin: 1rem 0; padding: 0; border: 0; }
+.ann-choose legend { padding: 0; font-weight: 700; }
+.ann-choose .form-check { align-items: center; min-height: 44px; font-size: 1rem; overflow-wrap: anywhere; cursor: pointer; }
+.ann-choose .form-check span { min-width: 0; }
+.ann-choose input { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; }
+.ann-label-row input[type="color"] { width: 6rem; height: 44px; padding: 0.25rem; }
+.ann-progress { flex: 1 1 100%; }
+.ann-progress h3, .ann-progress p { margin: 0 0 0.35rem; }
+.ann-progress progress { display: block; width: 100%; height: 1rem; accent-color: var(--division, var(--navy)); }

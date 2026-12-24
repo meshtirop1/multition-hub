@@ -1,0 +1,24 @@
+{% extends 'annotation/desk/base.html' %}
+{% load services_tags %}
+{% block title %}Label guide{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'annotation:project' project.pk %}">Back to {{ project.name }}</a></p>
+  <header class="svc-head">
+    <h2>Label guide</h2>
+    <p>A version that was sent never changes. The work follows the version that the client agreed to last.</p>
+  </header>
+  {% if project.engagement.status == 'active' %}<p><a class="btn btn-primary" href="{% url 'annotation:write_guide' project.pk %}">{% if has_draft %}Change the draft{% else %}Write {% if page_obj %}a new version{% else %}the guide{% endif %}{% endif %}</a></p>{% endif %}
+  {% for guide in page_obj %}
+    <article class="card svc-block" aria-labelledby="version-{{ guide.version }}">
+      <h2 id="version-{{ guide.version }}">Version {{ guide.version }} {% status_badge guide %}</h2>
+      <p class="svc-meta">{% if guide.sent_at %}Sent on {{ guide.sent_at|date:"j M Y" }}. {% endif %}{% if guide.agreed_at %}Agreed by {{ guide.agreed_name }} on {{ guide.agreed_at|date:"j M Y, H:i" }}.{% endif %}</p>
+      {% if guide.client_note %}<blockquote class="svc-text"><strong>What should change:</strong> {{ guide.client_note|linebreaksbr }}</blockquote>{% endif %}
+      <details class="svc-fold"{% if forloop.first %} open{% endif %}>
+        <summary>Read version {{ guide.version }}</summary>
+        {% include 'annotation/parts/guide_text.html' %}
+      </details>
+      {% if guide.status == 'draft' and project.engagement.status == 'active' %}{% step_form 'send' 'Send to the client' target=guide.pk %}{% endif %}
+    </article>
+  {% empty %}<p class="card">There is no guide yet.</p>{% endfor %}
+  {% include 'partials/pagination.html' with aria_label='Pages of versions' %}
+{% endblock %}

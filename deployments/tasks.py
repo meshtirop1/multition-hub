@@ -19,6 +19,7 @@ from kombu.exceptions import OperationalError
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
     UnsupportedModalityError,
     build_fhir_diagnostic_report,
     run_model_analysis,
@@ -27,6 +28,7 @@ from deployments.engine import (
 )
 from deployments.licensing import canonical_json, fingerprint_payload, sign_webhook_payload
 from deployments.limits import release_monthly_quota
+from deployments.readings import ReadingsRefused, read_readings
 from deployments.webhooks import UnsafeWebhookUrl, WebhookDeliveryFailed, post_webhook
 from security_ops.crypto import decrypt_text, encrypt_text
 
@@ -63,6 +65,26 @@ def _fail_job(job, message: str) -> None:
         release_monthly_quota(job.deployment_id, prior_units, at=job.created_at)
 
 
+def _refuse_while_paused(job) -> bool:
+    """Fail a job while the analysis is switched off, before anything is kept. It costs nothing."""
+    if settings.CLINICAL_ANALYSIS_ENABLED:
+        return False
+    logger.warning('Inference job %s refused: the analysis is paused', job.reference_code)
+    _fail_job(job, ANALYSIS_PAUSED_MESSAGE)
+    return True
+
+
+def _refuse_unusable_readings(job, payload: dict) -> bool:
+    """Fail a job whose readings cannot be used, before anything is kept. Only their names are recorded."""
+    try:
+        read_readings(job.modality, payload)
+    except ReadingsRefused as exc:
+        logger.warning('Inference job %s refused: unusable readings %s', job.reference_code, ', '.join(exc.fields))
+        _fail_job(job, str(exc))
+        return True
+    return False
+
+
 def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
     """
     Run the analysis and store the result and a fingerprint of the input, never the input itself.
@@ -72,6 +94,8 @@ def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
     """
     from deployments.models import InferenceJob
 
+    if _refuse_while_paused(job):
+        return None
     started = time.perf_counter()
     try:
         validate_modality(job.modality)
@@ -82,6 +106,8 @@ def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
             job.modality,
         )
         _fail_job(job, str(exc))
+        return None
+    if _refuse_unusable_readings(job, payload):
         return None
 
     try:
@@ -154,6 +180,8 @@ def queue_inference_job(job, payload: dict) -> None:
     The queue message is therefore the only copy. If it cannot be sent the job is marked failed and any
     reserved quota unit is returned, so the client knows to submit again instead of waiting.
     """
+    if _refuse_while_paused(job):
+        return
     try:
         validate_modality(job.modality)
     except UnsupportedModalityError as exc:
@@ -163,6 +191,8 @@ def queue_inference_job(job, payload: dict) -> None:
             job.modality,
         )
         _fail_job(job, str(exc))
+        return
+    if _refuse_unusable_readings(job, payload):
         return
 
     try:
@@ -206,9 +236,7 @@ def dispatch_signed_webhook(job) -> bool:
         'reference_code': job.reference_code,
         'external_study_ref': job.external_study_ref,
         'package_code': job.package.code,
-        'risk_tier': job.risk_tier,
-        'risk_score': job.risk_score,
-        'confidence_score': job.confidence_score,
+        **job.result,
         'summary': (job.labelled_report or {}).get('summary', ''),
     }
     signature_header, _ts = sign_webhook_payload(job.deployment.webhook_secret or '', envelope)
@@ -293,7 +321,8 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
     from deployments.models import InferenceJob
 
     job = InferenceJob.objects.select_related('deployment', 'package', 'package__model_version').get(pk=job_id)
-    if job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}:
+    unfinished = job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}
+    if unfinished and not _refuse_while_paused(job):
         try:
             validate_modality(job.modality)
         except UnsupportedModalityError as exc:
@@ -318,7 +347,7 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
         'job_id': str(job.id),
         'reference_code': job.reference_code,
         'status': job.status,
-        'risk_tier': job.risk_tier,
+        'risk_tier': job.result['risk_tier'],
     }
 
 

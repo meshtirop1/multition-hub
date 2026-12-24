@@ -33,6 +33,7 @@ from internships.permissions import (
     is_ims_supervisor_or_mentor,
 )
 from internships.services.workflows import verify_and_record_application_fee_webhook
+from multition.query_values import id_or_none
 from payments.fees import attach_position_fees, open_position_fees, position_fee
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 from website.seo import safe_jsonld
@@ -147,7 +148,7 @@ def opportunities_list_view(request):
             | Q(reference_number__icontains=q)
         )
     if dept_id:
-        qs = qs.filter(department_id=dept_id)
+        qs = qs.filter(department_id=id_or_none(Department, dept_id))
     if category:
         qs = qs.filter(category=category)
     if specialization:

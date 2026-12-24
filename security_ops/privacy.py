@@ -48,6 +48,16 @@ WITHHELD_FIELDS = {
 }
 
 
+# In words, for the person who asked. Fixed for a kind of record, so it says nothing about a single one.
+SECRET_FIELDS = {
+    'password', 'totp_secret', 'mfa_recovery_hashes', 'invitation_token', 'access_token', 'paystack_access_code',
+    'paystack_authorization_url',
+}
+WHY_SECRETS = 'Security secrets such as password hashes, tokens and payment codes are left out, because they protect the account.'
+WHY_NOTES = 'Internal notes of staff and reviewers are left out, because they are part of an assessment.'
+NOTHING_HELD_BACK = 'Nothing is left out.'
+
+
 def _jsonable(value):
     if isinstance(value, (datetime, date)):
         return value.isoformat()
@@ -58,10 +68,31 @@ def _jsonable(value):
     return value
 
 
+def _withheld(model) -> set[str]:
+    """
+    A model can name more fields that the person must not learn about, for example that an item was a check.
+
+    It says so in ``WHY_WITHHELD``, in words that fit every row.
+    """
+    return WITHHELD_FIELDS | getattr(model, 'WITHHELD_FROM_EXPORT', frozenset())
+
+
+def held_back(model) -> str:
+    """Which kinds of data an export leaves out for this kind of record, and why."""
+    left_out = _withheld(model) & {field.name for field in model._meta.concrete_fields}
+    reasons = [
+        *([WHY_SECRETS] if left_out & SECRET_FIELDS else []),
+        *([WHY_NOTES] if left_out & (WITHHELD_FIELDS - SECRET_FIELDS) else []),
+        *([model.WHY_WITHHELD] if hasattr(model, 'WITHHELD_FROM_EXPORT') else []),
+    ]
+    return ' '.join(reasons) or NOTHING_HELD_BACK
+
+
 def serialize_instance(obj: Model) -> dict:
     data = {}
+    withheld = _withheld(type(obj))
     for f in obj._meta.concrete_fields:
-        if f.name in WITHHELD_FIELDS:
+        if f.name in withheld:
             continue
         value = getattr(obj, f.attname)
         data[f.name] = _jsonable(value)
@@ -106,6 +137,7 @@ def _journal_papers(subject: Subject):
 
 def _sources():
     from accounts.models import AuditEvent, User
+    from annotation import privacy as annotation
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
     from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
@@ -147,6 +179,9 @@ def _sources():
         ),
         ('service_requests', 'Requests for services', lambda s: services.requests_of(s.email, s.user)),
         ('service_messages', 'Messages in client projects', lambda s: services.messages_of(s.user)),
+        ('annotation_places', 'Work as an annotator', lambda s: annotation.places_of(s.user)),
+        ('annotation_labels', 'Labels made in annotation projects', lambda s: annotation.labels_of(s.user)),
+        ('annotation_clinicians', 'Confirmations of clinicians', lambda s: annotation.clinicians_of(s.user)),
         ('publishing_notifications', 'Publishing notifications', lambda s: PublishingNotification.objects.filter(recipient=s.user) if s.user else PublishingNotification.objects.none()),
         ('internship_notifications', 'Internship notifications', lambda s: InternshipNotification.objects.filter(recipient=s.user) if s.user else InternshipNotification.objects.none()),
         ('workspace_notifications', 'Workspace notifications', lambda s: Notification.objects.filter(recipient=s.user) if s.user else Notification.objects.none()),
@@ -159,9 +194,10 @@ def collect_personal_data(email: str) -> dict:
     subject = find_subject(email)
     sections = {}
     for key, label, builder in _sources():
-        rows = [serialize_instance(obj) for obj in builder(subject)]
+        records = builder(subject)
+        rows = [serialize_instance(obj) for obj in records]
         if rows:
-            sections[key] = {'label': label, 'records': rows}
+            sections[key] = {'label': label, 'held_back': held_back(records.model), 'records': rows}
     return {
         'subject_email': subject.email,
         'has_account': subject.user is not None,
@@ -181,6 +217,7 @@ response to a data subject access request under the Kenya Data Protection Act, 2
 
 Withheld: internal assessment notes written by staff or reviewers (screening scores, reviewer notes,
 internal triage notes), security secrets (password hashes, MFA secrets) and payment-provider session codes.
+Each group of records in personal_data.json says under "held_back" what is left out there and why.
 Contact the Data Protection Officer if you have questions about this export.
 """
 
@@ -249,6 +286,7 @@ def _count(qs) -> int:
 def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan:
     from accounts.models import AuditEvent
     from accounts.role_services import end_all_grants
+    from annotation import privacy as annotation
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
     from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
@@ -320,6 +358,8 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         ),
         'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),
         'Messages in client projects': (_count(services.messages_of(user)), LEGAL_BASIS['contract']),
+        'Labels made in annotation projects': (_count(annotation.labels_of(user)), LEGAL_BASIS['contract']),
+        'Confirmations of clinicians': (_count(annotation.clinicians_of(user)), LEGAL_BASIS['contract']),
         'Security audit events': (AuditEvent.objects.filter(actor=user).count() if user else 0, LEGAL_BASIS['security']),
     }
     plan.delete = {k: v for k, v in plan.delete.items() if v}
@@ -343,6 +383,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         reminders.delete()
         services.delete_never_opened(service_requests)
         services.anonymize(services.requests_of(subject.email, user), tombstone)
+        annotation.clear_notes(user)
         for q in notif_qs:
             q.delete()
 

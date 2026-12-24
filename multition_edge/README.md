@@ -23,9 +23,21 @@ In every other case (no license, a `pilot_trial` license, a missing or mismatche
 
 For a known package, the package decides the modality, so a payload field such as a DICOM `"modality": "CR"` is ignored rather than refused. `multimodal_risk` is supported the same way as on the hosted service. An unknown package code without a supported modality is refused with HTTP `400` instead of falling back to lab rules.
 
+## Readings That Cannot Be Used
+
+A reading that was sent but is not a finite number, or that lies outside what can be measured at all, is refused with HTTP `400`. The answer has `detail` and `fields`, the names of the readings at fault, and never repeats a value. Nothing is recorded, so the run is not counted. A request without any main reading is refused in the same way, and so is a body with `NaN` or `Infinity`.
+
+Leave out a reading that was not measured, or send `null`. The rules then use a reference value, and the report names the reading in `clinical_report.readings_not_given`, in its summary and in the FHIR report. The saved FHIR result keeps those names too. Metrics that were not given are `null`.
+
+The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6. Always send `unit` (`mg/dL` or `mmol/L`) with glucose readings: a list of glucose readings is always refused without it, and so is a `fasting_glucose_mmol` above 35. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
+
+A reading that was sent but does not count in the score is named in `clinical_report.readings_not_scored`, in the summary and in the FHIR report, saved result included. The edge rules do not score `ldl_mmol_l` and `hba1c_pct` (lab panel), `suspicious_nodule_mm`, `pr_interval_ms`, `bmi`, or a fasting glucose of 10.0 mmol/L or less when a glucose series is sent, so the hosted service can give a different score for the same request. When a trained `model_bundle.json` answers, the names are the readings that the model has no input for. Fields with an unknown name are counted in `clinical_report.unknown_fields_count`, and their names are never repeated.
+
+Glucose above range is never below the tier `elevated`, with trained weights too, and the report asks for a prompt review by a clinician. The rules have no limit for some other dangerous values, such as a very low blood pressure. When no rule reacts, the report says "No Limit Reached in These Rules", which does not mean that the person is well. See "What the rules do not judge" in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`.
+
 ## What Is Stored
 
-The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier and confidence. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
+The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier, confidence, the names of readings that were not given or not scored, and the number of unknown fields. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
 
 Earlier versions saved the full report. The first start of this version removes the readings and references from those rows and rewrites the database file. Usage counts are kept. It cannot clean backups, disk snapshots or other copies made before the update, so delete those yourself. If you go back to an earlier version, it saves full reports again and a later update does not clean them.
 

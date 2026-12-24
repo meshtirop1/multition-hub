@@ -30,6 +30,7 @@ from services.access_rules import (
     ids_with,
     is_client,
 )
+from services.links import links_for
 from services.models import Deliverable, ProjectFile, Quote, ServiceInvoice, ServiceRequest
 from services.pages import Step, actions_on, download, full_requests, project_of, run_step, space, target_of
 from services.states import StepRefused
@@ -164,6 +165,7 @@ def request_view(request, pk):
             engagement.invoices.select_related('milestone') if engagement and CLIENT_MONEY in actions else []
         ),
         'may': {action.partition('.')[2]: True for action in actions},
+        'links': links_for('client', request.user, engagement),
         'forms': shown_again,
         'accept_form': forms.AcceptQuoteForm(initial={'full_name': request.user.full_name}),
         'decline_form': forms.ReasonForm(label='Why? (you can leave this empty)', required=False),

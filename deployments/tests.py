@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -28,6 +29,7 @@ from multition.testing import health_division
 from research.models import PartnerOrganization, PartnerStudyAccess, ResearchStudy
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class ClinicalModelDistributionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -327,6 +329,51 @@ class ClinicalModelDistributionTests(TestCase):
         )
         self.assertEqual(hb_resp.status_code, 200)
         self.assertEqual(hb_resp.json()['cumulative_local_inferences'], before_count + 35)
+
+    def heartbeat(self, device_id, fingerprint, count_text):
+        """Send the run count exactly as written, and get a 500 as an answer instead of an exception."""
+        body = (
+            f'{{"device_id": "{device_id}", "hardware_fingerprint": "{fingerprint}", "firmware_version": "9.9.9",'
+            f' "offline_inferences_since_last_sync": {count_text}}}'
+        )
+        return APIClient(raise_request_exception=False).post(
+            '/api/v1/deployments/devices/heartbeat/', body, content_type='application/json',
+            HTTP_X_MULTITION_KEY=self.oem_raw_key,
+        )
+
+    def test_heartbeat_refuses_a_run_count_that_cannot_be_right_and_changes_nothing(self):
+        self.addCleanup(cache.clear)  # these requests would use up the shared request limit of other tests
+        dev = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
+        before = RegisteredEdgeDevice.objects.filter(pk=dev.pk).values().get()
+        bad_counts = (
+            '1e999', '-1e999', '1' + '0' * 400, '10000001', '-1', '-0.5', '2.5', '"many"', '""', '"nan"', '"inf"',
+            '"1_0"', 'true', 'false', '[]', '[5]', '{}', 'NaN', 'Infinity',
+        )  # fmt: skip
+        for count in bad_counts:
+            with self.subTest(count=count[:12]):
+                self.assertEqual(self.heartbeat(dev.device_id, dev.hardware_fingerprint, count).status_code, 400)
+                self.assertEqual(RegisteredEdgeDevice.objects.filter(pk=dev.pk).values().get(), before)
+                self.assertEqual(self.heartbeat('DEV-NEVER-SEEN', 'NEW-HOST', count).status_code, 400)
+                self.assertFalse(RegisteredEdgeDevice.objects.filter(device_id='DEV-NEVER-SEEN').exists())
+        answer = self.heartbeat(dev.device_id, dev.hardware_fingerprint, '-1').json()
+        self.assertEqual(answer['fields'], ['offline_inferences_since_last_sync'])
+        self.assertIn('whole number from 0 to 10000000', answer['detail'])
+
+    def test_heartbeat_total_cannot_outgrow_its_column(self):
+        dev = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
+        RegisteredEdgeDevice.objects.filter(pk=dev.pk).update(local_inference_count=2147483640)
+        before = RegisteredEdgeDevice.objects.filter(pk=dev.pk).values().get()
+        self.assertEqual(self.heartbeat(dev.device_id, dev.hardware_fingerprint, '8').status_code, 400)
+        self.assertEqual(RegisteredEdgeDevice.objects.filter(pk=dev.pk).values().get(), before)
+        self.assertEqual(self.heartbeat(dev.device_id, dev.hardware_fingerprint, '7').status_code, 200)
+
+    def test_heartbeat_accepts_a_readable_run_count(self):
+        dev = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
+        total = dev.local_inference_count
+        for count, added in (('0', 0), ('null', 0), ('5', 5), ('5.0', 5), ('"7"', 7), ('10000000', 10000000)):
+            response = self.heartbeat(dev.device_id, dev.hardware_fingerprint, count)
+            total += added
+            self.assertEqual((response.status_code, response.json()['cumulative_local_inferences']), (200, total), count)
 
     def test_heartbeat_does_not_reveal_another_clients_device(self):
         owned = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')

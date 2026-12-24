@@ -18,7 +18,22 @@ import math
 import statistics
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
+
+from deployments.readings import (
+    ABOVE_RANGE_ACTION,
+    ABOVE_RANGE_LOWEST_SCORE,
+    ABOVE_RANGE_TEXT,
+    NOTE_FHIR_URLS,
+    NOTHING_REACHED,
+    above_range_factor,
+    note_extensions,
+    nothing_reached_factor,
+    notes_text,
+    read_readings,
+    scan_label,
+)
 
 
 CLINICAL_SAFETY_NOTICE = (
@@ -27,6 +42,11 @@ CLINICAL_SAFETY_NOTICE = (
 )
 DEMONSTRATION_REF = 'Fixed threshold rules (demonstration, no trained model)'
 DEMONSTRATION_PREFIX = 'DEMONSTRATION ONLY: '
+
+ANALYSIS_PAUSED_MESSAGE = (
+    'The analysis of health readings is paused, so there is no result. Please have a clinician judge the readings.'
+)
+OLD_RESULT_NOTICE = 'The analysis of health readings is paused. Do not rely on this earlier result, also when it says low risk.'
 
 # What answered a request, stored in the report under "engine".
 ENGINE_THRESHOLD_RULES = 'threshold_rules'
@@ -70,7 +90,8 @@ def label_demonstration_fhir(fhir: dict[str, Any], package_name: str) -> dict[st
             {
                 'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer',
                 'valueString': CLINICAL_SAFETY_NOTICE,
-            }
+            },
+            *(item for item in fhir.get('extension', []) if item.get('url') in NOTE_FHIR_URLS.values()),
         ],
     }
 
@@ -91,35 +112,32 @@ def _tier_from_score(score: float) -> str:
     return 'low'
 
 
-def _safe_float(data: dict[str, Any], key: str, default: float | None = None) -> float | None:
-    raw = data.get(key)
-    if raw is None or raw == '':
-        return default
-    try:
-        return float(raw)
-    except (TypeError, ValueError):
-        return default
+def _first_finding(factors: list[dict[str, Any]]) -> str:
+    """The title of a report whose readings fit no named pattern."""
+    return next((factor['factor'] for factor in factors if factor['direction'] == 'risk_up'), NOTHING_REACHED)
+
+
+RHYTHM_NOT_GIVEN_LABELS = {
+    'Sinus Rhythm with ST-Segment Deviation': 'ST-Segment Deviation',
+    'Sinus Tachycardia Pattern': 'Tachycardia',
+    'Sinus Bradycardia Pattern': 'Bradycardia',
+}
 
 
 def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """Analyze ECG biosignal measurements and rhythm intervals."""
-    hr = _safe_float(payload, 'heart_rate_bpm', 72.0) or 72.0
-    pr = _safe_float(payload, 'pr_interval_ms', 160.0) or 160.0
-    qrs = _safe_float(payload, 'qrs_duration_ms', 88.0) or 88.0
-    qtc = _safe_float(payload, 'qtc_ms', 410.0) or 410.0
-    st_dev = _safe_float(payload, 'st_deviation_mm', 0.0) or 0.0
-    rr_intervals = payload.get('rr_intervals_ms') or []
-    irregular_flag = bool(payload.get('irregular_rhythm', False))
+    readings = read_readings('ecg_biosignal', payload)
+    hr = readings['heart_rate_bpm']
+    pr = readings['pr_interval_ms']
+    qrs = readings['qrs_duration_ms']
+    qtc = readings['qtc_ms']
+    st_dev = readings['st_deviation_mm']
+    irregular_flag = readings['irregular_rhythm']
 
     rr_cv = 0.0
-    if isinstance(rr_intervals, list) and len(rr_intervals) >= 3:
-        clean_rr = [float(x) for x in rr_intervals if isinstance(x, (int, float)) and x > 200]
-        if len(clean_rr) >= 3:
-            mean_rr = statistics.mean(clean_rr)
-            if mean_rr > 0:
-                rr_cv = round((statistics.pstdev(clean_rr) / mean_rr) * 100.0, 2)
-                if hr == 72.0:
-                    hr = round(60000.0 / mean_rr, 1)
+    if readings.given('rr_intervals_ms'):
+        intervals = readings['rr_intervals_ms']
+        rr_cv = round((statistics.pstdev(intervals) / statistics.mean(intervals)) * 100.0, 2)
 
     factors = []
     score = 0.08
@@ -160,7 +178,7 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp(0.84 + (0.06 if rr_cv > 0 else 0.0) - (0.04 if len(factors) <= 1 else 0.0), 0.72, 0.95), 4)
 
-    rhythm_label = 'Normal Sinus Pattern'
+    rhythm_label = _first_finding(factors)
     if irregular_flag or rr_cv >= 12.0:
         rhythm_label = 'Irregularly Irregular Pattern (Suspected AFib)'
     elif abs(st_dev) >= 1.0:
@@ -169,6 +187,9 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
         rhythm_label = 'Sinus Tachycardia Pattern'
     elif hr < 50:
         rhythm_label = 'Sinus Bradycardia Pattern'
+    if not readings.given('rr_intervals_ms') and not readings.given('irregular_rhythm'):
+        # Nothing sent says whether the beat is regular, so the report must not call it sinus.
+        rhythm_label = f'{RHYTHM_NOT_GIVEN_LABELS.get(rhythm_label, rhythm_label)} (rhythm not given)'
 
     recommendations = [
         'Confirm automated interval measurements on standard 12-lead ECG tracing.',
@@ -184,50 +205,36 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
         'risk_score': risk_score,
         'risk_tier': risk_tier,
         'confidence_score': confidence,
-        'clinical_report': {
+        'clinical_report': readings.add_notes({
             'summary': f'{rhythm_label} (Risk Tier: {risk_tier.upper()}, Score: {risk_score:.2f}).',
             'primary_classification': rhythm_label,
             'model_reference': model_ref,
             'metrics': {
                 'heart_rate_bpm': round(hr, 1),
-                'pr_interval_ms': round(pr, 1),
-                'qrs_duration_ms': round(qrs, 1),
-                'qtc_ms': round(qtc, 1),
-                'st_deviation_mm': round(st_dev, 2),
-                'rr_variability_cv_pct': rr_cv,
+                'pr_interval_ms': readings.metric('pr_interval_ms', round(pr, 1)),
+                'qrs_duration_ms': readings.metric('qrs_duration_ms', round(qrs, 1)),
+                'qtc_ms': readings.metric('qtc_ms', round(qtc, 1)),
+                'st_deviation_mm': readings.metric('st_deviation_mm', round(st_dev, 2)),
+                'rr_variability_cv_pct': readings.metric('rr_intervals_ms', rr_cv),
             },
             'risk_factors': factors,
             'uncertainty_interval': [round(_clamp(risk_score - 0.07), 3), round(_clamp(risk_score + 0.07), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        },
+        }),
     }
 
 
 def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """Analyze blood sugar readings (CGM / glucometer logs), HbA1c, and cardiometabolic factors."""
-    unit = str(payload.get('unit', 'mmol/L')).lower()
-    to_mmol = (lambda v: v / 18.0182) if 'mg' in unit else (lambda v: v)
-
-    fasting_raw = _safe_float(payload, 'fasting_glucose_mmol')
-    if fasting_raw is None:
-        fasting_mg = _safe_float(payload, 'fasting_glucose_mgdl')
-        fasting = (fasting_mg / 18.0182) if fasting_mg is not None else 5.6
-    else:
-        fasting = to_mmol(fasting_raw) if 'mg' in unit and fasting_raw > 30 else fasting_raw
-
-    hba1c = _safe_float(payload, 'hba1c_pct', 5.8) or 5.8
-    resting_hr = _safe_float(payload, 'resting_hr_bpm', 74.0) or 74.0
-    systolic_bp = _safe_float(payload, 'systolic_bp_mmhg', 122.0) or 122.0
-    bmi = _safe_float(payload, 'bmi', 24.5) or 24.5
-
-    raw_series = payload.get('glucose_readings') or payload.get('glucose_readings_24h') or []
-    series_mmol: list[float] = []
-    if isinstance(raw_series, list):
-        for item in raw_series:
-            if isinstance(item, (int, float)):
-                val = float(item)
-                series_mmol.append(val / 18.0182 if val > 35 else val)
+    readings = read_readings('glycemic_metabolic', payload)
+    fasting = readings['fasting_glucose_mmol']
+    hba1c = readings['hba1c_pct']
+    resting_hr = readings['resting_hr_bpm']
+    systolic_bp = readings['systolic_bp_mmhg']
+    bmi = readings['bmi']
+    has_series = readings.given('glucose_readings_24h')
+    series_mmol = readings['glucose_readings_24h'] or []
 
     if series_mmol:
         mean_mmol = statistics.mean(series_mmol)
@@ -242,6 +249,7 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         min_mmol = min(series_mmol)
         max_mmol = max(series_mmol)
     else:
+        # Estimates for the scoring rules only. The report never shows them, because nobody measured them.
         mean_mmol = max(3.8, (fasting + (hba1c * 1.59 - 2.59)) / 2.0)
         cv_pct = max(14.0, (hba1c - 4.4) * 7.2)
         tir_pct = round(_clamp(100.0 - max(0.0, mean_mmol - 6.2) * 11.0, 20.0, 96.0), 1)
@@ -255,7 +263,10 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
     factors = []
     score = 0.08
 
-    if hba1c >= 8.0:
+    if not readings.given('hba1c_pct'):
+        score += 0.11  # what the rules below add for the reference value of 5.8%
+        factors.append({'factor': 'HbA1c Not Given', 'measured': 'Not given', 'impact': 0.11, 'direction': 'quality_warn', 'detail': f'HbA1c was not sent. The score uses a reference value of {hba1c:.1f}%, which is not a finding about this patient.'})
+    elif hba1c >= 8.0:
         score += 0.34
         factors.append({'factor': 'Sustained Hyperglycemia (HbA1c)', 'measured': f'{hba1c:.1f}%', 'impact': 0.34, 'direction': 'risk_up', 'detail': 'Elevated longitudinal glycemia above 8.0%.'})
     elif hba1c >= 6.5:
@@ -265,24 +276,29 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         score += 0.11
         factors.append({'factor': 'Borderline Glycemia (Prediabetes Band)', 'measured': f'{hba1c:.1f}%', 'impact': 0.11, 'direction': 'risk_up', 'detail': 'HbA1c in 5.7-6.4% range; monitor longitudinal trajectory.'})
     else:
-        factors.append({'factor': 'Longitudinal HbA1c', 'measured': f'{hba1c:.1f}%', 'impact': 0.02, 'direction': 'neutral', 'detail': 'Within normoglycemic reference range.'})
+        factors.append({'factor': 'Longitudinal HbA1c', 'measured': f'{hba1c:.1f}%', 'impact': 0.02, 'direction': 'neutral', 'detail': 'Below 5.7%, the first limit of these rules. They have no limit for a very low HbA1c.'})
 
     if tbr_pct >= 4.0 or min_mmol < 3.9:
         contrib = 0.26 if min_mmol >= 3.0 else 0.38
         score += contrib
-        factors.append({'factor': 'Hypoglycemia Exposure (<3.9 mmol/L)', 'measured': f'TBR {tbr_pct:.1f}% (min {min_mmol:.1f} mmol/L)', 'impact': contrib, 'direction': 'risk_up', 'detail': 'Low-glucose dips detected that mean HbA1c alone can mask.'})
+        factors.append({'factor': 'Hypoglycemia Exposure (<3.9 mmol/L)', 'measured': f'TBR {tbr_pct:.1f}% (min {min_mmol:.1f} mmol/L)' if has_series else f'Fasting {fasting:.1f} mmol/L', 'impact': contrib, 'direction': 'risk_up', 'detail': 'Low-glucose dips detected that mean HbA1c alone can mask.' if has_series else 'Fasting glucose this low makes dips below 3.9 mmol/L likely. No glucose series was given.'})
 
     if cv_pct >= 36.0:
         score += 0.18
-        factors.append({'factor': 'High Glycemic Variability (%CV)', 'measured': f'{cv_pct:.1f}%', 'impact': 0.18, 'direction': 'risk_up', 'detail': 'Coefficient of variation >= 36% indicates unstable glycemic swings.'})
+        factors.append({'factor': 'High Glycemic Variability (%CV)', 'measured': f'{cv_pct:.1f}%' if has_series else f'Estimated {cv_pct:.1f}% from HbA1c', 'impact': 0.18, 'direction': 'risk_up', 'detail': 'Coefficient of variation >= 36% indicates unstable glycemic swings.'})
 
     if resting_hr >= 88 or systolic_bp >= 140:
         score += 0.16
-        factors.append({'factor': 'Cardiometabolic Autonomic / Vascular Load', 'measured': f'HR {resting_hr:.0f} BPM, SBP {systolic_bp:.0f} mmHg', 'impact': 0.16, 'direction': 'risk_up', 'detail': 'Elevated cardiovascular load compounding metabolic risk.'})
+        factors.append({'factor': 'Cardiometabolic Autonomic / Vascular Load', 'measured': readings.measured(('resting_hr_bpm', f'HR {resting_hr:.0f} BPM'), ('systolic_bp_mmhg', f'SBP {systolic_bp:.0f} mmHg')), 'impact': 0.16, 'direction': 'risk_up', 'detail': 'Elevated cardiovascular load compounding metabolic risk.'})
 
     if bmi >= 30.0:
         score += 0.08
         factors.append({'factor': 'Elevated BMI', 'measured': f'{bmi:.1f} kg/m2', 'impact': 0.08, 'direction': 'risk_up', 'detail': 'Metabolic syndrome risk contributor.'})
+
+    high_glucose = readings.high_glucose()
+    if high_glucose:
+        score = max(score, ABOVE_RANGE_LOWEST_SCORE)
+        factors.insert(0, above_range_factor(high_glucose))
 
     risk_score = round(_clamp(score, 0.05, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)
@@ -297,55 +313,62 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         recommendations.append('Evaluate post-prandial excursion patterns and structured lifestyle or therapy adjustments.')
     if resting_hr >= 88 or systolic_bp >= 140:
         recommendations.append('Consider paired cardiovascular screening (12-lead ECG and blood pressure review).')
+    if high_glucose:
+        recommendations.insert(0, ABOVE_RANGE_ACTION)
 
     return {
         'risk_score': risk_score,
         'risk_tier': risk_tier,
         'confidence_score': confidence,
-        'clinical_report': {
+        'clinical_report': readings.add_notes({
             'summary': (
                 f'Glycemic & Cardiometabolic Assessment: TIR {tir_pct:.1f}%, Mean {mean_mmol:.1f} mmol/L '
                 f'({mean_mmol * 18.0182:.0f} mg/dL), Risk Tier {risk_tier.upper()}.'
-            ),
+                if has_series
+                else f'Glycemic & Cardiometabolic Assessment: no glucose series given, Risk Tier {risk_tier.upper()}.'
+            ) + (f' {ABOVE_RANGE_TEXT}' if high_glucose else ''),
             'primary_classification': (
                 'Hypoglycemia Alert Pattern'
                 if min_mmol < 3.5
+                else 'Glucose Above Range'
+                if high_glucose
                 else 'Unstable / Elevated Cardiometabolic Risk'
                 if risk_tier in {'high', 'critical'}
-                else 'Borderline Glycemic Instability'
+                else 'Elevated Cardiometabolic Risk'
                 if risk_tier == 'elevated'
-                else 'Target-Range Glycemic Profile'
+                else _first_finding(factors)
             ),
             'model_reference': model_ref,
             'metrics': {
-                'time_in_range_pct': tir_pct,
-                'time_below_range_pct': tbr_pct,
-                'time_above_range_pct': tar_pct,
-                'mean_glucose_mmol_l': round(mean_mmol, 2),
-                'mean_glucose_mg_dl': round(mean_mmol * 18.0182, 1),
-                'estimated_gmi_pct': gmi_pct,
-                'glycemic_variability_cv_pct': round(cv_pct, 1),
-                'fasting_glucose_mmol_l': round(fasting, 2),
-                'hba1c_pct': round(hba1c, 1),
+                'time_in_range_pct': tir_pct if has_series else None,
+                'time_below_range_pct': tbr_pct if has_series else None,
+                'time_above_range_pct': tar_pct if has_series else None,
+                'mean_glucose_mmol_l': round(mean_mmol, 2) if has_series else None,
+                'mean_glucose_mg_dl': round(mean_mmol * 18.0182, 1) if has_series else None,
+                'estimated_gmi_pct': gmi_pct if has_series else None,
+                'glycemic_variability_cv_pct': round(cv_pct, 1) if has_series else None,
+                'fasting_glucose_mmol_l': readings.metric('fasting_glucose_mmol', round(fasting, 2)),
+                'hba1c_pct': readings.metric('hba1c_pct', round(hba1c, 1)),
                 'readings_analyzed': len(series_mmol),
             },
             'risk_factors': factors,
             'uncertainty_interval': [round(_clamp(risk_score - 0.06), 3), round(_clamp(risk_score + 0.06), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        },
+        }, not_scored=('fasting_glucose_mmol',) if has_series and not readings.high_fasting() else ()),
     }
 
 
 def analyze_imaging_payload(payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """Analyze X-ray / CT / MRI / Ultrasound structured features and triage priority."""
-    scan_type = str(payload.get('scan_type', 'Chest X-Ray (PA)')).strip() or 'Chest X-Ray (PA)'
-    ctr = _safe_float(payload, 'cardiothoracic_ratio', 0.46) or 0.46
-    opacity_prob = _safe_float(payload, 'pulmonary_opacity_score', 0.12) or 0.12
-    effusion_prob = _safe_float(payload, 'pleural_effusion_score', 0.05) or 0.05
-    pneumothorax_prob = _safe_float(payload, 'pneumothorax_score', 0.02) or 0.02
-    nodule_mm = _safe_float(payload, 'suspicious_nodule_mm', 0.0) or 0.0
-    snr_db = _safe_float(payload, 'image_quality_snr_db', 26.0) or 26.0
+    readings = read_readings('chest_xray_dicom', payload)
+    given_scan_type, scan_type = scan_label(payload)
+    ctr = readings['cardiothoracic_ratio']
+    opacity_prob = readings['pulmonary_opacity_score']
+    effusion_prob = readings['pleural_effusion_score']
+    pneumothorax_prob = readings['pneumothorax_score']
+    nodule_mm = readings['suspicious_nodule_mm']
+    snr_db = readings['image_quality_snr_db']
 
     factors = []
     score = 0.07
@@ -380,11 +403,15 @@ def analyze_imaging_payload(payload: dict[str, Any], model_ref: str) -> dict[str
         factors.append({'factor': 'Focal Nodule / Mass Measurement', 'measured': f'{nodule_mm:.1f} mm', 'impact': contrib, 'direction': 'risk_up', 'detail': 'Focal lesion >= 6 mm flagged for Fleischner-guided follow-up assessment.'})
 
     if not factors:
-        factors.append({'factor': 'No High-Priority Acute Triage Signals', 'measured': f'CTR {ctr:.2f}', 'impact': 0.02, 'direction': 'neutral', 'detail': 'Scan features fall within routine review priority.'})
+        factors.append(nothing_reached_factor(readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}'))))
 
     risk_score = round(_clamp(score, 0.04, 0.99), 4)
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp((0.88 if quality_ok else 0.64) - abs(0.5 - risk_score) * 0.05, 0.58, 0.94), 4)
+
+    quality_label = 'PASS' if quality_ok else 'WARN'
+    if not readings.given('image_quality_snr_db'):
+        quality_label = 'NOT GIVEN'
 
     recommendations = ['Deliver structured DICOM SR overlay into hospital PACS worklist for radiologist sign-off.']
     if risk_tier in {'high', 'critical'}:
@@ -396,36 +423,37 @@ def analyze_imaging_payload(payload: dict[str, Any], model_ref: str) -> dict[str
         'risk_score': risk_score,
         'risk_tier': risk_tier,
         'confidence_score': confidence,
-        'clinical_report': {
-            'summary': f'{scan_type} Triage Assessment: Priority {risk_tier.upper()} (Score {risk_score:.2f}, Quality {"PASS" if quality_ok else "WARN"}).',
+        'clinical_report': readings.add_notes({
+            'summary': f'{scan_type} Triage Assessment: Priority {risk_tier.upper()} (Score {risk_score:.2f}, Quality {quality_label}).',
             'primary_classification': f'{scan_type} - {risk_tier.upper()} Triage Priority',
             'model_reference': model_ref,
             'metrics': {
-                'scan_type': scan_type,
-                'cardiothoracic_ratio': round(ctr, 3),
-                'pulmonary_opacity_score': round(opacity_prob, 3),
-                'pleural_effusion_score': round(effusion_prob, 3),
-                'pneumothorax_score': round(pneumothorax_prob, 3),
-                'suspicious_nodule_mm': round(nodule_mm, 1),
-                'image_quality_snr_db': round(snr_db, 1),
-                'quality_gate_passed': quality_ok,
+                'scan_type': given_scan_type,
+                'cardiothoracic_ratio': readings.metric('cardiothoracic_ratio', round(ctr, 3)),
+                'pulmonary_opacity_score': readings.metric('pulmonary_opacity_score', round(opacity_prob, 3)),
+                'pleural_effusion_score': readings.metric('pleural_effusion_score', round(effusion_prob, 3)),
+                'pneumothorax_score': readings.metric('pneumothorax_score', round(pneumothorax_prob, 3)),
+                'suspicious_nodule_mm': readings.metric('suspicious_nodule_mm', round(nodule_mm, 1)),
+                'image_quality_snr_db': readings.metric('image_quality_snr_db', round(snr_db, 1)),
+                'quality_gate_passed': readings.metric('image_quality_snr_db', quality_ok),
             },
             'risk_factors': factors,
             'uncertainty_interval': [round(_clamp(risk_score - 0.08), 3), round(_clamp(risk_score + 0.08), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        },
+        }),
     }
 
 
 def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """Analyze multi-biomarker clinical lab panels & vitals into a holistic multi-factor risk report."""
-    egfr = _safe_float(payload, 'egfr_ml_min', 92.0) or 92.0
-    ldl = _safe_float(payload, 'ldl_mmol_l', 2.8) or 2.8
-    crp = _safe_float(payload, 'crp_mg_l', 2.2) or 2.2
-    hba1c = _safe_float(payload, 'hba1c_pct', 5.6) or 5.6
-    spo2 = _safe_float(payload, 'spo2_pct', 98.0) or 98.0
-    systolic_bp = _safe_float(payload, 'systolic_bp_mmhg', 120.0) or 120.0
+    readings = read_readings('clinical_lab_panel', payload)
+    egfr = readings['egfr_ml_min']
+    ldl = readings['ldl_mmol_l']
+    crp = readings['crp_mg_l']
+    hba1c = readings['hba1c_pct']
+    spo2 = readings['spo2_pct']
+    systolic_bp = readings['systolic_bp_mmhg']
 
     factors = []
     score = 0.06
@@ -453,7 +481,7 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
         factors.append({'factor': 'Hypertensive Blood Pressure', 'measured': f'{systolic_bp:.0f} mmHg', 'impact': 0.16, 'direction': 'risk_up', 'detail': 'Elevated systolic pressure.'})
 
     if not factors:
-        factors.append({'factor': 'Biomarkers Within Reference Ranges', 'measured': f'eGFR {egfr:.0f}, SpO2 {spo2:.0f}%', 'impact': 0.02, 'direction': 'neutral', 'detail': 'No acute multi-organ risk flags triggered.'})
+        factors.append(nothing_reached_factor(readings.measured(('egfr_ml_min', f'eGFR {egfr:.0f}'), ('spo2_pct', f'SpO2 {spo2:.0f}%'), ('systolic_bp_mmhg', f'SBP {systolic_bp:.0f} mmHg'))))
 
     risk_score = round(_clamp(score, 0.04, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)
@@ -463,17 +491,17 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
         'risk_score': risk_score,
         'risk_tier': risk_tier,
         'confidence_score': confidence,
-        'clinical_report': {
+        'clinical_report': readings.add_notes({
             'summary': f'Multi-Factor Clinical Panel Stratification: {risk_tier.upper()} Risk (Score {risk_score:.2f}).',
             'primary_classification': f'Multi-Factor Risk Profile ({risk_tier.upper()})',
             'model_reference': model_ref,
             'metrics': {
-                'egfr_ml_min': round(egfr, 1),
-                'ldl_mmol_l': round(ldl, 2),
-                'crp_mg_l': round(crp, 1),
-                'hba1c_pct': round(hba1c, 1),
-                'spo2_pct': round(spo2, 1),
-                'systolic_bp_mmhg': round(systolic_bp, 1),
+                'egfr_ml_min': readings.metric('egfr_ml_min', round(egfr, 1)),
+                'ldl_mmol_l': readings.metric('ldl_mmol_l', round(ldl, 2)),
+                'crp_mg_l': readings.metric('crp_mg_l', round(crp, 1)),
+                'hba1c_pct': readings.metric('hba1c_pct', round(hba1c, 1)),
+                'spo2_pct': readings.metric('spo2_pct', round(spo2, 1)),
+                'systolic_bp_mmhg': readings.metric('systolic_bp_mmhg', round(systolic_bp, 1)),
             },
             'risk_factors': factors,
             'uncertainty_interval': [round(_clamp(risk_score - 0.07), 3), round(_clamp(risk_score + 0.07), 3)],
@@ -482,7 +510,7 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
                 'Prioritize acute vitals stabilization first whenever SpO2 or hemodynamic flags are present.',
             ],
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        },
+        }),
     }
 
 
@@ -511,13 +539,21 @@ def validate_modality(modality: Any) -> str:
     return modality
 
 
+class AnalysisPaused(RuntimeError):
+    """CLINICAL_ANALYSIS_ENABLED is off."""
+
+
 def run_model_analysis(modality: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """
-    Answer from the threshold rules for this modality.
+    Answer from the threshold rules for this modality. Raises ReadingsRefused when a reading that was sent
+    cannot be used, or when there is no main reading, and AnalysisPaused while the analysis is switched off.
+    Every hosted result comes from here, so nothing can go around the switch.
 
     ``model_ref`` names the package's registered model. That model did not produce the answer, so the
     report says "demonstration" instead of repeating the name.
     """
+    if not settings.CLINICAL_ANALYSIS_ENABLED:
+        raise AnalysisPaused(ANALYSIS_PAUSED_MESSAGE)
     validated = validate_modality(modality)
     if validated == 'ecg_biosignal':
         result = analyze_ecg_payload(payload, model_ref)
@@ -609,7 +645,8 @@ def build_fhir_diagnostic_report(
             {
                 'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer',
                 'valueString': clinical_report.get('safety_disclaimer') or CLINICAL_SAFETY_NOTICE,
-            }
+            },
+            *note_extensions(clinical_report),
         ],
     }
     if clinical_report.get('engine') != ENGINE_TRAINED_MODEL:
@@ -625,6 +662,10 @@ STORED_REPORT_FIELDS = (
     'uncertainty_interval',
     'recommended_clinical_actions',
     'safety_disclaimer',
+    # Names from our own tables and a count, never values or names made up by the client.
+    'readings_not_given',
+    'readings_not_scored',
+    'unknown_fields_count',
 )
 STORED_FACTOR_FIELDS = ('factor', 'impact', 'direction', 'detail')
 STORED_IMPACT_BANDS = frozenset({'low', 'moderate', 'high'})
@@ -667,6 +708,7 @@ def strip_echoed_inputs(
     if scan_type:
         classification = classification.replace(scan_type, 'Scan', 1)
     summary = f'{classification} (Risk Tier: {risk_tier.upper()}, Score: {risk_score:.2f}).'
+    summary += notes_text(clinical_report)
 
     report = {key: clinical_report[key] for key in STORED_REPORT_FIELDS if key in clinical_report}
     report['primary_classification'] = classification

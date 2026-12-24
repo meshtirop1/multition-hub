@@ -72,6 +72,7 @@ MODELS_URL = '/api/v1/deployments/models/'
 PUBLIC_IP = '93.184.215.14'
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class AtomicLimitsAndQuotaTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -715,6 +716,7 @@ class WebhookQueueIsolationTests(TestCase):
                 post_webhook('https://hooks.hospital.example/slow-dns/', b'{}', {})
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class StoredImpactPrivacyTests(TestCase):
     @classmethod
     def setUpTestData(cls):

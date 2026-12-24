@@ -267,8 +267,8 @@
               <tr>
                 <td class="font-mono text-xs">{{ job.reference_code }}</td>
                 <td class="text-xs">{{ job.package.code }}</td>
-                <td><span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">{{ job.risk_tier|upper }}</span></td>
-                <td class="text-xs">{{ job.get_clinician_disposition_display }}</td>
+                <td>{% include "deployments/_risk_badge.html" %}</td>
+                <td class="text-xs">{% if job.has_result %}{{ job.get_clinician_disposition_display }}{% else %}-{% endif %}</td>
                 <td><a href="{% url 'deployments:report_detail' pk=job.pk %}" class="btn btn-outline btn-sm">View</a></td>
               </tr>
             {% empty %}

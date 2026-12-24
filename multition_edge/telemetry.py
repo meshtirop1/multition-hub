@@ -2,8 +2,9 @@
 Offline Usage Queue & Cloud Heartbeat Synchronizer.
 
 Each run is saved in local SQLite as a random job ID, package code, risk tier, latency, time and a
-FHIR result holding only the risk score, risk tier and confidence. The submitted readings and the
-hospital's own study reference are not saved: they are only in the immediate answer.
+FHIR result holding only the risk score, risk tier, confidence, the names of readings that were not
+given or not scored, and the number of unknown fields. The submitted readings and the hospital's own study reference are not saved: they are
+only in the immediate answer.
 A heartbeat sends the device details and the number of runs to Multition Cloud
 `/api/v1/deployments/devices/heartbeat/`, and never a result.
 """

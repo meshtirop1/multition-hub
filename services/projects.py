@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from accounts.models import User, UserRoleAssignment
 from accounts.portals import WORKSPACE
-from accounts.role_services import end_grant, grant_role
+from accounts.role_services import end_grant, grant_role, open_grants_inside
 from services.access_rules import (
     DECIDE,
     OPEN_WORK,
@@ -150,11 +150,12 @@ def _end_team(engagement: Engagement) -> int:
     A closed project has no team. Every ended role gets its own audit entry. The system ends them, and not the
     client who accepted the last milestone: that person controls no team roles. The roles of the client belong to the
     organization, so the client still reads deliveries and invoices.
+
+    Roles for smaller places inside the project, which other apps add, end with it.
     """
     # Locked, so that somebody who gives up their role at the same moment does not stop the closing.
     grants = list(
-        UserRoleAssignment.objects.not_ended().select_for_update(of=('self',))
-        .filter(scope_type='project', scope_id=str(engagement.pk))
+        open_grants_inside(engagement).select_for_update(of=('self',))
     )
     for grant in grants:
         end_grant(grant, note=f'The project is {engagement.get_status_display().lower()}.')

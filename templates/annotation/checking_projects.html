@@ -1,0 +1,24 @@
+{% extends 'annotation/frame_checking.html' %}
+{% block title %}Label checks{% endblock %}
+{% block content %}
+  <h2>Projects you check</h2>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for project in page_obj %}
+        <li>
+          <a href="{% url 'checking:project' project.pk %}">
+            <strong>{{ project.name }}</strong>
+            <span class="svc-meta">{{ project.get_kind_display }}</span>
+          </a>
+          <span class="svc-row">
+            {% if project.someone_stopped %}<span class="badge badge-warning">An annotator needs you</span>{% endif %}
+            <span class="badge badge-{% if project.waiting %}warning{% else %}muted{% endif %}">{{ project.waiting }} waiting</span>
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with aria_label='Project pages' %}
+  {% else %}
+    <p class="card">There is nothing to check at the moment.</p>
+  {% endif %}
+{% endblock %}

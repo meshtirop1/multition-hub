@@ -46,6 +46,7 @@ from deployments.tasks import (
     run_inference_job_task,
 )
 from deployments.tests_not_for_sale import make_sellable
+from deployments.tests_payload_privacy import SUBMISSIONS
 from multition.testing import health_division
 from multition_edge.engine import (
     LocalModelRuntime,
@@ -68,12 +69,13 @@ class _MemoryLogHandler(logging.Handler):
         self.messages.append(self.format(record))
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class HostedEngineModalityValidationTests(SimpleTestCase):
     def test_supported_modalities_all_run(self):
         for modality in sorted(SUPPORTED_MODALITIES):
             with self.subTest(modality=modality):
                 self.assertEqual(validate_modality(modality), modality)
-                result = run_model_analysis(modality, {}, 'demo v1')
+                result = run_model_analysis(modality, SUBMISSIONS[modality][0], 'demo v1')
                 self.assertIn('risk_score', result)
                 self.assertIn('clinical_report', result)
 
@@ -85,6 +87,7 @@ class HostedEngineModalityValidationTests(SimpleTestCase):
                 self.assertIn('Supported modalities', str(ctx.exception))
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class HostedCallersModalityRefusalTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -322,7 +325,7 @@ class EdgeEngineAndServerModalityRefusalTests(TestCase):
                 with self.assertRaises(EdgeUnsupportedModalityError):
                     runtime.run_inference(**kwargs)
         # An X-ray names its own kind of picture here. That says nothing about the package.
-        answer = runtime.run_inference(package_code='PKG-VISION-CXR-01', payload={'modality': 'CR'})
+        answer = runtime.run_inference(package_code='PKG-VISION-CXR-01', payload={'modality': 'CR', 'cardiothoracic_ratio': 0.5})
         self.assertEqual(answer['modality'], 'chest_xray_dicom')
 
     def test_edge_server_returns_4xx_stores_no_run_and_logs_no_payload(self):

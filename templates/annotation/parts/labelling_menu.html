@@ -1,0 +1,13 @@
+{% with here=request.resolver_match.url_name %}
+<nav class="app-nav" aria-label="Labelling">
+  <p class="app-nav-label">{{ project.name|default:'Labelling' }}</p>
+  <menu>
+    <li><a href="{% url 'labelling:work' %}"{% if here == 'work' %} class="is-active" aria-current="page"{% endif %}>My work</a></li>
+    {% if project %}
+      <li><a href="{% url 'labelling:screen' project.pk %}"{% if here == 'screen' %} class="is-active" aria-current="page"{% endif %}>Label</a></li>
+      <li><a href="{% url 'labelling:guide' project.pk %}"{% if here == 'guide' %} class="is-active" aria-current="page"{% endif %}>Label guide</a></li>
+      <li><a href="{% url 'labelling:numbers' project.pk %}"{% if here == 'numbers' %} class="is-active" aria-current="page"{% endif %}>My numbers</a></li>
+    {% endif %}
+  </menu>
+</nav>
+{% endwith %}

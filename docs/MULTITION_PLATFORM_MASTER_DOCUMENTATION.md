@@ -362,7 +362,7 @@ Use cases 1 to 4 show planned commercial use. They are not available until valid
 ### Use Case 2: Diabetes & Telehealth Mobile App Renting MetabolicAI Pay-Per-Call
 - **Who**: Health-tech startup building an Android/iOS diabetes companion app connected to glucometers or CGMs.
 - **Commercial Contract**: `client_type=app_developer`, `delivery_mode=hosted_cloud`, `commercial_model=rent_pay_per_call` (`$15 / 1,000` calls).
-- **What Happens**: The mobile backend sends 24-hour glucose series (`mmol/L` or `mg/dL` auto-normalized), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`. Multition returns **Time-in-Range (%)**, **Time-Below-Range (nocturnal hypoglycemia alerts)**, **Glycemic Variability (%CV)**, **Estimated GMI**, and a coupled cardiometabolic risk score.
+- **What Happens**: The mobile backend sends 24-hour glucose series (`mmol/L` or `mg/dL`, named in `unit`), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`. Multition returns **Time-in-Range (%)**, **Time-Below-Range (nocturnal hypoglycemia alerts)**, **Glycemic Variability (%CV)**, **Estimated GMI**, and a coupled cardiometabolic risk score.
 
 ### Use Case 3: Medical Hardware OEM Buying Perpetual Embedded CardioAI for Portable ECG Carts
 - **Who**: Medical device company manufacturing portable 12-lead ECG carts or point-of-care X-ray edge boxes deployed in rural clinics with unreliable internet.
@@ -426,6 +426,10 @@ resp.raise_for_status()
 report = resp.json()
 print("Risk Tier:", report["risk_tier"], "Score:", report["risk_score"])
 print("Summary:", report["clinical_report"]["summary"])
+
+# Readings you did not send are named here ("bmi" in this example). A reading that cannot be used gets a 400
+# with "detail" and "fields". Limits: docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md, section 6.
+print("Not given:", report["clinical_report"].get("readings_not_given", []))
 
 # 2. Fetch pure HL7 FHIR R4 DiagnosticReport for KenyaEMR / OpenMRS ingestion
 job_id = report["job_id"]
@@ -636,5 +640,6 @@ uv run python manage.py test --verbosity=2
 - [ ] `MULTITION_ENABLE_API_DOCS=false` verified (`/api/v1/docs/` returns `404`)
 - [ ] All four cryptographic keys (`DJANGO_SECRET_KEY`, `MULTITION_DATA_ENCRYPTION_KEY`, `MULTITION_BACKUP_ENCRYPTION_KEY`, `MULTITION_LICENSE_PRIVATE_KEY`) rotated from defaults
 - [ ] `SECURITY_WAF_ENABLED=true`, `SECURITY_DLP_ENABLED=true`, `SECURITY_DLP_MODE=block`, `SECURITY_ENFORCE_PRIVILEGED_MFA=true`
+- [ ] `CLINICAL_ANALYSIS_ENABLED` is not set, or `false`, until the clinical owner has approved the rules
 - [ ] Off-site encrypted backup replication enabled for `multition_backups` volume
 - [ ] All `35+` automated tests passing (`accounts`, `website`, `workspace`, `research`, `deployments`, `security_ops`, `api`) and `0` `<div>` tags across all `21` public templates

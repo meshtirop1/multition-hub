@@ -1,0 +1,132 @@
+{% extends 'annotation/desk/base.html' %}
+{% load services_tags %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'annotation:projects' %}">All label projects</a></p>
+  <header class="svc-head">
+    <h2>{{ project.name }}</h2>
+    <p>{{ project.get_kind_display }} {% if not is_active %}{% status_badge project.engagement %}{% elif project.stopped_at %}<span class="badge badge-warning">Stopped</span>{% endif %}</p>
+    <p class="svc-meta">For <a class="svc-file-link" href="{% url 'services:request' pk=project.engagement.request_id %}">{{ project.engagement.request.organization.name }}, {{ project.engagement.request.reference }}</a></p>
+  </header>
+  {% include 'services/parts/mistake.html' %}
+  {% if project.stopped_at %}
+    <section class="alert alert-warning svc-block" id="stopped">
+      <section>
+        <p><strong>The work is stopped</strong> since {{ project.stopped_at|date:"j M Y, H:i" }}{% if project.stopped_by %}, by {{ project.stopped_by }}{% endif %}. {{ project.stop_reason }}</p>
+        {% if is_active %}{% step_form 'go-on' 'Let the work go on' %}{% endif %}
+      </section>
+    </section>
+  {% endif %}
+
+  <section class="card svc-block" id="guide">
+    <h2>Label guide</h2>
+    {% if guide %}<p>The work follows version {{ guide.version }}, agreed by {{ guide.agreed_name }} on {{ guide.agreed_at|date:"j M Y" }}.</p>
+    {% else %}<p>The client has not agreed to a guide yet. No batch can open before.</p>{% endif %}
+    {% for row in open_guides %}
+      <p>Version {{ row.version }} {% status_badge row %}</p>
+      {% if row.client_note %}<blockquote class="svc-text">{{ row.client_note|linebreaksbr }}</blockquote>{% endif %}
+    {% endfor %}
+    <p class="svc-row">
+      <a class="btn btn-outline" href="{% url 'annotation:guide' project.pk %}">Read and send</a>
+      {% if is_active %}<a class="btn btn-outline" href="{% url 'annotation:write_guide' project.pk %}">Write a version</a>{% endif %}
+    </p>
+  </section>
+
+  <section class="card svc-block" id="batches">
+    <h2>Batches</h2>
+    {% if batches %}
+      <ul class="svc-list">
+        {% for batch in batches %}
+          <li>
+            <a href="{% url 'annotation:batch' batch.pk %}">
+              <strong>Batch {{ batch.number }}</strong>
+              <span class="svc-meta">{% if batch.status == 'preparing' %}{{ batch.usable }} items{% else %}{{ batch.work_done }} of {{ batch.work }} labelled, {{ batch.in_review }} with a checker{% endif %}. Test: {{ batch.tests }}. Hidden checks: {{ batch.hidden }}</span>
+            </a>
+            {% status_badge batch %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=batches page_param='batches' aria_label='Pages of batches' %}
+    {% else %}<p>There is no batch yet. A batch is a part of the items that opens together.</p>{% endif %}
+    {% if is_active %}{% step_form 'new-batch' 'Make a new batch' look='outline' %}{% endif %}
+  </section>
+
+  <section class="card svc-block" id="team">
+    <h2>Team</h2>
+    <ul class="svc-files">
+      {% for member in team %}
+        <li>
+          <section>
+            <strong>{{ member.user }}</strong>
+            <p class="svc-meta">{{ member.role.name }}, {{ member.user.email }}</p>
+            {% if member.role.slug == 'annotation-clinician' %}
+              {% if member.confirmation %}<p class="svc-meta">Confirmed as a clinician by {{ member.confirmation.confirmed_name }} on {{ member.confirmation.confirmed_at|date:"j M Y, H:i" }}.</p>
+              {% else %}<p class="callout">Nobody confirmed that this person is a clinician, so they cannot decide about health data. End the role and add them again.</p>{% endif %}
+            {% endif %}
+          </section>
+          {% if may_grant %}{% step_form 'remove-member' 'Take off the team' target=member.user.pk look='outline' %}{% endif %}
+        </li>
+      {% empty %}<li>Nobody is on the team yet.</li>{% endfor %}
+    </ul>
+    {% if may_grant and is_active %}
+      {% step_form 'add-member' 'Add to the team' member_form summary='Add an annotator or a checker' %}
+      {% if project.needs_clinician %}
+        {% step_form 'add-clinician' 'Confirm and add' clinician_form summary='Add a clinician' %}
+      {% endif %}
+    {% elif is_active %}<p class="svc-meta">The manager of the division chooses the team.</p>{% endif %}
+    {% if project.needs_clinician %}<p>This is health data. Only a clinician gives known answers and decides items. The person who adds a clinician is responsible for having checked them.</p>{% endif %}
+  </section>
+
+  <section class="card svc-block" id="quality">
+    <h2>Quality</h2>
+    <p><strong>Agreement between two people:</strong> {% include 'annotation/parts/agreement.html' %}</p>
+    {% if people %}
+      <ul class="svc-files">
+        {% for row in people %}<li><section>{% include 'annotation/parts/annotator_numbers.html' %}</section></li>{% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=people page_param='people' aria_label='Pages of annotators' %}
+      <p class="svc-meta">Checkers pause annotators and let them go on.</p>
+    {% else %}<p>Nobody has started yet.</p>{% endif %}
+  </section>
+
+  <section class="card svc-block" id="results">
+    <h2>Results</h2>
+    <p>A file holds the final answers of finished batches, with a data sheet and without names of people. The client can open it after you delivered it. DICOM-SEG and video are not possible yet.</p>
+    {% if results %}
+      <ul class="svc-files">
+        {% for result in results %}
+          <li>
+            <section>
+              <strong>File {{ result.number }}: {{ result.get_format_display }}</strong> {% status_badge result %}
+              <p class="svc-meta">
+                {% if result.batch %}Batch {{ result.batch.number }}{% else %}All finished batches{% endif %}, last day {{ result.ends_on|date:"j M Y" }}{% if result.status == 'ready' %}, {{ result.items }} items, {{ result.size|filesizeformat }}{% endif %}.
+                {% if result.delivery %}Delivered with "{{ result.delivery.milestone.title }}".{% else %}Not delivered.{% endif %}
+              </p>
+              {% if result.problem %}<p class="callout">{{ result.problem }}</p>{% endif %}
+            </section>
+            {% if result.can_be_opened %}<a class="btn btn-outline" href="{% url 'annotation:result' result.pk %}" download>Download</a>
+            {% elif result.status in 'failed removed' %}{% step_form 'result-again' 'Make it again' again_form target=result.pk summary='Make it again' look='outline' %}{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=results page_param='results' aria_label='Pages of results' %}
+    {% endif %}
+    {% if not has_finished %}<p>There is no finished batch yet.</p>
+    {% elif is_active %}
+      {% step_form 'result' 'Make the file' result_form summary='Make a file' %}
+      {% if can_deliver or forms.deliver %}{% step_form 'deliver' 'Deliver to the client' deliver_form summary='Deliver files with a milestone' %}{% endif %}
+    {% endif %}
+  </section>
+
+  {% if is_active %}
+    <section class="card svc-block" id="change">
+      <h2>Settings</h2>
+      <p class="svc-meta">Before a batch opens somebody confirms: {{ project.get_safeguard_display }}</p>
+      {% step_form 'settings' 'Save' settings_form summary='Change the settings' look='outline' %}
+      {% if not project.stopped_at %}
+        {% step_form 'stop' 'Stop the work' stop_form summary='Stop the work' look='danger' %}
+        <p class="svc-meta">Nobody can label, decide or see a picture until you let the work go on. Everything that was saved stays.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

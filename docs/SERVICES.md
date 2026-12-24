@@ -100,12 +100,13 @@ Each step tells the other side by email after it is saved. An email names the re
 
 An annotation project belongs to one `Engagement`, which already has the client, the team, the milestones, the data agreement and the files.
 
-1. Point to it: `engagement = models.ForeignKey('services.Engagement', on_delete=models.PROTECT)`.
-2. Register its records under the same rules: `register_subject(Task, path='project__engagement__request', same_as=ServiceRequest)`, and new roles for the place `project`.
-3. Ask `files.why_closed(engagement)` before it takes any data in.
-4. When a batch is ready, call `projects.deliver(milestone, note=..., uploads=..., by=...)`. Accepting it and the invoice follow by themselves.
+1. It points to it: `engagement = models.ForeignKey('services.Engagement', on_delete=models.PROTECT)`.
+2. It is a place of its own inside the place `project`, with its own roles and rules in `annotation/access_rules.py`. When a project is completed or cancelled, the roles inside it end as well.
+3. It asks `files.why_closed(engagement)` before it takes any data in, and reads files in the background with `files.read_for_task`.
+4. It hands over a result with `projects.deliver(milestone, note=..., by=...)`. The file itself stays in annotation, with its own last day. Accepting it and the invoice follow by themselves.
+5. It registers its links with `links.register_links` when it starts. The page of a project shows them under "Work in this project", to staff and to the client. A builder gives only links that this person may open.
 
-`services` must never import the annotation app.
+`services` must never import the annotation app. How annotation itself works is in [ANNOTATION.md](ANNOTATION.md).
 
 ## Try it out
 

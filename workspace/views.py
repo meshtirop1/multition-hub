@@ -11,6 +11,7 @@ from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import require_workspace_permission
 from multition.form_ids import own_ids
+from multition.query_values import id_or_none, sent_object_or_404
 from research.models import Dataset, ExperimentRun, ModelVersion, ResearchStudy
 from website.models import CareerRole, Inquiry
 from workspace.forms import (
@@ -155,7 +156,7 @@ def directory_view(request):
             | Q(user__email__icontains=q)
         )
     if dept_id:
-        employees = employees.filter(department_id=dept_id)
+        employees = employees.filter(department_id=id_or_none(Department, dept_id))
     if status:
         employees = employees.filter(employment_status=status)
 
@@ -413,7 +414,7 @@ def task_create_view(request):
     initial = {'assignee': request.user}
     project_pk = request.GET.get('project')
     if project_pk:
-        proj = visible_projects.filter(pk=project_pk).first()
+        proj = visible_projects.filter(pk=id_or_none(visible_projects.model, project_pk)).first()
         if proj:
             initial['project'] = proj
 
@@ -596,7 +597,7 @@ def document_detail_view(request, pk):
             if not request.user.has_workspace_permission('can_approve_documents'):
                 raise PermissionDenied('You do not have permission to approve documents.')
             version_id = request.POST.get('version_id')
-            ver = get_object_or_404(DocumentVersion, pk=version_id, document=document)
+            ver = sent_object_or_404(DocumentVersion, version_id, document=document)
             ver.approved_by = request.user
             ver.approved_at = timezone.now()
             ver.save(update_fields=['approved_by', 'approved_at'])
@@ -742,7 +743,7 @@ def notifications_view(request):
             messages.success(request, 'All notifications marked as read.')
         elif action == 'mark_read':
             notif_id = request.POST.get('notification_id')
-            Notification.objects.filter(pk=notif_id, recipient=request.user).update(is_read=True)
+            Notification.objects.filter(pk=id_or_none(Notification, notif_id), recipient=request.user).update(is_read=True)
         return redirect('workspace:notifications')
 
     notifications = Notification.objects.filter(recipient=request.user)[:60]
@@ -839,7 +840,7 @@ def meeting_detail_view(request, pk):
 
         elif action == 'toggle_action_item':
             item_id = request.POST.get('item_id')
-            item = get_object_or_404(ActionItem, pk=item_id, meeting=meeting)
+            item = sent_object_or_404(ActionItem, item_id, meeting=meeting)
             item.is_completed = not item.is_completed
             item.completed_at = timezone.now() if item.is_completed else None
             item.save(update_fields=['is_completed', 'completed_at'])

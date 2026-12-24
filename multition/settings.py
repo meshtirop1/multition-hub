@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     'payments.apps.PaymentsConfig',
     'services.apps.ServicesConfig',
     'ai_cloud.apps.AiCloudConfig',
+    'annotation.apps.AnnotationConfig',
     'reminders.apps.RemindersConfig',
     'demo_data.apps.DemoDataConfig',
     'api.apps.ApiConfig',
@@ -392,6 +393,16 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(minute='*/10'),
         'options': {'queue': 'default'},
     },
+    'annotation-upkeep': {
+        'task': 'annotation.tasks.upkeep',
+        'schedule': crontab(minute='*/10'),
+        'options': {'queue': 'default'},
+    },
+    'nightly-annotator-numbers': {
+        'task': 'annotation.tasks.refresh_shown_numbers',
+        'schedule': crontab(hour=1, minute=20),
+        'options': {'queue': 'default'},
+    },
     'nightly-encrypted-backup-and-drill': {
         'task': 'security_ops.tasks.run_scheduled_backup_task',
         'schedule': crontab(hour=2, minute=0),
@@ -492,6 +503,12 @@ SECURITY_DLP_MODE = os.environ.get('SECURITY_DLP_MODE', 'block').lower()  # 'blo
 SECURITY_ENFORCE_PRIVILEGED_MFA = os.environ.get(
     'SECURITY_ENFORCE_PRIVILEGED_MFA',
     'false' if DEBUG else 'true',
+).lower() in {'1', 'true', 'yes', 'on'}
+# The hosted analysis of health readings. While it is off, no reading is analysed or stored. No clinician has
+# confirmed the rules yet, so without DEBUG somebody must turn it on.
+CLINICAL_ANALYSIS_ENABLED = os.environ.get(
+    'CLINICAL_ANALYSIS_ENABLED',
+    'true' if DEBUG else 'false',
 ).lower() in {'1', 'true', 'yes', 'on'}
 SESSION_IDLE_TIMEOUT_SECONDS = int(os.environ.get('SESSION_IDLE_TIMEOUT_SECONDS', '1800'))
 LOGIN_MAX_ATTEMPTS = int(os.environ.get('LOGIN_MAX_ATTEMPTS', '5'))

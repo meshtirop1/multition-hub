@@ -1,0 +1,6 @@
+{% extends 'internships/base_portal.html' %}
+{% block app_css %}{% include 'annotation/parts/styles.html' %}{% endblock %}
+{% block rail_nav %}
+  {% include 'annotation/parts/labelling_menu.html' %}
+  {{ block.super }}
+{% endblock %}

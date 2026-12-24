@@ -1,0 +1,66 @@
+{# The labels, the picture or text, and the list of boxes. Filled by boxes.js. Needs project. #}
+<section class="ann-labels" aria-labelledby="ann-labels-title">
+  <h2 id="ann-labels-title">{% if project.kind == 'boxes' %}Label for the next box{% else %}Choose the label{% endif %}</h2>
+  <fieldset class="ann-choices" data-labels aria-labelledby="ann-labels-title"></fieldset>
+</section>
+<section class="ann-view" aria-label="{% if project.shows_images %}Picture{% else %}Text{% endif %}">
+  {% if project.kind == 'boxes' %}
+    <ul class="ann-tools" aria-label="Tools for the picture">
+      <li><button type="button" class="btn btn-outline" data-tool="draw" aria-pressed="true">Draw</button></li>
+      <li><button type="button" class="btn btn-outline" data-tool="move" aria-pressed="false">Move the picture</button></li>
+      <li><button type="button" class="btn btn-outline" data-zoom="in">Larger</button></li>
+      <li><button type="button" class="btn btn-outline" data-zoom="out">Smaller</button></li>
+      <li><button type="button" class="btn btn-outline" data-undo>Undo</button></li>
+    </ul>
+  {% endif %}
+  {% if project.shows_images %}
+    <section class="ann-stage" data-stage{% if project.kind == 'boxes' %} tabindex="0" role="application" aria-label="Picture to draw on" aria-describedby="ann-help"{% endif %}>
+      <figure class="ann-sheet" data-sheet>
+        <img data-picture alt="The picture to label" draggable="false">
+        {% if project.kind == 'boxes' %}<svg data-drawing aria-hidden="true" focusable="false"></svg>{% endif %}
+      </figure>
+    </section>
+  {% else %}
+    <blockquote class="ann-text" data-text tabindex="0"></blockquote>
+  {% endif %}
+  {% if project.kind == 'boxes' %}
+    <details class="svc-fold">
+      <summary>How to draw, and the keys</summary>
+      <ul id="ann-help">
+        <li>Draw a box with the mouse, a pen or a finger. Tap a box to choose it. Then drag it, or drag one of its corners.</li>
+        <li>Number keys choose a label. A chosen box changes to it.</li>
+        <li>The key N adds a box. Arrow keys move the chosen box, and with the Shift key they change its size. Hold a key to go faster.</li>
+        <li>Delete removes the chosen box. Escape lets it go. Ctrl and Z takes back the last change.</li>
+        <li>You can also do all of this with the buttons and fields in the list of boxes.</li>
+      </ul>
+    </details>
+  {% else %}
+    <p class="svc-meta">Number keys choose a label.</p>
+  {% endif %}
+</section>
+{% if project.kind == 'boxes' %}
+  <section class="ann-boxes" aria-labelledby="ann-boxes-title">
+    <h2 id="ann-boxes-title">Boxes <span data-count></span></h2>
+    <p><button type="button" class="btn btn-outline" data-add>Add a box</button></p>
+    <ol class="ann-list" data-list></ol>
+    <fieldset class="ann-chosen" data-chosen hidden>
+      <legend>Chosen box</legend>
+      <p class="ann-wide"><label for="ann-box-label">Label</label><select id="ann-box-label" class="form-control" data-field="label"></select></p>
+      <p><label for="ann-box-x">From the left</label><input id="ann-box-x" class="form-control" type="number" inputmode="numeric" step="1" data-field="x"></p>
+      <p><label for="ann-box-y">From the top</label><input id="ann-box-y" class="form-control" type="number" inputmode="numeric" step="1" data-field="y"></p>
+      <p><label for="ann-box-w">Width</label><input id="ann-box-w" class="form-control" type="number" inputmode="numeric" step="1" data-field="w"></p>
+      <p><label for="ann-box-h">Height</label><input id="ann-box-h" class="form-control" type="number" inputmode="numeric" step="1" data-field="h"></p>
+      <ul class="ann-tools ann-wide" aria-label="Move or change the chosen box">
+        <li><button type="button" class="btn btn-outline" data-nudge="-1 0 0 0">Left</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="1 0 0 0">Right</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="0 -1 0 0">Up</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="0 1 0 0">Down</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="0 0 1 0">Wider</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="0 0 -1 0">Narrower</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="0 0 0 1">Taller</button></li>
+        <li><button type="button" class="btn btn-outline" data-nudge="0 0 0 -1">Shorter</button></li>
+      </ul>
+      <p class="ann-wide"><button type="button" class="btn btn-outline" data-remove>Remove this box</button></p>
+    </fieldset>
+  </section>
+{% endif %}

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 
+from django.conf import settings
 from django.db import DataError, IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
@@ -23,7 +24,12 @@ from rest_framework.views import APIView
 
 from accounts.audit import get_client_ip, log_audit_event
 from accounts.models import AuditEvent
-from deployments.engine import UnsupportedModalityError, validate_modality
+from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
+    OLD_RESULT_NOTICE,
+    UnsupportedModalityError,
+    validate_modality,
+)
 from deployments.licensing import hash_api_key
 from deployments.limits import (
     LimitBackendUnavailable,
@@ -37,6 +43,7 @@ from deployments.models import (
     ModelLicenseCertificate,
     RegisteredEdgeDevice,
 )
+from deployments.readings import ReadingsRefused, finite_number, read_readings
 from deployments.tasks import execute_inference_job, queue_inference_job
 
 
@@ -157,9 +164,7 @@ def _serialize_job(
         'demonstration': job.is_demonstration,
         'modality': job.modality,
         'external_study_ref': job.external_study_ref,
-        'risk_tier': job.risk_tier,
-        'risk_score': job.risk_score,
-        'confidence_score': job.confidence_score,
+        **job.result,
         'latency_ms': job.latency_ms,
         'clinician_disposition': job.clinician_disposition,
         'clinical_report': clinical_report,
@@ -169,7 +174,16 @@ def _serialize_job(
     }
     if include_fhir:
         data['fhir_diagnostic_report'] = fhir_report
+    if job.has_result and not settings.CLINICAL_ANALYSIS_ENABLED:
+        data['notice'] = OLD_RESULT_NOTICE
     return data
+
+
+def _no_result(job: InferenceJob) -> Response:
+    return Response(
+        {'detail': f'This analysis has no result. Its status is {job.status}.', 'status': job.status},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 class LicensedModelsCatalogApiView(APIView):
@@ -234,6 +248,9 @@ class InferenceSubmitApiView(APIView):
         if err:
             return err
 
+        if not settings.CLINICAL_ANALYSIS_ENABLED:
+            return Response({'detail': ANALYSIS_PAUSED_MESSAGE}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
         deployment = api_key.deployment
         body = request.data if isinstance(request.data, dict) else {}
         raw_package_code = body.get('package_code') if body.get('package_code') is not None else body.get('model_code')
@@ -283,6 +300,12 @@ class InferenceSubmitApiView(APIView):
                     )
         except UnsupportedModalityError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Before the call is counted, billed or stored. The answer names the readings, never their values.
+        try:
+            read_readings(validated_modality, payload_data)
+        except ReadingsRefused as exc:
+            return Response({'detail': str(exc), 'fields': exc.fields}, status=status.HTTP_400_BAD_REQUEST)
 
         external_study_ref = str(body.get('external_study_ref') or body.get('encounter_id') or '').strip()[:120]
         device = None
@@ -349,7 +372,8 @@ class InferenceSubmitApiView(APIView):
                 'client_code': deployment.client_code,
                 'package_code': package.code,
                 'reference_code': job.reference_code,
-                'risk_tier': job.risk_tier,
+                'status': job.status,
+                'risk_tier': job.result['risk_tier'],
                 'async': run_async,
             },
         )
@@ -390,6 +414,8 @@ class InferenceFhirExportApiView(APIView):
             return err
 
         job = get_object_or_404(InferenceJob, pk=job_id, deployment=api_key.deployment)
+        if not job.has_result:
+            return _no_result(job)
         return Response(job.labelled_fhir, content_type='application/fhir+json')
 
 
@@ -406,6 +432,8 @@ class InferenceClinicianFeedbackApiView(APIView):
             return err
 
         job = get_object_or_404(InferenceJob, pk=job_id, deployment=api_key.deployment)
+        if not job.has_result:
+            return _no_result(job)
         body = request.data if isinstance(request.data, dict) else {}
         disposition = str(body.get('disposition') or '').strip().lower()
         valid_dispositions = {choice[0] for choice in InferenceJob.ClinicianDisposition.choices} - {'pending'}
@@ -506,6 +534,25 @@ class LicenseVerifyApiView(APIView):
         )
 
 
+RUN_COUNT_FIELD = 'offline_inferences_since_last_sync'
+MAX_RUNS_PER_HEARTBEAT = 10_000_000
+MAX_TOTAL_RUNS = 2_147_483_647  # the largest value of the database column
+
+
+def _read_run_count(raw) -> int | None:
+    """The runs since the last sync, 0 when the field was not sent, or None when it cannot be right."""
+    if raw is None:
+        return 0
+    number = finite_number(raw)
+    if number is None or number != int(number) or not 0 <= number <= MAX_RUNS_PER_HEARTBEAT:
+        return None
+    return int(number)
+
+
+def _run_count_refused(detail: str) -> Response:
+    return Response({'detail': detail, 'fields': [RUN_COUNT_FIELD]}, status=status.HTTP_400_BAD_REQUEST)
+
+
 class DeviceHeartbeatApiView(APIView):
     """
     POST /api/v1/deployments/devices/heartbeat/
@@ -531,6 +578,10 @@ class DeviceHeartbeatApiView(APIView):
                 {'detail': 'device_id and hardware_fingerprint are required.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Read before the device is created or changed. Invoices use this count, so it is never guessed.
+        delta_inferences = _read_run_count(body.get(RUN_COUNT_FIELD))
+        if delta_inferences is None:
+            return _run_count_refused(f'{RUN_COUNT_FIELD} must be a whole number from 0 to {MAX_RUNS_PER_HEARTBEAT}.')
 
         device = RegisteredEdgeDevice.objects.filter(device_id=device_id, deployment=deployment).first()
         if not device:
@@ -583,11 +634,8 @@ class DeviceHeartbeatApiView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-        delta_inferences = 0
-        try:
-            delta_inferences = max(0, int(body.get('offline_inferences_since_last_sync') or 0))
-        except (TypeError, ValueError):
-            delta_inferences = 0
+        if device.local_inference_count + delta_inferences > MAX_TOTAL_RUNS:
+            return _run_count_refused(f'{RUN_COUNT_FIELD} makes the total for this device too large. Contact Multition support.')
 
         device.last_heartbeat_at = timezone.now()
         device.status = RegisteredEdgeDevice.Status.ACTIVE

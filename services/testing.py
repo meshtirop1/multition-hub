@@ -7,10 +7,15 @@ import tempfile
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from importlib import import_module
+from itertools import product
+from pathlib import Path
 from unittest import mock
 
+from django.apps import apps
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -18,7 +23,8 @@ from multition.testing import grant, health_division, make_user
 from research.models import PartnerOrganization
 from services import projects, quotes, requests
 from services.access_rules import CLIENT_OWNER, CLIENT_REVIEWER, COORDINATOR, FINANCE
-from services.models import ServiceOffering
+from services.models import Deliverable, ServiceOffering
+from services.states import STEPS, StepRefused, can_move, move
 
 PDF = b'%PDF-1.7 a small file'
 SCANNER = {'MALWARE_SCANNER_HOST': 'scanner.test', 'MALWARE_SCAN_REQUIRED': True}
@@ -145,3 +151,50 @@ class FilesTestCase(ServicesTestCase):
         self.is_clean = scanner.start()
         self.addCleanup(scanner.stop)
         self.media = folder
+
+
+class StateChartTest:
+    """
+    Every pair of statuses of every model in the chart of one app: refused, unless the chart allows it.
+
+    Each app with a chart in ``services.states.STEPS`` has one test class with this in front of its own test case.
+    ``services.tests_steps`` fails when an app has none.
+    """
+
+    chart_of = ''  # The label of the app.
+
+    def chart_records(self) -> dict:
+        """One row for each model, which can have every status without breaking a constraint."""
+        raise NotImplementedError
+
+    def test_every_status_change_that_is_not_in_the_chart_is_refused(self):
+        records = self.chart_records()
+        self.assertTrue(records)
+        self.assertEqual(set(records), {model for model in STEPS if model._meta.app_label == self.chart_of})
+        for model, record in records.items():
+            chart = STEPS[model]
+            field = 'answer' if model is Deliverable else 'status'
+            statuses = model._meta.get_field(field).choices
+            for (old, _), (new, _) in product(statuses, statuses):
+                with self.subTest(model=model.__name__, old=old, new=new), transaction.atomic():
+                    model.objects.filter(pk=record.pk).update(**{field: old})
+                    record.refresh_from_db()
+                    possible = old in chart.get(new, ())
+                    self.assertEqual(can_move(record, new), possible)
+                    if possible:
+                        self.assertEqual(getattr(move(record, new), field), new)
+                    else:
+                        with self.assertRaises(StepRefused):
+                            move(record, new)
+                        record.refresh_from_db()
+                        self.assertEqual(getattr(record, field), old)
+
+
+def apps_without_a_chart_test() -> set[str]:
+    """Apps that put models in the chart, while no test class walks through them."""
+    labels = {model._meta.app_label for model in STEPS}
+    for label in labels:
+        app = apps.get_app_config(label)
+        for file in Path(app.path).glob('tests*.py'):
+            import_module(f'{app.name}.{file.stem}')
+    return labels - {test.chart_of for test in StateChartTest.__subclasses__() if issubclass(test, TestCase)}

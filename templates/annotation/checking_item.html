@@ -1,0 +1,42 @@
+{% extends 'annotation/frame_checking.html' %}
+{% block title %}Decide{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{{ queue_url }}">Back to {{ project.name }}</a></p>
+  <header class="svc-head">
+    <h2>{{ item.get_review_reason_display }}</h2>
+    <p>Compare the answers, then give the final one. You do not see who made them.</p>
+  </header>
+  <noscript><p class="alert alert-warning"><span>This page needs JavaScript. Please switch it on in your browser.</span></p></noscript>
+  <section data-status role="status"></section>
+  {{ data|json_script:'ann-data' }}
+  <section class="ann-sides" aria-label="Answers to compare">
+    {% for side in sides %}
+      <article class="card" data-side="{{ side.letter }}" aria-labelledby="ann-side-{{ side.letter }}">
+        <h3 id="ann-side-{{ side.letter }}">Answer {{ side.letter }}</h3>
+        {% if side.answer %}
+          {% if project.kind == 'boxes' %}
+            <figure class="ann-sheet"><img src="{% url 'checking:content' item.pk %}" width="{{ item.width }}" height="{{ item.height }}" alt="The picture with the boxes of answer {{ side.letter }}"><svg data-drawing aria-hidden="true" focusable="false"></svg></figure>
+          {% endif %}
+          <ul class="ann-names" data-names></ul>
+          <p class="svc-meta">Made with guide version {{ side.guide_version }}.</p>
+          <p><button type="button" class="btn btn-outline" data-take="{{ side.letter }}">Start from answer {{ side.letter }}</button></p>
+        {% else %}
+          <p><strong>This person was not sure and asked you.</strong></p>
+        {% endif %}
+        {% if side.note %}<blockquote class="svc-text">{{ side.note|linebreaksbr }}</blockquote>{% endif %}
+      </article>
+    {% endfor %}
+  </section>
+  <form class="ann" data-annotate="settle" data-kind="{{ project.kind }}" tabindex="-1" hidden>
+    {% csrf_token %}
+    <h2 class="ann-title">Your decision</h2>
+    {% include 'annotation/parts/editor.html' %}
+    <section class="ann-send" aria-label="Finish">
+      <button type="submit" class="btn btn-primary btn-lg" data-save>Save the final answer</button>
+      <details class="svc-fold">
+        <summary>Label guide, version {{ guide.version }}</summary>
+        {% include 'annotation/parts/guide_text.html' %}
+      </details>
+    </section>
+  </form>
+{% endblock %}

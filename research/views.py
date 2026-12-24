@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from multition.form_ids import own_ids
+from multition.query_values import sent_object_or_404
 from payments.fee_rules import is_finance
 from research.desk_rules import visible_submissions
 from research.forms import (
@@ -638,7 +639,7 @@ def partner_access_manage_view(request):
 
         elif action == 'toggle_grant':
             grant_id = request.POST.get('grant_id')
-            grant = get_object_or_404(PartnerStudyAccess, pk=grant_id)
+            grant = sent_object_or_404(PartnerStudyAccess, grant_id)
             grant.is_active = not grant.is_active
             grant.save(update_fields=['is_active'])
             log_audit_event(

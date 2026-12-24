@@ -174,11 +174,14 @@ class MultitionClient:
         firmware_version: str = '1.0.0',
         installed_model_version: str = '',
     ) -> dict[str, Any]:
-        """Report offline edge inference counts (zero PHI) and check device quarantine/update status."""
+        """
+        Report offline edge inference counts (zero PHI) and check device quarantine/update status.
+        The count is sent as given. A count that cannot be right raises MultitionApiError with status 400.
+        """
         body: dict[str, Any] = {
             'device_id': device_id,
             'hardware_fingerprint': hardware_fingerprint,
-            'offline_inferences_since_last_sync': max(0, int(offline_inferences_since_last_sync)),
+            'offline_inferences_since_last_sync': offline_inferences_since_last_sync,
             'device_category': device_category,
             'runtime_target': runtime_target,
             'firmware_version': firmware_version,

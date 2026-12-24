@@ -58,6 +58,7 @@ class RoleSpec:
     places: tuple[str, ...]
     grant_action: str
     actions: set[str] = field(default_factory=set)
+    outside: bool = False
 
     @property
     def can_grant(self) -> bool:
@@ -70,12 +71,22 @@ actions: dict[str, str] = {}
 roles: dict[str, RoleSpec] = {}
 
 
-def register_place(key: str, *, label: str, model: type[Model], parent: str = '', parent_path: str = '') -> None:
+def register_place(
+    key: str,
+    *,
+    label: str,
+    model: type[Model],
+    parent: str = '',
+    parent_path: str = '',
+    limits: Callable[[object, str], Q | None] | None = None,
+    own: Callable[[object, str], Q | None] | None = None,
+) -> None:
     """
     Let roles be granted for one record of ``model``.
 
-    ``parent`` is the kind of the bigger place and ``parent_path`` the field that leads to it. When a
-    record is deleted its grants end, so they can never apply to a later record.
+    ``parent`` is the kind of the bigger place and ``parent_path`` the field that leads to it. ``limits`` and
+    ``own`` count for questions about the place itself, see ``Subject``. When a record is deleted its grants
+    end, so they can never apply to a later record.
     """
     from accounts.role_services import end_grants_of_deleted_place
 
@@ -84,7 +95,7 @@ def register_place(key: str, *, label: str, model: type[Model], parent: str = ''
     if parent and parent not in places:
         raise ImproperlyConfigured(f'Register the place "{parent}" before "{key}".')
     places[key] = Place(key, label, model, parent, parent_path)
-    subjects[model] = Subject(model, place=key)
+    subjects[model] = Subject(model, place=key, limits=limits, own=own)
     post_delete.connect(end_grants_of_deleted_place, sender=model, dispatch_uid=f'accounts:place:{key}')
 
 
@@ -116,12 +127,17 @@ def register_actions(app: str, descriptions: dict[str, str]) -> None:
 
 
 def register_role(
-    slug: str, *, name: str, description: str, places: Iterable[str], actions: Iterable[str], grant_action: str
+    slug: str, *, name: str, description: str, places: Iterable[str], actions: Iterable[str], grant_action: str,
+    outside: bool = False,
 ) -> None:
-    """Describe a role. ``grant_action`` is what a person must be allowed to do at a place to give it there."""
+    """
+    Describe a role. ``grant_action`` is what a person must be allowed to do at a place to give it there.
+
+    ``outside`` is for people who do not belong to Multition: with only such roles nobody opens the workspace.
+    """
     if slug in roles:
         raise ImproperlyConfigured(f'The role "{slug}" is already registered.')
-    roles[slug] = RoleSpec(slug, name, description, tuple(places), grant_action, set(actions))
+    roles[slug] = RoleSpec(slug, name, description, tuple(places), grant_action, set(actions), outside)
 
 
 def extend_role(slug: str, extra_actions: Iterable[str]) -> None:

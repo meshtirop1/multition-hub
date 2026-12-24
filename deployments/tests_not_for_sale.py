@@ -86,6 +86,7 @@ def make_sellable(testcase, package: ModelPackage, approver: User) -> ModelPacka
     return package
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class NotForSaleTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -125,7 +126,7 @@ class NotForSaleTestCase(TestCase):
         job = InferenceJob.objects.create(
             deployment=deployment, package=package, modality=package.modality, billable_units=units
         )
-        execute_inference_job(job, {'heart_rate_bpm': 72})
+        execute_inference_job(job, {'heart_rate_bpm': 72, 'spo2_pct': 98})
         return job
 
 
@@ -705,6 +706,11 @@ class PagesTests(NotForSaleTestCase):
         self.assertEqual(list(form.errors), ['is_for_sale'])
 
 
+# One main reading for each modality, so one payload works for all of them.
+ONE_OF_EACH = {'heart_rate_bpm': 72, 'hba1c_pct': 5.4, 'cardiothoracic_ratio': 0.45, 'spo2_pct': 98}
+
+
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class DemonstrationOutputTests(TestCase):
     def test_every_hosted_modality_is_labelled(self):
         technical = ModelPackage.Modality.TECHNICAL_TEST  # Not medical. The engine has no answer for it at all.
@@ -712,7 +718,7 @@ class DemonstrationOutputTests(TestCase):
             run_model_analysis(technical, {}, 'approved-model v9')
         for modality in set(ModelPackage.Modality.values) - {technical}:
             with self.subTest(modality=modality):
-                report = run_model_analysis(modality, {}, 'approved-model v9')['clinical_report']
+                report = run_model_analysis(modality, ONE_OF_EACH, 'approved-model v9')['clinical_report']
                 self.assertEqual(report['model_reference'], DEMONSTRATION_REF)
                 self.assertEqual(report['safety_disclaimer'], CLINICAL_SAFETY_NOTICE)
                 self.assertTrue(report['summary'].startswith(DEMONSTRATION_PREFIX))
@@ -722,7 +728,7 @@ class DemonstrationOutputTests(TestCase):
         runtime = LocalModelRuntime()
         for code in ('PKG-CARDIO-ECG-01', 'PKG-METABOLIC-CGM-01', 'PKG-VISION-CXR-01', 'PKG-LAB-RISK-01'):
             with self.subTest(code=code):
-                result = runtime.run_inference(package_code=code, payload={}, model_ref='approved-model v9')
+                result = runtime.run_inference(package_code=code, payload=ONE_OF_EACH, model_ref='approved-model v9')
                 self.assertTrue(result['demonstration'])
                 self.assertNotIn('approved-model', str(result))
                 self.assertIn('Demonstration', result['clinical_report']['safety_disclaimer'])
@@ -730,12 +736,12 @@ class DemonstrationOutputTests(TestCase):
                 self.assertIn('Demonstration', fhir['extension'][0]['valueString'])
                 self.assertTrue(fhir['conclusion'].startswith('DEMONSTRATION ONLY: '))
 
-        rules_only = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
+        rules_only = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload=ONE_OF_EACH, model_ref='bundle v1')
         runtime._bundles['PKG-CARDIO-ECG-01'] = {
             'feature_names': ['heart_rate_bpm'], 'feature_means': [70], 'feature_stds': [10], 'weights': [10], 'bias': 10,
         }
         # Unvalidated weights are never used to score; fixed threshold rules answer as a demonstration.
-        unlicensed = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
+        unlicensed = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload=ONE_OF_EACH, model_ref='bundle v1')
         self.assertEqual(unlicensed['inference_engine'], 'clinical_rule_engine')
         self.assertEqual(unlicensed['risk_score'], rules_only['risk_score'])
         self.assertTrue(unlicensed['demonstration'])

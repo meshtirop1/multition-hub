@@ -1,0 +1,31 @@
+{% extends 'annotation/desk/base.html' %}
+{% load services_tags %}
+{% block title %}{{ item.source.name }}{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'annotation:batch' batch.pk %}">Back to batch {{ batch.number }}</a></p>
+  <header class="svc-head">
+    <h2>{{ item.source.name }} {% status_badge item %}</h2>
+    {% if item.problem %}<p class="callout">{{ item.problem }}</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+  <nav class="svc-row svc-block" aria-label="Items of this batch">
+    {% if before %}<a class="btn btn-outline" rel="prev" href="{% url 'annotation:item' before.pk %}">Previous item</a>{% endif %}
+    {% if after %}<a class="btn btn-outline" rel="next" href="{% url 'annotation:item' after.pk %}">Next item</a>{% endif %}
+  </nav>
+  {% if item.stored %}
+    <section class="card svc-block" aria-label="What annotators see">
+      {% if project.shows_images %}
+        <figure class="ann-whole"><img src="{% url 'annotation:content' item.pk %}" width="{{ item.width }}" height="{{ item.height }}" alt="The picture as annotators see it"></figure>
+      {% else %}
+        <blockquote class="ann-text">{{ text }}</blockquote>
+      {% endif %}
+    </section>
+  {% endif %}
+  {% if is_active and item.status != 'withdrawn' %}
+    <section class="card svc-block">
+      <h2>Take it out</h2>
+      <p>Do this when somebody can be recognised, or when the item does not belong here. Our copy is deleted, and this cannot be undone.</p>
+      {% step_form 'withdraw' 'Take it out for good' withdraw_form summary='Take this item out' look='danger' %}
+    </section>
+  {% endif %}
+{% endblock %}

@@ -18,7 +18,7 @@ from collections.abc import Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from accounts.access import can, forget_grants
@@ -253,6 +253,20 @@ def change_dates(grant: UserRoleAssignment, *, starts_at, ends_at, by=None, requ
     _forget(grant, person, by)
     _audit('role.dates_changed', grant, by=by, request=request)
     return grant
+
+
+def open_grants_inside(place):
+    """The grants that have not ended for a record and for every smaller place inside it, whatever app added it."""
+    outer, _ = place_key(place)
+    rule = Q(pk__in=[])
+    for kind in places.values():
+        path, key = '', kind.key
+        while key and key != outer:
+            path, key = '__'.join(part for part in (path, places[key].parent_path) if part), places[key].parent
+        if key:
+            ids = kind.model._base_manager.filter(**{path or 'pk': place.pk}).values_list('pk', flat=True)
+            rule |= Q(scope_type=kind.key, scope_id__in=[str(pk) for pk in ids])
+    return UserRoleAssignment.objects.not_ended().filter(rule)
 
 
 def smaller_places(grant: UserRoleAssignment) -> dict[str, object]:

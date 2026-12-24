@@ -1,0 +1,9 @@
+{% extends 'annotation/frame_checking.html' %}
+{% block title %}Decided{% endblock %}
+{% block content %}
+  <section class="card svc-block">
+    <h2>There is nothing to decide here</h2>
+    <p>Somebody else already decided this item, or it was taken out.</p>
+    <p><a class="btn btn-primary" href="{{ queue_url }}">Back to {{ project.name }}</a></p>
+  </section>
+{% endblock %}

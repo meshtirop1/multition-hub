@@ -17,6 +17,7 @@ from accounts.email_verification import send_verification_email
 from accounts.models import User
 from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
 from divisions.services import division_frame
+from multition.query_values import year_or_none
 from payments.fees import journal_fees
 from publishing.forms import AuthorRegistrationForm
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
@@ -267,8 +268,8 @@ def publications_repository_view(request):
         ).distinct()
     if journal_slug:
         qs = qs.filter(journal__slug=journal_slug)
-    if year_str.isdigit():
-        qs = qs.filter(publication_date__year=int(year_str))
+    if year_or_none(year_str):
+        qs = qs.filter(publication_date__year=year_or_none(year_str))
 
     paginator = Paginator(qs, 20)
     page_obj = paginator.get_page(request.GET.get('page'))

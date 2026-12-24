@@ -12,11 +12,10 @@ from decimal import Decimal
 from cryptography.exceptions import InvalidTag
 from django.conf import settings
 from django.contrib import messages
-from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
-from django.http import Http404, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -24,7 +23,12 @@ from django.views.decorators.http import require_POST
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import enforce_workspace_permission, require_workspace_permission
-from deployments.engine import UnsupportedModalityError, validate_modality
+from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
+    OLD_RESULT_NOTICE,
+    UnsupportedModalityError,
+    validate_modality,
+)
 from deployments.forms import (
     ClientDeploymentForm,
     IssueApiKeyForm,
@@ -45,7 +49,9 @@ from deployments.models import (
     ModelPackage,
     RegisteredEdgeDevice,
 )
+from deployments.readings import ReadingsRefused, read_readings
 from deployments.tasks import execute_inference_job
+from multition.query_values import sent_object_or_404
 
 DEPLOYMENTS_PER_PAGE = 20
 INVOICES_PER_PAGE = 20
@@ -117,6 +123,10 @@ SANDBOX_PRESETS = {
         },
     },
 }
+
+
+def _refuse_json_constant(name: str):
+    raise ValueError('NaN and Infinity are not valid JSON.')
 
 
 @require_workspace_permission('can_access_research')
@@ -403,16 +413,16 @@ def inference_sandbox_view(request):
     selected_client = clients.first()
 
     response_status = 200
-    if request.method == 'POST':
+    paused = '' if settings.CLINICAL_ANALYSIS_ENABLED else ANALYSIS_PAUSED_MESSAGE
+    if request.method == 'POST' and paused:
+        response_status = 503
+    elif request.method == 'POST':
         package_id = request.POST.get('package_id')
         client_id = request.POST.get('client_id')
         external_ref = (request.POST.get('external_study_ref') or 'SANDBOX-DEMO-001').strip()[:120]
         payload_text = request.POST.get('payload_json') or '{}'
-        try:
-            selected_package = get_object_or_404(ModelPackage, pk=package_id)
-            selected_client = get_object_or_404(ClientDeployment, pk=client_id)
-        except (ValueError, ValidationError) as exc:
-            raise Http404('Model package or client deployment not found.') from exc
+        selected_package = sent_object_or_404(ModelPackage, package_id)
+        selected_client = sent_object_or_404(ClientDeployment, client_id)
         selected_modality = selected_package.modality
 
         sandbox_limit = getattr(settings, 'DEPLOYMENT_SANDBOX_RATE_LIMIT_PER_MINUTE', DEFAULT_SANDBOX_RATE_LIMIT_PER_MINUTE)
@@ -435,9 +445,13 @@ def inference_sandbox_view(request):
                 response_status = 400
             else:
                 try:
-                    parsed_payload = json.loads(payload_text)
+                    parsed_payload = json.loads(payload_text, parse_constant=_refuse_json_constant)
                     if not isinstance(parsed_payload, dict):
                         raise ValueError('Payload must be a JSON object.')
+                    read_readings(selected_package.modality, parsed_payload)
+                except ReadingsRefused as exc:
+                    messages.error(request, str(exc))
+                    response_status = 400
                 except (ValueError, RecursionError):
                     # Messages are kept in the session, so never repeat what was submitted.
                     messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
@@ -469,6 +483,7 @@ def inference_sandbox_view(request):
             'payload_text': payload_text,
             'job': job if report else None,
             'report': report,
+            'paused': paused,
             'fhir_pretty': json.dumps(fhir, indent=2) if fhir else '',
         },
         status=response_status,
@@ -516,6 +531,7 @@ def inference_report_detail_view(request, pk):
             'fhir_pretty': json.dumps(job.labelled_fhir, indent=2),
             'input_pretty': input_pretty,
             'input_note': input_note,
+            'notice': OLD_RESULT_NOTICE if job.has_result and not settings.CLINICAL_ANALYSIS_ENABLED else '',
         },
     )
 
@@ -561,7 +577,7 @@ def billing_hub_view(request):
             if action == 'generate_all':
                 _bill_all_clients(request, currency)
             elif action == 'generate_single':
-                dep = get_object_or_404(ClientDeployment, pk=request.POST.get('client_id'))
+                dep = sent_object_or_404(ClientDeployment, request.POST.get('client_id'))
                 start, end = resolve_billing_period(*_month_from_form(request))
                 billed = bill_client(
                     dep, period_start=start, period_end=end, currency=currency, created_by=request.user

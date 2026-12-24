@@ -9,6 +9,7 @@ End-to-End Automated Tests for Multition's Full 5-Track Ecosystem:
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 import tempfile
@@ -60,6 +61,8 @@ if str(SDK_PARENT) not in sys.path:
     sys.path.insert(0, str(SDK_PARENT))
 
 from multition_sdk import (  # noqa: E402
+    MultitionApiError,
+    MultitionClient,
     verify_artifact_sha256,
     verify_offline_license,
     verify_webhook_signature,
@@ -76,6 +79,7 @@ from scripts.ci_guards import run_all_guards  # noqa: E402
 from scripts.generate_prod_env import render_prod_env  # noqa: E402
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class CommercialBillingAndPaystackTests(TestCase):
     """Tests Track 4: Automated hospital, app, and OEM metered billing + Paystack checkout."""
 
@@ -316,6 +320,25 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
             commercial_model=ClientDeployment.CommercialModel.BUY_PERPETUAL,
         )
         self.dep.licensed_packages.add(self.pkg)
+
+    def test_sdk_sends_the_run_count_as_given_and_raises_the_refusal(self):
+        client = MultitionClient(api_key='key', base_url='http://testserver')
+
+        def answer(request, **_kwargs):
+            sent.append(json.loads(request.data)['offline_inferences_since_last_sync'])
+            body = json.dumps({'detail': 'must be a whole number', 'fields': ['offline_inferences_since_last_sync']})
+            raise urllib_error.HTTPError(request.full_url, 400, 'Bad Request', None, io.BytesIO(body.encode()))
+
+        for count in (-1, -0.5, 2.5, 7):
+            sent = []
+            with (
+                mock.patch('multition_sdk.client.urllib_request.urlopen', answer),
+                self.assertRaisesMessage(MultitionApiError, 'HTTP 400: must be a whole number'),
+            ):
+                client.send_heartbeat(
+                    device_id='DEV', hardware_fingerprint='HOST', offline_inferences_since_last_sync=count
+                )
+            self.assertEqual(sent, [count])
 
     def test_sdk_webhook_and_offline_license_verification(self):
         secret = 'whsec_test_secret_123'
@@ -580,6 +603,7 @@ class ProductionCiGuardsAndRegulatoryPackTests(TestCase):
         self.assertIn('MULTITION_ENABLE_API_DOCS=false', env_text)
         self.assertIn('SECURITY_DLP_MODE=block', env_text)
         self.assertIn('SECURITY_ENFORCE_PRIVILEGED_MFA=true', env_text)
+        self.assertIn('CLINICAL_ANALYSIS_ENABLED=false', env_text)
         self.assertRegex(env_text, r'(?m)^MULTITION_LICENSE_PRIVATE_KEY=[0-9a-f]{64}$')
         self.assertRegex(env_text, r'(?m)^TRUSTED_PROXY_COUNT=1$')
         self.assertIn('Warning:', env_text)

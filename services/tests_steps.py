@@ -3,7 +3,7 @@
 import uuid
 from datetime import timedelta
 from decimal import Decimal
-from itertools import product
+from unittest import mock
 
 from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -29,10 +29,12 @@ from services.models import (
     ServiceInvoice,
     ServiceRequest,
 )
-from services.states import STEPS, StepRefused, can_move, move
+from services.states import STEPS, StepRefused, move
 from services.testing import (
     FilesTestCase,
     ServicesTestCase,
+    StateChartTest,
+    apps_without_a_chart_test,
     make_offering,
     milestone,
     pdf,
@@ -41,35 +43,25 @@ from services.testing import (
 )
 
 
-class StateChartTests(ServicesTestCase):
-    def test_every_status_change_that_is_not_in_the_chart_is_refused(self):
+class StateChartTests(StateChartTest, ServicesTestCase):
+    chart_of = 'services'
+
+    def chart_records(self):
         engagement = self.project()
         quote = engagement.quote
         delivery = self.delivered(engagement)
         projects.accept_delivery(delivery, by=self.owner)
-        records = {
+        return {
             ServiceRequest: engagement.request, Quote: quote, Engagement: engagement,
             Milestone: engagement.milestones.first(), Deliverable: delivery,
             ServiceInvoice: engagement.invoices.get(),
         }
-        self.assertEqual(set(records), set(STEPS))
-        for model, chart in STEPS.items():
-            field = 'answer' if model is Deliverable else 'status'
-            record = records[model]
-            statuses = model._meta.get_field(field).choices
-            for (old, _), (new, _) in product(statuses, statuses):
-                with self.subTest(model=model.__name__, old=old, new=new), transaction.atomic():
-                    model.objects.filter(pk=record.pk).update(**{field: old})
-                    record.refresh_from_db()
-                    possible = old in chart.get(new, ())
-                    self.assertEqual(can_move(record, new), possible)
-                    if possible:
-                        self.assertEqual(getattr(move(record, new), field), new)
-                    else:
-                        with self.assertRaises(StepRefused):
-                            move(record, new)
-                        record.refresh_from_db()
-                        self.assertEqual(getattr(record, field), old)
+
+    def test_every_app_with_a_chart_tests_it(self):
+        """Other apps add their models to the same chart, so a new one cannot be forgotten."""
+        self.assertEqual(apps_without_a_chart_test(), set())
+        with mock.patch.dict(STEPS, {User: {}}):
+            self.assertEqual(apps_without_a_chart_test(), {'accounts'})
 
     def test_the_second_of_two_clicks_is_refused(self):
         """Both people loaded the row before either of them clicked."""
