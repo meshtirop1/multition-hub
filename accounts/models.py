@@ -6,6 +6,7 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.portals import PORTAL_CHOICES, WORKSPACE
+from multition.plain_text import refuse_control_characters
 
 PARTNER_ROLE = 'clinical-validation-partner'
 
@@ -48,7 +49,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
-    full_name = models.CharField(max_length=150, blank=True)
+    full_name = models.CharField(max_length=150, blank=True, validators=[refuse_control_characters])
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     mfa_enabled = models.BooleanField(

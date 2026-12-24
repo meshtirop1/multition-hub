@@ -13,6 +13,7 @@ from django.utils.text import slugify
 from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
 from multition.certificates.batches import CertificateBatchBase, CertificateBatchItemBase
 from multition.certificates.numbers import new_reviewer_number
+from multition.plain_text import refuse_control_characters
 from publishing.journal_sites import validate_name_format, validate_name_not_reserved
 
 
@@ -88,7 +89,7 @@ class Journal(models.Model):
         validators=[validate_name_format, validate_name_not_reserved],
         help_text='The word before the domain: health gives health.multition.com. Leave empty for none.',
     )
-    title = models.CharField(max_length=220)
+    title = models.CharField(max_length=220, validators=[refuse_control_characters])
     short_title = models.CharField(max_length=100, blank=True)
     tagline = models.CharField(max_length=260, blank=True)
     description = models.TextField()
@@ -471,7 +472,9 @@ class PublisherBrandTemplate(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     journal = models.ForeignKey(Journal, on_delete=models.CASCADE, related_name='brand_templates')
     name = models.CharField(max_length=160, default='Official Branded Publication Layout')
-    publisher_name = models.CharField(max_length=180, default='Multition Academic Press (Multition Health Tech)')
+    publisher_name = models.CharField(
+        max_length=180, default='Multition Academic Press (Multition Health Tech)', validators=[refuse_control_characters]
+    )
     logo_file = models.FileField(
         upload_to='publishing/branding/logos/',
         blank=True,
