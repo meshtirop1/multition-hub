@@ -10,8 +10,8 @@
       <h1 class="mt-title">Volume {{ volume }}, Issue {{ issue }}{% if year %} ({{ year }}){% endif %}</h1>
       <p class="mt-lead">{{ journal.title }}</p>
       <menu class="mt-pub-actions">
-        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:journal_archive' journal.slug %}">All issues</a></li>
-        <li><a class="mt-text-link" href="{% url 'publishing:journal_detail' journal.slug %}">Journal profile</a></li>
+        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:journal_archive' slug=journal.slug %}">All issues</a></li>
+        <li><a class="mt-text-link" href="{% url 'publishing:journal_detail' slug=journal.slug %}">Journal profile</a></li>
       </menu>
     </section>
   </section>

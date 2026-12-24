@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from divisions.registry import providers
 from divisions.services import live_divisions, module_url, visible_modules
+from publishing.journal_sites import without_own_address
 from research.models import ManuscriptSubmission, ResearchCall
 from services.models import ServiceOffering
 from website.models import CareerRole, NewsArticle, Product, SitePage
@@ -190,7 +191,7 @@ class PublishingJournalSitemap(Sitemap):
     def items(self):
         from publishing.models import Journal
 
-        return Journal.objects.public()
+        return without_own_address(Journal.objects.public())
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -203,7 +204,9 @@ class PublishingArticleSitemap(Sitemap):
     def items(self):
         from publishing.models import PublicationRecord
 
-        return PublicationRecord.objects.filter(is_published=True).select_related('manuscript')
+        return without_own_address(
+            PublicationRecord.objects.filter(is_published=True).select_related('manuscript'), 'journal__'
+        )
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -235,9 +238,9 @@ class PublishingIssueSitemap(Sitemap):
 
         from publishing.models import Journal, PublicationRecord
 
-        entries = [('archive', j.slug, '', '', j.updated_at) for j in Journal.objects.public()]
+        entries = [('archive', j.slug, '', '', j.updated_at) for j in without_own_address(Journal.objects.public())]
         issues = (
-            PublicationRecord.objects.filter(is_published=True, journal__is_active=True)
+            without_own_address(PublicationRecord.objects.filter(is_published=True, journal__is_active=True), 'journal__')
             .values('journal__slug', 'volume', 'issue')
             .annotate(lastmod=Max('updated_at'))
             .order_by('journal__slug', 'volume', 'issue')

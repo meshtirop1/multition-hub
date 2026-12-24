@@ -20,6 +20,7 @@ from divisions.services import division_frame
 from multition.query_values import year_or_none
 from payments.fees import journal_fees
 from publishing.forms import AuthorRegistrationForm
+from publishing.journal_sites import to_its_address
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
 from publishing.models import (
@@ -86,6 +87,8 @@ def journals_list_view(request):
 
 def journal_detail_view(request, slug):
     journal = get_object_or_404(Journal.objects.public().select_related('division'), slug=slug)
+    if elsewhere := to_its_address(request, journal):
+        return elsewhere
     active_template = journal.active_author_template if journal.accepts_submissions else None
     publications = (
         PublicationRecord.objects.filter(journal=journal, is_published=True)
@@ -126,6 +129,8 @@ def _natural_key(value: str):
 def journal_archive_view(request, slug):
     """Every published volume and issue of a journal, newest first."""
     journal = get_object_or_404(Journal.objects.public(), slug=slug)
+    if elsewhere := to_its_address(request, journal):
+        return elsewhere
     rows = (
         PublicationRecord.objects.filter(journal=journal, is_published=True)
         .values('volume', 'issue')
@@ -156,6 +161,8 @@ def journal_archive_view(request, slug):
 def journal_issue_view(request, slug, volume, issue):
     """Table of contents for one issue."""
     journal = get_object_or_404(Journal.objects.public(), slug=slug)
+    if elsewhere := to_its_address(request, journal):
+        return elsewhere
     publications = list(
         PublicationRecord.objects.filter(journal=journal, is_published=True, volume=volume, issue=issue)
         .select_related('manuscript')
@@ -317,6 +324,8 @@ def article_detail_view(request, slug):
         manuscript__slug=slug,
         is_published=True,
     )
+    if elsewhere := to_its_address(request, publication.journal):
+        return elsewhere
     source = publication.source_representation_json or {}
     from django.urls import reverse
 

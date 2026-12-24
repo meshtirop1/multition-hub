@@ -93,6 +93,7 @@ MIDDLEWARE = [
     'accounts.middleware.RequestIDMiddleware',
     'divisions.middleware.DivisionSnapshotMiddleware',
     'security_ops.middleware.SecurityHeadersAndCSPHeadersMiddleware',
+    'publishing.journal_sites.JournalSiteMiddleware',
     'accounts.middleware.PortalSessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -167,6 +168,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Public base URL used in links inside scheduled emails (no request available in background jobs).
 SITE_BASE_URL = os.environ.get('SITE_BASE_URL', '').strip()
+# Journals may have their own address below this one, see docs/JOURNAL_ADDRESSES.md. Empty: none has.
+JOURNAL_SITES_DOMAIN = os.environ.get('JOURNAL_SITES_DOMAIN', '').strip().lower()
 REMINDERS_ENABLED = os.environ.get('REMINDERS_ENABLED', 'true').lower() in {'1', 'true', 'yes', 'on'}
 # ORCID sign-in (/authenticate scope). Use https://sandbox.orcid.org while testing.
 ORCID_CLIENT_ID = os.environ.get('ORCID_CLIENT_ID', '').strip()
