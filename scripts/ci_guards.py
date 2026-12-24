@@ -75,7 +75,7 @@ def check_zero_em_dashes() -> list[str]:
             rel = path.relative_to(ROOT)
             errors.append(f'Em or en dash detected in {rel}. Use hyphens, "to", colons, or commas instead.')
         if any(line.startswith(MERGE_MARKERS) for line in text.splitlines()):
-            errors.append(f'Marker of an unfinished merge in {rel}.')
+            errors.append(f'Marker of an unfinished merge in {path.relative_to(ROOT)}.')
     return errors
 
 
