@@ -14,6 +14,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from payments import paystack as paystack_core
+from payments.issues import issues_for
 from payments.ledger import (
     FLOW_LABELS,
     NEEDS_REVIEW,
@@ -48,11 +49,11 @@ def _filters_from(request) -> LedgerFilters:
 @require_workspace_permission('can_access_finance', resource_type='finance')
 def finance_overview_view(request):
     filters = _filters_from(request)
-    entries = build_ledger(filters)
+    entries = build_ledger(filters, viewer=request.user)
     totals = summarize(entries)
 
     # Action queue is independent of the filters: things a person must do now.
-    action_queue = build_ledger(LedgerFilters(status=NEEDS_REVIEW))[:25]
+    action_queue = build_ledger(LedgerFilters(status=NEEDS_REVIEW), viewer=request.user)[:25]
 
     bucket_order = [PAID, OUTSTANDING, NEEDS_REVIEW, REFUNDED, WAIVED]
     totals_rows = [
@@ -75,6 +76,7 @@ def finance_overview_view(request):
             'status_labels': STATUS_LABELS,
             'flow_labels': FLOW_LABELS,
             'action_queue': action_queue,
+            'issue_count': issues_for(request.user).filter(resolved_at__isnull=True).count(),
             'payment_mode': paystack_core.payment_mode(),
             'querystring': query.urlencode(),
             'result_count': len(entries),
@@ -85,7 +87,7 @@ def finance_overview_view(request):
 @require_workspace_permission('can_access_finance', resource_type='finance')
 def finance_ledger_csv_view(request):
     filters = _filters_from(request)
-    entries = build_ledger(filters)
+    entries = build_ledger(filters, viewer=request.user)
     log_audit_event(
         action='payments.ledger.exported',
         resource_type='finance_ledger',

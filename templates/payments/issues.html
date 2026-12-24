@@ -1,0 +1,40 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Payments that need a look{% endblock %}
+{% block page_heading %}Payments that need a look{% endblock %}
+
+{% block content %}
+  {% include "payments/_finance_nav.html" %}
+  <p class="text-small text-muted">
+    Money that could not be settled automatically, and refunds that are due. Act first, for example refund a second
+    payment at Paystack, and then write down here what you did.
+  </p>
+  <nav class="cluster" aria-label="Filter" style="margin-bottom: 0.75rem;">
+    <a class="btn {% if not closed %}btn-navy{% else %}btn-outline{% endif %}" href="?">Open</a>
+    <a class="btn {% if closed %}btn-navy{% else %}btn-outline{% endif %}" href="?show=closed">Closed</a>
+  </nav>
+  {% for issue in page_obj %}
+    <article class="card" style="margin-bottom: 0.75rem; overflow-wrap: anywhere;">
+      <p class="cluster" style="margin: 0 0 0.35rem;">
+        <strong>{{ issue.get_kind_display }}</strong>
+        {% if issue.amount is not None %}<span>{{ issue.currency }} {{ issue.amount }}</span>{% endif %}
+        <span class="text-small text-muted">{{ issue.created_at|date:"j M Y H:i" }}</span>
+      </p>
+      <p class="text-small" style="margin: 0;">{{ issue.record }}{% if issue.reference %}, payment {{ issue.reference }}{% endif %}</p>
+      <p class="text-small" style="margin: 0.35rem 0 0;">{{ issue.detail }}</p>
+      {% if issue.resolved_at %}
+        <p class="text-small text-muted" style="margin: 0.35rem 0 0;">Closed {{ issue.resolved_at|date:"j M Y H:i" }}{% if issue.resolved_by %} by {{ issue.resolved_by }}{% endif %}: {{ issue.resolution }}</p>
+      {% else %}
+        <form method="post" class="cluster" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <input type="hidden" name="issue" value="{{ issue.pk }}">
+          <label class="text-small">What was done <input class="form-control" name="resolution" required></label>
+          <button class="btn btn-primary">Close</button>
+        </form>
+      {% endif %}
+    </article>
+  {% empty %}
+    <p class="text-muted">Nothing here.</p>
+  {% endfor %}
+  {% if closed %}{% with "show=closed" as query %}{% include "payments/_pages.html" %}{% endwith %}{% else %}{% include "payments/_pages.html" %}{% endif %}
+{% endblock %}

@@ -4,6 +4,12 @@
 {% block page_heading %}Payments &amp; Revenue{% endblock %}
 
 {% block content %}
+  {% include "payments/_finance_nav.html" %}
+  {% if issue_count %}
+    <p class="card" style="margin-bottom: 1.25rem; border-color: var(--warning);">
+      <a href="{% url 'payments:issues' %}"><strong>{{ issue_count }} payment{{ issue_count|pluralize }} need{{ issue_count|pluralize:"s," }} a look</strong></a>
+    </p>
+  {% endif %}
   <section class="toolbar">
     <section>
       <h2 style="margin-bottom: 0.2rem;">All payments in one ledger</h2>

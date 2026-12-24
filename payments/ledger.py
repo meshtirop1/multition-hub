@@ -145,6 +145,10 @@ def _publishing_entries() -> list[LedgerEntry]:
     return rows
 
 
+# The tab of the finance page for internship fees that lists an application with this fee status.
+_APPLICATION_TAB = {'paid': 'paid', 'waived': 'waived', 'refunded': 'refunded'}
+
+
 def _internship_entries() -> list[LedgerEntry]:
     from internships.models import InternshipApplication
 
@@ -170,10 +174,14 @@ def _internship_entries() -> list[LedgerEntry]:
                 description=f'Application fee {app.application_number} ({app.opportunity.title})',
                 amount=app.fee_amount,
                 currency=app.fee_currency,
-                status=status_map.get(app.fee_status, CLOSED),
+                # Nobody owes the fee of an application that was closed before it was paid.
+                status=CLOSED if app.is_open_but_not_owed else status_map.get(app.fee_status, CLOSED),
                 status_detail=app.get_fee_status_display(),
                 occurred_at=app.paid_at or app.submitted_at or app.created_at,
-                url=_safe_reverse('internships:recruitment_application_review', application_number=app.application_number),
+                url='' if app.is_open_but_not_owed else (
+                    f"{_safe_reverse('payments:application_fees')}"
+                    f"?show={_APPLICATION_TAB.get(app.fee_status, 'waiting')}&q={app.application_number}"
+                ),
             )
         )
     return rows
@@ -216,11 +224,20 @@ SOURCES = {
 }
 
 
-def build_ledger(filters: LedgerFilters) -> list[LedgerEntry]:
+def build_ledger(filters: LedgerFilters, viewer=None) -> list[LedgerEntry]:
+    """
+    ``viewer`` is the person who will read the result. Someone in finance who also handles papers as an
+    editor does not see the invoices of the papers they still have to decide about.
+    """
     flows = [filters.flow] if filters.flow in SOURCES else list(SOURCES)
     entries: list[LedgerEntry] = []
     for flow in flows:
         entries.extend(SOURCES[flow]())
+    if viewer is not None and 'publishing' in flows:
+        from publishing.access_rules import invoices_hidden_from
+
+        hidden = set(invoices_hidden_from(viewer).values_list('invoice_number', flat=True))
+        entries = [e for e in entries if e.flow != 'publishing' or e.reference not in hidden]
 
     q = filters.q.strip().lower()
     result = []

@@ -1,6 +1,37 @@
 from django.contrib import admin
 
-from payments.models import DiscountCode, DiscountRedemption
+from payments.models import DiscountCode, DiscountRedemption, FeeRule, PaymentIssue
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """For records that are changed only on the finance pages, where every rule and the audit log apply."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FeeRule)
+class FeeRuleAdmin(ReadOnlyAdmin):
+    list_display = ('kind', 'target', 'amount', 'currency', 'state_label', 'starts_at', 'ends_at', 'carried_over')
+    list_filter = ('kind', 'status', 'carried_over')
+    list_select_related = ('programme', 'opportunity', 'journal')
+
+
+@admin.register(PaymentIssue)
+class PaymentIssueAdmin(ReadOnlyAdmin):
+    list_display = ('created_at', 'flow', 'kind', 'record', 'reference', 'amount', 'currency', 'resolved_at')
+    list_filter = ('flow', 'kind')
+    search_fields = ('record', 'reference')
+
+    def has_view_permission(self, request, obj=None):
+        # Every row may be about a paper that an editor handles, and only the finance page checks that.
+        return request.user.is_superuser
 
 
 class DiscountRedemptionInline(admin.TabularInline):
