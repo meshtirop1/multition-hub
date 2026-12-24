@@ -1,3 +1,6 @@
 # Scripts that run on the Linux server must keep LF line endings.
 *.sh text eol=lf
 deploy/** text eol=lf
+
+# Checksums are made from these exact bytes, so Windows must not change their line endings.
+ml_pipelines/artifacts/** -text

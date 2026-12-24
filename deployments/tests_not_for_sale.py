@@ -484,7 +484,7 @@ class DemonstrationOutputTests(TestCase):
                 self.assertTrue(report['summary'].startswith(DEMONSTRATION_PREFIX))
                 self.assertNotIn('approved-model', str(report))
 
-    def test_edge_rules_are_labelled_but_a_trained_bundle_is_not(self):
+    def test_edge_rules_and_unlicensed_trained_weights_are_labelled(self):
         runtime = LocalModelRuntime()
         for code in ('PKG-CARDIO-ECG-01', 'PKG-METABOLIC-CGM-01', 'PKG-VISION-CXR-01', 'PKG-LAB-RISK-01'):
             with self.subTest(code=code):
@@ -499,10 +499,11 @@ class DemonstrationOutputTests(TestCase):
         runtime._bundles['PKG-CARDIO-ECG-01'] = {
             'feature_names': ['heart_rate_bpm'], 'feature_means': [70], 'feature_stds': [10], 'weights': [1],
         }
+        # Weights alone prove nothing. tests_edge_validated covers the signed licence that does.
         trained = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
-        self.assertFalse(trained['demonstration'])
-        self.assertEqual(trained['clinical_report']['model_reference'], 'bundle v1')
-        self.assertNotIn('Demonstration', str(trained))
+        self.assertEqual(trained['inference_engine'], 'trained_ml_artifact')
+        self.assertTrue(trained['demonstration'])
+        self.assertNotIn('bundle v1', str(trained))
 
 
 class DemoSeedTests(TestCase):

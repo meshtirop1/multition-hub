@@ -174,7 +174,7 @@ class EdgeLicenseGuard:
                     **base,
                 )
 
-        if verify_local_artifact and self.artifact_dir and base['artifact_sha256']:
+        if verify_local_artifact:
             artifact_ok, artifact_msg = self.verify_package_artifact(base['package_code'], base['artifact_sha256'])
             if not artifact_ok:
                 return LicenseStatus(valid=False, reason=artifact_msg, **base)
@@ -184,18 +184,24 @@ class EdgeLicenseGuard:
     def verify_package_artifact(self, package_code: str, expected_sha256: str) -> tuple[bool, str]:
         if not self.artifact_dir:
             return False, 'No artifact directory configured.'
-        candidates = [
-            self.artifact_dir / package_code / 'model.onnx',
-            self.artifact_dir / f'{package_code}.onnx',
-            self.artifact_dir / package_code / 'model_bundle.json',
-        ]
-        for cand in candidates:
-            if cand.is_file():
-                actual = compute_sha256(cand)
-                if hmac.compare_digest(actual.lower(), expected_sha256.strip().lower()):
-                    return True, f'Verified artifact SHA-256 for {cand.name}.'
-                return False, f'Artifact SHA-256 mismatch on {cand.name} (expected {expected_sha256[:12]}..., got {actual[:12]}...).'
-        return False, f'No local model artifact file found for {package_code} in {self.artifact_dir}.'
+        expected = str(expected_sha256 or '').strip().lower()
+        if not expected:
+            return False, 'Expected artifact SHA-256 is missing.'
+        if (
+            not package_code
+            or '/' in package_code
+            or '\\' in package_code
+            or package_code in {'.', '..'}
+            or Path(package_code).name != package_code
+        ):
+            return False, f'Invalid package code: {package_code}.'
+        bundle_path = self.artifact_dir / package_code / 'model_bundle.json'
+        if not bundle_path.is_file():
+            return False, f'No local model_bundle.json found for {package_code} in {self.artifact_dir}.'
+        actual = compute_sha256(bundle_path)
+        if hmac.compare_digest(actual.lower().encode('utf-8'), expected.encode('utf-8')):
+            return True, f'Verified artifact SHA-256 for {bundle_path.name}.'
+        return False, f'Artifact SHA-256 mismatch on {bundle_path.name} (expected {expected[:12]}..., got {actual[:12]}...).'
 
     def authorize_package(self, package_code: str, *, now_utc: datetime | None = None) -> LicenseStatus:
         bundle = self._bundles_by_package.get(package_code)
