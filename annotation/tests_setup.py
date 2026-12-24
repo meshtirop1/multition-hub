@@ -18,6 +18,7 @@ from annotation.testing import LABELS, RUST, AnnotationTestCase, Kind, Use, box,
 from services import files
 from services import projects as client_projects
 from services.models import ProjectFile
+from services.testing import StateChartTest
 
 SECRET = b'Client One farm at 1.2921 S, 36.8219 E'
 
@@ -130,6 +131,17 @@ class ProjectTests(AnnotationTestCase):
             projects.create_project(project.engagement, name='x', kind='boxes', by=self.coordinator)
         with self.assertRaises(StepRefused):
             batches.create_batch(project, by=self.coordinator)
+
+
+class StateChartTests(StateChartTest, AnnotationTestCase):
+    chart_of = 'annotation'
+
+    def chart_records(self):
+        project = self.new_project()
+        guide = self.agreed_guide(project)
+        batch = self.fill(project, work=1)
+        batches.confirm_safeguard(batch, full_name='Carl Coordinator', by=self.coordinator)
+        return {LabelGuide: guide, Batch: batch}
 
 
 class GuideTests(AnnotationTestCase):
