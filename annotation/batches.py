@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from annotation import answers, content
 from annotation.access_rules import RUN, need, settle_action, step
-from annotation.guides import current_guide
+from annotation.guides import current_guide, refuse_dropped_labels
 from annotation.models import AnnotationProject, Batch, Item, Label
 from annotation.notifications import record, tell
 from annotation.projects import locked
@@ -112,8 +112,10 @@ def set_known_answer(item: Item, *, use: str, answer, by, request=None) -> Item:
     if item.status not in (Status.OPEN, Status.DONE):
         raise StepRefused('This item is not ready.')
     item.project = project
+    answer = answers.clean(answer, item=item, guide=guide)
+    refuse_dropped_labels(project, answer)
     item.use, item.status, item.settled = use, Status.DONE, Item.Settled.KNOWN
-    item.final_answer, item.final_guide = answers.clean(answer, item=item, guide=guide), guide
+    item.final_answer, item.final_guide = answer, guide
     item.settled_by, item.settled_at = by, timezone.now()
     item.save()
     record('known_answer_set', project, by=by, request=request, item=str(item.pk), use=use)

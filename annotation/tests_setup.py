@@ -2,6 +2,7 @@
 
 import io
 from datetime import timedelta
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -14,11 +15,12 @@ from annotation import answers, batches, content, guides, projects
 from annotation.access_rules import CHECKER, CLINICIAN
 from annotation.models import AnnotationProject, Batch, Item, LabelClass, LabelGuide
 from annotation.states import StepRefused
-from annotation.testing import LABELS, RUST, AnnotationTestCase, Kind, Use, box, boxes, picture
+from annotation.testing import HEALTHY, LABELS, RUST, AnnotationTestCase, Kind, Use, box, boxes, picture
 from services import files
 from services import projects as client_projects
 from services.models import ProjectFile
 from services.testing import StateChartTest
+from workspace.models import Notification
 
 SECRET = b'Client One farm at 1.2921 S, 36.8219 E'
 
@@ -223,6 +225,39 @@ class GuideTests(AnnotationTestCase):
         guide = self.write(project, labels=[LABELS[1] | {'code': 'healthy'}, {'name': 'Mould', 'colour': '#111111'}])
         with self.assertRaisesMessage(StepRefused, 'known answer'):
             guides.send(guide, by=self.coordinator)
+
+    def without_rust(self, project):
+        """The client agreed to a guide with rust, and a newer one without it waits for them."""
+        self.join(project, self.checker, role=CHECKER)
+        self.agreed_guide(project)
+        labels = [LABELS[1] | {'code': 'healthy'}, {'name': 'Mould', 'colour': '#111111'}]
+        return guides.send(self.write(project, labels=labels), by=self.coordinator)
+
+    def test_no_known_answer_with_a_label_that_the_waiting_version_leaves_out(self):
+        project = self.new_project()
+        waiting = self.without_rust(project)
+        with self.assertRaisesMessage(StepRefused, 'leaves out the label "Rust"'):
+            self.fill(project, test=1)
+        self.assertFalse(Item.objects.exclude(use=Use.WORK).exists())
+        self.fill(project, test=1, answer=HEALTHY)
+        guides.ask_for_changes(waiting, note='We need rust.', by=self.owner)
+        self.fill(project, test=1)
+
+    def test_a_version_that_no_longer_fits_the_known_answers_goes_back_to_staff(self):
+        """The client cannot repair it, so they do not agree to it and staff hear about it."""
+        project = self.new_project()
+        waiting = self.without_rust(project)
+        with mock.patch('annotation.batches.refuse_dropped_labels'):  # As it was before this was checked.
+            self.fill(project, test=1)
+        Notification.objects.all().delete()
+        with self.assertRaisesMessage(StepRefused, guides.NEEDS_A_CORRECTION):
+            guides.agree(waiting, full_name='Olive Owner', by=self.owner)
+        waiting.refresh_from_db()
+        self.assertEqual((waiting.status, waiting.agreed_at), ('returned', None))
+        self.assertEqual(guides.current_guide(project).version, 1)
+        told = Notification.objects.get(recipient=self.coordinator)
+        self.assertIn('known answer', told.body)
+        self.assertFalse(Notification.objects.filter(recipient=self.owner).exists())
 
 
 class BatchTests(AnnotationTestCase):

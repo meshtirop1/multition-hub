@@ -7,7 +7,7 @@ This describes the rules and the steps. The pages, the export and the demo data 
 ## The way of an item
 
 1. A coordinator or manager makes an annotation project for an active client project: boxes on an image, one class for an image, or one class for a text.
-2. We write a label guide with the names, colours and number keys of the labels. The client owner agrees to it. A version that was sent never changes, and each label keeps the version it was made with.
+2. We write a label guide with the names, colours and number keys of the labels. The client owner agrees to it. A version that was sent never changes, and each label keeps the version it was made with. A version cannot leave out a label that a known answer uses. This is checked when it is sent, when a known answer is given while it waits, and once more when the client agrees. If it does not fit then, it goes back to staff.
 3. Checked files of the client space become items of a batch. We store our own copy: an image is decoded and written again, so position, comments, previews and profiles are gone.
 4. A checker gives some items a known answer. They become the test, or hidden checks during the work.
 5. A coordinator or manager confirms the safeguard of the division with their full name, and opens the batch.
