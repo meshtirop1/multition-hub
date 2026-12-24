@@ -12,9 +12,10 @@
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:download_template_docx' active_template.pk %}">Download Official DOCX Template ({{ active_template.version_label }})</a></li>
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:download_template_pdf' active_template.pk %}">Download Formatting Guide (.PDF)</a></li>
         {% endif %}
-        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to This Journal</a></li>
+        {% if journal.accepts_submissions %}<li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to This Journal</a></li>{% endif %}
         <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:journal_archive' journal.slug %}">Browse All Issues</a></li>
       </menu>
+      {% if not journal.accepts_submissions %}<p>This journal does not accept new submissions at the moment. Its published articles stay available.</p>{% endif %}
     </section>
   </header>
 

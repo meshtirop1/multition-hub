@@ -39,6 +39,7 @@ from deployments.licensing import (
     verify_license_payload,
 )
 from deployments.webhooks import validate_webhook_url
+from divisions.visibility import DivisionRecordQuerySet
 from security_ops.crypto import decrypt_text, encrypt_text
 
 MAX_INPUT_RETENTION_DAYS = 365
@@ -67,6 +68,11 @@ def _as_moment(value):
         return datetime.fromisoformat(value)
     except (TypeError, ValueError):
         return value
+
+
+class ModelPackageQuerySet(DivisionRecordQuerySet):
+    def public(self):
+        return self.in_public_division().filter(is_active=True)
 
 
 class ModelPackage(models.Model):
@@ -157,6 +163,8 @@ class ModelPackage(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ModelPackageQuerySet.as_manager()
 
     class Meta:
         ordering = ['name']

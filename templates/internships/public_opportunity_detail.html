@@ -16,7 +16,7 @@
     <section class="container sidebar-layout" style="grid-template-columns: minmax(0, 1fr) 360px;">
       <article>
         {% if not opportunity.is_accepting_applications %}
-          <aside class="callout callout-danger" style="margin-bottom: 1.5rem;"><strong>Applications closed.</strong> This opportunity is {{ opportunity.get_status_display|lower }} and is not accepting new applications.</aside>
+          <aside class="callout callout-danger" style="margin-bottom: 1.5rem;"><strong>Applications closed.</strong> This opportunity is not accepting new applications.</aside>
         {% elif not invite_valid %}
           <aside class="notice" style="margin-bottom: 1.5rem;"><span><strong>Invitation only.</strong> You need a valid invitation link or code from our recruitment team to apply.</span></aside>
         {% endif %}

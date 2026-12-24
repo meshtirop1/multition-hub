@@ -33,29 +33,12 @@ from internships.models import (
 )
 from website.seo import absolute_url, safe_jsonld
 
-ACCEPTED_STATUSES = [
-    InternshipEnrollment.Status.ONBOARDING,
-    InternshipEnrollment.Status.ACTIVE,
-    InternshipEnrollment.Status.PAUSED,
-    InternshipEnrollment.Status.COMPLETION_REQUESTED,
-    InternshipEnrollment.Status.COMPLETED,
-    InternshipEnrollment.Status.ALUMNI,
-]
-
-
-def accepted_enrollments_for(user):
-    return (
-        InternshipEnrollment.objects.filter(intern=user, status__in=ACCEPTED_STATUSES)
-        .select_related('department', 'program')
-        .order_by('-start_date')
-    )
-
 
 def public_intern_profiles():
-    accepted = InternshipEnrollment.objects.filter(intern=OuterRef('user'), status__in=ACCEPTED_STATUSES)
+    enrollments = InternshipEnrollment.objects.public().filter(intern=OuterRef('user'))
     return (
         InternshipProfile.objects.filter(public_profile_enabled=True, user__is_active=True)
-        .filter(Exists(accepted))
+        .filter(Exists(enrollments))
         .select_related('user')
     )
 
@@ -111,7 +94,9 @@ def interns_directory_view(request):
 def public_intern_view(request, slug):
     profile = get_object_or_404(public_intern_profiles(), public_slug=slug)
     user = profile.user
-    enrollments = list(accepted_enrollments_for(user))
+    enrollments = list(
+        InternshipEnrollment.objects.public().filter(intern=user).select_related('department').order_by('-start_date')
+    )
     certificates = list(
         IssuedCertificate.objects.filter(enrollment__intern=user, status=IssuedCertificate.Status.VALID).order_by(
             '-completion_date'
@@ -146,7 +131,7 @@ def public_intern_view(request, slug):
                 '@type': 'EducationalOccupationalCredential',
                 'name': c.internship_or_project_title,
                 'credentialCategory': 'certificate',
-                'url': absolute_url(request, c.get_absolute_url()),
+                'url': absolute_url(request, c.get_verification_url()),
                 'recognizedBy': {'@id': f"{absolute_url(request, '/')}#organization"},
             }
             for c in certificates
@@ -207,8 +192,8 @@ def update_photo_view(request):
 
 def public_page_status(user) -> dict:
     profile = getattr(user, 'internship_profile', None)
-    accepted = accepted_enrollments_for(user).exists()
-    live = bool(profile) and profile.public_profile_enabled and accepted and user.is_active
+    accepted = InternshipEnrollment.objects.accepted().filter(intern=user).exists()
+    live = bool(profile) and public_intern_profiles().filter(pk=profile.pk).exists()
     return {
         'is_accepted': accepted,
         'is_live': live,

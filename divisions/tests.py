@@ -16,7 +16,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import Resolver404, path, resolve, reverse
 from django.utils import timezone
 
-from divisions import services
+from divisions import services, theme
 from divisions.addresses import ARCHITECTURE_NAMES, reserved_slugs
 from divisions.models import Division, DivisionModule
 from divisions.registry import Module, ModuleProvider, providers, register_module
@@ -88,6 +88,17 @@ class ColourRuleTests(TestCase):
 
     def test_main_colour_must_be_readable_on_the_tint(self):
         self.assertRefused('color_tint', color_tint='#9080B0')
+
+    def test_every_text_colour_must_be_readable_on_the_tint(self):
+        # The main colour can be read on this tint, but the grey of notes and labels cannot.
+        self.assertGreaterEqual(contrast_ratio('#000000', '#8FA0AD'), 4.5)
+        self.assertRefused('color_tint', color_main='#000000', color_tint='#8FA0AD')
+
+    def test_text_colours_are_those_of_the_style_sheet(self):
+        with open(finders.find('css/public.css'), encoding='utf-8') as file:
+            css = file.read()
+        for variable, colour in theme.TEXT_ON_TINT.items():
+            self.assertIn(f'{variable}: {colour};', css)
 
     def test_only_full_hex_colours(self):
         for bad in ('red', '#FFF', '#12345G', '4B2E83', '#4B2E8', '#000;}/*'[:7], '#4B2E8\n'):
@@ -279,6 +290,42 @@ class CachedReadTests(CacheCleanTestCase):
             services._start_new_version()
 
 
+class OneSnapshotTests(CacheCleanTestCase):
+    """One read of the shared cache for each request, and none kept anywhere else."""
+
+    def count_reads(self, action):
+        with mock.patch.object(services.cache, 'get_many', wraps=cache.get_many) as get_many:
+            action()
+        return sum(services.VERSION_KEY in call.args[0] for call in get_many.call_args_list)
+
+    def test_one_read_for_each_request(self):
+        for address in ('/', '/health/', '/about/', '/sitemap.xml'):
+            self.assertEqual(self.count_reads(lambda address=address: self.client.get(address)), 1, address)
+        self.assertEqual(self.count_reads(lambda: [self.client.get('/health/') for _ in range(3)]), 3)
+
+    def test_nothing_is_kept_outside_a_request(self):
+        self.client.get('/')
+        self.assertIsNone(services._kept.get())
+        self.assertEqual(self.count_reads(lambda: [services.live_divisions() for _ in range(3)]), 3)
+
+    def test_one_load_while_the_cache_is_down(self):
+        broken = mock.Mock()
+        broken.get_many.side_effect = broken.set.side_effect = ConnectionError
+        with (
+            mock.patch.object(services, 'cache', broken),
+            mock.patch.object(services, '_load', wraps=services._load) as load,
+            self.assertLogs('divisions.services', 'ERROR'),
+        ):
+            self.client.get('/health/')
+        self.assertEqual(load.call_count, 1)
+
+    def test_an_error_page_forgets_too(self):
+        with self.assertRaises(RuntimeError), services.one_snapshot():
+            services.live_divisions()
+            raise RuntimeError
+        self.assertIsNone(services._kept.get())
+
+
 class InvalidationTests(TransactionTestCase):
     """Real commits, because the cache is refreshed only when a change is committed."""
 
@@ -318,6 +365,19 @@ class InvalidationTests(TransactionTestCase):
             self.assertEqual(cache.get(services.SNAPSHOT_KEY)['data']['divisions'][0][1], 'Energy')
             transaction.set_rollback(True)
         self.assertEqual(services.live_divisions()[0].name, 'Energy')
+
+    def test_a_request_sees_its_own_change(self):
+        with services.one_snapshot():
+            self.assertEqual(services.live_divisions()[0].name, 'Energy')
+            with transaction.atomic():
+                self.division.name = 'Unfinished'
+                self.division.save()
+                self.assertEqual(services.live_divisions()[0].name, 'Unfinished')
+                transaction.set_rollback(True)
+            self.assertEqual(services.live_divisions()[0].name, 'Energy')
+            self.division.name = 'Power'
+            self.division.save()
+            self.assertEqual(services.live_divisions()[0].name, 'Power')
 
     def test_slow_reader_cannot_bring_old_data_back(self):
         cache.clear()

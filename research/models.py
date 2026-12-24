@@ -10,6 +10,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
+from divisions.visibility import DivisionRecordQuerySet, in_public_division
+
+
+class ResearchStudyQuerySet(DivisionRecordQuerySet):
+    def public(self):
+        return self.in_public_division().filter(is_public=True)
+
 
 class ResearchStudy(models.Model):
     """Study registry record (Section 8.2 & 10.1)."""
@@ -53,6 +60,8 @@ class ResearchStudy(models.Model):
     end_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ResearchStudyQuerySet.as_manager()
 
     class Meta:
         verbose_name_plural = 'Research studies'
@@ -401,6 +410,15 @@ class EvaluationReport(models.Model):
         super().save(*args, **kwargs)
 
 
+class PublicationQuerySet(DivisionRecordQuerySet):
+    division_path = 'related_study__division'
+
+    def public(self):
+        """A published paper is permanent. Anything earlier follows the division of its study."""
+        published = models.Q(submission_status=Publication.SubmissionStatus.PUBLISHED)
+        return self.filter(in_public_division(self.division_path) | published, is_public=True)
+
+
 class Publication(models.Model):
     """Scientific manuscript and publication record (Section 8.2 & 10.1)."""
 
@@ -433,6 +451,8 @@ class Publication(models.Model):
     published_date = models.DateField(null=True, blank=True)
     is_public = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = PublicationQuerySet.as_manager()
 
     class Meta:
         ordering = ['-published_date', '-created_at']

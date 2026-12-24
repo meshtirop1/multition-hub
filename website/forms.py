@@ -49,11 +49,17 @@ class ContactInquiryForm(BaseInquiryForm):
             'message': forms.Textarea(attrs={'class': 'form-control', 'rows': 5, 'placeholder': 'Please avoid including any patient-identifiable health data.'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, products, division=None, **kwargs):
+        """``products`` are the ones to choose from. ``division`` is where the message goes, if that is known."""
         super().__init__(*args, **kwargs)
-        self.fields['related_product'].queryset = Product.objects.filter(is_published=True)
+        self.fields['related_product'].queryset = products
         self.fields['related_product'].required = False
         self.fields['related_product'].empty_label = 'Not specific to a single product'
+        if division and not products.exists():
+            del self.fields['related_product']
+        if division and not division.is_regulated:
+            self.fields['organization'].widget.attrs['placeholder'] = 'Company or institution'
+            self.fields['message'].widget.attrs['placeholder'] = 'Please do not include private or confidential data.'
 
 
 class PartnershipInquiryForm(BaseInquiryForm):
@@ -82,7 +88,7 @@ class PartnershipInquiryForm(BaseInquiryForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['organization'].required = True
-        self.fields['related_product'].queryset = Product.objects.filter(is_published=True)
+        self.fields['related_product'].queryset = Product.objects.public()
         self.fields['related_product'].required = False
         self.fields['related_product'].empty_label = 'General institutional partnership'
 

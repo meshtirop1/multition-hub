@@ -8,6 +8,7 @@ import os
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from pypdf import PdfReader
 
 from accounts.models import User
@@ -231,10 +232,22 @@ class ManuscriptSubmissionForm(forms.ModelForm):
     def __init__(self, *args, is_draft: bool = False, **kwargs):
         self.is_draft = is_draft
         super().__init__(*args, **kwargs)
-        self.fields['journal'].queryset = Journal.objects.filter(is_active=True)
+        journals = Journal.objects.accepting_submissions()
+        if self.instance.journal_id:
+            # A saved draft keeps its journal, so its author can still open and edit it. See clean_journal.
+            journals = Journal.objects.filter(Q(pk__in=journals) | Q(pk=self.instance.journal_id))
+        self.fields['journal'].queryset = journals.select_related('division')
         if self.is_draft:
             for fld in ('abstract', 'keywords', 'funding_declaration', 'coi_declaration', 'ai_use_disclosure_type'):
                 self.fields[fld].required = False
+
+    def clean_journal(self):
+        journal = self.cleaned_data['journal']
+        if not self.is_draft and not journal.accepts_submissions:
+            raise ValidationError(
+                'This journal does not accept new submissions at the moment. Choose another journal or keep your draft.'
+            )
+        return journal
 
     def clean_article_type(self):
         val = (self.cleaned_data.get('article_type') or '').strip()

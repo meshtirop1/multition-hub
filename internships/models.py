@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
+from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
 from workspace.models import Department
 
 
@@ -148,6 +149,21 @@ class InternshipProgram(models.Model):
         return f'{self.name} ({self.code})'
 
 
+class InternshipOpportunityQuerySet(DivisionRecordQuerySet):
+    division_path = 'program__division'
+
+    def listed(self):
+        """Positions in the public list, with those that are paused or closed."""
+        hidden = [InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED]
+        return self.in_public_division().filter(
+            visibility=InternshipOpportunity.Visibility.PUBLIC
+        ).exclude(status__in=hidden)
+
+    def public(self):
+        """Published positions, whatever their dates."""
+        return self.listed().filter(status=InternshipOpportunity.Status.PUBLISHED)
+
+
 class InternshipOpportunity(models.Model):
     """Published, private, or invitation-only internship opening."""
 
@@ -280,6 +296,8 @@ class InternshipOpportunity(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = InternshipOpportunityQuerySet.as_manager()
+
     class Meta:
         ordering = ['-created_at']
         indexes = [
@@ -313,8 +331,13 @@ class InternshipOpportunity(models.Model):
         super().save(*args, **kwargs)
 
     @property
+    def is_in_public_division(self) -> bool:
+        """A position has the division of its programme. Fetch ``program__division`` with lists."""
+        return is_public_division(self.program.division if self.program else None)
+
+    @property
     def is_accepting_applications(self) -> bool:
-        if self.status != self.Status.PUBLISHED:
+        if self.status != self.Status.PUBLISHED or not self.is_in_public_division:
             return False
         today = timezone.localdate()
         if self.open_date and today < self.open_date:
@@ -649,6 +672,26 @@ class InternshipOffer(models.Model):
         return f'{self.offer_number} ({self.application.full_legal_name})'
 
 
+class InternshipEnrollmentQuerySet(DivisionRecordQuerySet):
+    division_path = 'program__division'
+
+    def public(self):
+        """
+        Accepted interns. One in a division that is not public counts only with a valid certificate, because a
+        certificate can always be verified.
+        """
+        certificate = IssuedCertificate.objects.filter(
+            enrollment=models.OuterRef('pk'), status=IssuedCertificate.Status.VALID
+        )
+        return self.accepted().filter(in_public_division(self.division_path) | models.Q(models.Exists(certificate)))
+
+    def accepted(self):
+        status = InternshipEnrollment.Status
+        return self.filter(status__in=[
+            status.ONBOARDING, status.ACTIVE, status.PAUSED, status.COMPLETION_REQUESTED, status.COMPLETED, status.ALUMNI,
+        ])
+
+
 class InternshipEnrollment(models.Model):
     """Active/completed/alumni internship record linked to existing accounts.User (no duplicate user account)."""
 
@@ -736,6 +779,8 @@ class InternshipEnrollment(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = InternshipEnrollmentQuerySet.as_manager()
 
     class Meta:
         ordering = ['-created_at']

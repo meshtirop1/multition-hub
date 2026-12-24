@@ -24,7 +24,7 @@ class PublicUpdatesFeed(Feed):
         return cfg.tagline
 
     def items(self):
-        articles = list(NewsArticle.objects.filter(is_published=True)[:12])
+        articles = list(NewsArticle.objects.public()[:12])
         papers = list(
             ManuscriptSubmission.objects.filter(
                 status=ManuscriptSubmission.Status.PUBLISHED,

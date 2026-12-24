@@ -10,6 +10,8 @@ from django.core.exceptions import ValidationError
 HEX_COLOR = re.compile(r'#[0-9A-Fa-f]{6}')
 MIN_CONTRAST = 4.5
 WHITE = '#FFFFFF'
+# The text colours of public.css that pages put on a tint, next to the division's main colour.
+TEXT_ON_TINT = {'--mt-heading': '#12222E', '--mt-text': '#2A3B47', '--mt-muted': '#4E5F6B'}
 # Dark panels in the design are the main colour with about 40% of its light removed.
 DEEP_FACTOR = 0.6
 
@@ -32,6 +34,11 @@ def contrast_ratio(first: str, second: str) -> float:
     """WCAG 2 contrast ratio, from 1 (identical) to 21 (black on white)."""
     lighter, darker = sorted((_luminance(first), _luminance(second)), reverse=True)
     return (lighter + 0.05) / (darker + 0.05)
+
+
+def tint_is_readable(color_main: str, color_tint: str) -> bool:
+    """Whether every text colour used on the tint can be read there."""
+    return all(contrast_ratio(text, color_tint) >= MIN_CONTRAST for text in (color_main, *TEXT_ON_TINT.values()))
 
 
 def validate_white_text_contrast(value: str) -> None:

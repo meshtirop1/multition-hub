@@ -12,7 +12,7 @@ Multition is the group. Health Tech, Agriculture and Transport are divisions: ro
 No code and no deployment are needed. The form refuses:
 
 - an address the site already uses, or one kept for later such as `ai` and `cloud`. The list is read from the real URL patterns (`divisions/addresses.py`)
-- a main colour on which white text falls below 4.5:1, or a tint on which text in the main colour does
+- a main colour on which white text falls below 4.5:1, or a tint on which the main colour or any other text colour of the site does (`TEXT_ON_TINT` in `divisions/theme.py`)
 - a new address for a division that is live
 
 A division that still owns records cannot be deleted. Set it to Draft instead.
@@ -21,11 +21,13 @@ A division that still owns records cannot be deleted. Set it to Draft instead.
 
 `/` shows one panel for each live division, in menu order. The panel's sentence and short points are the fields "introduction" and "highlights" in Admin, Divisions. Nothing else is needed for a new division.
 
-The other words are edited in Admin, Site Pages, Home. `website/home.py` says where each link leads. The page says "No model is for sale yet" until a model package can really be sold.
+The other words are edited in Admin, Site Pages, Home. `website/home.py` says where each link leads. "I want to rent a model" leads to the AI cloud, else to the AI models of the first live division that has some, else to its products, else to the contact form.
+
+The page makes two statements, each with its own condition. "No model is for sale yet" goes when a public model package can really be sold. "None of our work is a cleared medical device" goes when a product of a regulated division, published or not, has the stage "authorized".
 
 ## Read divisions in code
 
-Use `divisions.services`. It returns normal `Division` objects from a cache, so none of these query the database per division.
+Use `divisions.services`. It returns normal `Division` objects from a cache, so none of these query the database per division. A request reads the cache once and keeps that answer until it ends or changes a division itself (`divisions/middleware.py`). Celery tasks, commands and the shell ask the cache each time.
 
 | Function | Returns |
 | --- | --- |
@@ -35,6 +37,8 @@ Use `divisions.services`. It returns normal `Division` objects from a cache, so 
 | `division_menu(division)` | List of `{'key', 'label', 'url'}` for those modules |
 | `module_url(division, 'journals')` | `/health/journals/` |
 | `module_is_on(division, 'services')` | Whether staff switched the module on, published or not |
+| `first_module_url('products')` | That module in the first live division that shows it, or an empty string |
+| `module_action_url('journals')` | Where a visitor starts, such as the form for a new paper |
 | `module_highlights(division, 'products', 8)` | The first public records of a visible module |
 | `division_context(division)` | Template context, see below |
 | `invalidate_divisions()` | Refreshes the cache after the current transaction commits |
@@ -52,7 +56,36 @@ In tests, `multition.testing.health_division()` returns the Health division. Aft
 | Inquiry | Yes | Empty means a message to the whole group. New ones take the division of the chosen product |
 | Department | Yes | Empty means a shared department, such as finance |
 
+The migrations that filled these columns did so in one step per table, which was fine because the tables are small. On a large table, add the column empty, fill it in batches in a migration with `atomic = False`, and make it required in a third one, so that visitors do not wait on a locked table.
+
 An internship position takes its division from its programme. A position without a programme belongs to no division page.
+
+## What visitors may see
+
+Records of a division that is not live are not public. Records without a division are. The rule is written once, in `divisions/visibility.py`, and every public page, form, sitemap, feed and API starts from `Model.objects.public()`:
+
+```python
+class DatasetQuerySet(DivisionRecordQuerySet):
+    division_path = 'project__division'          # leave out when the model has its own "division"
+
+    def public(self):
+        return self.in_public_division().filter(is_published=True)
+
+class Dataset(models.Model):
+    ...
+    objects = DatasetQuerySet.as_manager()       # no migration needed
+```
+
+For one record in hand use `is_public_division(division)`. Staff pages and a person's own records keep using `objects.filter(...)`. A test in `divisions/tests_visibility.py` fails until a new model with a division has `public()`. Add the new pages and a record to the test that walks the public addresses there too.
+
+What was given to the world stays, also when a division goes back to draft:
+
+| Stays | Because |
+| --- | --- |
+| Published articles, their files and issues, and the pages of a journal that has any | Papers and DOIs are permanent. The journal takes no new papers: `Journal.objects.accepting_submissions()` |
+| Research publications with the status "published" | The same |
+| Certificates, their verification and the public page of an intern who holds a valid one | A certificate can always be verified |
+| What authors, applicants and interns already have in their portals | It is theirs. An author can edit a saved draft, but not submit it while the journal is closed |
 
 ## Plug a module in
 
@@ -65,6 +98,7 @@ register_module(
     watches=[Journal],                               # saving one of these refreshes the menus
     view='publishing.division_views.journals',       # optional: draws /<division>/journals/
     highlights=journal_highlights,                   # optional: the first records for the home page
+    action='publishing:submit_manuscript',           # optional: URL name of the page where a visitor starts
 )
 ```
 
@@ -101,6 +135,8 @@ The colours are stored on `Division`. `DivisionTheme` is a small read-only objec
 `divisions/home.py` decides what `/<division>/` shows. The template is `templates/divisions/home/<picture language>.html`; `plain.html` is the base of the others and the fallback. Never test for a division's address in a template.
 
 The words are `HomeBlock` rows, edited on the division's admin page. Each row has a section, a title, a text, a note and a button text. A division can have many services and one row of every other section.
+
+The rows of the section "Services" are for now the only record of a service. In phase 5 the services app copies them into its own table in a migration, registers the `services` module and takes over that section; the rows and the choice are then removed here. Do not build anything else on them.
 
 | Section | Shown when |
 | --- | --- |
@@ -149,7 +185,7 @@ def journals(request, division):          # the view named in register_module(vi
 {% endblock %}
 ```
 
-- `division_context(division)` fills the header, menu, colours, footer and the "Request a service" link. Without it the page has no division bar.
+- `division_context(division)` fills the header, menu, colours, footer and the request link (`division_request_url`, `division_request_label`). Without it the page has no division bar.
 - The menu shows a module by itself once it has something published. Do not write menu links in a template.
 - Search engines are told to index a page unless `page_seo.robots` says otherwise.
 
@@ -163,13 +199,13 @@ def journals(request, division):          # the view named in register_module(vi
 
 ### Add a module list page
 
-`render_module_list` in `divisions/listing.py` does what every list page needs: 20 records a page, the title, one search address for each page, the list for search engines, and a plain message when the last record has just gone.
+`render_module_list` in `divisions/listing.py` does what every list page needs: 20 records a page, the title, one search address for each page (any other address of the list is not indexed), the list for search engines, and a plain message when the last record has just gone.
 
 ```python
 def journals(request, division):
     return render_module_list(
         request, division, Module.JOURNALS, 'publishing/division_journals.html',
-        records=Journal.objects.filter(division=division, is_active=True).order_by('title', 'pk'),
+        records=Journal.objects.public().filter(division=division).order_by('title', 'pk'),
         heading='Journals',
         description='...',
         link=lambda journal: (journal.title, journal.get_absolute_url()),   # leave out if there is no public page
@@ -180,16 +216,16 @@ The template extends `base_division_list.html` and fills the block `records`, lo
 
 | Page | What it shows |
 | --- | --- |
-| Products | The stage saved on each product. The table of stages comes from Admin, Site Pages, Solutions & Products, section group `taxonomy`. The other fields of that Site Page are no longer shown |
-| Journals | Active journals. All of them take submissions. A journal has no "in preparation" state yet |
+| Products | The stage saved on each product. The table of stages comes from Admin, Site Pages, Solutions & Products, section group `taxonomy`. It speaks about clinical approval, so only regulated divisions show it. The other fields of that Site Page are no longer shown |
+| Journals | Journals that take submissions. A journal has no "in preparation" state yet |
 | Research | Public studies, without links, because a study has no public page |
 | Internships | Public positions open today, through their programme |
-| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions |
+| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions. The clinical notice is for regulated divisions |
 | News | News of this division. News without a division is on `/insights/` |
 
 ### Addresses that moved
 
-`/technologies/` is a permanent redirect to `/health/products/` and keeps its parameters. While Health has no published product it leads to the home page for the time being. Product pages stay at `/technologies/<slug>/`. In templates use `PRODUCTS_URL`, in code `products_url()`, never the old address.
+`/technologies/` is a permanent redirect to `/health/products/` and keeps its parameters. While Health has no published product it leads to the home page for the time being. Product pages stay at `/technologies/<slug>/`. In templates use `PRODUCTS_URL`, in code `products_url()`, never the old address. They lead to the products of the first live division that has some.
 
 `/partner-portal/` moves to `/cloud/` when that page exists. `divisions/tests_addresses.py` proves that every public address from before divisions still works. Add a line there when an address moves.
 
@@ -232,4 +268,4 @@ Rules:
 
 "Sign in" opens a short list with one choice for each portal, because publishing, internships and the staff workspace keep separate accounts and sessions.
 
-"Request a service" leads to the contact form, which files the message under the division. `service_request_url` in `divisions/services.py` holds that address, ready to change when the services app has its own form.
+"Request a service" leads to the contact form, which files the message under the division and offers only the products of that division. It reads "Contact us" when the services module is off. `service_request_url` in `divisions/services.py` holds that address, ready to change when the services app has its own form.

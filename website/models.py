@@ -2,6 +2,13 @@ from django.conf import settings
 from django.db import models
 from django.urls import reverse
 
+from divisions.visibility import DivisionRecordQuerySet
+
+
+class PublishedQuerySet(DivisionRecordQuerySet):
+    def public(self):
+        return self.in_public_division().filter(is_published=True)
+
 
 class Product(models.Model):
     """
@@ -55,6 +62,8 @@ class Product(models.Model):
     display_order = models.PositiveSmallIntegerField(default=10)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = PublishedQuerySet.as_manager()
+
     class Meta:
         ordering = ['display_order', 'name']
 
@@ -100,6 +109,8 @@ class NewsArticle(models.Model):
     is_published = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = PublishedQuerySet.as_manager()
 
     class Meta:
         ordering = ['-published_at', '-created_at']

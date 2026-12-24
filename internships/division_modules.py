@@ -10,11 +10,8 @@ from internships.models import InternshipOpportunity, InternshipProgram
 def open_positions():
     """Public positions that take applications today, the same rule as ``is_accepting_applications``."""
     today = timezone.localdate()
-    return InternshipOpportunity.objects.filter(
-        Q(close_date__isnull=True) | Q(close_date__gte=today),
-        open_date__lte=today,
-        status=InternshipOpportunity.Status.PUBLISHED,
-        visibility=InternshipOpportunity.Visibility.PUBLIC,
+    return InternshipOpportunity.objects.public().filter(
+        Q(close_date__isnull=True) | Q(close_date__gte=today), open_date__lte=today
     )
 
 

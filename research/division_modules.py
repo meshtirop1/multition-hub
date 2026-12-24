@@ -5,7 +5,7 @@ from research.models import ResearchStudy
 
 
 def divisions_with_studies():
-    return ResearchStudy.objects.filter(is_public=True).order_by().values_list('division_id', flat=True).distinct()
+    return ResearchStudy.objects.public().order_by().values_list('division_id', flat=True).distinct()
 
 
 def register():

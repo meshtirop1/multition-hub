@@ -44,7 +44,9 @@
         <section class="mt-stack">
           <h2 class="mt-heading">{{ cms_sections.models.heading }}</h2>
           <section class="mt-lead mt-prose">{{ cms_sections.models.body|render_cms_body:SITE }}</section>
-          {% if not models_for_sale %}<p class="mt-notice"><strong>No model is for sale yet.</strong> None of our work is a cleared medical device.</p>{% endif %}
+          {% if not models_for_sale or not cleared_device_exists %}
+            <p class="mt-notice">{% if not models_for_sale %}<strong>No model is for sale yet.</strong>{% endif %} {% if not cleared_device_exists %}None of our work is a cleared medical device.{% endif %}</p>
+          {% endif %}
           <a class="mt-button" href="{{ models_link.url }}">{{ models_link.label }}</a>
         </section>
         {% if cms_groups.model_options %}

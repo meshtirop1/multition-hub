@@ -7,7 +7,7 @@ from website.models import NewsArticle, Product
 
 
 def products(request, division):
-    records = Product.objects.filter(division=division, is_published=True)
+    records = Product.objects.public().filter(division=division)
     authorized = records.filter(maturity_stage=Product.MaturityStage.AUTHORIZED).exists()
     return render_module_list(
         request,
@@ -22,8 +22,11 @@ def products(request, division):
         link=lambda product: (product.name, product.get_absolute_url()),
         context={
             'none_authorized': not authorized,
-            # The meaning of each stage is edited in Admin, Site Pages, Solutions & Products.
-            'stage_sections': get_cms_context('technologies')['cms_groups'].get('taxonomy', []),
+            # The meaning of each stage is edited in Admin, Site Pages, Solutions & Products. The table speaks
+            # about clinical approval, so only regulated divisions show it.
+            'stage_sections': (
+                get_cms_context('technologies')['cms_groups'].get('taxonomy', []) if division.is_regulated else []
+            ),
         },
     )
 
@@ -34,7 +37,8 @@ def news(request, division):
         division,
         Module.NEWS,
         'website/division_news.html',
-        records=NewsArticle.objects.filter(division=division, is_published=True)
+        records=NewsArticle.objects.public()
+        .filter(division=division)
         .defer('body')
         .order_by('-published_at', '-created_at', 'pk'),
         heading='News',

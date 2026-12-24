@@ -5,7 +5,7 @@ from divisions.registry import register_module
 
 
 def divisions_with_models():
-    return ModelPackage.objects.filter(is_active=True).order_by().values_list('division_id', flat=True).distinct()
+    return ModelPackage.objects.public().order_by().values_list('division_id', flat=True).distinct()
 
 
 def register():
