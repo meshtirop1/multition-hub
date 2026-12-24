@@ -36,6 +36,7 @@ from internships.models import (
     InternshipEnrollment,
     InternshipNotification,
     InternshipOffer,
+    InternshipOpportunity,
     IssuedCertificate,
     OnboardingRecord,
     OnboardingRequirement,
@@ -139,6 +140,10 @@ def issue_internship_offer(
     issued_by,
     request=None,
 ) -> InternshipOffer:
+    if not application.is_received:
+        raise ValidationError('This application was not received yet.')
+    if application.opportunity.status == InternshipOpportunity.Status.CANCELLED:
+        raise ValidationError('This position was cancelled, so no offer can be made.')
     offer, _ = InternshipOffer.objects.update_or_create(
         application=application,
         defaults={
@@ -188,6 +193,8 @@ def accept_internship_offer(*, offer: InternshipOffer, actor, request=None) -> I
     """Convert an accepted applicant into an active InternshipEnrollment on the SAME User account."""
     if offer.status != InternshipOffer.Status.ISSUED:
         raise ValidationError('This offer is no longer open for acceptance.')
+    if offer.application.opportunity.status == InternshipOpportunity.Status.CANCELLED:
+        raise ValidationError('This position was cancelled, so the offer cannot be accepted.')
     if offer.acceptance_deadline and timezone.localdate() > offer.acceptance_deadline:
         offer.status = InternshipOffer.Status.EXPIRED
         offer.save(update_fields=['status'])
@@ -445,7 +452,7 @@ def revoke_certificate(*, certificate: IssuedCertificate, actor, reason: str, re
 
 
 def verify_and_record_application_fee_webhook(raw_body: bytes, signature_header: str) -> dict:
-    """Verify HMAC-SHA256 webhook for USD 10.00 internship application fee and update idempotently."""
+    """Verify HMAC-SHA256 webhook for an internship application fee and update idempotently."""
     secret = getattr(settings, 'IMS_FEE_WEBHOOK_SECRET', '') or os.environ.get('IMS_FEE_WEBHOOK_SECRET', '')
     if not secret:
         return {'ok': False, 'status_code': 503, 'error': 'IMS_FEE_WEBHOOK_SECRET is not configured.'}
@@ -462,6 +469,8 @@ def verify_and_record_application_fee_webhook(raw_body: bytes, signature_header:
     except Exception:
         return {'ok': False, 'status_code': 400, 'error': 'Malformed JSON payload.'}
 
+    from internships.services import fees
+
     event_id = str(payload.get('event_id') or '').strip()
     app_number = str(payload.get('application_number') or '').strip()
     event_type = str(payload.get('event_type') or 'payment.succeeded').strip().lower()
@@ -471,56 +480,99 @@ def verify_and_record_application_fee_webhook(raw_body: bytes, signature_header:
     if not event_id or not app_number:
         return {'ok': False, 'status_code': 400, 'error': 'event_id and application_number are required.'}
 
-    if InternshipApplication.objects.filter(fee_webhook_event_id=event_id).exists():
-        return {'ok': True, 'status_code': 200, 'duplicate': True, 'application_number': app_number}
-
-    app = InternshipApplication.objects.filter(application_number=app_number).first()
-    if not app:
-        return {'ok': False, 'status_code': 404, 'error': f'Application {app_number} not found.'}
-
     paid_events = {'payment.succeeded', 'paid', 'completed'}
     refund_events = {'payment.refunded', 'refunded'}
     if event_type not in paid_events | refund_events:
         return {'ok': False, 'status_code': 400, 'error': f'Unsupported event_type: {event_type}'}
 
-    if event_type in paid_events:
-        if app.fee_status in {InternshipApplication.FeeStatus.WAIVED, InternshipApplication.FeeStatus.REFUNDED}:
-            return {'ok': False, 'status_code': 409, 'error': f'Application fee is {app.fee_status} and cannot be marked paid.'}
-        # When the sender reports amount/currency, it must cover what is owed.
-        if payload.get('currency') and str(payload['currency']).upper() != app.fee_currency.upper():
-            return {'ok': False, 'status_code': 400, 'error': f'Currency mismatch: expected {app.fee_currency}.'}
-        if payload.get('amount') is not None:
-            try:
-                paid_amount = Decimal(str(payload['amount']))
-            except Exception:
-                return {'ok': False, 'status_code': 400, 'error': 'Malformed amount.'}
-            if paid_amount < app.fee_amount:
-                return {'ok': False, 'status_code': 400, 'error': f'Amount mismatch: expected {app.fee_amount}, got {paid_amount}.'}
-    elif app.fee_status != InternshipApplication.FeeStatus.PAID:
-        return {'ok': False, 'status_code': 409, 'error': f'Application fee is {app.fee_status}; only paid fees can be refunded.'}
-
     with transaction.atomic():
+        app = (
+            InternshipApplication.objects.select_for_update(of=('self',))
+            .select_related('opportunity', 'applicant')
+            .filter(application_number=app_number)
+            .first()
+        )
+        if InternshipApplication.objects.filter(fee_webhook_event_id=event_id).exists():
+            return {'ok': True, 'status_code': 200, 'duplicate': True, 'application_number': app_number}
+        if not app:
+            return {'ok': False, 'status_code': 404, 'error': f'Application {app_number} not found.'}
         if event_type in paid_events:
-            app.fee_status = InternshipApplication.FeeStatus.PAID
-            app.paid_at = timezone.now()
-            app.payment_reference = payment_ref[:140]
-            app.payment_method = payment_method[:64]
+            error = _apply_webhook_payment(app, payload, payment_ref, payment_method)
         else:
-            app.fee_status = InternshipApplication.FeeStatus.REFUNDED
+            error = _apply_webhook_refund(app)
+        if error:
+            return error
         app.fee_webhook_event_id = event_id[:120]
-        app.save(update_fields=['fee_status', 'paid_at', 'payment_reference', 'payment_method', 'fee_webhook_event_id', 'updated_at'])
+        app.save()
+        log_audit_event(
+            action='internships.fee.webhook_recorded',
+            resource_type='internship_application',
+            resource_id=app.application_number,
+            metadata={'event_id': event_id, 'event_type': event_type, 'fee_status': app.fee_status},
+        )
+        fees.after_settlement(app)
 
     if app.fee_status == InternshipApplication.FeeStatus.PAID:
         from internships.services.payments import send_application_fee_receipt
 
         send_application_fee_receipt(app)
-    log_audit_event(
-        action='internships.fee.webhook_recorded',
-        resource_type='internship_application',
-        resource_id=app.application_number,
-        metadata={'event_id': event_id, 'event_type': event_type, 'fee_status': app.fee_status},
-    )
     return {'ok': True, 'status_code': 200, 'duplicate': False, 'application_number': app.application_number, 'fee_status': app.fee_status}
+
+
+def _apply_webhook_payment(app: InternshipApplication, payload: dict, reference: str, method: str) -> dict | None:
+    """Change the locked application. Returns the answer when the payment does not settle the fee."""
+    from payments.issues import Kind, record_issue
+
+    try:
+        paid = None if payload.get('amount') is None else Decimal(str(payload['amount']))
+        if paid is not None and not paid.is_finite():
+            raise ArithmeticError
+    except ArithmeticError:
+        return {'ok': False, 'status_code': 400, 'error': 'Malformed amount.'}
+    currency = str(payload.get('currency') or '').upper()
+
+    def refuse(kind: str, status_code: int, detail: str, error: str) -> dict:
+        record_issue(
+            flow='internships', kind=kind, record=app.application_number, reference=reference,
+            amount=None if paid is None else paid.quantize(Decimal('0.01')), currency=currency, detail=detail,
+        )
+        return {'ok': False, 'status_code': status_code, 'error': error}
+
+    if not app.accepts_payment:
+        if app.fee_status == InternshipApplication.FeeStatus.PAID:
+            if app.payment_reference != reference:
+                refuse(Kind.DUPLICATE, 409, f'Already paid with {app.payment_reference}. Refund this payment.', '')
+            return {'ok': True, 'status_code': 200, 'duplicate': True, 'application_number': app.application_number}
+        return refuse(
+            Kind.LATE, 409, 'The payment arrived when nothing was due any more. Refund it.',
+            f'Application fee is {app.fee_status} and cannot be marked paid.',
+        )
+    # When the sender reports amount/currency, it must cover what is owed.
+    if currency and currency != app.fee_currency.upper():
+        error = f'Currency mismatch: expected {app.fee_currency}.'
+        return refuse(Kind.MISMATCH, 400, f'{error} The fee stays open.', error)
+    if paid is not None and paid < app.fee_amount:
+        error = f'Amount mismatch: expected {app.fee_amount}, got {paid}.'
+        return refuse(Kind.MISMATCH, 400, f'{error} The fee stays open.', error)
+    if paid is not None and paid > app.fee_amount:
+        refuse(Kind.OVERPAID, 200, f'Expected {app.fee_amount}, got {paid}. Refund the difference.', '')
+    app.fee_status = InternshipApplication.FeeStatus.PAID
+    app.paid_at = timezone.now()
+    app.payment_reference = reference[:140]
+    app.payment_method = method[:64]
+    if paid is not None:
+        app.paid_amount, app.paid_currency, app.exchange_rate = paid, app.fee_currency, Decimal('1')
+    return None
+
+
+def _apply_webhook_refund(app: InternshipApplication) -> dict | None:
+    from payments.issues import close_refund_due
+
+    if app.fee_status != InternshipApplication.FeeStatus.PAID:
+        return {'ok': False, 'status_code': 409, 'error': f'Application fee is {app.fee_status}; only paid fees can be refunded.'}
+    app.fee_status = InternshipApplication.FeeStatus.REFUNDED
+    close_refund_due(flow='internships', record=app.application_number, resolution='Refunded.')
+    return None
 
 
 # =============================================================================

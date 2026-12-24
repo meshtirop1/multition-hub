@@ -45,7 +45,7 @@
             <dt>Compensation</dt><dd>{{ opportunity.get_compensation_type_display }}{% if opportunity.compensation_details %}: {{ opportunity.compensation_details }}{% endif %}</dd>
             <dt>Application window</dt><dd>{{ opportunity.open_date }} to {{ opportunity.close_date|default:"rolling" }}</dd>
             <dt>Duration</dt><dd>{{ opportunity.duration_label }}{% if opportunity.expected_start_date %} (starts {{ opportunity.expected_start_date }}){% endif %}</dd>
-            <dt>Application fee</dt><dd><strong>{{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }}</strong></dd>
+            <dt>Application fee</dt><dd>{% if fee.is_free %}<strong>None</strong>{% else %}<strong>{{ fee }}</strong>. Not refunded if you are not chosen. Refunded if Multition cancels the position.{% endif %}</dd>
             <dt>Reference</dt><dd class="font-mono">{{ opportunity.reference_number }}</dd>
           </dl>
           {% if opportunity.is_accepting_applications and invite_valid %}

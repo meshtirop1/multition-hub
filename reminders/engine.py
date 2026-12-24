@@ -265,15 +265,20 @@ REPORT_PERIOD_DAYS = {'weekly': 7, 'biweekly': 14, 'monthly': 30}
 
 
 def internship_rules(today: date) -> Iterable[Reminder]:
-    from internships.models import InternshipApplication, InternshipEnrollment, InternshipOffer, InternTask
+    from internships.models import (
+        InternshipApplication,
+        InternshipEnrollment,
+        InternshipOffer,
+        InternshipOpportunity,
+        InternTask,
+    )
     from internships.services.workflows import notify_ims_user
 
-    # 1. Submitted applications whose fee is still unpaid: day 2 and day 7.
+    # 1. Applications whose fee is still unpaid: day 2 and day 7.
     unpaid = InternshipApplication.objects.filter(
         fee_status=InternshipApplication.FeeStatus.UNPAID,
         fee_amount__gt=0,
-        submitted_at__isnull=False,
-    ).exclude(
+    ).exclude(opportunity__status=InternshipOpportunity.Status.CANCELLED).exclude(
         status__in=[
             InternshipApplication.Status.DRAFT,
             InternshipApplication.Status.WITHDRAWN,
@@ -281,7 +286,11 @@ def internship_rules(today: date) -> Iterable[Reminder]:
         ]
     ).select_related('applicant', 'opportunity')
     for app in unpaid:
-        age = _days_since(app.submitted_at)
+        # When it was sent. Applications from before fees held them back only know when recruiters got them.
+        sent_at = app.fee_charged_at or app.submitted_at
+        if sent_at is None:
+            continue
+        age = _days_since(sent_at)
         stage = 'd7' if age >= 7 else 'd2' if age >= 2 else ''
         if not stage:
             continue

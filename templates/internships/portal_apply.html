@@ -7,15 +7,21 @@
     <section class="container">
       <p class="ims-hero-kicker">{{ opportunity.reference_number }} | {{ opportunity.department.name }}</p>
       <h1>Apply: {{ opportunity.title }}</h1>
-      <p class="ims-hero-lead">Save a draft anytime or complete your application with supporting documents. Application processing fee: {{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }}.</p>
+      <p class="ims-hero-lead">Save a draft anytime or complete your application with supporting documents. Application fee: {{ fee }}.</p>
     </section>
   </section>
 
   <section class="ims-section">
     <section class="container">
       <aside class="ims-fee-banner">
-        <strong>Application Fee Required ({{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }}):</strong>
-        Enter your payment method and transaction reference below if you have already completed payment, or submit now and record your payment reference from your application tracking page. Documented waivers are verified by recruitment officers.
+        {% if fee.is_free %}
+          <strong>This position has no application fee.</strong> Your application goes to our recruiters as soon as you submit it.
+        {% else %}
+          <strong>Application fee: {{ fee }}.</strong>
+          You pay after you submit, and our recruiters receive your application once the fee is settled. The fee is not
+          refunded if you are not chosen or if you withdraw. We refund it if Multition cancels the position. If you cannot
+          pay, ask us for a waiver before you pay.
+        {% endif %}
       </aside>
 
       <article class="ims-card">
@@ -79,11 +85,14 @@
             </p>
           </section>
 
-          <h2>4. Application Processing Fee ({{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }})</h2>
-          <section class="ims-grid-2">
-            <p>{{ form.payment_method.label_tag }} {{ form.payment_method }}</p>
-            <p>{{ form.payment_reference.label_tag }} {{ form.payment_reference }}</p>
-          </section>
+          {% if not fee.is_free %}
+            <h2>4. Already paid another way?</h2>
+            <p>Leave this empty to pay online after you submit. A payment you enter here is checked by finance first.</p>
+            <section class="ims-grid-2">
+              <p>{{ form.payment_method.label_tag }} {{ form.payment_method }}</p>
+              <p>{{ form.payment_reference.label_tag }} {{ form.payment_reference }}</p>
+            </section>
+          {% endif %}
 
           <menu class="ims-actions" style="margin-top: 1.2rem;">
             <li><button type="submit" name="save_mode" value="submit" class="ims-btn ims-btn-primary" data-loading-text="Uploading &amp; Submitting Application...">Submit Application</button></li>

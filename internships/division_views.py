@@ -5,6 +5,7 @@ from django.db.models import F
 from divisions.listing import render_module_list
 from divisions.registry import Module
 from internships.division_modules import open_positions
+from payments.fees import attach_position_fees
 
 
 def positions(request, division):
@@ -24,4 +25,5 @@ def positions(request, division):
         heading='Open internships',
         description=f'Internships at {division.full_name} that take applications today.',
         link=lambda position: (position.title, position.get_absolute_url()),
+        prepare=attach_position_fees,
     )

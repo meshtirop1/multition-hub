@@ -10,7 +10,7 @@
       <p class="lead">Interns work on real projects with a named supervisor, submit versioned deliverables, receive formal evaluations, and finish with a certificate that anyone can verify online.</p>
       <p class="fact-line">
         {{ stats.open_opportunities }} opportunit{{ stats.open_opportunities|pluralize:"y is,ies are" }} open across {{ stats.departments }} department{{ stats.departments|pluralize }}.
-        The application fee is <strong>USD 10.00</strong>, and hardship waivers are available.
+        {{ fee_sentence }} Hardship waivers are available.
       </p>
       <menu class="hero-actions">
         <li><a class="btn btn-primary btn-lg" href="{% url 'internships:opportunities_list' %}">See open opportunities</a></li>
@@ -38,7 +38,7 @@
             </section>
             <section class="row-body">
               <p>{{ opp.description|truncatewords:30 }}</p>
-              <p class="row-meta">{{ opp.get_category_display }} &middot; {{ opp.get_work_arrangement_display }} &middot; {{ opp.duration_label }} &middot; fee {{ opp.application_fee_currency }} {{ opp.application_fee_amount }} &middot; <a href="{% url 'internships:opportunity_apply' slug=opp.slug %}">Apply</a></p>
+              <p class="row-meta">{{ opp.get_category_display }} &middot; {{ opp.get_work_arrangement_display }} &middot; {{ opp.duration_label }} &middot; {% if opp.fee.is_free %}no application fee{% else %}fee {{ opp.fee }}{% endif %} &middot; <a href="{% url 'internships:opportunity_apply' slug=opp.slug %}">Apply</a></p>
             </section>
           </li>
         {% empty %}

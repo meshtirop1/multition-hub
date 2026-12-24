@@ -41,7 +41,7 @@
 
         <section>
           <article class="ims-card" style="margin-bottom: 1.1rem;">
-            <h2>1. Pipeline Stage &amp; USD 10.00 Fee Verification</h2>
+            <h2>1. Pipeline Stage</h2>
             <form method="post" class="ims-form">
               {% csrf_token %}
               <input type="hidden" name="action" value="update_pipeline_status">
@@ -54,20 +54,7 @@
               <button type="submit" class="ims-btn ims-btn-navy">Update Stage</button>
             </form>
 
-            <form method="post" class="ims-form" style="margin-top: 0.9rem; border-top: 1px solid #e2e8f0; padding-top: 0.75rem;">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="update_fee_status">
-              <p>
-                <label for="f_st">Application Fee Status ({{ application.fee_currency }} {{ application.fee_amount }})</label>
-                <select id="f_st" name="fee_status">
-                  {% for val, lbl in fee_choices %}<option value="{{ val }}" {% if application.fee_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
-                </select>
-              </p>
-              <p><input type="text" name="payment_reference" value="{{ application.payment_reference }}" placeholder="Verified receipt/transaction reference"></p>
-              <p><input type="text" name="fee_waiver_reason" value="{{ application.fee_waiver_reason }}" placeholder="Reason (required when waiving or refunding)"></p>
-              <p style="font-size: 0.8rem; margin: 0 0 0.6rem;">Refunding a fee paid online sends the money back through Paystack automatically. A fee paid another way is recorded as a manual refund.</p>
-              <button type="submit" class="ims-btn ims-btn-primary">Save Fee Status</button>
-            </form>
+            <p class="text-sm" style="margin-top: 0.9rem;">Fee questions, waivers and refunds are handled by finance.</p>
           </article>
 
           <article class="ims-card">

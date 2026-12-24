@@ -6,7 +6,7 @@
     <section class="container">
       <p class="ims-hero-kicker">Recruitment Operations Desk</p>
       <h1>Internship Opportunities &amp; Application Pipeline</h1>
-      <p class="ims-hero-lead">Publish, pause, close, or archive internship opportunities, verify USD 10.00 application fees, shortlist candidates, schedule interviews, and issue offers.</p>
+      <p class="ims-hero-lead">Publish, pause, close, or archive internship opportunities, shortlist candidates, schedule interviews, and issue offers.</p>
       <menu class="ims-actions">
         <li><a class="ims-btn ims-btn-primary" href="{% url 'internships:opportunity_create' %}">+ Publish New Opportunity</a></li>
       </menu>
@@ -27,10 +27,11 @@
                   <td><a href="{{ opp.get_absolute_url }}">{{ opp.title }}</a></td>
                   <td>{{ opp.department.name }}</td>
                   <td>{{ opp.get_category_display }}</td>
-                  <td>{{ opp.application_fee_currency }} {{ opp.application_fee_amount }}</td>
+                  <td>{{ opp.fee }}</td>
                   <td><span class="ims-badge ims-badge-teal">{{ opp.get_status_display }}</span></td>
                   <td>{{ opp.app_count }}</td>
                   <td class="ims-row-actions">
+                    {% if opp.status != 'cancelled' %}
                     <a class="ims-btn ims-btn-outline" href="{% url 'internships:opportunity_edit' slug=opp.slug %}">Edit</a>
                     <form method="post">
                       {% csrf_token %}
@@ -41,6 +42,7 @@
                       </select>
                       <button type="submit" class="ims-btn ims-btn-navy">Set</button>
                     </form>
+                    {% endif %}
                   </td>
                 </tr>
               {% endfor %}
@@ -61,7 +63,7 @@
               </select>
             </p>
             <p>
-              <label for="rf_fee">Fee Status ($10 USD)</label>
+              <label for="rf_fee">Fee Status</label>
               <select id="rf_fee" name="fee_status">
                 <option value="">All Fee Statuses</option>
                 {% for val, lbl in fee_choices %}<option value="{{ val }}" {% if filters.fee_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
@@ -73,7 +75,7 @@
 
         <section class="ims-table-wrap">
           <table class="ims-table">
-            <thead><tr><th>App #</th><th>Applicant</th><th>Opportunity</th><th>Stage</th><th>Fee ($10 USD)</th><th>Avg Score</th><th>Action</th></tr></thead>
+            <thead><tr><th>App #</th><th>Applicant</th><th>Opportunity</th><th>Stage</th><th>Fee</th><th>Avg Score</th><th>Action</th></tr></thead>
             <tbody>
               {% for app in applications %}
                 <tr>
