@@ -42,7 +42,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Hospital Clinical Validation Pilot | De-identified physiological & lab metrics | Explicit institutional consent + scientific/statistical research (Section 30(1)(b)(vii), Section 46) | Hospital DUA, IREC/ERC approval, pseudonymization prior to transfer |
 | Hosted Clinical Assistive API | Pseudonymized encounter metrics (`external_study_ref`) | Data Processor acting under Hospital Data Controller DPA & clinician-supervised healthcare delivery (Section 46(a)) | TLS 1.3, IP CIDR allowlisting, scoped SHA-256 API keys, `Cache-Control: no-store` |
-| On-Premise Hospital Edge Appliance | Local hospital LAN clinical data | Processed exclusively within Hospital Data Controller premises | Air-gapped execution, fail-closed HMAC-SHA256 license, zero PHI egress |
+| On-Premise Hospital Edge Appliance | Local hospital LAN clinical data | Processed exclusively within Hospital Data Controller premises | Air-gapped execution, fail-closed Ed25519 license, zero PHI egress |
 | Staff & Partner Accounts | Work email, name, RBAC role, MFA metadata | Contractual necessity & security compliance (Section 30(1)(b)(i)) | TOTP MFA enforcement, 30-min idle timeout, SHA-256 audit hash chain |
 
 ---
@@ -73,7 +73,7 @@ flowchart LR
 | DPIA-02 | Cross-tenant data exposure between hospitals or mobile apps | Low | Critical | Scoped `X-Multition-Key` tenant isolation (`deployment=api_key.deployment`), Partner Portal `PartnerPortalIsolationMiddleware`, automated cross-tenant 404 unit tests | Very Low |
 | DPIA-03 | Unauthorized access to restricted research cohorts | Low | High | Two-person approval workflow (`DataAccessRequest`), time-limited grants, TOTP MFA enforcement, hourly 6-domain vulnerability scans | Low |
 | DPIA-04 | Database breach or ransomware loss | Low | Critical | Docker `internal: true` network isolation for DB/Redis, nightly AES-256-GCM encrypted backups + automated restore drills | Low |
-| DPIA-05 | Unauthorized model weight extraction on hospital/OEM hardware | Medium | Medium | Hardware-bound HMAC-SHA256 signed license certificates, SHA-256 ONNX artifact verification, device quarantine via heartbeat API | Low |
+| DPIA-05 | Unauthorized model weight extraction on hospital/OEM hardware | Medium | Medium | Hardware-bound Ed25519 signed license certificates, SHA-256 ONNX artifact verification, device quarantine via heartbeat API | Low |
 
 ---
 

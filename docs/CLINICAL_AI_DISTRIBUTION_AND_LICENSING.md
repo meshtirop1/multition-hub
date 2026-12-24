@@ -38,7 +38,7 @@ flowchart TB
     subgraph Core["Multition Clinical AI Platform (deployments)"]
         AUTH["Tenant Key Auth & Guardrails\n(SHA-256 Key, IP CIDR, Scope, Quota)"]
         GW["Clinical Inference API\n(/api/v1/deployments/inference/)"]
-        LIC["Cryptographic License Authority\n(HMAC-SHA256 Sign & Verify)"]
+        LIC["Cryptographic License Authority\n(Ed25519 Sign & Verify)"]
         FLEET["Hardware Fleet & Heartbeat API\n(/api/v1/deployments/devices/heartbeat/)"]
         PORTAL["Private Partner Integration Hub\n(/partner-portal/integrations/)"]
         ADMIN["Staff Licensing & Sandbox Console\n(/workspace/deployments/)"]
@@ -217,12 +217,12 @@ sequenceDiagram
     participant Fleet as Heartbeat API (/devices/heartbeat/)
 
     Ops->>Lic: Issue ModelLicenseCertificate (Rent or Buy Perpetual + Hardware Binding)
-    Lic->>Lic: Build canonical JSON claims & sign with HMAC-SHA256
+    Lic->>Lic: Build canonical JSON claims & sign with the Ed25519 private key
     Lic-->>OEM: Download signed <LICENSE_KEY>.json + SHA-256 verified ONNX/TensorRT bundle
 
     rect rgb(247, 250, 240)
         Note over OEM: Offline Clinic Operation (within offline_grace_days)
-        OEM->>OEM: Verify certificate signature & hardware TPM/CPU fingerprint locally
+        OEM->>OEM: Verify certificate signature with Multition's public key & hardware TPM/CPU fingerprint locally
         OEM->>OEM: Verify model artifact SHA-256 before loading weights into memory
         OEM->>OEM: Run local clinical inference (zero PHI leaves hospital/device)
     end
@@ -271,7 +271,7 @@ flowchart LR
 - **Commercial Setup**: `client_type=hardware_oem`, `delivery_mode=oem_embedded`, `commercial_model=buy_perpetual` (one-time enterprise purchase or per-device OEM royalty, `monthly_call_quota=0` unlimited local runs).
 - **Workflow**:
   1. Multition issues a hardware-bound `ModelLicenseCertificate` (`license_type=buy_perpetual`, `hardware_binding=TPM2-BOARD-SERIAL`, `offline_grace_days=365`).
-  2. Device verifies the HMAC-SHA256 certificate and ONNX/TFLite model SHA-256 locally at boot with zero internet dependency.
+  2. Device verifies the Ed25519 certificate with Multition's public key and ONNX/TFLite model SHA-256 locally at boot with zero internet dependency.
   3. Whenever the clinic reconnects to cellular/Wi-Fi, the device calls `POST /api/v1/deployments/devices/heartbeat/` to report cumulative offline inferences, verify it has not been quarantined, and discover newer validated model releases.
 
 ### Use Case 4: Diagnostic Lab Running Multi-Factor Organ Risk Stratification
@@ -393,7 +393,8 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
    - `/api/v1/deployments/` is in `SENSITIVE_PATH_PREFIXES`, enforcing `Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private`.
 4. **Hashed Credentials & Constant-Time Cryptography**:
    - Tenant API keys (`mht_live_...`) are stored strictly as SHA-256 digests (`DeploymentApiKey.key_hash`).
-   - Offline/online license certificates and outbound webhooks are signed with HMAC-SHA256 (`MULTITION_LICENSE_SIGNING_KEY`) and verified with `hmac.compare_digest`.
+   - License certificates are signed with an Ed25519 private key (`MULTITION_LICENSE_PRIVATE_KEY`) that stays on the Multition server. Clients check them with the public key (`MULTITION_LICENSE_PUBLIC_KEY`), which cannot create a license. The checker always uses Ed25519 and its own configured key, never an algorithm or key named inside the license.
+   - Outbound webhooks are signed with HMAC-SHA256 using a separate secret for each client, and verified with `hmac.compare_digest`.
 5. **Tenant Isolation**:
    - Every inference job, FHIR bundle, clinician feedback call, hardware heartbeat, and Partner Portal view is strictly filtered by `deployment=api_key.deployment` or the partner's authorized `PartnerOrganization`.
 6. **Clinical Oversight Boundary**:
@@ -423,5 +424,13 @@ uv run python manage.py spectacular --validate --fail-on-warn --file NUL
 ### Production Environment Variables
 ```env
 MULTITION_ENABLE_API_DOCS=false
-MULTITION_LICENSE_SIGNING_KEY=<strong-256-bit-random-secret>
+MULTITION_LICENSE_PRIVATE_KEY=<private key from generate_license_keys>
 ```
+
+### License Keys and Reissuing
+1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.
+2. Set `MULTITION_LICENSE_PRIVATE_KEY` on the Multition server only, keep a copy in a password vault, and restart the site. Until it is set, the site runs normally but licenses cannot be issued or checked.
+3. Reissue existing licenses with `uv run python manage.py reissue_licenses --dry-run`, then again without `--dry-run`. License numbers and terms stay the same. Valid, revoked and expired licenses are left alone, and each reissue is recorded in the audit log.
+4. Each client updates its edge appliance or SDK, downloads the new license file, and sets `MULTITION_LICENSE_PUBLIC_KEY` to the public key shown beside the download in the Partner Portal.
+
+Licenses signed in the old format (`multition-license-v1`) are refused everywhere until they are reissued. Changing the private key later also means repeating steps 3 and 4.
