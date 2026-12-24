@@ -5,7 +5,7 @@ import uuid
 
 from django.apps import apps
 from django.core.cache import cache
-from django.db import close_old_connections
+from django.db import connections
 from django.test import TransactionTestCase, skipUnlessDBFeature
 
 from accounts.models import User
@@ -39,7 +39,7 @@ class SimultaneousTests(World, TransactionTestCase):
             except StepRefused:
                 results.append('refused')
             finally:
-                close_old_connections()
+                connections.close_all()  # Of this thread. PostgreSQL cannot drop the test database while one is open.
 
         threads = [threading.Thread(target=run, args=(step,)) for step in steps]
         for thread in threads:
