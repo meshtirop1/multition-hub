@@ -54,6 +54,8 @@ from website.seo import (
     build_page_seo_bundle,
     build_scholarly_article_schema,
     build_webpage_schema,
+    list_page_seo,
+    page_title,
 )
 
 PAPERS_PER_PAGE = 20
@@ -156,6 +158,7 @@ def approved_papers_list_view(request):
         ],
     )
 
+    seo_ctx['page_seo'].update(list_page_seo(request, papers, seo_ctx['page_seo']['title']))
     return render(
         request,
         'research/public_papers_list.html',
@@ -183,7 +186,7 @@ def approved_paper_detail_view(request, slug):
     authors = paper.author_list()
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{paper.title} | Multition Research Institute',
+        title=page_title(paper.title, 'Multition Research Institute', 'Multition'),
         description=paper.abstract[:220],
         og_type='article',
         breadcrumbs=[
@@ -287,7 +290,7 @@ def public_call_apply_view(request, slug):
 
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{call.title} | Open Calls | Multition Health Tech',
+        title=page_title(call.title, 'Open Calls | Multition Health Tech', 'Open call', always=True),
         description=call.description[:220],
         breadcrumbs=[
             ('Research', reverse('website:research')),

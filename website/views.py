@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +14,7 @@ from deployments.billing import any_package_for_sale
 from divisions.registry import Module
 from divisions.services import contact_form_url, division_frame, live_division, live_divisions, module_is_on, published_module_url
 from research.models import Publication, ResearchStudy
+from website import indexnow
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
 from website.home import home_paths, models_link
@@ -25,6 +26,8 @@ from website.seo import (
     build_page_seo_bundle,
     build_product_schema,
     build_webpage_schema,
+    list_page_seo,
+    page_title,
 )
 
 
@@ -300,7 +303,7 @@ def career_detail_view(request, slug):
 
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{role.title} | Careers | Multition Health Tech',
+        title=page_title(role.title, 'Careers | Multition Health Tech', 'Careers | Multition', always=True),
         description=role.summary[:240],
         breadcrumbs=[
             ('Careers', reverse('website:careers')),
@@ -334,6 +337,7 @@ def insights_list_view(request):
             )
         ],
     )
+    seo_ctx['page_seo'].update(list_page_seo(request, page, seo_ctx['page_seo']['title']))
     return render(
         request,
         'website/insights.html',
@@ -355,7 +359,7 @@ def insight_detail_view(request, slug):
     recent_articles = NewsArticle.objects.public().exclude(pk=article.pk)[:3]
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{article.title} | Multition Health Tech',
+        title=page_title(article.title, 'Multition Health Tech', 'Multition'),
         description=article.summary,
         og_type='article',
         breadcrumbs=[
@@ -508,6 +512,13 @@ def robots_txt_view(request):
         f'Sitemap: {request.build_absolute_uri("/sitemap.xml")}',
     ]
     return HttpResponse('\n'.join(lines) + '\n', content_type='text/plain; charset=utf-8')
+
+
+def indexnow_key_view(request, name):
+    """The file that proves to Bing and the others that the messages of website/indexnow.py come from this site."""
+    if not indexnow.key() or name != indexnow.key():
+        raise Http404('No such page.')
+    return HttpResponse(name, content_type='text/plain; charset=utf-8')
 
 
 def favicon_ico_view(request):

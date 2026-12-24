@@ -25,7 +25,7 @@ from accounts.profile_media import (
 )
 from publishing.access_rules import open_to_author
 from publishing.models import AuthorProfile, Manuscript, ManuscriptAuthor, PublicationRecord
-from website.seo import absolute_url, safe_jsonld
+from website.seo import absolute_url, list_page_seo, safe_jsonld
 
 
 def published_records_for(user):
@@ -98,7 +98,7 @@ def authors_directory_view(request):
             'page_obj': page,
             'profiles': page.object_list,
             'page_seo': {
-                'title': 'Authors | Multition Academic Publishing',
+                **list_page_seo(request, page, 'Authors | Multition Academic Publishing'),
                 'description': 'Researchers who have published peer-reviewed articles in Multition journals.',
                 'jsonld_blocks': [
                     safe_jsonld(

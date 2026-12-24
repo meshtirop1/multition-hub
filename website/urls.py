@@ -23,5 +23,6 @@ urlpatterns = [
     path('p/<slug:slug>/', views.custom_page_view, name='custom_page'),
     path('feed.xml', PublicUpdatesFeed(), name='rss_feed'),
     path('robots.txt', views.robots_txt_view, name='robots_txt'),
+    path('<slug:name>.txt', views.indexnow_key_view, name='indexnow_key'),
     path('favicon.ico', views.favicon_ico_view, name='favicon_ico'),
 ]

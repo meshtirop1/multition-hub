@@ -171,6 +171,17 @@ AUTH_PASSWORD_VALIDATORS = [
 SITE_BASE_URL = os.environ.get('SITE_BASE_URL', '').strip()
 # Journals may have their own address below this one, see docs/JOURNAL_ADDRESSES.md. Empty: none has.
 JOURNAL_SITES_DOMAIN = os.environ.get('JOURNAL_SITES_DOMAIN', '').strip().lower()
+# Tells Bing and others about new pages at once, and proves who owns the site. See docs/SEARCH_ENGINES.md.
+INDEXNOW_KEY = os.environ.get('INDEXNOW_KEY', '').strip()
+SEARCH_ENGINE_VERIFICATION = {
+    name: code
+    for name, code in {
+        'google-site-verification': os.environ.get('GOOGLE_SITE_VERIFICATION', '').strip(),
+        'msvalidate.01': os.environ.get('BING_SITE_VERIFICATION', '').strip(),
+        'yandex-verification': os.environ.get('YANDEX_SITE_VERIFICATION', '').strip(),
+    }.items()
+    if code
+}
 REMINDERS_ENABLED = os.environ.get('REMINDERS_ENABLED', 'true').lower() in {'1', 'true', 'yes', 'on'}
 # ORCID sign-in (/authenticate scope). Use https://sandbox.orcid.org while testing.
 ORCID_CLIENT_ID = os.environ.get('ORCID_CLIENT_ID', '').strip()

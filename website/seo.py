@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from typing import Any
 
+from django.conf import settings
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.safestring import mark_safe
+
+from divisions.services import live_divisions
 
 
 INDEXABLE = 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
@@ -19,6 +23,45 @@ def safe_jsonld(payload: dict[str, Any] | list[dict[str, Any]]) -> str:
     # Prevent closing script tags or HTML comment breakout
     safe = raw.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     return mark_safe(safe)
+
+
+def page_title(name: str, *endings: str, always: bool = False, limit: int = 65) -> str:
+    """
+    The name with the longest ending that a page of results still shows in full. The name itself is never cut.
+
+    ``always`` keeps the shortest ending even when it does not fit, for names that say nothing alone, like "All issues".
+    """
+    for ending in endings:
+        if ending and len(name) + 3 + len(ending) <= limit:
+            return f'{name} | {ending}'
+    return f'{name} | {min(filter(None, endings), key=len)}' if always and any(endings) else name
+
+
+def summary(text: str, limit: int = 155) -> str:
+    """The beginning of a text for a description, cut between two words."""
+    return textwrap.shorten(text or '', limit, placeholder=' ...')
+
+
+def list_page_seo(request, page, title: str, address: str | None = None) -> dict[str, str]:
+    """
+    The title, the canonical address and the robots rule of one page of a long list.
+
+    Each page of the list is a page of its own for search engines, so that they reach every record. A page number
+    that does not exist, "?page=1", searches and filters show the same records again, so they are not indexed.
+    """
+    canonical = request.build_absolute_uri(address or request.path)
+    if page.number > 1:
+        canonical = f'{canonical}?page={page.number}'
+        name, line, site = title.partition(' | ')
+        title = f'{name}, page {page.number}{line}{site}'
+    if not page:
+        robots = 'noindex, follow' if request.GET else ''
+    elif request.GET.urlencode() == (f'page={page.number}' if page.number > 1 else ''):
+        robots = INDEXABLE
+        request.is_page_of_list = True  # SeoHeadersMiddleware lets this address with a parameter through.
+    else:
+        robots = 'noindex, follow'
+    return {'title': title, 'canonical_url': canonical, 'robots': robots}
 
 
 def absolute_url(request, path: str) -> str:
@@ -68,14 +111,7 @@ def build_base_seo(request, site_dict: dict[str, Any]) -> dict[str, Any]:
                     'addressCountry': 'KE',
                 },
                 'areaServed': ['Kenya', 'East Africa', 'Sub-Saharan Africa'],
-                'knowsAbout': [
-                    'Cardiovascular Signal Analysis',
-                    'Electrocardiography (ECG) AI',
-                    'Diabetes and Longitudinal Glycemic Modeling',
-                    'Medical Imaging AI',
-                    'Computational Biology and Genomics',
-                    'Clinical AI Governance and Validation',
-                ],
+                'knowsAbout': ['Open-access journals', *(division.full_name for division in live_divisions())],
                 'contactPoint': [
                     {
                         '@type': 'ContactPoint',
@@ -105,7 +141,7 @@ def build_base_seo(request, site_dict: dict[str, Any]) -> dict[str, Any]:
                     '@type': 'SearchAction',
                     'target': {
                         '@type': 'EntryPoint',
-                        'urlTemplate': f'{request.build_absolute_uri(reverse("research_public:papers_list"))}?q={{search_term_string}}',
+                        'urlTemplate': f'{request.build_absolute_uri(reverse("publishing:publications_repository"))}?q={{search_term_string}}',
                     },
                     'query-input': 'required name=search_term_string',
                 },
@@ -120,7 +156,8 @@ def build_base_seo(request, site_dict: dict[str, Any]) -> dict[str, Any]:
         'robots': robots_value,
         'og_type': 'website',
         'og_image': og_image,
-        'og_image_alt': f'{company_name} - Cardiovascular, Metabolic & Clinical AI Research',
+        'og_image_alt': f'{company_name}: {tagline}' if tagline else company_name,
+        'verification': settings.SEARCH_ENGINE_VERIFICATION,
         'site_jsonld': safe_jsonld(site_graph),
         'org_id': org_id,
         'website_id': website_id,
@@ -241,6 +278,8 @@ def build_news_article_schema(request, article) -> dict[str, Any]:
 
 
 def build_job_posting_schema(request, role) -> dict[str, Any]:
+    from website.models import SiteSettings
+
     site_url = request.build_absolute_uri('/')
     emp_map = {
         'full_time': 'FULL_TIME',
@@ -255,7 +294,7 @@ def build_job_posting_schema(request, role) -> dict[str, Any]:
         'description': f'{role.summary}\n\nResponsibilities:\n{role.responsibilities}\n\nRequirements:\n{role.requirements}',
         'datePosted': role.created_at.date().isoformat(),
         'employmentType': emp_map.get(role.employment_type, 'FULL_TIME'),
-        'hiringOrganization': {'@id': f'{site_url}#organization'},
+        'hiringOrganization': {'@type': 'Organization', 'name': SiteSettings.load().company_name, 'sameAs': site_url},
         'jobLocation': {
             '@type': 'Place',
             'address': {

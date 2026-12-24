@@ -25,6 +25,7 @@
   {% if scholar_meta.online_date %}<meta name="citation_online_date" content="{{ scholar_meta.online_date }}">{% endif %}
   <meta name="citation_article_type" content="{{ manuscript.article_type }}">
   <meta name="citation_fulltext_world_readable" content="">
+  {% if full_text %}<meta name="citation_fulltext_html_url" content="{{ scholar_meta.abstract_url }}">{% endif %}
   {% for ref in scholar_meta.references %}<meta name="citation_reference" content="{{ ref }}">
   {% endfor %}
   <!-- Dublin Core, read by repositories and some library indexers -->
@@ -185,8 +186,10 @@
         </aside>
       </section>
 
+      {% if full_text %}{% include "publishing/_article_full_text.html" %}{% endif %}
+
       {% if references %}
-        <article class="mt-pub-card mt-stack">
+        <article class="mt-pub-card mt-stack" id="references">
           <h2 class="mt-heading">References</h2>
           <ol class="mt-pub-refs">
             {% for ref in references %}

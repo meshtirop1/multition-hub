@@ -239,7 +239,8 @@ class PublishingIssueSitemap(Sitemap):
 
         from publishing.models import Journal, PublicationRecord
 
-        entries = [('archive', j.slug, '', '', j.updated_at) for j in without_own_address(Journal.objects.public())]
+        journals = without_own_address(Journal.objects.public()).filter(publications__is_published=True).distinct()
+        entries = [('archive', j.slug, '', '', j.updated_at) for j in journals]
         issues = (
             without_own_address(PublicationRecord.objects.filter(is_published=True, journal__is_active=True), 'journal__')
             .values('journal__slug', 'volume', 'issue')

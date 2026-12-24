@@ -39,7 +39,7 @@ from multition.certificates.numbers import clean_number
 from multition.query_values import id_or_none
 from payments.fees import attach_position_fees, open_position_fees, position_fee
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
-from website.seo import safe_jsonld
+from website.seo import list_page_seo, page_title, safe_jsonld, summary
 from workspace.models import Department
 
 POSITIONS_PER_PAGE = 20
@@ -124,7 +124,7 @@ def internship_home_view(request):
             'stats': stats,
             'faqs': faqs,
             'page_seo': {
-                'title': 'Internships | Multition Health Tech',
+                'title': 'Internship programme and open positions | Multition',
                 'description': 'Paid and unpaid internships at Multition: see the open positions, how to apply and how to check a certificate.',
                 'jsonld_blocks': [jsonld],
             },
@@ -203,7 +203,7 @@ def opportunities_list_view(request):
                 'duration': duration,
             },
             'page_seo': {
-                'title': 'Find an internship | Multition Health Tech',
+                **list_page_seo(request, page, 'Find an internship | Multition Health Tech'),
                 'description': 'Internships at Multition: the tasks, the skills, the place, the length and how to apply.',
             },
         },
@@ -258,6 +258,8 @@ def opportunity_detail_view(request, slug: str):
             posting['occupationalCategory'] = opportunity.department.name
         if opportunity.open_date:
             posting['datePosted'] = opportunity.open_date.isoformat()
+        else:
+            posting['datePosted'] = opportunity.created_at.date().isoformat()
         if opportunity.close_date:
             posting['validThrough'] = opportunity.close_date.isoformat()
         if 'remote' in (opportunity.location or '').lower():
@@ -275,8 +277,8 @@ def opportunity_detail_view(request, slug: str):
             'invite_valid': invite_valid,
             'invite_code': invite_code,
             'page_seo': {
-                'title': f'{opportunity.title} | Multition Internships',
-                'description': opportunity.description[:155],
+                'title': page_title(opportunity.title, 'Internship at Multition', 'Internship', always=True),
+                'description': summary(opportunity.description),
                 'jsonld_blocks': jsonld_blocks,
                 'robots': '' if indexable else 'noindex, follow',
             },
