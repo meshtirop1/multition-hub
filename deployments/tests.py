@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import Role, User, UserRoleAssignment
+from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from deployments.licensing import verify_license_payload
 from deployments.models import (
     ClientDeployment,
@@ -23,6 +23,7 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.seed_deployments import seed_deployments_demo
+from deployments.tests_not_for_sale import make_sellable
 from research.models import PartnerOrganization, PartnerStudyAccess, ResearchStudy
 
 
@@ -222,14 +223,16 @@ class ClinicalModelDistributionTests(TestCase):
         self.assertIn(async_resp.status_code, {201, 202})
         self.assertEqual(async_resp.json()['status'], 'completed')
 
-        # Monthly quota enforcement -> 402
+        # Monthly quota enforcement -> 402. Test keys use no quota, so this needs a live key.
+        make_sellable(self, ModelPackage.objects.get(code='PKG-METABOLIC-CGM-01'), self.admin_user)
+        _key, live_key = DeploymentApiKey.issue_key(deployment=self.app_client, name='Live')
         self.app_client.monthly_call_quota = self.app_client.current_month_usage()
         self.app_client.save(update_fields=['monthly_call_quota'])
         quota_resp = self.api.post(
             '/api/v1/deployments/inference/',
             {'package_code': 'PKG-METABOLIC-CGM-01', 'payload': {'fasting_glucose_mmol': 5.5}},
             format='json',
-            HTTP_X_MULTITION_KEY=self.app_raw_key,
+            HTTP_X_MULTITION_KEY=live_key,
         )
         self.assertEqual(quota_resp.status_code, 402)
 
@@ -240,6 +243,20 @@ class ClinicalModelDistributionTests(TestCase):
             self.api.get('/api/v1/deployments/models/', HTTP_X_MULTITION_KEY=self.app_raw_key).status_code,
             401,
         )
+
+    def test_ip_allowlist_ignores_an_address_the_caller_made_up(self):
+        ClientDeployment.objects.filter(pk=self.hospital.pk).update(allowed_ip_cidrs='203.0.113.0/24')
+        for forwarded, expected in (
+            ('203.0.113.7', 200),
+            ('203.0.113.7, 198.51.100.4', 403),
+        ):
+            with self.subTest(forwarded=forwarded):
+                response = self.api.get(
+                    '/api/v1/deployments/models/',
+                    HTTP_X_MULTITION_KEY=self.hosp_raw_key,
+                    HTTP_X_FORWARDED_FOR=forwarded,
+                )
+                self.assertEqual(response.status_code, expected)
 
     def test_cryptographic_licensing_and_oem_hardware_heartbeat(self):
         oem_cert = ModelLicenseCertificate.objects.get(license_key='MHT-LIC-2026-OEMECG01')
@@ -263,6 +280,8 @@ class ClinicalModelDistributionTests(TestCase):
         )
         self.assertEqual(ok_resp.status_code, 200)
         self.assertTrue(ok_resp.json()['valid'])
+
+        self.assertEqual(ok_resp.json()['package_code'], 'PKG-CARDIO-ECG-01')
 
         # Wrong hardware fingerprint rejected (403)
         bad_hw = self.api.post(
@@ -306,6 +325,24 @@ class ClinicalModelDistributionTests(TestCase):
         )
         self.assertEqual(hb_resp.status_code, 200)
         self.assertEqual(hb_resp.json()['cumulative_local_inferences'], before_count + 35)
+
+    def test_heartbeat_does_not_reveal_another_clients_device(self):
+        owned = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
+        response = self.api.post(
+            '/api/v1/deployments/devices/heartbeat/',
+            {'device_id': owned.device_id, 'hardware_fingerprint': 'OTHER-HOST', 'offline_inferences_since_last_sync': 5},
+            format='json',
+            HTTP_X_MULTITION_KEY=self.hosp_raw_key,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'This device could not be registered. Check the values sent, or contact Multition support.'},
+        )
+        before = owned.local_inference_count
+        owned.refresh_from_db()
+        self.assertEqual((owned.deployment, owned.local_inference_count), (self.oem_client, before))
+        self.assertTrue(AuditEvent.objects.filter(action='edge_device_registration_refused').exists())
 
     def test_workspace_and_private_partner_integration_views(self):
         # Staff workspace hub & live sandbox

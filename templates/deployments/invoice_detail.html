@@ -75,7 +75,8 @@
         <dd class="font-mono text-xs" style="margin: 0; word-break: break-all;">{{ invoice.receipt_sha256 }}</dd>
       </dl>
 
-      {% if invoice.status != 'paid' and invoice.status != 'void' %}
+      {% if invoice.status == 'paid' or invoice.status == 'void' %}
+      {% elif can_settle %}
         <form method="post" style="padding: 1rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 0.75rem;">
           {% csrf_token %}
           <input type="hidden" name="action" value="mark_paid">
@@ -95,6 +96,8 @@
           <input type="hidden" name="action" value="void_invoice">
           <button type="submit" class="btn btn-outline btn-sm">Void Invoice</button>
         </form>
+      {% else %}
+        <p class="text-small text-muted" style="margin: 0;">Only staff with finance access can settle or void this invoice.</p>
       {% endif %}
     </section>
   </section>

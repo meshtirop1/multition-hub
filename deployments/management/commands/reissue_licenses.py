@@ -1,4 +1,4 @@
-"""Sign existing licenses again after moving to Ed25519 or changing the license key."""
+"""Sign every license that reads "Needs reissue": old format, signed with another key, or never signed."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from deployments.models import ModelLicenseCertificate
 
 class Command(BaseCommand):
     help = (
-        'Sign every current license again with the license key set on this server. License numbers and terms stay '
-        'the same. Licenses that are already valid, revoked, expired or were never signed are left alone, so it is '
-        'safe to run more than once.'
+        'Sign every license that needs it with the license key set on this server, including any that were never '
+        'signed. License numbers and terms stay the same. Licenses that are already valid, revoked or expired are '
+        'left alone, so it is safe to run more than once. Licenses that must be replaced instead are listed.'
     )
 
     def add_arguments(self, parser):
@@ -36,7 +36,18 @@ class Command(BaseCommand):
                     .select_related('deployment', 'package', 'package__model_version')
                     .get(pk=pk)
                 )
-                if not cert.signature_hex or not cert.needs_reissue:
+                # Signing changed terms would approve them, and a license nobody signed never passed the sale rule.
+                problem = ''
+                if cert.terms_changed and not cert.revoked_at:
+                    problem = 'its terms were changed after signing.'
+                elif cert.needs_reissue and not cert.signature_hex:
+                    problem = ' '.join(cert.sale_rule_errors().values())
+                if problem:
+                    self.stdout.write(self.style.WARNING(
+                        f'  ! {cert.license_key} | {cert.deployment.client_code} | not signed: {problem} '
+                        'Revoke it and issue a new one.'
+                    ))
+                if problem or not cert.needs_reissue:
                     skipped += 1
                     continue
                 old_artifact = (cert.payload_json or {}).get('artifact_sha256', '')

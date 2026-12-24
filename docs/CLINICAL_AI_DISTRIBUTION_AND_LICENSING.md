@@ -301,6 +301,8 @@ flowchart LR
 
 All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `Authorization: Bearer mht_live_<secret>`; sandbox keys start with `mht_test_`), except `/licenses/verify/` which validates the signed certificate directly.
 
+Calls made with a sandbox key and staff sandbox runs use no quota and are never billed.
+
 | Method & Path | Required Scope | Purpose | Key Status Codes |
 | :--- | :--- | :--- | :--- |
 | `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |
@@ -308,8 +310,8 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
 | `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
 | `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
-| `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
-| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400`, `401`, `403` (limit/quarantined/mismatch) |
+| `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding. Send `signature_hex` from the license file to get the license details and the reason for a refusal; without it the answer is only `valid` | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
+| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400` (missing field or device cannot be registered), `401`, `403` (limit/quarantined/mismatch) |
 
 ### What we store
 
@@ -449,7 +451,7 @@ MULTITION_LICENSE_PRIVATE_KEY=<private key from generate_license_keys>
 ### License Keys and Reissuing
 1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.
 2. Set `MULTITION_LICENSE_PRIVATE_KEY` on the Multition server only, keep a copy in a password vault, and restart the site. Until it is set, the site runs normally but licenses cannot be issued or checked.
-3. Reissue existing licenses with `uv run python manage.py reissue_licenses --dry-run`, then again without `--dry-run`. License numbers and terms stay the same. Valid, revoked and expired licenses are left alone, and each reissue is recorded in the audit log.
+3. Reissue existing licenses with `uv run python manage.py reissue_licenses --dry-run`, then again without `--dry-run`. This also signs licenses that were never signed. License numbers and terms stay the same. Valid, revoked and expired licenses are left alone, and each reissue is recorded in the audit log. The command lists any license it will not sign, because its terms were changed after signing or because it breaks the not-for-sale rule. Revoke those and issue new ones.
 4. Each client updates its edge appliance or SDK, downloads the new license file, and sets `MULTITION_LICENSE_PUBLIC_KEY` to the public key shown beside the download in the Partner Portal.
 
 Licenses signed in the old format (`multition-license-v1`) are refused everywhere until they are reissued. Changing the private key later also means repeating steps 3 and 4.

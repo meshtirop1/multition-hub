@@ -14,12 +14,13 @@ from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse
 
+from accounts.audit import get_client_ip
+
 
 def _client_fingerprint(request) -> str:
     if getattr(request, 'user', None) and request.user.is_authenticated:
         return f'u:{request.user.pk}'
-    xff = (request.META.get('HTTP_X_FORWARDED_FOR') or '').split(',')[0].strip()
-    ip = xff or request.META.get('REMOTE_ADDR') or 'unknown'
+    ip = get_client_ip(request) or 'unknown'
     return f'ip:{hashlib.sha256(ip.encode("utf-8")).hexdigest()[:16]}'
 
 

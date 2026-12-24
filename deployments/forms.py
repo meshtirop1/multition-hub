@@ -2,6 +2,7 @@ from django import forms
 from django.utils import timezone
 
 from deployments.models import (
+    PILOT_END_DATE_MESSAGE,
     PILOT_LICENSE_ONLY_MESSAGE,
     ClientDeployment,
     ModelLicenseCertificate,
@@ -14,7 +15,38 @@ def package_choice_label(package: ModelPackage) -> str:
     return str(package) if package.can_be_sold else f'{package} [Not for sale]'
 
 
-class ClientDeploymentForm(forms.ModelForm):
+class ClientContractForm(forms.ModelForm):
+    """
+    The not-for-sale rule for client contracts, shared by the workspace and the admin. An existing contract
+    can still be edited, for example to suspend it, as long as its packages and commercial model stay the same.
+    """
+
+    class Meta:
+        model = ClientDeployment
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields['licensed_packages']
+        field.queryset = field.queryset.select_related('model_version')
+        field.label_from_instance = package_choice_label
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.instance._state.adding and not {'commercial_model', 'licensed_packages'} & set(self.changed_data):
+            return cleaned
+        packages = cleaned.get('licensed_packages') or []
+        blocked = [pkg.code for pkg in packages if not pkg.can_be_sold]
+        if blocked and cleaned.get('commercial_model') != ClientDeployment.CommercialModel.PILOT_TRIAL:
+            self.add_error(
+                'licensed_packages',
+                f'Not for sale: {", ".join(blocked)}. Choose the commercial model '
+                f'"{ClientDeployment.CommercialModel.PILOT_TRIAL.label}" or remove these packages.',
+            )
+        return cleaned
+
+
+class ClientDeploymentForm(ClientContractForm):
     class Meta:
         model = ClientDeployment
         fields = [
@@ -48,24 +80,6 @@ class ClientDeploymentForm(forms.ModelForm):
             'contract_end': forms.DateInput(attrs={'type': 'date'}),
             'notes': forms.Textarea(attrs={'rows': 2}),
         }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        field = self.fields['licensed_packages']
-        field.queryset = field.queryset.select_related('model_version')
-        field.label_from_instance = package_choice_label
-
-    def clean(self):
-        cleaned = super().clean()
-        packages = cleaned.get('licensed_packages') or []
-        blocked = [pkg.code for pkg in packages if not pkg.can_be_sold]
-        if blocked and cleaned.get('commercial_model') != ClientDeployment.CommercialModel.PILOT_TRIAL:
-            self.add_error(
-                'licensed_packages',
-                f'Not for sale: {", ".join(blocked)}. Choose the commercial model '
-                f'"{ClientDeployment.CommercialModel.PILOT_TRIAL.label}" or remove these packages.',
-            )
-        return cleaned
 
     def clean_input_retention_until(self):
         value = self.cleaned_data['input_retention_until']
@@ -116,7 +130,7 @@ class IssueLicenseForm(forms.Form):
             if license_type != ModelLicenseCertificate.LicenseType.PILOT_TRIAL:
                 self.add_error('license_type', PILOT_LICENSE_ONLY_MESSAGE)
             elif not cleaned.get('valid_days') and 'valid_days' not in self.errors:
-                self.add_error('valid_days', 'A pilot licence for a package that is not for sale needs an end date.')
+                self.add_error('valid_days', PILOT_END_DATE_MESSAGE)
         return cleaned
 
 

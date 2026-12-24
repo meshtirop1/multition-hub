@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -58,6 +58,15 @@ def _generate_inference_ref() -> str:
 
 
 PILOT_LICENSE_ONLY_MESSAGE = 'This package is not for sale. Only an evaluation or pilot licence can be issued for it.'
+PILOT_END_DATE_MESSAGE = 'A pilot licence for a package that is not for sale needs an end date.'
+
+
+def _as_moment(value):
+    """Signed dates are compared as moments: the database returns UTC, whatever time zone was signed."""
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return value
 
 
 class ModelPackage(models.Model):
@@ -462,27 +471,44 @@ class ModelLicenseCertificate(models.Model):
     def clean(self):
         """Refuse a new paid licence for a package that is not for sale. Existing ones can still be edited."""
         super().clean()
-        if self._state.adding and self.package_id and self.license_type != self.LicenseType.PILOT_TRIAL:
-            if not self.package.can_be_sold:
-                raise ValidationError({'license_type': PILOT_LICENSE_ONLY_MESSAGE})
+        if self._state.adding:
+            errors = self.sale_rule_errors()
+            if errors:
+                raise ValidationError(errors)
 
-    def build_canonical_claims(self) -> dict:
+    def sale_rule_errors(self) -> dict[str, str]:
+        """A package that is not for sale may only have a pilot licence, and that licence must end."""
+        if not self.package_id or self.package.can_be_sold:
+            return {}
+        if self.license_type != self.LicenseType.PILOT_TRIAL:
+            return {'license_type': PILOT_LICENSE_ONLY_MESSAGE}
+        if not self.expires_at:
+            return {'expires_at': PILOT_END_DATE_MESSAGE}
+        return {}
+
+    def _rights_claims(self) -> dict:
+        """The claims that grant something: who may run which package, on what terms and until when."""
         return {
-            'schema': LICENSE_SCHEMA,
             'license_key': self.license_key,
             'client_code': self.deployment.client_code,
-            'organization': self.deployment.organization_name,
-            'delivery_mode': self.deployment.delivery_mode,
             'license_type': self.license_type,
             'package_code': self.package.code,
-            'model_ref': self.package.model_ref_label,
-            'artifact_format': self.package.artifact_format,
-            'artifact_sha256': self.package.artifact_sha256,
             'hardware_binding': self.hardware_binding or 'ANY_AUTHORIZED_HOST',
             'max_devices': self.max_seats_or_devices,
             'offline_grace_days': self.offline_grace_days,
             'issued_at': self.issued_at.isoformat(),
             'expires_at': self.expires_at.isoformat() if self.expires_at else 'PERPETUAL',
+        }
+
+    def build_canonical_claims(self) -> dict:
+        return {
+            'schema': LICENSE_SCHEMA,
+            **self._rights_claims(),
+            'organization': self.deployment.organization_name,
+            'delivery_mode': self.deployment.delivery_mode,
+            'model_ref': self.package.model_ref_label,
+            'artifact_format': self.package.artifact_format,
+            'artifact_sha256': self.package.artifact_sha256,
         }
 
     def sign_and_save(self):
@@ -508,6 +534,27 @@ class ModelLicenseCertificate(models.Model):
             return False
         return self.is_old_format or bool(get_license_public_key_hex() and not self.verify_cryptographic_signature())
 
+    @property
+    def terms_changed(self) -> bool:
+        """
+        True when this record grants something other than what was signed. Only the claims that grant rights
+        are compared: the client's name, its delivery mode and the package release can change after issue.
+        """
+        if not self.signature_hex:
+            return False
+        signed = self.payload_json or {}
+        return any(
+            _as_moment(signed.get(name)) != _as_moment(value) for name, value in self._rights_claims().items()
+        )
+
+    @property
+    def can_be_downloaded(self) -> bool:
+        """
+        Whether a partner may fetch the file. A revoked one still carries a good signature, so an offline
+        device would accept it.
+        """
+        return not (self.revoked_at or self.terms_changed or self.needs_reissue)
+
     def check_entitlement(self, hardware_fingerprint: str = '') -> tuple[bool, str]:
         if self.revoked_at is not None:
             return False, f'License revoked ({self.revocation_reason or "administrative action"}).'
@@ -519,6 +566,8 @@ class ModelLicenseCertificate(models.Model):
             return False, 'Licenses cannot be checked right now. Please contact Multition support.'
         if not self.verify_cryptographic_signature():
             return False, 'Cryptographic license signature mismatch (possible tampering).'
+        if self.terms_changed:
+            return False, 'The license record no longer matches the terms that were signed. Please contact Multition support.'
         if not self.deployment.is_operational:
             return False, f'Client deployment is {self.deployment.get_status_display()}.'
         if self.hardware_binding and hardware_fingerprint != self.hardware_binding:
@@ -526,12 +575,22 @@ class ModelLicenseCertificate(models.Model):
         return True, 'Valid license entitlement.'
 
     def export_portable_bundle(self) -> dict:
+        if self.revoked_at:
+            status = 'revoked'
+        elif self.terms_changed:
+            status = 'terms_changed'
+        elif self.needs_reissue:
+            status = 'reissue_required'
+        elif self.expires_at and self.expires_at <= timezone.now():
+            status = 'expired'
+        else:
+            status = 'active'
         return {
             'certificate': self.payload_json,
             'signature_alg': LICENSE_SIGNATURE_ALG,
             'signature_hex': self.signature_hex,
             'verify_endpoint': '/api/v1/deployments/licenses/verify/',
-            'status': 'revoked' if self.revoked_at else 'reissue_required' if self.needs_reissue else ('expired' if (self.expires_at and self.expires_at <= timezone.now()) else 'active'),
+            'status': status,
         }
 
 
@@ -652,6 +711,7 @@ class InferenceJob(models.Model):
     error_message = models.TextField(blank=True)
 
     latency_ms = models.PositiveIntegerField(default=0)
+    # 0 for test keys and staff sandbox runs, which use no quota and are never billed.
     billable_units = models.PositiveIntegerField(default=1)
 
     # Clinician-in-the-loop safety feedback
@@ -706,11 +766,18 @@ class InferenceJob(models.Model):
             encrypt_text(json.dumps(payload), aad=str(self.id)) if self.deployment.keeps_inputs else None
         )
 
+    @property
+    def has_retained_input(self) -> bool:
+        return bool(self.retained_input and self.deployment.keeps_inputs)
+
     def read_retained_input(self) -> dict | None:
-        """The kept input, or None when there is none or the client's end date has passed."""
-        if not self.retained_input or not self.deployment.keeps_inputs:
+        """
+        The kept input, or None when there is none or the client's end date has passed. Raises InvalidTag or
+        ValueError when it cannot be decrypted, for example after the encryption key was changed.
+        """
+        if not self.has_retained_input:
             return None
-        return json.loads(decrypt_text(self.retained_input, aad=str(self.id)))
+        return json.loads(decrypt_text(self.retained_input, aad=str(self.id), require_encrypted=True))
 
 
 def _generate_invoice_number() -> str:
