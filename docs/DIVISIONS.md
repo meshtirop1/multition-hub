@@ -12,7 +12,7 @@ Multition is the group. Health Tech, Agriculture and Transport are divisions: ro
 No code and no deployment are needed. The form refuses:
 
 - an address the site already uses, or one kept for later such as `ai` and `cloud`. The list is read from the real URL patterns (`divisions/addresses.py`)
-- a main colour on which white text falls below 4.5:1, or a tint on which text in the main colour does
+- a main colour on which white text falls below 4.5:1, or a tint on which the main colour or any other text colour of the site does (`TEXT_ON_TINT` in `divisions/theme.py`)
 - a new address for a division that is live
 
 A division that still owns records cannot be deleted. Set it to Draft instead.

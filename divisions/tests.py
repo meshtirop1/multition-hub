@@ -89,6 +89,17 @@ class ColourRuleTests(TestCase):
     def test_main_colour_must_be_readable_on_the_tint(self):
         self.assertRefused('color_tint', color_tint='#9080B0')
 
+    def test_every_text_colour_must_be_readable_on_the_tint(self):
+        # The main colour can be read on this tint, but the grey of notes and labels cannot.
+        self.assertGreaterEqual(contrast_ratio('#000000', '#8FA0AD'), 4.5)
+        self.assertRefused('color_tint', color_main='#000000', color_tint='#8FA0AD')
+
+    def test_text_colours_are_those_of_the_style_sheet(self):
+        with open(finders.find('css/public.css'), encoding='utf-8') as file:
+            css = file.read()
+        for variable, colour in theme.TEXT_ON_TINT.items():
+            self.assertIn(f'{variable}: {colour};', css)
+
     def test_only_full_hex_colours(self):
         for bad in ('red', '#FFF', '#12345G', '4B2E83', '#4B2E8', '#000;}/*'[:7], '#4B2E8\n'):
             self.assertRefused('color_main', color_main=bad)
