@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from accounts.models import AuditEvent, User, UserRoleAssignment
+from accounts.models import PARTNER_ROLE, AuditEvent, User, UserRoleAssignment
 from accounts.portals import WORKSPACE
 from accounts.role_services import end_grant, grant_role
 from reminders.engine import absolute_url
@@ -21,7 +21,7 @@ from research.models import PartnerOrganization
 from services import tasks
 from services.access_rules import CLIENT_OWNER, CLIENT_REVIEWER, CLIENT_ROLES, GRANT_REVIEWER, need, step
 from services.limits import too_many_invitations
-from services.requests import PARTNER_ROLE, keep_to_client_pages
+from services.requests import keep_to_client_pages
 from services.states import StepRefused
 
 MAX_PEOPLE = 25

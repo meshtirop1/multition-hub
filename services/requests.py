@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.email import send_invitation_email
-from accounts.models import Role, User
+from accounts.models import PARTNER_ROLE, Role, User
 from accounts.portals import WORKSPACE
 from accounts.role_services import grant_role
 from reminders.engine import absolute_url
@@ -29,7 +29,6 @@ from services.notifications import record, tell_client, tell_requester, tell_sta
 from services.states import StepRefused, move
 
 Status = ServiceRequest.Status
-PARTNER_ROLE = 'clinical-validation-partner'
 
 
 def lock(service_request) -> ServiceRequest:
@@ -233,8 +232,6 @@ def open_client_space(service_request, *, organization_name: str = '', organizat
 
 def keep_to_client_pages(user, *, note: str, request=None) -> None:
     """An older role keeps people of a client out of the workspace pages."""
-    if user.is_partner_only:
-        return
     Role.objects.get_or_create(
         slug=PARTNER_ROLE, defaults={'name': 'Clinical Validation Partner', 'can_access_partner_portal': True}
     )

@@ -195,6 +195,7 @@ def register() -> None:
         places=('client',),
         actions=CLIENT_ACTIONS | {GRANT_REVIEWER},
         grant_action=APPOINT,
+        outside=True,
     )
     register_role(
         CLIENT_REVIEWER,
@@ -203,6 +204,7 @@ def register() -> None:
         places=('client',),
         actions={OPEN_SPACE, TAKE_PART},
         grant_action=GRANT_REVIEWER,
+        outside=True,
     )
 
 

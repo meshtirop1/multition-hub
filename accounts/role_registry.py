@@ -58,6 +58,7 @@ class RoleSpec:
     places: tuple[str, ...]
     grant_action: str
     actions: set[str] = field(default_factory=set)
+    outside: bool = False
 
     @property
     def can_grant(self) -> bool:
@@ -126,12 +127,17 @@ def register_actions(app: str, descriptions: dict[str, str]) -> None:
 
 
 def register_role(
-    slug: str, *, name: str, description: str, places: Iterable[str], actions: Iterable[str], grant_action: str
+    slug: str, *, name: str, description: str, places: Iterable[str], actions: Iterable[str], grant_action: str,
+    outside: bool = False,
 ) -> None:
-    """Describe a role. ``grant_action`` is what a person must be allowed to do at a place to give it there."""
+    """
+    Describe a role. ``grant_action`` is what a person must be allowed to do at a place to give it there.
+
+    ``outside`` is for people who do not belong to Multition: with only such roles nobody opens the workspace.
+    """
     if slug in roles:
         raise ImproperlyConfigured(f'The role "{slug}" is already registered.')
-    roles[slug] = RoleSpec(slug, name, description, tuple(places), grant_action, set(actions))
+    roles[slug] = RoleSpec(slug, name, description, tuple(places), grant_action, set(actions), outside)
 
 
 def extend_role(slug: str, extra_actions: Iterable[str]) -> None:

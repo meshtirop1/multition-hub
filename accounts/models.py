@@ -7,6 +7,8 @@ from django.utils import timezone
 
 from accounts.portals import PORTAL_CHOICES, WORKSPACE
 
+PARTNER_ROLE = 'clinical-validation-partner'
+
 
 def profile_photo_path(instance, filename):
     return f'profiles/photos/{instance.pk}/{secrets.token_hex(8)}.jpg'
@@ -142,13 +144,27 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def is_partner_only(self) -> bool:
-        """True if the user is strictly an external clinical/validation partner with no internal staff role."""
+        """
+        True if the user is an external partner or belongs to a client, and has no internal role.
+
+        A client role counts by itself, however it was granted, and somebody who was only ever a client stays
+        outside after the role has ended.
+        """
         if self.is_superuser or self.is_staff:
             return False
         roles = list(self.active_roles)
-        if not roles:
-            return False
-        return all(r.can_access_partner_portal and r.slug == 'clinical-validation-partner' for r in roles)
+        if roles:
+            return all(r.can_access_partner_portal and r.slug == PARTNER_ROLE for r in roles)
+        if self.portal != WORKSPACE:
+            return False  # These accounts never open the workspace, see ``accounts.portals``.
+        from accounts.access import live_grants
+        from accounts.role_registry import roles as registered
+
+        outside = {PARTNER_ROLE, *(spec.slug for spec in registered.values() if spec.outside)}
+        held = {grant.role.slug for grant in live_grants(self)} or set(
+            self.role_assignments.values_list('role__slug', flat=True)
+        )
+        return bool(held) and held <= outside
 
     def has_workspace_permission(self, perm_field: str) -> bool:
         if not self.is_active:
