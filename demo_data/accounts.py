@@ -26,6 +26,8 @@ class DemoAccount:
     user_fields: dict = field(default_factory=dict)
     journal_roles: tuple[str, ...] = ()
     group_roles: tuple[str, ...] = ()
+    # The scenario makes this account by an invitation, as for a real client. Here it is only looked up.
+    invited: bool = False
 
     @property
     def email(self) -> str:
@@ -259,10 +261,11 @@ INTERNSHIP_ACCOUNTS = [
 
 
 def all_accounts() -> list[DemoAccount]:
+    from demo_data.scenarios.annotation import ANNOTATION_ACCOUNTS
     from demo_data.scenarios.services import SERVICES_ACCOUNTS
     from demo_data.scenarios.staff import STAFF_ACCOUNTS
 
-    return [*STAFF_ACCOUNTS, *SERVICES_ACCOUNTS, *PUBLISHING_ACCOUNTS, *INTERNSHIP_ACCOUNTS]
+    return [*STAFF_ACCOUNTS, *SERVICES_ACCOUNTS, *ANNOTATION_ACCOUNTS, *PUBLISHING_ACCOUNTS, *INTERNSHIP_ACCOUNTS]
 
 
 # Accounts created by ``seed_multition --demo``. The demo seed creates them with the same password as
@@ -313,6 +316,8 @@ def ensure_accounts(ctx, accounts: list[DemoAccount], *, reset_passwords: bool) 
     created_count = 0
     for spec in accounts:
         user = User.objects.filter(email=spec.email).first()
+        if user is None and spec.invited:
+            continue
         if user is None:
             user = User.objects.create_user(
                 email=spec.email,

@@ -31,7 +31,7 @@ from demo_data.accounts import (
 )
 from demo_data.runner import DEMO_DOMAIN, DemoContext, StepFailed, demo_settings
 
-SCENARIOS = ["staff", "publishing", "internships", "research", "security", "services"]
+SCENARIOS = ["staff", "publishing", "internships", "research", "security", "services", "annotation"]
 
 
 def _already_seeded(name: str) -> bool:
@@ -50,7 +50,15 @@ def _already_seeded(name: str) -> bool:
     if name == "services":
         from services.models import ServiceOffering
 
-        return ServiceOffering.objects.filter(slug__startswith="sample-").exists()
+        return ServiceOffering.objects.filter(
+            division__slug="health", slug__startswith="sample-"
+        ).exists()
+    if name == "annotation":
+        from annotation.models import AnnotationProject
+
+        return AnnotationProject.objects.filter(
+            created_by__email__endswith=DEMO_DOMAIN
+        ).exists()
     return False  # the other scenarios are idempotent and simply top up what is missing
 
 
@@ -168,6 +176,8 @@ class Command(BaseCommand):
             self.stdout.write(f"    {email.ljust(width)}  from seed_multition --demo")
         area = None
         for account in all_accounts():
+            if account.key not in ctx.users:
+                continue  # Invited by a scenario that did not run.
             if account.area != area:
                 area = account.area
                 self.stdout.write(f"  {area}")
