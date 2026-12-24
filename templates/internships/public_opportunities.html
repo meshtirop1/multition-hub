@@ -1,66 +1,137 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/internships-public.css' %}">{% endblock %}
 
 {% block content %}
-  {% include "internships/_subnav.html" %}
+  {% include "internships/_public_subnav.html" %}
 
-  <section class="ims-hero">
-    <section class="container">
-      <p class="ims-hero-kicker">Opportunities</p>
-      <h1>Find an internship</h1>
-      <p class="ims-hero-lead">Filter by department, track, specialization, work arrangement, location and duration.</p>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-ims-kicker">Opportunities</p>
+      <h1 class="mt-title">Find an internship</h1>
+      <p class="mt-lead">Filter by department, track, specialization, work arrangement, location and duration.</p>
     </section>
   </section>
 
-  <section class="ims-section">
-    <section class="container">
-      <form method="get" class="card ims-form" style="margin-bottom: 1.75rem;" role="search" aria-label="Filter opportunities">
-        <section class="ims-grid-4">
-          <p><label for="f_q">Keywords or skills</label><input id="f_q" type="search" name="q" value="{{ filters.q }}" placeholder="Python, ECG, Django"></p>
-          <p><label for="f_dept">Department</label><select id="f_dept" name="department"><option value="">All departments</option>{% for d in departments %}<option value="{{ d.pk }}" {% if filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></p>
-          <p><label for="f_cat">Track</label><select id="f_cat" name="category"><option value="">All tracks</option>{% for val, lbl in categories %}<option value="{{ val }}" {% if filters.category == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select></p>
-          <p><label for="f_arr">Work arrangement</label><select id="f_arr" name="arrangement"><option value="">Any</option>{% for val, lbl in arrangements %}<option value="{{ val }}" {% if filters.arrangement == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select></p>
+  <section class="mt-section mt-section--soft">
+    <section class="mt-wrap">
+      <form method="get" class="mt-ims-form mt-stack" role="search" aria-label="Filter opportunities">
+        <section class="mt-ims-filter-grid">
+          <p>
+            <label for="f_q">Keywords or skills</label>
+            <input id="f_q" type="search" name="q" value="{{ filters.q }}" placeholder="Python, ECG, Django">
+          </p>
+          <p>
+            <label for="f_dept">Department</label>
+            <select id="f_dept" name="department">
+              <option value="">All departments</option>
+              {% for d in departments %}
+                <option value="{{ d.pk }}"{% if filters.department == d.pk|stringformat:"s" %} selected{% endif %}>{{ d.name }}</option>
+              {% endfor %}
+            </select>
+          </p>
+          <p>
+            <label for="f_cat">Track</label>
+            <select id="f_cat" name="category">
+              <option value="">All tracks</option>
+              {% for val, lbl in categories %}
+                <option value="{{ val }}"{% if filters.category == val %} selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </p>
+          <p>
+            <label for="f_arr">Work arrangement</label>
+            <select id="f_arr" name="arrangement">
+              <option value="">Any</option>
+              {% for val, lbl in arrangements %}
+                <option value="{{ val }}"{% if filters.arrangement == val %} selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </p>
         </section>
-        <details {% if filters.specialization or filters.location or filters.duration or filters.status %}open{% endif %}>
-          <summary class="text-small" style="cursor: pointer; font-weight: 600; color: var(--teal-dark); margin-bottom: 0.75rem;">More filters</summary>
-          <section class="ims-grid-4">
-            <p><label for="f_spec">Specialization</label><input id="f_spec" type="text" name="specialization" value="{{ filters.specialization }}" placeholder="Clinical AI, Biostatistics"></p>
-            <p><label for="f_loc">Location</label><input id="f_loc" type="text" name="location" value="{{ filters.location }}" placeholder="Nairobi, Remote"></p>
-            <p><label for="f_dur">Duration</label><input id="f_dur" type="text" name="duration" value="{{ filters.duration }}" placeholder="3 months"></p>
-            <p><label for="f_st">Status</label><select id="f_st" name="status"><option value="">All listed</option>{% for val, lbl in statuses %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select></p>
+
+        <details class="mt-ims-faq"{% if filters.specialization or filters.location or filters.duration or filters.status %} open{% endif %}>
+          <summary>More filters</summary>
+          <section class="mt-ims-filter-grid">
+            <p>
+              <label for="f_spec">Specialization</label>
+              <input id="f_spec" type="text" name="specialization" value="{{ filters.specialization }}" placeholder="Clinical AI, Biostatistics">
+            </p>
+            <p>
+              <label for="f_loc">Location</label>
+              <input id="f_loc" type="text" name="location" value="{{ filters.location }}" placeholder="Nairobi, Remote">
+            </p>
+            <p>
+              <label for="f_dur">Duration</label>
+              <input id="f_dur" type="text" name="duration" value="{{ filters.duration }}" placeholder="3 months">
+            </p>
+            <p>
+              <label for="f_st">Status</label>
+              <select id="f_st" name="status">
+                <option value="">All listed</option>
+                {% for val, lbl in statuses %}
+                  <option value="{{ val }}"{% if filters.status == val %} selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </p>
           </section>
         </details>
-        <menu class="ims-actions" style="margin-top: 0.25rem;">
-          <li><button type="submit" class="btn btn-primary">Search</button></li>
-          <li><a class="btn btn-ghost" href="{% url 'internships:opportunities_list' %}">Reset</a></li>
+
+        <menu class="mt-ims-actions">
+          <li><button type="submit" class="mt-button">Search</button></li>
+          <li><a class="mt-button mt-button--outline" href="{% url 'internships:opportunities_list' %}">Reset</a></li>
         </menu>
       </form>
+    </section>
+  </section>
 
-      <section class="grid-2">
-        {% for opp in opportunities %}
-          <article class="card opp-card">
-            <p class="cluster" style="margin: 0 0 0.5rem;">
-              <span class="badge badge-teal">{{ opp.get_category_display }}</span>
-              <span class="badge badge-outline">{{ opp.get_work_arrangement_display }}</span>
-              {% if opp.is_accepting_applications %}<span class="badge badge-success badge-dot">Open</span>{% else %}<span class="badge badge-danger">{{ opp.get_status_display }}</span>{% endif %}
-            </p>
-            <h2 style="font-size: 1.25rem; font-family: var(--font-sans);"><a href="{{ opp.get_absolute_url }}" style="color: inherit;">{{ opp.title }}</a></h2>
-            <ul class="opp-facts">
-              <li>{{ opp.department.name }}</li><li>{{ opp.location }}</li><li>{{ opp.duration_label }}</li>
-              <li>{{ opp.available_positions }} position{{ opp.available_positions|pluralize }}</li>
-              <li>Closes {{ opp.close_date|default:"on a rolling basis" }}</li>
-              <li>Fee {{ opp.application_fee_currency }} {{ opp.application_fee_amount }}</li>
-            </ul>
-            <p class="text-muted">{{ opp.description|truncatewords:32 }}</p>
-            <menu class="ims-actions">
-              <li><a class="btn btn-navy btn-sm" href="{{ opp.get_absolute_url }}">View details</a></li>
-              {% if opp.is_accepting_applications %}<li><a class="btn btn-primary btn-sm" href="{% url 'internships:opportunity_apply' slug=opp.slug %}">Apply</a></li>{% endif %}
-            </menu>
-            <p class="text-xs text-muted font-mono" style="margin: 0.5rem 0 0;">{{ opp.reference_number }}</p>
-          </article>
-        {% empty %}
-          <section class="empty-state" style="grid-column: 1 / -1;"><h3>No matching opportunities</h3><p>Try clearing a filter to see everything that is open.</p></section>
-        {% endfor %}
-      </section>
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+      {% if opportunities %}
+        <ul class="mt-rows">
+          {% for opp in opportunities %}
+            <li>
+              <section class="mt-stack">
+                <ul class="mt-ims-tags">
+                  <li class="mt-ims-tag mt-ims-tag--info">{{ opp.get_category_display }}</li>
+                  <li class="mt-ims-tag">{{ opp.get_work_arrangement_display }}</li>
+                  {% if opp.is_accepting_applications %}
+                    <li class="mt-ims-tag mt-ims-tag--valid">Open</li>
+                  {% else %}
+                    <li class="mt-ims-tag mt-ims-tag--danger">{{ opp.get_status_display }}</li>
+                  {% endif %}
+                </ul>
+                <h2 class="mt-row-title"><a href="{{ opp.get_absolute_url }}">{{ opp.title }}</a></h2>
+                <p class="mt-muted mt-ims-mono">{{ opp.reference_number }}</p>
+              </section>
+              <section class="mt-stack">
+                <p>{{ opp.description|truncatewords:32 }}</p>
+                <menu class="mt-ims-actions">
+                  <li><a class="mt-button mt-button--small" href="{{ opp.get_absolute_url }}">View details</a></li>
+                  {% if opp.is_accepting_applications %}
+                    <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'internships:opportunity_apply' slug=opp.slug %}">Apply</a></li>
+                  {% endif %}
+                </menu>
+              </section>
+              <ul class="mt-facts">
+                <li>{{ opp.department.name }}</li>
+                <li>{{ opp.location }}</li>
+                <li>{{ opp.duration_label }}</li>
+                <li>{{ opp.available_positions }} position{{ opp.available_positions|pluralize }}</li>
+                <li>Closes {{ opp.close_date|default:"on a rolling basis" }}</li>
+                <li>Fee {{ opp.application_fee_currency }} {{ opp.application_fee_amount }}</li>
+              </ul>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <article class="mt-ims-panel mt-stack">
+          <h2 class="mt-heading">No matching opportunities</h2>
+          <p class="mt-muted">Try clearing a filter to see everything that is open.</p>
+          <a class="mt-button mt-button--outline" href="{% url 'internships:opportunities_list' %}">Reset</a>
+        </article>
+      {% endif %}
     </section>
   </section>
 {% endblock %}

@@ -1,63 +1,63 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/internships-public.css' %}">{% endblock %}
 
 {% block content %}
-  {% include "internships/_subnav.html" %}
+  {% include "internships/_public_subnav.html" %}
 
-  <section class="ims-hero">
-    <section class="container">
-      <p class="ims-hero-kicker">Certificate verification</p>
-      <h1>Verify an internship certificate</h1>
-      <p class="ims-hero-lead">Enter a Certificate Identification Number or scan the QR code printed on any official A4 landscape certificate.</p>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-ims-kicker">Certificate verification</p>
+      <h1 class="mt-title">Verify an internship certificate</h1>
+      <p class="mt-lead">Enter a Certificate Identification Number or scan the QR code printed on any official A4 landscape certificate.</p>
     </section>
   </section>
 
-  <section class="ims-section">
-    <section class="container">
-      <article class="ims-card" style="max-width: 720px; margin: 0 auto 1.5rem;">
-        <form method="get" action="{% url 'internships:verify_certificate' %}" class="ims-form">
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose">
+      <article class="mt-ims-panel mt-ims-narrow mt-stack">
+        <form method="get" action="{% url 'internships:verify_certificate' %}" class="mt-ims-form mt-stack">
           <p>
             <label for="id_verify_num">Certificate ID</label>
             <input id="id_verify_num" type="text" name="certificate_number" value="{{ queried_number }}" placeholder="e.g. MHT-CERT-2026-A1B2C3" required>
           </p>
-          <button type="submit" class="ims-btn ims-btn-primary">Verify</button>
+          <button type="submit" class="mt-button">Verify</button>
         </form>
       </article>
 
       {% if queried_number %}
         {% if certificate %}
-          <article class="ims-card {% if certificate.status == 'valid' %}ims-cert-verified{% elif certificate.status == 'revoked' %}ims-cert-revoked{% endif %}" style="max-width: 780px; margin: 0 auto;">
-            <p style="margin: 0 0 0.5rem;">
-              {% if certificate.status == 'valid' %}
-                <span class="ims-badge ims-badge-green">AUTHENTIC &amp; VALID CERTIFICATE</span>
-              {% elif certificate.status == 'revoked' %}
-                <span class="ims-badge ims-badge-red">REVOKED CERTIFICATE</span>
-              {% else %}
-                <span class="ims-badge ims-badge-amber">SUPERSEDED BY REISSUED VERSION</span>
-              {% endif %}
-              <span class="ims-badge ims-badge-navy">{{ certificate.certificate_number }} (Version {{ certificate.version_number }})</span>
-            </p>
-            <h2>{{ certificate.get_certificate_type_display }}</h2>
-            <dl>
-              <dt><strong>Recipient Full Name</strong></dt><dd>{{ certificate.recipient_full_name }}</dd>
-              <dt><strong>Internship / Project Title</strong></dt><dd>{{ certificate.internship_or_project_title }}</dd>
-              <dt><strong>Department</strong></dt><dd>{{ certificate.department_name }}</dd>
-              <dt><strong>Issuing Organization</strong></dt><dd>{{ certificate.template.organization_name }}</dd>
-              <dt><strong>Completion Period</strong></dt><dd>{{ certificate.start_date }} to {{ certificate.completion_date }}</dd>
-              <dt><strong>Issued Date</strong></dt><dd>{{ certificate.issued_at|date:"d F Y" }}</dd>
-              <dt><strong>Authorized Signatories</strong></dt><dd>{{ certificate.supervisor_name }} ({{ certificate.supervisor_title }}) &amp; {{ certificate.director_name }} ({{ certificate.director_title }})</dd>
+          <article class="mt-ims-panel mt-ims-narrow mt-stack {% if certificate.status == 'valid' %}mt-ims-cert--valid{% elif certificate.status == 'revoked' %}mt-ims-cert--revoked{% else %}mt-ims-cert--superseded{% endif %}">
+            <aside class="mt-notice {% if certificate.status == 'valid' %}mt-ims-notice--valid{% elif certificate.status == 'revoked' %}mt-ims-notice--danger{% else %}mt-ims-notice--warn{% endif %}">
+              <p>
+                <strong>{% if certificate.status == 'valid' %}AUTHENTIC &amp; VALID CERTIFICATE{% elif certificate.status == 'revoked' %}REVOKED CERTIFICATE{% else %}SUPERSEDED BY REISSUED VERSION{% endif %}</strong>
+                &middot;
+                <span class="mt-ims-mono">{{ certificate.certificate_number }} (Version {{ certificate.version_number }})</span>
+              </p>
+            </aside>
+            <h2 class="mt-heading">{{ certificate.get_certificate_type_display }}</h2>
+            <dl class="mt-ims-dl">
+              <dt>Recipient Full Name</dt><dd>{{ certificate.recipient_full_name }}</dd>
+              <dt>Internship / Project Title</dt><dd>{{ certificate.internship_or_project_title }}</dd>
+              <dt>Department</dt><dd>{{ certificate.department_name }}</dd>
+              <dt>Issuing Organization</dt><dd>{{ certificate.template.organization_name }}</dd>
+              <dt>Completion Period</dt><dd>{{ certificate.start_date }} to {{ certificate.completion_date }}</dd>
+              <dt>Issued Date</dt><dd>{{ certificate.issued_at|date:"d F Y" }}</dd>
+              <dt>Authorized Signatories</dt><dd>{{ certificate.supervisor_name }} ({{ certificate.supervisor_title }}) &amp; {{ certificate.director_name }} ({{ certificate.director_title }})</dd>
               {% if certificate.pdf_sha256 %}
-                <dt><strong>Document SHA-256 Digest</strong></dt><dd><code>{{ certificate.pdf_sha256 }}</code></dd>
+                <dt>Document SHA-256 Digest</dt><dd><code class="mt-ims-mono">{{ certificate.pdf_sha256 }}</code></dd>
               {% endif %}
             </dl>
             {% if certificate.status == 'revoked' %}
-              <aside class="callout callout-danger" style="margin-top: 1rem;">
-                <strong>Revocation Notice ({{ certificate.revoked_at|date:"d F Y" }}):</strong> {{ certificate.revocation_reason }}
+              <aside class="mt-notice mt-ims-notice--danger">
+                <p><strong>Revocation Notice ({{ certificate.revoked_at|date:"d F Y" }}):</strong> {{ certificate.revocation_reason }}</p>
               </aside>
             {% endif %}
           </article>
         {% else %}
-          <article class="ims-card ims-cert-revoked" style="max-width: 720px; margin: 0 auto;">
-            <h2>Certificate Not Found</h2>
+          <article class="mt-notice mt-ims-notice--danger mt-ims-narrow mt-stack">
+            <h2 class="mt-row-title">Certificate Not Found</h2>
             <p>No official certificate matching <strong>{{ queried_number }}</strong> exists in the Multition Health Tech registry. Please verify the ID carefully.</p>
           </article>
         {% endif %}

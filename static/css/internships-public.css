@@ -1,0 +1,609 @@
+/* ==========================================================================
+   Public internship pages on the Multition public frame (base_site.html /
+   base_division.html). Loaded after static/css/public.css via page_css.
+
+   Rules:
+   - Every new class starts with .mt-ims- to avoid clashing with public.css
+     or legacy portal ims-* classes.
+   - Division colour comes only from --division, --division-tint,
+     --division-deep and --division-on.
+   - Nearly square corners, 1px lines, no shadows, PT Sans type.
+   ========================================================================== */
+
+/* Body and prose links follow the division colour on light and tint bands. */
+:where(.mt-section, .mt-section--tint) a:not(.mt-button) {
+  color: var(--division);
+}
+
+:where(.mt-section--division, .mt-section--deep, .mt-section--navy) a:not(.mt-button) {
+  color: inherit;
+}
+
+.mt-row-title a {
+  color: var(--mt-heading);
+}
+
+.mt-row-title a:hover {
+  color: var(--division);
+}
+
+/* Secondary internship navigation strip at the top of <main> ---------------- */
+.mt-ims-subnav {
+  border-bottom: 1px solid var(--mt-line);
+  background: var(--mt-white);
+}
+
+.mt-ims-subnav__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-ims-subnav__list a,
+.mt-ims-subnav__form button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--mt-text);
+  text-decoration: none;
+}
+
+.mt-ims-subnav__list a {
+  border-bottom: 2px solid transparent;
+}
+
+.mt-ims-subnav__form {
+  margin: 0;
+}
+
+.mt-ims-subnav__form button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mt-ims-subnav__list a:hover,
+.mt-ims-subnav__form button:hover {
+  color: var(--division);
+  text-decoration: underline;
+}
+
+.mt-ims-subnav__list a[aria-current="page"] {
+  border-bottom: 2px solid var(--division);
+  font-weight: 700;
+  color: var(--division);
+}
+
+.mt-ims-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--mt-radius);
+  background: var(--division);
+  color: var(--division-on);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Kickers, breadcrumbs and hero polish ------------------------------------ */
+.mt-hero .mt-title {
+  max-width: 51.25rem;
+}
+
+.mt-ims-kicker {
+  color: var(--division);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.mt-ims-kicker a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+
+.mt-ims-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  list-style: none;
+  padding: 0;
+  font-size: 0.9375rem;
+  color: var(--mt-muted);
+}
+
+.mt-ims-breadcrumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.mt-ims-breadcrumbs li + li::before {
+  content: "/";
+  color: var(--mt-muted);
+}
+
+.mt-ims-breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--division);
+}
+
+/* Action rows and buttons ------------------------------------------------- */
+.mt-ims-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-ims-actions li {
+  max-width: 100%;
+}
+
+.mt-ims-actions .mt-button {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.mt-ims-button-full,
+.mt-stack > .mt-ims-button-full {
+  width: 100%;
+  align-self: stretch;
+}
+
+/* Flat status, track and skill tags --------------------------------------- */
+.mt-ims-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-ims-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+  color: var(--mt-heading);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mt-ims-tag--valid {
+  border-color: #B7E1CD;
+  background: #E6F5EE;
+  color: #0B5A40;
+}
+
+.mt-ims-tag--warn {
+  border-color: #F1D49C;
+  background: #FDF3E1;
+  color: #6E4204;
+}
+
+.mt-ims-tag--danger {
+  border-color: #F2BFB9;
+  background: #FDECEA;
+  color: #8A1C12;
+}
+
+.mt-ims-tag--info {
+  border-color: #BBD9EE;
+  background: #E7F2FA;
+  color: #0F4A70;
+}
+
+/* Status modifiers on .mt-notice ------------------------------------------ */
+.mt-ims-notice--valid {
+  border-color: #B7E1CD;
+  border-left-color: #0B5A40;
+  background: #E6F5EE;
+  color: #0B5A40;
+}
+
+.mt-ims-notice--warn {
+  border-color: #F1D49C;
+  border-left-color: #6E4204;
+  background: #FDF3E1;
+  color: #6E4204;
+}
+
+.mt-ims-notice--danger {
+  border-color: #F2BFB9;
+  border-left-color: #8A1C12;
+  background: #FDECEA;
+  color: #8A1C12;
+}
+
+.mt-ims-notice--valid strong,
+.mt-ims-notice--warn strong,
+.mt-ims-notice--danger strong,
+.mt-ims-notice--valid h2,
+.mt-ims-notice--warn h2,
+.mt-ims-notice--danger h2 {
+  color: inherit;
+}
+
+/* Accessible form controls and filter grid -------------------------------- */
+.mt-ims-form label {
+  display: block;
+  font-weight: 700;
+  color: var(--mt-heading);
+  margin-bottom: 0.35rem;
+}
+
+.mt-ims-form :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  font: inherit;
+  color: var(--mt-heading);
+  background: var(--mt-white);
+}
+
+.mt-ims-form input::placeholder {
+  color: var(--mt-muted);
+  opacity: 1;
+}
+
+.mt-ims-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.mt-ims-filter-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .mt-ims-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .mt-ims-filter-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Ruled disclosures (FAQs and More filters) ------------------------------- */
+.mt-ims-faq {
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-ims-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding-block: 0.5rem;
+  font-weight: 700;
+  color: var(--mt-heading);
+  cursor: pointer;
+  list-style: none;
+}
+
+.mt-ims-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.mt-ims-faq summary::after {
+  content: "+";
+  flex-shrink: 0;
+  color: var(--division);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.mt-ims-faq[open] summary::after {
+  content: "-";
+}
+
+.mt-ims-faq summary:hover {
+  color: var(--division);
+}
+
+.mt-ims-faq[open] {
+  padding-bottom: 1rem;
+}
+
+.mt-ims-faq > :not(summary) {
+  margin-top: 0.5rem;
+}
+
+/* Opportunity rows, detail grid, panels and definition lists -------------- */
+.mt-rows > li > * {
+  min-width: 0;
+}
+
+.mt-rows > li > .mt-stack {
+  gap: 0.65rem;
+}
+
+.mt-records .mt-ims-tags + .mt-row-title a {
+  margin-top: 0;
+}
+
+.mt-prose {
+  overflow-wrap: break-word;
+}
+
+.mt-prose h3 {
+  margin-top: 1.75rem;
+  font-size: 1.25rem;
+}
+
+.mt-ims-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.mt-ims-detail-grid > * {
+  min-width: 0;
+}
+
+.mt-ims-detail-grid .mt-notice,
+.mt-ims-panel .mt-notice {
+  max-width: none;
+}
+
+@media (min-width: 960px) {
+  .mt-ims-detail-grid {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+.mt-ims-panel {
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  padding: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  background: var(--mt-white);
+  min-width: 0;
+}
+
+.mt-ims-panel h3 {
+  font-size: 1.25rem;
+  margin-top: 0.5rem;
+}
+
+.mt-ims-narrow {
+  max-width: 48rem;
+  width: 100%;
+}
+
+.mt-ims-narrow p {
+  overflow-wrap: break-word;
+}
+
+.mt-ims-cert--valid {
+  border-color: #B7E1CD;
+  border-top: 4px solid #0B5A40;
+}
+
+.mt-ims-cert--revoked {
+  border-color: #F2BFB9;
+  border-top: 4px solid #8A1C12;
+}
+
+.mt-ims-cert--superseded {
+  border-color: #F1D49C;
+  border-top: 4px solid #6E4204;
+}
+
+.mt-ims-dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0;
+}
+
+.mt-ims-dl dt {
+  font-weight: 700;
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+  margin-top: 0.75rem;
+}
+
+.mt-ims-dl dt:first-child {
+  margin-top: 0;
+}
+
+.mt-ims-dl dd {
+  min-width: 0;
+  color: var(--mt-heading);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mt-ims-dl code,
+.mt-ims-mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (min-width: 640px) {
+  .mt-ims-narrow .mt-ims-dl {
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+    gap: 0.65rem 1.5rem;
+    align-items: baseline;
+  }
+
+  .mt-ims-narrow .mt-ims-dl dt {
+    margin-top: 0;
+  }
+}
+
+/* Public intern directory and profile pages ------------------------------- */
+.mt-ims-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-ims-people > li {
+  min-width: 0;
+}
+
+.mt-ims-people a {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  height: 100%;
+  min-height: 44px;
+  padding: 0.875rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+  color: var(--mt-heading);
+  text-decoration: none;
+}
+
+.mt-ims-people a:hover {
+  border-color: var(--division);
+  text-decoration: none;
+}
+
+.mt-ims-people a:hover strong {
+  color: var(--division);
+  text-decoration: underline;
+}
+
+.mt-ims-people__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.mt-ims-people__meta small {
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+}
+
+.mt-ims-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  font-size: 1.0625rem;
+}
+
+.mt-ims-photo {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid var(--mt-white);
+  font-size: 2.25rem;
+}
+
+.mt-ims-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--division);
+  color: var(--division-on);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+@media (max-width: 599px) {
+  .mt-ims-photo {
+    width: 96px;
+    height: 96px;
+    font-size: 1.875rem;
+  }
+}
+
+.mt-ims-person-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(1.25rem, 0.75rem + 2vw, 2rem);
+}
+
+.mt-ims-person-head > .mt-stack {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.mt-ims-person-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-ims-works {
+  padding: 0;
+  list-style: none;
+}
+
+.mt-ims-works > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-ims-works > li:first-child {
+  padding-top: 0;
+}
+
+.mt-ims-works > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.mt-ims-works a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+@media print {
+  .mt-ims-subnav {
+    display: none;
+  }
+}

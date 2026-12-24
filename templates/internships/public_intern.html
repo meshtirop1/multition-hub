@@ -1,61 +1,70 @@
-{% extends "base_public.html" %}
-{% block og_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}
-{% block content %}
-  {% include "internships/_subnav.html" %}
+{% extends "base_site.html" %}
+{% load static %}
 
-  <header class="ims-hero">
-    <section class="container person-head">
+{% block og_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/internships-public.css' %}">{% endblock %}
+
+{% block content %}
+  {% include "internships/_public_subnav.html" %}
+
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-ims-person-head">
       {% if person.profile_photo %}
-        <img class="person-photo" src="{% url 'internships:public_intern_photo' profile.public_slug %}" alt="{{ person.full_name }}" width="140" height="140">
+        <img class="mt-ims-photo" src="{% url 'internships:public_intern_photo' profile.public_slug %}" alt="{{ person.full_name }}" width="120" height="120">
       {% else %}
-        <span class="person-photo person-initials" aria-hidden="true">{{ initials }}</span>
+        <span class="mt-ims-photo mt-ims-initials" aria-hidden="true">{{ initials }}</span>
       {% endif %}
-      <section>
-        <p class="ims-hero-kicker"><a href="{% url 'internships:interns' %}">Multition interns</a></p>
-        <h1>{{ person.full_name }}</h1>
-        <p class="ims-hero-lead">
-          {% if enrollments %}{{ enrollments.0.title }}, {{ enrollments.0.department.name }}{% endif %}{% if profile.institution %}. {{ profile.institution }}{% endif %}{% if profile.course_specialization %}, {{ profile.course_specialization }}{% endif %}
+      <section class="mt-stack">
+        <p class="mt-ims-kicker"><a href="{% url 'internships:interns' %}">Multition interns</a></p>
+        <h1 class="mt-title">{{ person.full_name }}</h1>
+        <p class="mt-lead">
+          {% if enrollments %}{{ enrollments.0.title }}, {{ enrollments.0.department.name }}{% endif %}{% if profile.institution %}{% if enrollments %}. {% endif %}{{ profile.institution }}{% endif %}{% if profile.course_specialization %}{% if enrollments or profile.institution %}, {% endif %}{{ profile.course_specialization }}{% endif %}
         </p>
         {% if profile.portfolio_url or profile.github_url or profile.linkedin_url %}
-          <p class="person-ids">
-            {% if profile.portfolio_url %}<a href="{{ profile.portfolio_url }}" rel="me noopener" target="_blank">Portfolio</a>{% endif %}
-            {% if profile.github_url %}<a href="{{ profile.github_url }}" rel="me noopener" target="_blank">GitHub</a>{% endif %}
-            {% if profile.linkedin_url %}<a href="{{ profile.linkedin_url }}" rel="me noopener" target="_blank">LinkedIn</a>{% endif %}
-          </p>
+          <ul class="mt-ims-person-links">
+            {% if profile.portfolio_url %}<li><a class="mt-text-link" href="{{ profile.portfolio_url }}" rel="me noopener" target="_blank">Portfolio</a></li>{% endif %}
+            {% if profile.github_url %}<li><a class="mt-text-link" href="{{ profile.github_url }}" rel="me noopener" target="_blank">GitHub</a></li>{% endif %}
+            {% if profile.linkedin_url %}<li><a class="mt-text-link" href="{{ profile.linkedin_url }}" rel="me noopener" target="_blank">LinkedIn</a></li>{% endif %}
+          </ul>
         {% endif %}
       </section>
     </section>
-  </header>
+  </section>
 
-  <section class="ims-section">
-    <section class="container ims-split-wide">
-      <article class="ims-card">
-        <h2>About</h2>
-        {% if profile.bio %}<p>{{ profile.bio|linebreaksbr }}</p>{% else %}<p class="text-muted">No bio yet.</p>{% endif %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-columns">
+      <article class="mt-ims-panel mt-stack">
+        <h2 class="mt-heading">About</h2>
+        {% if profile.bio %}<p>{{ profile.bio|linebreaksbr }}</p>{% else %}<p class="mt-muted">No bio yet.</p>{% endif %}
         {% if skills %}
           <h3>Skills</h3>
-          <p>{% for skill in skills %}<span class="ims-badge ims-badge-teal">{{ skill }}</span> {% endfor %}</p>
+          <ul class="mt-ims-tags">
+            {% for skill in skills %}<li class="mt-ims-tag">{{ skill }}</li>{% endfor %}
+          </ul>
         {% endif %}
         {% if profile.professional_interests %}
           <h3>Interests</h3>
           <p>{{ profile.professional_interests|linebreaksbr }}</p>
         {% endif %}
       </article>
-      <aside class="ims-card">
-        <h2>Internship</h2>
-        <ul class="person-works">
+      <aside class="mt-ims-panel mt-stack">
+        <h2 class="mt-heading">Internship</h2>
+        <ul class="mt-ims-works">
           {% for e in enrollments %}
             <li>
               <strong>{{ e.title }}</strong>
-              <span class="text-sm text-muted">{{ e.department.name }}, from {{ e.start_date|date:"M Y" }}{% if e.status == 'completed' or e.status == 'alumni' %} (completed){% endif %}</span>
+              <span class="mt-muted">{{ e.department.name }}, from {{ e.start_date|date:"M Y" }}{% if e.status == 'completed' or e.status == 'alumni' %} (completed){% endif %}</span>
             </li>
           {% endfor %}
         </ul>
         {% if certificates %}
           <h3>Verified certificates</h3>
-          <ul class="person-works">
+          <ul class="mt-ims-works">
             {% for c in certificates %}
-              <li><a href="{{ c.get_verification_url }}">{{ c.internship_or_project_title }}</a> <span class="text-sm text-muted">{{ c.completion_date|date:"M Y" }}, {{ c.certificate_number }}</span></li>
+              <li>
+                <a href="{{ c.get_verification_url }}">{{ c.internship_or_project_title }}</a>
+                <span class="mt-muted">{{ c.completion_date|date:"M Y" }}, <span class="mt-ims-mono">{{ c.certificate_number }}</span></span>
+              </li>
             {% endfor %}
           </ul>
         {% endif %}
