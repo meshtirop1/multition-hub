@@ -2,7 +2,7 @@ from django.urls import path
 
 from accounts import verification_views
 
-from publishing import oai, orcid_views, portal_views, profiles, public_views
+from publishing import certificate_views, oai, orcid_views, portal_views, profiles, public_views
 
 app_name = 'publishing'
 
@@ -74,7 +74,24 @@ urlpatterns = [
         name='download_manuscript_version',
     ),
     path('portal/reviewer/', portal_views.reviewer_dashboard_view, name='reviewer_dashboard'),
+    path('portal/reviewer/certificates/', certificate_views.my_certificates_view, name='my_certificates'),
     path('portal/reviewer/<uuid:review_id>/', portal_views.reviewer_evaluate_view, name='reviewer_evaluate'),
+    # Certificates for reviewers
+    path('verify/', certificate_views.verify_certificate_view, name='verify_certificate'),
+    path(
+        'verify/<str:certificate_number>/',
+        certificate_views.verify_certificate_detail_view,
+        name='verify_certificate_detail',
+    ),
+    path('portal/certificates/', certificate_views.issue_certificates_view, name='issue_certificates'),
+    path('portal/certificates/<uuid:certificate_id>/', certificate_views.certificate_manage_view, name='certificate_manage'),
+    path('portal/certificates/<uuid:certificate_id>.pdf', certificate_views.certificate_pdf_view, name='certificate_pdf'),
+    path('portal/certificates/lists/<uuid:batch_id>/', certificate_views.certificate_batch_view, name='certificate_batch'),
+    path(
+        'portal/certificates/lists/<uuid:batch_id>/certificates.zip',
+        certificate_views.certificate_batch_zip_view,
+        name='certificate_batch_zip',
+    ),
     path('portal/editorial/', portal_views.editorial_desk_view, name='editorial_desk'),
     path('portal/editorial/<str:manuscript_number>/', portal_views.editorial_manage_view, name='editorial_manage'),
     path('portal/production/', portal_views.production_studio_view, name='production_studio'),

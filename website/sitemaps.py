@@ -92,6 +92,7 @@ class PortalLandingSitemap(Sitemap):
         ('publishing:author_guidelines', 0.7, 'monthly'),
         ('publishing:publication_ethics', 0.6, 'monthly'),
         ('publishing:author_templates', 0.6, 'monthly'),
+        ('publishing:verify_certificate', 0.4, 'monthly'),
         ('internships:home', 0.9, 'weekly'),
         ('internships:opportunities_list', 0.85, 'daily'),
         ('internships:verify_certificate', 0.5, 'monthly'),

@@ -1,0 +1,41 @@
+{% extends "publishing/base_portal.html" %}
+{% load static %}
+{% block title %}My certificates | Multition Publishing{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}">{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <p class="app-kicker">Peer reviews</p>
+    <h1>My certificates</h1>
+    <p class="app-lead">Journals thank their reviewers once a year. A certificate never says which papers you reviewed.</p>
+  </header>
+  <section class="app-page cert-page">
+    <section class="app-panel">
+      {% if page_obj.object_list %}
+        <ul class="cert-list">
+          {% for certificate in page_obj %}
+            <li class="cert-row">
+              <span class="cert-who"><strong>{{ certificate.journal_title }}</strong><span class="cert-detail">{{ certificate.year }}, at least {{ certificate.review_count }} review{{ certificate.review_count|pluralize }}</span></span>
+              <span class="cert-state cert-state--{% if certificate.status == 'valid' %}good{% else %}bad{% endif %}">{{ certificate.get_status_display }}</span>
+              {% if certificate.revocation_reason %}<span class="cert-detail cert-warning">{{ certificate.revocation_reason }}</span>{% endif %}
+              <span class="cert-files">
+                {% if certificate.can_be_printed %}<a class="cert-link" href="{% url 'publishing:certificate_pdf' certificate.pk %}" aria-label="PDF of {{ certificate.journal_title }}, {{ certificate.year }}">PDF</a>{% endif %}
+                <a class="cert-link" href="{{ certificate.get_check_url }}">{{ certificate.certificate_number }}</a>
+              </span>
+            </li>
+          {% endfor %}
+        </ul>
+        {% include "publishing/_pagination.html" %}
+      {% else %}
+        <p>You have no certificate yet. The editor-in-chief of a journal issues them when the year is over.</p>
+      {% endif %}
+    </section>
+    <section class="app-panel">
+      <h2>Your name</h2>
+      <form method="post" class="app-form">
+        {% csrf_token %}
+        <p class="cert-tick"><label>{{ form.named_on_certificates }} {{ form.named_on_certificates.label }}</label><small>Everybody who has the number of a certificate can open that page. Without your name it still says that the certificate is valid. The PDF always has your name.</small></p>
+        <p><button type="submit" class="app-btn">Save</button></p>
+      </form>
+    </section>
+  </section>
+{% endblock %}

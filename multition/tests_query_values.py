@@ -71,6 +71,8 @@ class FormsOfStaffTests(TestCase):
             ('internships:opportunities_list', 'department'), ('internships:recruitment_dashboard', 'opportunity'),
             ('internships:admin_dashboard', 'department'), ('publishing:publications_repository', 'year'),
             ('research_public:papers_list', 'year'), ('research:lineage_visuals', 'study'), ('workspace:directory', 'department'),
+            ('internships:bulk_certificates', 'program'), ('publishing:issue_certificates', 'journal'),
+            ('publishing:verify_certificate', 'journal'),
         )
         for page, name in lists:
             for text in ('abc', '9' * 40, '\u00b2', '0000'):

@@ -16,15 +16,17 @@
       <li><a href="{% url 'publishing:author_dashboard' %}" {% if un == 'author_dashboard' %}class="is-active" aria-current="page"{% endif %}>Manuscripts</a></li>
       <li><a href="{% url 'publishing:submit_manuscript' %}" {% if un == 'submit_manuscript' %}class="is-active" aria-current="page"{% endif %}>New submission</a></li>
       <li><a href="{% url 'publishing:reviewer_dashboard' %}" {% if 'reviewer' in un or 'review_' in un %}class="is-active" aria-current="page"{% endif %}>Peer reviews</a></li>
+      {% if is_pub_reviewer %}<li><a href="{% url 'publishing:my_certificates' %}" {% if un == 'my_certificates' %}class="is-active" aria-current="page"{% endif %}>My certificates</a></li>{% endif %}
     </menu>
   </nav>
-  {% if is_pub_editor or is_pub_publisher or is_pub_admin %}
+  {% if is_pub_editor or is_pub_publisher or is_pub_admin or issues_certificates %}
   <nav class="app-nav" aria-label="Journal operations">
     <p class="app-nav-label">Journal operations</p>
     <menu>
       {% if is_pub_editor %}<li><a href="{% url 'publishing:editorial_desk' %}" {% if 'editorial' in un or 'editor_' in un %}class="is-active" aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
       {% if is_pub_publisher %}<li><a href="{% url 'publishing:production_studio' %}" {% if 'production' in un %}class="is-active" aria-current="page"{% endif %}>Production</a></li>{% endif %}
       {% if is_pub_admin %}<li><a href="{% url 'publishing:admin_dashboard' %}" {% if 'admin' in un %}class="is-active" aria-current="page"{% endif %}>Administration</a></li>{% endif %}
+      {% if issues_certificates %}<li><a href="{% url 'publishing:issue_certificates' %}" {% if un == 'issue_certificates' or 'certificate_' in un and un != 'certificate_pdf' %}class="is-active" aria-current="page"{% endif %}>Reviewer certificates</a></li>{% endif %}
     </menu>
   </nav>
   {% endif %}
