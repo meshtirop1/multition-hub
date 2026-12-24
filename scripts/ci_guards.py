@@ -6,6 +6,7 @@ Checks enforced on every pull request and push:
   2. Zero em or en dashes (U+2014, U+2013 or their HTML entities) across repository code, templates, and docs.
   3. Public API documentation (/api/v1/docs/) remains hidden by default in settings and Nginx configs.
   4. Model files are never read with pickle or its relatives, and model_runtime/ uses nothing from the website.
+  5. Tools from other people in the workflows, and base images, are named by fingerprint, so nobody can swap them.
 """
 
 from __future__ import annotations
@@ -135,12 +136,34 @@ def _imported_packages(tree: ast.AST) -> set[str]:
     return names
 
 
+PINNED_TOOL = re.compile(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40}$')
+PINNED_IMAGE = re.compile(r'@sha256:[0-9a-f]{64}$')
+
+
+def check_build_tools_are_pinned(root: Path = ROOT) -> list[str]:
+    errors: list[str] = []
+    for path in sorted((root / '.github' / 'workflows').glob('*.y*ml')):
+        for tool in re.findall(r'^\s*(?:-\s+)?uses:\s*[\'"]?([^\s\'"#]+)', path.read_text(encoding='utf-8'), re.MULTILINE):
+            if not tool.startswith('./') and not PINNED_TOOL.match(tool):
+                errors.append(f'{path.name} uses {tool}. Name it by the 40 characters of its commit, with the version as a comment.')
+    for path in sorted(root.rglob('Dockerfile*')):
+        if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
+            continue
+        stages: set[str] = set()
+        for image, stage in re.findall(r'^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?', path.read_text(encoding='utf-8'), re.MULTILINE | re.IGNORECASE):
+            if image not in stages and not PINNED_IMAGE.search(image):
+                errors.append(f'{path.relative_to(root)} starts from {image}. Add the sha256 of the image.')
+            stages.add(stage)
+    return errors
+
+
 def run_all_guards() -> tuple[bool, list[str]]:
     all_errors: list[str] = []
     all_errors.extend(check_public_templates_zero_div())
     all_errors.extend(check_zero_em_dashes())
     all_errors.extend(check_api_docs_hidden())
     all_errors.extend(check_model_files_are_only_data())
+    all_errors.extend(check_build_tools_are_pinned())
     return (len(all_errors) == 0), all_errors
 
 

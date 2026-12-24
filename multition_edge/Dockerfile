@@ -2,7 +2,7 @@
 # Turnkey Offline Hospital On-Premise & OEM Medical Hardware Edge Appliance
 # Zero outbound PHI, non-root execution, fail-closed cryptographic license verification.
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
