@@ -190,7 +190,7 @@ def journals(request, division):          # the view named in register_module(vi
 
 ### Add a module list page
 
-`render_module_list` in `divisions/listing.py` does what every list page needs: 20 records a page, the title, one search address for each page, the list for search engines, and a plain message when the last record has just gone.
+`render_module_list` in `divisions/listing.py` does what every list page needs: 20 records a page, the title, one search address for each page (any other address of the list is not indexed), the list for search engines, and a plain message when the last record has just gone.
 
 ```python
 def journals(request, division):

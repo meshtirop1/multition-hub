@@ -55,10 +55,11 @@ def render_module_list(
         breadcrumbs=[(division.name, division.get_absolute_url()), (module.label, address)],
         schemas=schemas,
     )
-    # Each page of a long list is a page of its own for search engines. Other parameters change nothing here.
+    # Each page of a long list is a page of its own for search engines, at one address. A page number that does
+    # not exist, "?page=1" and other parameters show the same records again, so they are not indexed.
     if not page:
         robots = 'noindex, follow'
-    elif set(request.GET) <= {'page'}:
+    elif request.GET.urlencode() == (f'page={page.number}' if page.number > 1 else ''):
         robots = INDEXABLE
     else:
         robots = ''

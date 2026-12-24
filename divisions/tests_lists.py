@@ -280,7 +280,10 @@ class PagingTests(ListPageTestCase):
             ('utm_source=x', 'http://testserver/health/news/'),
         ):
             self.assertEqual(self.canonical(self.client.get(f'/health/news/?{query}')), address)
-        self.assertEqual(self.client.get('/health/news/?utm_source=x')['X-Robots-Tag'], 'noindex, follow')
+        for query in ('utm_source=x', 'page=1', 'page=999', 'page=abc', 'page=02', 'page=', 'page=2&page=3', 'page=2&x=1'):
+            response = self.client.get(f'/health/news/?{query}')
+            self.assertEqual(response['X-Robots-Tag'], 'noindex, follow', query)
+            self.assertContains(response, '<meta name="robots" content="noindex, follow"')
 
     def test_sitemap_lists_visible_modules_only(self):
         agriculture = Division.objects.get(slug='agriculture')
