@@ -194,6 +194,8 @@ OLD_PAGE_PATTERNS = {
     'internships/opportunities/<slug:slug>/': 'opportunity',
     'internships/interns/<slug:slug>/': 'intern',
     'internships/verify/<str:certificate_number>/': 'certificate',
+    # Newer than the divisions, but printed on certificates, so it must keep working as well.
+    'publishing/verify/<str:certificate_number>/': 'certificate',
 }
 # Not pages to keep: private links with a token, and photos that exist only after an upload.
 NOT_PUBLIC_PAGES = {
