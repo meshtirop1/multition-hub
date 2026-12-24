@@ -2,7 +2,7 @@
 
 People label the images or texts of a client, and the numbers show how good the labels are. The code is in `annotation/`. Quotes, contract, files, deliveries and invoices stay in `services/`, see [SERVICES.md](SERVICES.md).
 
-This describes the rules and the steps. The pages for annotators and checkers are built. The pages for managers and clients, the export and the demo data are not built yet.
+This describes the rules, the steps, the pages and the export. The demo data is not built yet.
 
 ## The way of an item
 
@@ -14,6 +14,7 @@ This describes the rules and the steps. The pages for annotators and checkers ar
 6. An annotator passes the test and then gets one item after the other. The server chooses them.
 7. Two people label an item, or one, as agreed with the client. If they agree it is done. If not, or if somebody asked, a checker decides.
 8. When the last item is done the batch closes and its agreement is calculated.
+9. A coordinator or manager makes a file of the results and delivers it with a milestone. The client downloads it and accepts the delivery.
 
 | Division | What somebody confirms by name |
 | --- | --- |
@@ -41,6 +42,14 @@ A batch does not open without this, and adding items takes the confirmation back
 - Interns label only in projects that are open to interns, only while their placement is running, and never where the client project holds personal data. A checker looks at each of their labels.
 - When the client project ends, all roles in it end. The rules also close it at that moment.
 
+**The clinician.** The division manager chooses the clinician for each project by hand, ticks a sentence that says they checked the licence, and writes their full name. We keep the sentence, the name, the account and the time in `ClinicianConfirmation`. The system cannot check a licence, so the person who confirms is responsible, and the page says so. The role alone decides nothing with health data: without a confirmation for that very project the rules refuse, wherever the role was granted.
+
+## Stop, and close early
+
+**Stop** holds a whole project. Nobody labels, decides or gets a picture, and no batch opens, until a coordinator or manager lets the work go on. Everything that was saved stays. Only staff read the reason. The client sees that the work is paused.
+
+**Close early** ends one open batch. Every item without a final answer is taken out for good, our copy of it is deleted, and whoever was working on one gets the same words as for any item that ended, hidden check or not.
+
 ## What stays secret
 
 An annotator never learns the client, the farm, the other answer, or which items are hidden checks.
@@ -61,16 +70,21 @@ What we cannot prevent: people who sit together and compare pictures. The time a
 | --- | --- |
 | `/workspace/labelling/` | Annotators with a workspace account: my work, the screen, the label guide, the own numbers |
 | `/internships/portal/labelling/` | The same views for accounts of the internship portal, with the session of that portal. Nothing for checkers, managers or clients is served there |
-| `/workspace/checking/` | Checkers and clinicians: what waits, in the order it came, both answers without names, the annotators |
+| `/workspace/checking/` | Checkers and clinicians: what waits, in the order it came, both answers without names, the annotators, and the known answers of a batch that is being prepared |
+| `/workspace/annotation/` | Coordinators and division managers: projects, guide, team, batches, items, quality, results |
+| `/partner-portal/services/labels/<id>/` | The client: the guide to agree to or send back, the progress and the results |
 
 - A picture or text comes only from its own view, and only to the person who holds the item at that moment. It is sent with `private, no-store` and `nosniff`, without a file name. A text is sent as `text/plain` and put on the page as plain characters.
 - These pages have a stricter content security policy than the rest of the site: scripts, pictures and connections only from our own address, no inline script, no `data:` and no `blob:`. It is in `annotation/pages.py`.
 - `annotation.tests_pages` compares every response for an ordinary item with the one for a hidden check. A change that makes them differ fails there.
 - The pages show numbers and never amounts of money.
+- The client sees counts of finished items and nothing about people, scores, agreement or checks. Items with a known answer are finished from the start, so their share is spread evenly over the progress. Otherwise the first count would tell how many there are.
+- The pages of a project in `services/` link here through `services/links.py`, so `services` does not import this app.
+- A new address needs a line in `annotation.tests_desk.AddressTests` or `annotation.tests_pages`. A test fails when it is missing.
 
 **Drawing.** Mouse, pen and finger draw, move and resize. "Move the picture" scrolls a picture that was made larger. Without drawing, "Add a box" with the number fields and buttons does the same. Keys: the number of a label, N for a new box, arrows to move, Shift and arrows to resize, Delete, Escape, Ctrl and Z.
 
-**Work that was not sent.** Every change is kept in the `sessionStorage` of the tab under the random id of the label. It is removed when the answer is saved and when the person signs out by hand. After an automatic sign-out it stays in the tab, so that somebody can sign in and go on. Closing the tab removes it. Sending the same answer twice is safe, so the page can repeat it when the connection broke before the reply came.
+**Work that was not sent.** Every change is kept in the `sessionStorage` of the tab under the random id of the label. It is removed when the answer is saved and when the person signs out by hand. After an automatic sign-out it stays in the tab, so that somebody can sign in and go on. That is acceptable, because it holds boxes without the picture, and the screen of the next person clears it. Closing the tab removes it. Sending the same answer twice is safe, so the page can repeat it when the connection broke before the reply came.
 
 ## Questions for a checker
 
@@ -98,6 +112,26 @@ Both use the items with two saved answers, as they were before any checker saw t
 
 **The own score** is the average over all finished answers with something to compare to: hidden checks, items where two people agreed, and items a checker decided. **Accepted** are the finished answers at or above the pass mark. An answer that was the only one for its item counts as accepted. Asking a checker counts for neither.
 
+## The result
+
+`annotation/export.py` writes the final answers of finished batches, of one batch or all. A worker makes the file, it is stored encrypted, and every download is in the audit log. It is always a zip with `data-sheet.txt`: what was labelled, how many, the guide versions, how the answers were decided, the agreement and the limits.
+
+| Format | For | Files |
+| --- | --- | --- |
+| CSV | all kinds | `labels.csv`: one line for each item, or for each box. A picture without a box has one line with empty fields |
+| COCO | boxes | `annotations.json` with `images`, `annotations` and `categories`. A picture without a box has no annotation |
+| YOLO | boxes | `data.yaml`, one file in `labels/` for each picture with `class x-centre y-centre width height` as shares of the picture, and `images.csv` with the picture that belongs to it |
+
+- Every item has its file name, the SHA-256 of the file the client sent, its size, `orientation`, `guide_version` and `decided`: `agreed` (two people gave the same answer), `once` (one person labelled it) or `checker`.
+- An item with a known answer is `checker` like any other, because a checker gave its answer. Nothing says which items were the test or hidden checks.
+- There is no name, account or score of a person in it.
+- A label that was renamed has its newest name. The code stays the same.
+- A cell of a CSV file that a spreadsheet would run as a formula begins with an apostrophe, see `multition/csv_cells.py`.
+- Boxes are whole pixels of the picture the right way up. `orientation` is the EXIF number of the file the client sent. When it is not 1, that file has to be turned before the boxes fit.
+- One file has 200 MB at most. Above that, choose one batch.
+
+The client gets a file only after it was delivered with a milestone, which goes through `services.projects.deliver`. The manager chooses its last day. After that the file is deleted. It can be made again, also when the project is completed, but not after it was cancelled.
+
 ## Limits
 
 JPEG and PNG with 8 bits for each colour, up to 40 million pixels. Texts in UTF-8 up to 20 000 letters, one text in each file. An image has 2000 boxes at most. DICOM-SEG and video are not part of this.
@@ -106,6 +140,13 @@ Files are chosen one by one or several at once. A zip file cannot become items. 
 
 Boxes are whole pixels of the image the right way up. When the camera stored an image turned, `Item.source_orientation` says how, because the original of the client may still be turned.
 
+## Open questions for the owner
+
+Nothing in the code assumes an answer to these.
+
+- How annotators are paid, and whether the pages may show amounts.
+- How long our copies of the items are kept after a project ends. Until this is decided they stay until the file is removed from the client space.
+
 ## Upkeep
 
-`annotation.tasks.upkeep` runs every ten minutes: it gives old claims back, compares hidden checks, deletes our copy of files that were removed from the client space, and repeats lost tasks. `annotation.tasks.refresh_shown_numbers` runs every night.
+`annotation.tasks.upkeep` runs every ten minutes: it gives old claims back, compares hidden checks, deletes our copy of files that were removed from the client space and of items that were taken out, deletes results after their last day, and repeats lost tasks. A result that could not be made for a day is given up and says so. `annotation.tasks.refresh_shown_numbers` runs every night.
