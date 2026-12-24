@@ -17,7 +17,7 @@ from django.db import connection, transaction
 from django.urls import reverse
 
 from divisions.models import Division, DivisionModule
-from divisions.registry import Module, providers
+from divisions.registry import Highlight, Module, providers
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,19 @@ def visible_modules(division: Division) -> list[Module]:
     ]
 
 
+def module_is_on(division: Division, module: str) -> bool:
+    """Whether staff switched the module on, published or not."""
+    return Module(module).value in _snapshot()['enabled'].get(division.pk, ())
+
+
+def module_highlights(division: Division, module: str, limit: int) -> list[Highlight]:
+    """The first public records of a visible module, or nothing when the module is off or empty."""
+    if Module(module) not in visible_modules(division):
+        return []
+    highlights = providers[Module(module)].highlights
+    return highlights(division.pk, limit) if highlights else []
+
+
 def module_url(division: Division, module: str) -> str:
     return reverse('divisions:module', kwargs={'division': division.slug, 'module': module})
 
@@ -128,6 +141,11 @@ def service_request_url(division: Division) -> str:
     Change it here when the services app brings its own request form.
     """
     return f"{reverse('website:contact')}?division={division.slug}#form"
+
+
+def editorial_board_url(division: Division) -> str:
+    """Where "Join the editorial board" leads: the same form, with its own subject."""
+    return f"{reverse('website:contact')}?division={division.slug}&topic=editorial-board#form"
 
 
 def division_context(division: Division) -> dict:

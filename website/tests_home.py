@@ -34,10 +34,18 @@ class HomePageTests(TestCase):
     def test_one_panel_for_each_live_division(self):
         response = self.client.get('/')
         self.assertContains(response, '<h1 class="mt-title mt-title--large">Research, software and AI for health, farming and transport</h1>', html=True)
-        self.assertContains(response, 'class="mt-panel"', count=1)
+        self.assertContains(response, 'class="mt-panel"', count=3)
         self.assertContains(response, 'Medical data annotation')
-        self.assertContains(response, 'style="--division: #0B6668;')
-        self.assertNotContains(response, 'Go to Agriculture')
+        for name, colour in (('Health Tech', '#0B6668'), ('Agriculture', '#3D6B1F'), ('Transport', '#A8430A')):
+            self.assertContains(response, f'style="--division: {colour};')
+            self.assertContains(response, f'Go to {name}')
+
+    def test_a_draft_has_no_panel(self):
+        division = Division.objects.get(slug='transport')
+        division.status = Division.Status.DRAFT
+        division.save()
+        response = self.client.get('/')
+        self.assertContains(response, 'class="mt-panel"', count=2)
         self.assertNotContains(response, 'Go to Transport')
 
     def test_a_new_division_appears_by_itself(self):
@@ -45,16 +53,16 @@ class HomePageTests(TestCase):
         self.assertEqual(division.motif, Division.Motif.PLAIN)
         self.assertEqual(division.highlight_list, ['First point', 'Second point'])
         response = self.client.get('/')
-        self.assertContains(response, 'class="mt-panel"', count=2)
+        self.assertContains(response, 'class="mt-panel"', count=4)
         self.assertContains(response, 'style="--division: #4B2E83;')
         self.assertContains(response, 'Introduction 1')
         self.assertContains(response, '<li>Second point</li>', html=True)
         self.assertContains(response, '<a class="mt-button mt-button--light" href="/division-1/">Go to Division 1</a>', html=True)
 
-    def test_agriculture_and_transport_have_text_ready(self):
+    def test_agriculture_and_transport_are_live_with_their_text(self):
         for slug in ('agriculture', 'transport'):
             division = Division.objects.get(slug=slug)
-            self.assertEqual(division.status, Division.Status.DRAFT)
+            self.assertEqual(division.status, Division.Status.LIVE)
             self.assertTrue(division.intro)
             self.assertEqual(len(division.highlight_list), 3)
 
@@ -103,7 +111,7 @@ class HomePageTests(TestCase):
         self.client.get('/')
         with self.assertNumQueries(queries):
             response = self.client.get('/')
-        self.assertContains(response, 'class="mt-panel"', count=6)
+        self.assertContains(response, 'class="mt-panel"', count=8)
 
 
 class HomeMigrationTests(TestCase):

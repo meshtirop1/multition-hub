@@ -1,0 +1,13 @@
+<section class="mt-section" id="planned-journal">
+  <section class="mt-wrap mt-columns">
+    <section class="mt-stack">{% include 'divisions/home/parts/planned_journal_text.html' %}</section>
+    {% if home.planned_journal.words.note %}
+      {# Read after the text it belongs to, drawn before it. #}
+      <article class="mt-cover mt-cover--first">
+        <p>MULTITION</p>
+        <h3>{{ home.planned_journal.words.note }}</h3>
+        <p>In preparation</p>
+      </article>
+    {% endif %}
+  </section>
+</section>

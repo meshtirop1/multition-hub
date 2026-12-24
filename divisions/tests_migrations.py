@@ -60,7 +60,7 @@ class ExistingRowsTests(TransactionTestCase):
             self.assertEqual(back.get_model(app, model).objects.count(), 1, model)
 
     def test_health_is_created_when_it_was_removed(self):
-        state = self.migrate([('workspace', '0003_division')])
+        state = self.migrate([('workspace', '0003_division'), ('divisions', '0002_seed_divisions')])
         state.get_model('divisions', 'Division').objects.all().delete()
         state.get_model('workspace', 'Department').objects.create(code='D', name='D')
         new = self.migrate(self.latest)

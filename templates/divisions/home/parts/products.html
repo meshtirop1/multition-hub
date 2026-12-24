@@ -1,0 +1,19 @@
+<section class="mt-section mt-section--soft" id="products">
+  <section class="mt-wrap mt-stack mt-stack--loose">
+    <h2 class="mt-heading">{{ home.products.words.title }}</h2>
+    {% if home.products.words.text %}<section class="mt-prose mt-measure">{{ home.products.words.text|linebreaks }}</section>{% endif %}
+    <table class="mt-table mt-table--products">
+      <thead><tr><th scope="col">Product</th><th scope="col">Area</th><th scope="col">Stage</th></tr></thead>
+      <tbody>
+        {% for product in home.products.items %}
+          <tr>
+            <th scope="row"><a href="{{ product.url }}">{{ product.title }}</a></th>
+            <td data-label="Area">{{ product.text }}</td>
+            <td data-label="Stage">{{ product.note }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if home.products.more_url %}<p><a class="mt-text-link" href="{{ home.products.more_url }}">All products</a></p>{% endif %}
+  </section>
+</section>

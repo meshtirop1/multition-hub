@@ -136,6 +136,59 @@ class Division(models.Model):
         return DivisionTheme(self.color_main, self.color_tint, self.motif)
 
 
+class HomeBlock(models.Model):
+    """
+    A piece of text on a division's home page. ``divisions.home`` puts the blocks on the page.
+
+    Products, journals and internships themselves come from their own apps; a block only holds the words
+    around them.
+    """
+
+    class Section(models.TextChoices):
+        HERO = 'hero', 'Opening: title and introduction'
+        SERVICES = 'services', 'Services: section title'
+        SERVICE = 'service', 'Services: one service'
+        PRODUCTS = 'products', 'Products: title and text above the list'
+        PROMISE = 'promise', 'Promise: privacy or safety'
+        JOURNALS = 'journals', 'Journals: title and text beside the open journals'
+        PLANNED_JOURNAL = 'planned_journal', 'Journal in preparation'
+        INTERNSHIPS = 'internships', 'Internships: title and text'
+
+    division = models.ForeignKey(Division, on_delete=models.CASCADE, related_name='home_blocks')
+    section = models.CharField(
+        max_length=16,
+        choices=Section.choices,
+        help_text='Add as many services as you need. Use every other section once.',
+    )
+    order = models.PositiveSmallIntegerField(default=100, help_text='Lower numbers come first in the list of services.')
+    title = models.CharField(max_length=160)
+    text = models.TextField(blank=True, help_text='Leave an empty line between paragraphs.')
+    note = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text='For a service: a short remark. For a journal in preparation: the name of the journal.',
+    )
+    button = models.CharField(
+        'button text', max_length=40, blank=True, help_text='Leave empty for the usual words. The link is set by the page.'
+    )
+
+    class Meta:
+        ordering = ['order', 'pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['division', 'section'],
+                condition=~models.Q(section='service'),
+                name='divisions_home_section_once',
+                violation_error_message='This section is already on the page. Only services can be added more than once.',
+            ),
+        ]
+        verbose_name = 'home page text'
+        verbose_name_plural = 'home page texts'
+
+    def __str__(self):
+        return f'{self.get_section_display()}: {self.title}'
+
+
 class DivisionModule(models.Model):
     """One module switched on for one division. No row means the module is off."""
 

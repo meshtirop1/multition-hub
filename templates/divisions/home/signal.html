@@ -1,0 +1,14 @@
+{% extends 'divisions/home/plain.html' %}
+
+{% block hero %}
+<section class="mt-hero mt-section--tint">
+  <section class="mt-wrap mt-columns mt-columns--end">
+    <h1 class="mt-title">{{ home.hero.title }}</h1>
+    <section class="mt-stack">
+      {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
+      <a class="mt-button" href="{{ division_request_url }}">{{ home.hero.button }}</a>
+    </section>
+  </section>
+  {% include 'divisions/home/drawings/signal.html' %}
+</section>
+{% endblock %}

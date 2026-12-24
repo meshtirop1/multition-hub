@@ -1,0 +1,7 @@
+<section class="mt-hero mt-section--tint">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">{{ home.hero.title }}</h1>
+    {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
+    <a class="mt-button" href="{{ division_request_url }}">{{ home.hero.button }}</a>
+  </section>
+</section>

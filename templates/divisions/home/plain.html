@@ -1,0 +1,22 @@
+{% extends 'base_division.html' %}
+{% load static %}
+{# The home page of any division. The other files here extend this one and change the blocks their picture language draws differently. #}
+
+{% block page_css %}<link rel="stylesheet" href="{% static 'divisions/css/home.css' %}">{% endblock %}
+
+{% block content %}
+{% block hero %}{% include 'divisions/home/parts/hero.html' %}{% endblock %}
+
+{% if home.services %}{% block services %}{% include 'divisions/home/parts/services_rows.html' %}{% endblock %}{% endif %}
+
+{% if home.products %}{% include 'divisions/home/parts/products.html' %}{% endif %}
+
+{% if home.promise %}{% block promise %}{% include 'divisions/home/parts/promise.html' %}{% endblock %}{% endif %}
+
+{% if home.journals %}{% include 'divisions/home/parts/journals.html' %}{% endif %}
+
+{% block last %}
+{% if home.planned_journal %}{% include 'divisions/home/parts/planned_journal.html' %}{% endif %}
+{% if home.internships %}{% include 'divisions/home/parts/internships.html' %}{% endif %}
+{% endblock %}
+{% endblock %}

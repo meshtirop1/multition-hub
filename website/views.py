@@ -375,7 +375,8 @@ def contact_view(request):
     # "Request a service" buttons add the division. The form posts back to the same address and keeps it.
     division = live_division(request.GET.get('division', ''))
     if division and not product_slug:
-        initial.update(inquiry_type=Inquiry.InquiryType.PARTNERSHIP, subject=f'Service request: {division.name}')
+        topic = 'Editorial board' if request.GET.get('topic') == 'editorial-board' else 'Service request'
+        initial.update(inquiry_type=Inquiry.InquiryType.PARTNERSHIP, subject=f'{topic}: {division.name}')
 
     form = ContactInquiryForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():

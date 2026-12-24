@@ -6,7 +6,8 @@ Multition is the group. Health Tech, Agriculture and Transport are divisions: ro
 
 1. Open Admin, Divisions, Add.
 2. Fill in the name, menu label, address, two colours, picture language, modules and manager.
-3. Leave the status on Draft while you prepare it. Set it to Live to publish `/<address>/`.
+3. Write the words of its home page under "Home page texts" on the same form. See "The home page" below.
+4. Leave the status on Draft while you prepare it. Set it to Live to publish `/<address>/`.
 
 No code and no deployment are needed. The form refuses:
 
@@ -33,6 +34,8 @@ Use `divisions.services`. It returns normal `Division` objects from a cache, so 
 | `visible_modules(division)` | Modules that are on and have something published |
 | `division_menu(division)` | List of `{'key', 'label', 'url'}` for those modules |
 | `module_url(division, 'journals')` | `/health/journals/` |
+| `module_is_on(division, 'services')` | Whether staff switched the module on, published or not |
+| `module_highlights(division, 'products', 8)` | The first public records of a visible module |
 | `division_context(division)` | Template context, see below |
 | `invalidate_divisions()` | Refreshes the cache after the current transaction commits |
 
@@ -61,12 +64,14 @@ register_module(
     published_division_ids=divisions_with_journals,  # one query: ids of divisions with a public journal
     watches=[Journal],                               # saving one of these refreshes the menus
     view='publishing.division_views.journals',       # optional: draws /<division>/journals/
+    highlights=journal_highlights,                   # optional: the first records for the home page
 )
 ```
 
 The keys are `services`, `products`, `research`, `journals`, `internships`, `ai_models` and `news`. In addresses `ai_models` becomes `ai-models`.
 
 - `view` is called as `view(request, division)`. It is only called when the module is visible, so a page never opens on an empty module. Without `view`, a placeholder is shown.
+- `highlights(division_id, limit)` returns a list of `Highlight(title, url, text, note)` from one query. The home page never reads another app's tables.
 - Until an app registers a module, that module stays hidden, even when switched on. `services` is waiting for its app.
 - Division pages list a record and link to its permanent address. They never copy it.
 
@@ -90,6 +95,26 @@ Never write a division's colour in a template. Without the partial the variables
 The colours are stored on `Division`. `DivisionTheme` is a small read-only object built from them, not a second table, so there is one place to edit them.
 
 `LIVE_DIVISIONS` is available in every template for the top menu: `{% for item in LIVE_DIVISIONS %}<a href="{{ item.get_absolute_url }}">{{ item.nav_label }}</a>{% endfor %}`.
+
+## The home page
+
+`divisions/home.py` decides what `/<division>/` shows. The template is `templates/divisions/home/<picture language>.html`; `plain.html` is the base of the others and the fallback. Never test for a division's address in a template.
+
+The words are `HomeBlock` rows, edited on the division's admin page. Each row has a section, a title, a text, a note and a button text. A division can have many services and one row of every other section.
+
+| Section | Shown when |
+| --- | --- |
+| Opening | Always. Without words it shows the division's name |
+| Services | At least one service is written and the services module is on. The services app will replace these rows |
+| Products, Journals, Internships | The module is visible. The records come from the app that owns them |
+| Promise | It is written |
+| Journal in preparation | It is written, the journals module is on and the division has no open journal yet |
+
+A journal in preparation is text, not a `Journal` row. `Journal.is_active` cannot tell a journal that has not opened from one that has closed. Add the row when the journal opens; the text then hides itself.
+
+Write only what is true today. Do not write counts, clients or results that the database does not hold.
+
+A new picture language needs a choice in `Division.Motif`, a template that extends `plain.html`, and a drawing in `templates/divisions/home/drawings/`. A drawing is hidden from screen readers unless it says something the text does not.
 
 ## Public pages
 

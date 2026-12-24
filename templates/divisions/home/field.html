@@ -1,0 +1,19 @@
+{% extends 'divisions/home/plain.html' %}
+
+{% block hero %}
+<section class="mt-hero mt-hero--beside mt-section--division">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">{{ home.hero.title }}</h1>
+    {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
+    <a class="mt-button mt-button--light" href="{{ division_request_url }}">{{ home.hero.button }}</a>
+  </section>
+  {% include 'divisions/home/drawings/field.html' %}
+</section>
+{% endblock %}
+
+{% block services %}{% include 'divisions/home/parts/services_plots.html' %}{% endblock %}
+
+{% block last %}
+{% if home.planned_journal %}{% include 'divisions/home/parts/planned_journal.html' %}{% endif %}
+{% if home.internships %}{% include 'divisions/home/parts/internships.html' with band='mt-section--deep' button='mt-button--light' %}{% endif %}
+{% endblock %}

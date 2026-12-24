@@ -1,0 +1,13 @@
+<section class="mt-section mt-section--division" id="journals">
+  <section class="mt-wrap mt-columns">
+    <section class="mt-stack">
+      <h2 class="mt-heading">{{ home.journals.words.title }}</h2>
+      {% include 'divisions/home/parts/text.html' with text=home.journals.words.text only %}
+      <a class="mt-button mt-button--light" href="{% url 'publishing:submit_manuscript' %}">{{ home.journals.words.button }}</a>
+    </section>
+    <ul class="mt-list">
+      {% for journal in home.journals.items %}<li><a href="{{ journal.url }}">{{ journal.title }}</a></li>{% endfor %}
+      {% if home.journals.more_url %}<li><a href="{{ home.journals.more_url }}">All journals</a></li>{% endif %}
+    </ul>
+  </section>
+</section>

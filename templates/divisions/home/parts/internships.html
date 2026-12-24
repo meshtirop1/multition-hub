@@ -1,0 +1,12 @@
+{# Optional: band and button, the classes that colour the band and its button. #}
+{% with words=home.internships.words %}
+<section class="mt-section {{ band }}" id="internships">
+  <section class="mt-wrap mt-split">
+    <section class="mt-stack mt-stack--tight">
+      <h2 class="mt-heading">{{ words.title }}</h2>
+      {% if words.text %}<section class="mt-prose">{{ words.text|linebreaks }}</section>{% endif %}
+    </section>
+    <a class="mt-button {{ button }}" href="{{ home.internships.url }}">{{ words.button }}</a>
+  </section>
+</section>
+{% endwith %}

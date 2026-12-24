@@ -1,0 +1,47 @@
+{% extends 'divisions/home/plain.html' %}
+
+{% block hero %}
+<section class="mt-hero mt-hero--above-map mt-section--tint">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">{{ home.hero.title }}</h1>
+    {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
+    <a class="mt-button" href="{{ division_request_url }}">{{ home.hero.button }}</a>
+  </section>
+  {% include 'divisions/home/drawings/route.html' %}
+</section>
+{% endblock %}
+
+{% block services %}{% include 'divisions/home/parts/services_stops.html' %}{% endblock %}
+
+{% block promise %}
+<section class="mt-section mt-section--navy" id="promise">
+  <section class="mt-wrap mt-columns mt-columns--middle">
+    <section class="mt-stack">
+      <h2 class="mt-heading">{{ home.promise.title }}</h2>
+      {% include 'divisions/home/parts/text.html' with text=home.promise.text only %}
+    </section>
+    {% include 'divisions/home/drawings/road.html' %}
+  </section>
+</section>
+{% endblock %}
+
+{% block last %}
+{% if home.planned_journal or home.internships %}
+<section class="mt-section">
+  <section class="mt-wrap mt-columns mt-columns--middle">
+    {% if home.planned_journal %}
+      <section class="mt-stack" id="planned-journal">{% include 'divisions/home/parts/planned_journal_text.html' %}</section>
+    {% endif %}
+    {% if home.internships %}
+      {% with words=home.internships.words %}
+      <section class="mt-card mt-stack mt-section--division" id="internships">
+        <h2>{{ words.title }}</h2>
+        {% if words.text %}<section class="mt-prose">{{ words.text|linebreaks }}</section>{% endif %}
+        <a class="mt-button mt-button--light" href="{{ home.internships.url }}">{{ words.button }}</a>
+      </section>
+      {% endwith %}
+    {% endif %}
+  </section>
+</section>
+{% endif %}
+{% endblock %}

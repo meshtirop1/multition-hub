@@ -22,7 +22,7 @@ class DivisionFrameTests(TestCase):
         self.assertContains(response, 'Built by <a href="https://jiranisokotech.co.ke">jiranisokotech.co.ke</a>')
         self.assertContains(response, 'class="skip-link" href="#main-content"')
         self.assertNotContains(response, 'fonts.googleapis.com')
-        self.assertNotContains(response, '/agriculture/')
+        self.assertNotContains(response, '/energy/')
 
     def test_menu_button_names_menus_that_exist(self):
         self.assertContains(self.client.get('/health/'), 'aria-controls="site-menu"')
@@ -51,7 +51,7 @@ class DivisionFrameTests(TestCase):
             'message': 'We need labels.', 'consent_given': 'on',
         })
         self.assertEqual(Inquiry.objects.get().division, health_division())
-        self.assertNotContains(self.client.get('/contact/?division=transport'), 'Your message goes to')
+        self.assertNotContains(self.client.get('/contact/?division=energy'), 'Your message goes to')
 
 
 class GroupMenuTests(TestCase):
@@ -60,16 +60,19 @@ class GroupMenuTests(TestCase):
 
     def test_only_links_that_work_are_shown(self):
         self.assertFalse(page_exists('/ai/'))
-        self.assertEqual(self.labels(), ['Health', 'Journals', 'Internships'])
+        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Journals', 'Internships'])
         with mock.patch('website.navigation.page_exists', return_value=True):
-            self.assertEqual(self.labels(), ['Health', 'AI cloud', 'Journals', 'Internships'])
+            self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'AI cloud', 'Journals', 'Internships'])
 
-    def test_a_division_appears_when_it_goes_live(self):
+    def test_only_live_divisions_are_listed(self):
         division = Division.objects.get(slug='transport')
+        division.status = Division.Status.DRAFT
+        division.save()
+        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Journals', 'Internships'])
         division.status = Division.Status.LIVE
         division.save()
-        self.assertEqual(self.labels(), ['Health', 'Transport', 'Journals', 'Internships'])
+        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Journals', 'Internships'])
 
     def test_current_section_is_marked(self):
         current = {item['label']: item['current'] for item in group_menu(RequestFactory().get('/publishing/journals/'))}
-        self.assertEqual(current, {'Health': '', 'Journals': 'true', 'Internships': ''})
+        self.assertEqual(current, {'Health': '', 'Agriculture': '', 'Transport': '', 'Journals': 'true', 'Internships': ''})

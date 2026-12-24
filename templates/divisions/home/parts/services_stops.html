@@ -1,0 +1,18 @@
+<section class="mt-section" id="services">
+  <section class="mt-wrap mt-columns">
+    <section class="mt-stack">
+      <h2 class="mt-heading">{{ home.services.words.title }}</h2>
+      {% if home.services.words.text %}<section class="mt-prose mt-measure">{{ home.services.words.text|linebreaks }}</section>{% endif %}
+      <p><a class="mt-text-link" href="{{ division_request_url }}">{{ home.services.words.button }}</a></p>
+    </section>
+    <ol class="mt-stops">
+      {% for service in home.services.items %}
+        <li>
+          <h3>{{ service.title }}</h3>
+          {{ service.text|linebreaks }}
+          {% if service.note %}<p class="mt-muted">{{ service.note }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+</section>

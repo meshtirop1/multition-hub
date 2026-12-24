@@ -1,8 +1,9 @@
 from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 from django.utils.html import format_html
 
-from divisions.models import Division
+from divisions.models import Division, HomeBlock
 from divisions.registry import Module
 from divisions.services import set_division_modules
 from divisions.theme import HEX_COLOR
@@ -28,9 +29,33 @@ class DivisionForm(forms.ModelForm):
             self.initial['modules'] = list(self.instance.modules.values_list('module', flat=True))
 
 
+class HomeBlockFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        seen = set()
+        for form in self.forms:
+            values = getattr(form, 'cleaned_data', None) or {}
+            section = values.get('section')
+            if not section or values.get('DELETE') or section == HomeBlock.Section.SERVICE:
+                continue
+            if section in seen:
+                label = HomeBlock.Section(section).label
+                raise ValidationError(f'"{label}" is there twice. Only services can be added more than once.')
+            seen.add(section)
+
+
+class HomeBlockInline(admin.StackedInline):
+    model = HomeBlock
+    formset = HomeBlockFormSet
+    extra = 0
+    classes = ('collapse',)
+    fields = (('section', 'order'), 'title', 'text', 'note', 'button')
+
+
 @admin.register(Division)
 class DivisionAdmin(admin.ModelAdmin):
     form = DivisionForm
+    inlines = (HomeBlockInline,)
     list_display = ('name', 'address', 'status', 'order', 'is_regulated', 'colours', 'manager')
     list_filter = ('status', 'is_regulated')
     list_select_related = ('manager',)
