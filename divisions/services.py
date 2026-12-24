@@ -121,12 +121,22 @@ def division_menu(division: Division) -> list[dict]:
     ]
 
 
+def service_request_url(division: Division) -> str:
+    """
+    Where "Request a service" leads. The contact form files the message under this division.
+
+    Change it here when the services app brings its own request form.
+    """
+    return f"{reverse('website:contact')}?division={division.slug}#form"
+
+
 def division_context(division: Division) -> dict:
     """Template context for any page that belongs to a division, wherever its address is."""
     return {
         'division': division,
         'division_menu': division_menu(division),
         'division_theme': division.theme,
+        'division_request_url': service_request_url(division),
     }
 
 

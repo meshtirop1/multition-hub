@@ -1,0 +1,24 @@
+{# Email confirmation reminder and one-time messages, for every public frame. #}
+{% if EMAIL_VERIFICATION_PENDING %}
+  <aside class="container messages" aria-label="Email confirmation required">
+    <section class="alert alert-warning" role="status">
+      <span><strong>Confirm your email address.</strong> We sent a link to {{ request.user.email }}. You can save drafts now, but submitting, applying and paying need a confirmed address.</span>
+      <form method="post" action="{% if request.portal == 'publishing' %}{% url 'publishing:resend_verification' %}{% elif request.portal == 'internships' %}{% url 'internships:resend_verification' %}{% else %}{% url 'account:resend_verification' %}{% endif %}" style="margin: 0; flex-shrink: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn btn-outline btn-sm">Resend email</button>
+      </form>
+    </section>
+  </aside>
+{% endif %}
+
+{% if messages %}
+  <aside class="container messages" aria-label="Notifications">
+    {% for message in messages %}
+      <p class="alert alert-{{ message.tags|default:'info' }}" role="status">
+        <span>{{ message }}</span>
+        <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss notification">&times;</button>
+      </p>
+    {% endfor %}
+  </aside>
+{% endif %}

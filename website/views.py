@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
+from divisions.services import live_division
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
@@ -73,6 +74,7 @@ def _notify_inquiry(inquiry: Inquiry, request):
                 f'Email: {inquiry.email}\n'
                 f'Organization: {inquiry.organization or "-"}\n'
                 f'Role: {inquiry.role_title or "-"}\n'
+                f'Division: {inquiry.division.name if inquiry.division else "-"}\n'
                 f'Product: {inquiry.related_product.name if inquiry.related_product else "-"}\n\n'
                 f'Message:\n{inquiry.message}\n'
             ),
@@ -375,13 +377,20 @@ def contact_view(request):
         if prod:
             initial['related_product'] = prod
             initial['inquiry_type'] = Inquiry.InquiryType.PILOT
+    # "Request a service" buttons add the division. The form posts back to the same address and keeps it.
+    division = live_division(request.GET.get('division', ''))
+    if division and not product_slug:
+        initial.update(inquiry_type=Inquiry.InquiryType.PARTNERSHIP, subject=f'Service request: {division.name}')
 
     form = ContactInquiryForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         if not _check_session_rate_limit(request, 'last_contact_submit', cooldown_seconds=20):
             messages.warning(request, 'Please wait a moment before sending another message.')
         else:
-            inquiry = form.save()
+            inquiry = form.save(commit=False)
+            if division and not inquiry.related_product_id:
+                inquiry.division = division
+            inquiry.save()
             _notify_inquiry(inquiry, request)
             messages.success(
                 request,
@@ -397,7 +406,7 @@ def contact_view(request):
         page_type='ContactPage',
         breadcrumbs=[('Contact', reverse('website:contact'))],
     )
-    return render(request, 'website/contact.html', {'form': form, **cms_ctx, **seo_ctx})
+    return render(request, 'website/contact.html', {'form': form, 'request_division': division, **cms_ctx, **seo_ctx})
 
 
 def legal_privacy_view(request):

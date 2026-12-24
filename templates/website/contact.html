@@ -36,6 +36,7 @@
         <section class="card form-card" id="form">
           <h2 style="font-size: var(--step-3);">{{ cms_page.closing_heading|default:"Send us a message" }}</h2>
           {% if cms_page.closing_body %}<section class="text-muted text-small">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
+          {% if request_division %}<p>Your message goes to <strong>{{ request_division.name }}</strong>.</p>{% endif %}
           <form method="post" novalidate>
             {% csrf_token %}
             {% include "partials/form_fields.html" with privacy_link=True %}

@@ -352,7 +352,7 @@ class AddressTests(CacheCleanTestCase):
     def test_module_page(self):
         make_journal()
         self.assertContains(self.client.get('/health/'), 'href="/health/journals/"')
-        self.assertContains(self.client.get('/health/journals/'), '<h1>Journals</h1>', html=True)
+        self.assertContains(self.client.get('/health/journals/'), '>Journals</h1>')
 
     def test_an_app_can_draw_its_own_module_page(self):
         make_journal()

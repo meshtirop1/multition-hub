@@ -1,38 +1,7 @@
+{% extends "base_document.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ page_seo.title|default:SITE.COMPANY_NAME }}{% endblock %}</title>
-  <meta name="description" content="{% block meta_description %}{{ page_seo.description|default:SITE.TAGLINE }}{% endblock %}">
-  <meta name="robots" content="{% block meta_robots %}{{ page_seo.robots|default:SEO.robots }}{% endblock %}">
-  <meta name="author" content="{{ SITE.COMPANY_NAME }}">
-  <meta name="theme-color" content="#FFFFFF">
-  <meta name="geo.region" content="KE-110">
-  <meta name="geo.placename" content="{{ SITE.LOCATION }}">
-  <link rel="canonical" href="{% block canonical_url %}{{ SEO.canonical_url }}{% endblock %}">
-  <link rel="alternate" type="application/rss+xml" title="{{ SITE.COMPANY_NAME }} News &amp; Approved Papers" href="{% url 'website:rss_feed' %}">
 
-  <!-- Open Graph / Social Rich Preview -->
-  <meta property="og:site_name" content="{{ SITE.COMPANY_NAME }}">
-  <meta property="og:locale" content="en_KE">
-  <meta property="og:type" content="{% block og_type %}{{ page_seo.og_type|default:SEO.og_type }}{% endblock %}">
-  <meta property="og:title" content="{% block og_title %}{{ page_seo.title|default:SITE.COMPANY_NAME }}{% endblock %}">
-  <meta property="og:description" content="{% block og_description %}{{ page_seo.description|default:SITE.TAGLINE }}{% endblock %}">
-  <meta property="og:url" content="{% block og_url %}{{ SEO.canonical_url }}{% endblock %}">
-  <meta property="og:image" content="{% block og_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="{{ SEO.og_image_alt }}">
-
-  <!-- Twitter / X Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{% block twitter_title %}{{ page_seo.title|default:SITE.COMPANY_NAME }}{% endblock %}">
-  <meta name="twitter:description" content="{% block twitter_description %}{{ page_seo.description|default:SITE.TAGLINE }}{% endblock %}">
-  <meta name="twitter:image" content="{% block twitter_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}">
-
-  {% include 'partials/favicons.html' %}
+{% block styles %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -41,19 +10,11 @@
     <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
   {% endif %}
   {% block app_css %}{% endblock %}
+{% endblock %}
 
-  <!-- Structured Data (Schema.org JSON-LD) -->
-  <script type="application/ld+json">{{ SEO.site_jsonld }}</script>
-  {% if page_seo and page_seo.jsonld_blocks %}
-    {% for block_json in page_seo.jsonld_blocks %}
-      <script type="application/ld+json">{{ block_json }}</script>
-    {% endfor %}
-  {% endif %}
-  {% block extra_head %}{% endblock %}
-</head>
-<body class="public-site" data-app="{{ APP_ASSETS.app|default:'website' }}">
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+{% block body_attributes %} class="public-site" data-app="{{ APP_ASSETS.app|default:'website' }}"{% endblock %}
 
+{% block body %}
   {% if SITE.ANNOUNCEMENT_BANNER %}
     <aside class="announce" role="note">
       <p class="container"><strong>Notice:</strong> {{ SITE.ANNOUNCEMENT_BANNER }}</p>
@@ -99,29 +60,7 @@
   </header>
   {% endwith %}
 
-  {% if EMAIL_VERIFICATION_PENDING %}
-    <aside class="container messages" aria-label="Email confirmation required">
-      <section class="alert alert-warning" role="status">
-        <span><strong>Confirm your email address.</strong> We sent a link to {{ request.user.email }}. You can save drafts now, but submitting, applying and paying need a confirmed address.</span>
-        <form method="post" action="{% if request.portal == 'publishing' %}{% url 'publishing:resend_verification' %}{% elif request.portal == 'internships' %}{% url 'internships:resend_verification' %}{% else %}{% url 'account:resend_verification' %}{% endif %}" style="margin: 0; flex-shrink: 0;">
-          {% csrf_token %}
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
-          <button type="submit" class="btn btn-outline btn-sm">Resend email</button>
-        </form>
-      </section>
-    </aside>
-  {% endif %}
-
-  {% if messages %}
-    <aside class="container messages" aria-label="Notifications">
-      {% for message in messages %}
-        <p class="alert alert-{{ message.tags|default:'info' }}" role="status">
-          <span>{{ message }}</span>
-          <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss notification">&times;</button>
-        </p>
-      {% endfor %}
-    </aside>
-  {% endif %}
+  {% include 'partials/site_messages.html' %}
 
   <main id="main-content">
     {% block content %}{% endblock %}
@@ -171,5 +110,4 @@
     <script src="{% static APP_ASSETS.js %}" defer></script>
   {% endif %}
   {% block app_js %}{% endblock %}
-</body>
-</html>
+{% endblock %}

@@ -1,0 +1,8 @@
+{# The portals have separate accounts, so the button opens a short list instead of guessing. Works without JavaScript. #}
+<details class="mt-signin" data-popup>
+  <summary>{{ SITE_FRAME.sign_in.label }}</summary>
+  <ul>
+    {% for choice in SITE_FRAME.sign_in.choices %}<li><a href="{{ choice.url }}" rel="nofollow"><strong>{{ choice.label }}</strong><span>{{ choice.note }}</span></a></li>{% endfor %}
+    {% if request.user.is_staff and cms_page %}<li><a href="{% url 'admin:website_sitepage_change' cms_page.pk %}" rel="nofollow"><strong>Edit this page</strong><span>Opens the admin</span></a></li>{% endif %}
+  </ul>
+</details>

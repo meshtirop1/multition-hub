@@ -1,20 +1,10 @@
-{% extends 'base_public.html' %}
-
-{% block extra_head %}{% include 'divisions/partials/theme.html' %}{% endblock %}
+{% extends 'base_division.html' %}
 
 {% block content %}
-<section class="container" style="padding-block: var(--section-y);">
-  <p style="color: var(--division); font-weight: 700;">{{ division.full_name }}</p>
-  <h1>{{ heading }}</h1>
-  <p>We are preparing this page.</p>
-  {% if division_menu %}
-    <nav aria-label="{{ division.name }}">
-      <ul>
-        {% for item in division_menu %}
-          <li><a href="{{ item.url }}" style="display: inline-block; min-height: 44px; padding-block: 0.6rem;">{{ item.label }}</a></li>
-        {% endfor %}
-      </ul>
-    </nav>
-  {% endif %}
+<section class="mt-hero mt-section--tint">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">{{ heading }}</h1>
+    <p class="mt-lead">We are preparing this page.</p>
+  </section>
 </section>
 {% endblock %}

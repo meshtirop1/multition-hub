@@ -1,0 +1,6 @@
+{% extends "base_site.html" %}
+{# Frame of every page that belongs to a division. The view must pass division_context(division). #}
+
+{% block theme_css %}{% include 'divisions/partials/theme.html' %}{% endblock %}
+{% block site_header %}{% include 'partials/site/division_header.html' %}{% endblock %}
+{% block site_footer %}{% include 'partials/site/division_footer.html' %}{% endblock %}

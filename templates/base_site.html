@@ -1,0 +1,35 @@
+{% extends "base_document.html" %}
+{% load static %}
+{# The public design. Group pages extend this file; division pages extend base_division.html. See docs/DIVISIONS.md, "Public pages". #}
+
+{% block styles %}
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'css/pt-sans.css' %}">
+  {% block base_css %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'css/public.css' %}">
+  {% block page_css %}{% endblock %}
+{% endblock %}
+
+{% block body_attributes %} class="mt-page"{% endblock %}
+
+{% block body %}
+  {% if SITE.ANNOUNCEMENT_BANNER %}
+    <aside class="mt-announcement" role="note">
+      <p class="mt-wrap"><strong>Notice:</strong> {{ SITE.ANNOUNCEMENT_BANNER }}</p>
+    </aside>
+  {% endif %}
+
+  {% block site_header %}{% include 'partials/site/group_header.html' %}{% endblock %}
+
+  {% include 'partials/site_messages.html' %}
+
+  <main id="main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block site_footer %}{% include 'partials/site/group_footer.html' %}{% endblock %}
+
+  <script src="{% static 'js/public.js' %}" defer></script>
+  {% block page_js %}{% endblock %}
+{% endblock %}

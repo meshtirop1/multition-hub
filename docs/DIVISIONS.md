@@ -85,4 +85,84 @@ The colours are stored on `Division`. `DivisionTheme` is a small read-only objec
 
 `LIVE_DIVISIONS` is available in every template for the top menu: `{% for item in LIVE_DIVISIONS %}<a href="{{ item.get_absolute_url }}">{{ item.nav_label }}</a>{% endfor %}`.
 
-`static/css/pt-sans.css` declares the PT Sans font from our own files. No page loads it yet. Link it before using `font-family: "PT Sans"`.
+## Public pages
+
+The public design has one style sheet, `static/css/public.css`, and one script, `static/js/public.js`. Pages work without the script.
+
+| Extend | For | Header and footer |
+| --- | --- | --- |
+| `base_site.html` | Pages of the whole group | Group menu, group footer |
+| `base_division.html` | Any page of one division | Navy bar, division bar with its own menu, division footer |
+| `base_public.html` | Older pages, until they are moved | The older header and footer |
+
+All three share the page head in `base_document.html`: titles, social tags and structured data. Do not extend that file directly.
+
+### Add a division page
+
+```python
+def journals(request, division):          # the view named in register_module(view=...)
+    seo = build_page_seo_bundle(request, title=f'Journals | {division.full_name}', description='...')
+    return render(request, 'publishing/division_journals.html', {**division_context(division), 'journals': ..., **seo})
+```
+
+```django
+{% extends 'base_division.html' %}
+{% block content %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose">
+      <h2 class="mt-heading">Journals</h2>
+      ...
+    </section>
+  </section>
+{% endblock %}
+```
+
+- `division_context(division)` fills the header, menu, colours, footer and the "Request a service" link. Without it the page has no division bar.
+- The menu shows a module by itself once it has something published. Do not write menu links in a template.
+- Search engines are told to index a page unless `page_seo.robots` says otherwise.
+
+| Block | Use |
+| --- | --- |
+| `content` | The page, inside `<main>` |
+| `title`, `meta_description`, `meta_robots`, `canonical_url`, `og_*`, `twitter_*` | Only when `page_seo` is not enough |
+| `page_css`, `page_js` | A page's own style sheet or script. Loaded after the shared ones |
+| `extra_head` | Anything else in the head |
+| `base_css` | The older `multition.css`, for older pages only |
+
+### Components
+
+Class names start with `mt-`. The size, spacing and colour variables are at the top of `public.css`.
+
+| Class | Use |
+| --- | --- |
+| `mt-section` with one `mt-wrap` inside | A full-width band and the 1200px column. Colours: `--soft`, `--mist`, `--tint`, `--division`, `--deep`, `--navy` |
+| `mt-stack`, `mt-stack--loose` | Even space between children |
+| `mt-columns` | Two columns that become one on phones |
+| `mt-split` | Text on the left, a button on the right |
+| `mt-hero`, `mt-title`, `mt-lead` | Opening band with the page's only `<h1>`. A drawing goes after the `mt-wrap` |
+| `mt-heading`, `mt-head` | Section title, and a title with a link beside it |
+| `mt-button` | Main button in the division colour. `--light` on coloured bands, `--outline`, `--small` |
+| `mt-list` | Names between thin lines |
+| `mt-rows` | Rows of heading, text and note |
+| `mt-terms` | Short heading and explanation, one pair per item |
+| `mt-paths` | Large links |
+| `mt-table` | Table that stacks on phones. Give each `<td>` a `data-label` |
+| `mt-cover` | Journal cover |
+| `mt-panels`, `mt-panel` | The coloured division panels |
+| `mt-notice` | A statement that must not be missed |
+| `mt-prose` | Text from the admin, drawn with `render_cms_body` |
+| `mt-draw` | A line that draws itself once. Needs `pathLength="1"`. Stays still when reduced motion is asked for |
+
+Rules:
+
+- Read a division's colour only from `--division`, `--division-tint`, `--division-deep` and `--division-on`.
+- Links and buttons in menus are at least 44px high. No page scrolls sideways at 360px.
+- Put styles for one page in that app's own file through `page_css`. Add to `public.css` only what several pages use.
+
+### Menus and sign-in
+
+`website/navigation.py` is the one place that decides which links the frame shows. "AI cloud" appears by itself when a page answers at `/ai/`. Draft divisions are never listed.
+
+"Sign in" opens a short list with one choice for each portal, because publishing, internships and the staff workspace keep separate accounts and sessions.
+
+"Request a service" leads to the contact form, which files the message under the division. `service_request_url` in `divisions/services.py` holds that address, ready to change when the services app has its own form.

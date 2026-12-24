@@ -1,0 +1,287 @@
+/* ==========================================================================
+   Multition public design. Loaded by templates/base_site.html.
+
+   Rules:
+   - Class names start with "mt-". They never clash with multition.css or the portal styles.
+   - A division's colour is only ever read from --division, --division-tint, --division-deep and
+     --division-on. On group pages these hold the group navy.
+   - Nearly square corners, 1px lines, no shadows.
+   How to use the components: docs/DIVISIONS.md, "Public pages".
+   ========================================================================== */
+
+:root {
+  --mt-navy: #102D43;
+  --mt-navy-line: #7F97A8;
+  --mt-footer: #0A1E2E;
+  --mt-footer-text: #C9D8E3;
+  --mt-footer-line: #2B4558;
+  --mt-text: #2A3B47;
+  --mt-heading: #12222E;
+  --mt-muted: #4E5F6B;
+  --mt-line: #C9D3DA;
+  --mt-soft: #F5F8FA;
+  --mt-mist: #E9EFF3;
+  --mt-white: #FFFFFF;
+  --mt-focus: #F2B705;
+  --mt-radius: 2px;
+  --mt-content: 1200px;
+  --mt-side: 20px;
+  --mt-section: clamp(3.25rem, 2.4rem + 3.6vw, 5rem);
+  --mt-font: "PT Sans", "Segoe UI", Tahoma, Verdana, sans-serif;
+  /* Set by the band a component sits in, so one component works on light and dark. */
+  --mt-rule: var(--mt-line);
+
+  --division: var(--mt-navy);
+  --division-tint: var(--mt-soft);
+  --division-deep: var(--mt-footer);
+  --division-on: #FFFFFF;
+
+  /* The older components of multition.css follow the new type where a page loads both files. */
+  --font-sans: var(--mt-font);
+  --font-serif: var(--mt-font);
+}
+
+@media (min-width: 768px) { :root { --mt-side: 40px; } }
+
+/* Base ---------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 100%; -webkit-text-size-adjust: 100%; }
+.mt-page { display: flex; flex-direction: column; min-height: 100vh; }
+.mt-page > main { flex: 1 0 auto; }
+body { margin: 0; font-family: var(--mt-font); font-size: 1.0625rem; line-height: 1.55; color: var(--mt-text); background: var(--mt-white); }
+h1, h2, h3, h4 { margin: 0; font-family: var(--mt-font); font-weight: 700; line-height: 1.15; letter-spacing: normal; color: var(--mt-heading); text-wrap: balance; overflow-wrap: break-word; }
+p, ul, ol, dl, dd, figure, menu { margin: 0; }
+address { font-style: normal; }
+strong { font-weight: 700; }
+img, svg { max-width: 100%; height: auto; }
+a { text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--mt-focus); outline-offset: 2px; }
+
+.skip-link { position: absolute; left: 1rem; top: -100px; z-index: 1000; padding: 0.75rem 1rem; background: var(--mt-white); color: var(--mt-navy); }
+.skip-link:focus { top: 1rem; }
+
+/* Layout -------------------------------------------------------------------- */
+/* The page column: 1200px of content and the side space. */
+.mt-wrap { width: 100%; max-width: calc(var(--mt-content) + 2 * var(--mt-side)); margin-inline: auto; padding-inline: var(--mt-side); }
+
+/* A full-width band. Put one .mt-wrap inside it. */
+.mt-section { padding-block: var(--mt-section); }
+.mt-section--soft { background: var(--mt-soft); }
+.mt-section--mist { background: var(--mt-mist); --mt-rule: #A9B8C3; }
+.mt-section--tint { background: var(--division-tint); --mt-rule: color-mix(in srgb, var(--division) 28%, var(--mt-white)); }
+.mt-section--division, .mt-section--deep, .mt-section--navy { color: var(--division-on); --mt-rule: rgb(255 255 255 / 0.38); }
+.mt-section--division { background: var(--division); }
+.mt-section--deep { background: var(--division-deep); }
+.mt-section--navy { background: var(--mt-navy); color: var(--mt-footer-text); }
+.mt-section--division :is(h2, h3, dt, strong), .mt-section--deep :is(h2, h3, dt, strong), .mt-section--navy :is(h2, h3, dt, strong) { color: var(--division-on); }
+
+/* Vertical rhythm for the direct children. */
+.mt-stack { display: flex; flex-direction: column; align-items: stretch; gap: 1.25rem; }
+.mt-stack--loose { gap: 2.25rem; }
+.mt-stack > .mt-button { align-self: flex-start; }
+
+/* Two equal columns that become one on small screens. */
+.mt-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 2.5rem 4.5rem; }
+
+/* Text on the left, one button on the right. */
+.mt-split { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem 3rem; }
+.mt-split > :first-child { flex: 0 1 700px; }
+
+/* Text ---------------------------------------------------------------------- */
+.mt-title { font-size: clamp(2.25rem, 1.35rem + 3.6vw, 3.875rem); line-height: 1.08; }
+.mt-heading { font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); }
+.mt-lead { font-size: 1.1875rem; }
+.mt-hero .mt-lead { font-size: 1.25rem; }
+.mt-lead, .mt-measure { max-width: 41.25rem; }
+.mt-muted { color: var(--mt-muted); }
+
+/* A section title with an optional link on the right. */
+.mt-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; }
+.mt-head a, .mt-text-link { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
+
+/* Text an editor writes in the admin (render_cms_body). */
+.mt-prose > * + * { margin-top: 1em; }
+.mt-prose :is(ul, ol) { padding-left: 1.25rem; }
+.mt-prose .table-wrap { overflow-x: auto; }
+.mt-prose table { width: 100%; border-collapse: collapse; }
+.mt-prose :is(th, td) { padding: 0.75rem 1rem 0.75rem 0; border-bottom: 1px solid var(--mt-rule); text-align: left; vertical-align: top; }
+
+/* Buttons ------------------------------------------------------------------- */
+.mt-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0.875rem 1.5rem; border: 1px solid transparent; border-radius: var(--mt-radius); background: var(--division); color: var(--division-on); font: inherit; font-weight: 700; line-height: 1.55; text-align: center; text-decoration: none; cursor: pointer; }
+.mt-button:hover { text-decoration: underline; }
+.mt-button--small { padding: 0.6875rem 1.25rem; font-size: 1rem; }
+/* On --division, --division-deep or navy. */
+.mt-button--light { background: var(--mt-white); color: var(--division); }
+.mt-button--outline { background: transparent; border-color: currentColor; color: inherit; }
+
+/* Hero ---------------------------------------------------------------------- */
+/* The opening band. Add a .mt-section--* class for its colour. A drawing goes after the .mt-wrap. */
+.mt-hero { overflow: hidden; }
+.mt-hero > .mt-wrap { padding-block: clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem) clamp(2rem, 1.6rem + 1.2vw, 3rem); }
+.mt-hero > svg { display: block; width: 100%; height: auto; }
+.mt-section--tint .mt-title { color: var(--division-deep); }
+:is(.mt-section--division, .mt-section--deep, .mt-section--navy) .mt-title { color: var(--division-on); }
+
+/* Lists --------------------------------------------------------------------- */
+/* Items between thin lines: names, short facts, links. */
+.mt-list, .mt-rows { padding: 0; list-style: none; border-bottom: 1px solid var(--mt-rule); }
+.mt-list > li { padding: 1.25rem 0; border-top: 1px solid var(--mt-rule); font-size: 1.375rem; font-weight: 700; line-height: 1.35; }
+.mt-list a { display: flex; align-items: center; min-height: 44px; margin-block: -0.4rem; color: inherit; text-decoration: none; }
+.mt-list a:hover { text-decoration: underline; }
+
+/* Rows of up to three columns: heading, text, note. They stack on small screens. */
+.mt-rows > li { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0.375rem 2.5rem; padding: 1.5rem 0; border-top: 1px solid var(--mt-rule); }
+.mt-rows h3 { font-size: 1.375rem; line-height: 1.3; }
+.mt-rows h3 a { color: inherit; }
+
+/* Term and explanation. Wrap each pair in <section>; <dl> itself may only hold pairs. */
+.mt-terms { border-bottom: 1px solid var(--mt-rule); }
+.mt-terms > section, .mt-terms > li { padding: 1.125rem 0; border-top: 1px solid var(--mt-rule); }
+.mt-terms { padding: 0; list-style: none; }
+.mt-terms h3 { font-size: 1.25rem; line-height: 1.4; }
+.mt-terms h3 + * { margin-top: 0.25rem; }
+
+/* Large links that answer "what do you want to do". */
+.mt-paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 0 4rem; padding: 0; list-style: none; }
+.mt-paths > li { border-top: 1px solid var(--mt-rule); }
+.mt-paths a { display: flex; flex-direction: column; gap: 0.25rem; height: 100%; padding: 1.5rem 0; color: inherit; text-decoration: none; }
+.mt-paths strong { font-size: 1.4375rem; line-height: 1.55; color: var(--mt-heading); }
+.mt-paths a:hover strong { text-decoration: underline; }
+
+/* Table that stacks --------------------------------------------------------- */
+/* Give each <td> a data-label with its column name; phones show it above the value. */
+.mt-table { width: 100%; border-collapse: collapse; text-align: left; }
+.mt-table :is(th, td) { padding: 1rem 1rem 1rem 0; border-bottom: 1px solid var(--mt-rule); vertical-align: top; }
+.mt-table thead th { color: var(--mt-muted); font-weight: 400; }
+.mt-table tbody th { color: var(--mt-heading); font-weight: 700; }
+.mt-table tbody th a { color: inherit; }
+@media (max-width: 767px) {
+  /* The column names stay available to screen readers. */
+  .mt-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mt-table, .mt-table tbody { display: block; }
+  .mt-table tbody { border-top: 1px solid var(--mt-rule); }
+  .mt-table tr { display: block; padding: 1rem 0; border-bottom: 1px solid var(--mt-rule); }
+  .mt-table tbody :is(th, td) { display: block; padding: 0.125rem 0; border: 0; }
+  .mt-table tbody th { font-size: 1.1875rem; }
+  .mt-table td[data-label]::before { content: attr(data-label) ": "; color: var(--mt-muted); }
+}
+
+/* Journal cover ------------------------------------------------------------- */
+/* <article class="mt-cover"><p>MULTITION</p><h3>title</h3><p>note</p></article> */
+.mt-cover { display: flex; flex-direction: column; justify-content: space-between; gap: 1.5rem; width: 100%; max-width: 360px; aspect-ratio: 9 / 10; padding: clamp(1.5rem, 1rem + 2vw, 2.5rem); background: var(--division); color: var(--division-on); }
+.mt-cover h3 { font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem); color: inherit; }
+.mt-cover p:first-child { font-weight: 700; letter-spacing: 0.08em; }
+
+/* Division panels ----------------------------------------------------------- */
+.mt-panels { container-type: inline-size; }
+.mt-panels ul.mt-panels__row { display: flex; flex-wrap: wrap; padding: 0; list-style: none; }
+.mt-panel { display: flex; flex: 1 1 340px; flex-direction: column; gap: 1rem; padding: 2.75rem var(--mt-side) 3rem; background: var(--division); color: var(--division-on); }
+/* On wide screens the first panel starts where the page column starts. */
+.mt-panel:first-child { padding-left: max(var(--mt-side), calc((100cqi - var(--mt-content)) / 2)); }
+.mt-panel h2 { font-size: 2.125rem; color: inherit; }
+.mt-panel p { max-width: 41.25rem; font-size: 1.125rem; }
+.mt-panel ul { display: flex; flex-direction: column; gap: 0.375rem; padding: 0; list-style: none; }
+.mt-panel .mt-button { align-self: flex-start; margin-top: auto; }
+
+/* Notices ------------------------------------------------------------------- */
+/* A plain statement that must not be missed, such as "No model is for sale yet". */
+.mt-notice { max-width: 41.25rem; padding: 1rem 1.25rem; border: 1px solid var(--mt-rule); border-left: 4px solid var(--division); background: var(--mt-white); color: var(--mt-text); }
+.mt-notice strong { color: var(--mt-heading); }
+
+.mt-announcement { background: #FDF3E1; color: #5C3703; }
+.mt-announcement .mt-wrap { padding-block: 0.75rem; }
+
+.mt-page .messages { width: 100%; max-width: calc(var(--mt-content) + 2 * var(--mt-side)); margin-inline: auto; padding: 1rem var(--mt-side) 0; }
+.mt-page .alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin: 0 0 0.75rem; padding: 0.75rem 1rem; border: 1px solid #BBD9EE; border-radius: var(--mt-radius); background: #E7F2FA; color: #0F4A70; }
+.mt-page .alert > span { flex: 1 1 14rem; }
+.mt-page .alert strong { color: inherit; }
+.mt-page .alert-success { border-color: #B7E1CD; background: #E6F5EE; color: #0B5A40; }
+.mt-page .alert-warning { border-color: #F1D49C; background: #FDF3E1; color: #6E4204; }
+.mt-page :is(.alert-error, .alert-danger) { border-color: #F2BFB9; background: #FDECEA; color: #8A1C12; }
+.mt-page .alert button { min-width: 44px; min-height: 44px; border: 1px solid currentColor; border-radius: var(--mt-radius); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.mt-page .alert .alert-close { border: 0; font-size: 1.375rem; opacity: 1; }
+
+/* Page frame ---------------------------------------------------------------- */
+.mt-wordmark { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.08em; }
+.mt-bar { background: var(--mt-navy); color: var(--mt-white); }
+.mt-bar a, .mt-division-bar a { text-decoration: none; }
+:is(.mt-bar, .mt-division-bar) a:hover { text-decoration: underline; }
+.mt-bar a { color: inherit; }
+.mt-bar__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 2rem; padding-block: 0.75rem; }
+.mt-bar .mt-wordmark { display: inline-flex; align-items: center; min-height: 44px; }
+.mt-bar__collapse { display: flex; flex: 1 0 100%; flex-direction: column; gap: 0.75rem; }
+
+.mt-menu ul { display: flex; flex-direction: column; padding: 0; list-style: none; }
+.mt-menu a { display: flex; align-items: center; min-height: 44px; font-size: 1rem; }
+.mt-menu a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+
+.mt-menu-button, .mt-signin summary { align-items: center; justify-content: center; min-height: 44px; padding: 0.625rem 1.25rem; border: 1px solid var(--mt-navy-line); border-radius: var(--mt-radius); background: transparent; color: inherit; font: inherit; font-size: 1rem; font-weight: 700; line-height: 1.55; cursor: pointer; }
+.mt-menu-button { display: none; }
+
+.mt-signin { position: relative; }
+.mt-signin summary { display: flex; list-style: none; }
+.mt-signin summary::-webkit-details-marker { display: none; }
+.mt-signin summary:hover { text-decoration: underline; }
+.mt-signin ul { padding: 0.25rem 0; border: 1px solid var(--mt-line); border-radius: var(--mt-radius); background: var(--mt-white); color: var(--mt-text); list-style: none; }
+.mt-signin a { display: flex; flex-direction: column; min-height: 44px; padding: 0.625rem 1.25rem; font-size: 1rem; line-height: 1.4; }
+.mt-signin a strong { color: var(--mt-heading); }
+.mt-signin a:hover { background: var(--mt-mist); }
+
+.mt-division-bar { border-bottom: 1px solid #DFE6EB; background: var(--mt-white); }
+.mt-division-bar__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-block: 0.875rem; }
+.mt-division-name { display: inline-flex; align-items: center; min-height: 44px; color: var(--division); font-size: 1.5rem; font-weight: 700; line-height: 1.15; }
+.mt-division-bar .mt-menu { order: 3; flex: 1 0 100%; }
+.mt-division-bar .mt-menu a { color: var(--mt-text); }
+
+/* Small screens: the button folds the menus away. Without scripts the menus simply stay open. */
+@media (max-width: 899px) and (scripting: enabled) {
+  .mt-menu-button { display: inline-flex; }
+  .mt-collapse:not(.is-open) { display: none; }
+}
+
+@media (min-width: 900px) {
+  .mt-bar__row { flex-wrap: nowrap; padding-block: 1.25rem; }
+  /* Its two children join the row: the menu in the middle, sign-in at the end. */
+  .mt-bar__collapse { display: contents; }
+  .mt-menu ul { flex-flow: row wrap; justify-content: center; gap: 0 1.75rem; }
+  .mt-signin ul { position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 20; width: 18rem; }
+
+  .mt-bar--thin .mt-bar__row { justify-content: flex-start; gap: 1.5rem; padding-block: 0.1875rem; }
+  .mt-bar--thin .mt-menu { margin-left: auto; }
+  .mt-bar--thin .mt-menu ul { gap: 0 1.5rem; }
+  .mt-bar--thin :is(.mt-wordmark, .mt-menu a, .mt-signin summary) { font-size: 0.9375rem; }
+  .mt-bar--thin .mt-signin summary { padding-inline: 0; border-color: transparent; font-weight: 400; text-decoration: underline; }
+
+  .mt-division-bar__row { flex-wrap: nowrap; column-gap: 2rem; }
+  .mt-division-name { font-size: 1.6875rem; }
+  .mt-division-bar .mt-menu { order: 0; flex: 0 1 auto; }
+  .mt-division-bar .mt-button, .mt-division-name { flex: none; }
+}
+
+/* Footer -------------------------------------------------------------------- */
+.mt-footer { background: var(--mt-footer); color: var(--mt-footer-text); font-size: 1rem; }
+.mt-footer a { color: inherit; }
+.mt-footer strong { color: var(--mt-white); }
+.mt-footer__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2rem 4rem; padding-block: 3rem; }
+.mt-footer address { display: flex; flex: 0 1 20rem; flex-direction: column; align-items: flex-start; gap: 0.375rem; }
+.mt-footer .mt-wordmark { font-size: 1rem; }
+.mt-footer__row > p { padding-block: 0.5rem; }
+.mt-footer__links { flex: 0 1 40rem; }
+.mt-footer__links ul { display: flex; flex-wrap: wrap; gap: 0 1.75rem; padding: 0; list-style: none; }
+.mt-footer__links a, .mt-footer address a, .mt-footer__end a { display: inline-flex; align-items: center; min-height: 44px; }
+.mt-footer__end { flex: 1 1 100%; padding-top: 1.25rem; border-top: 1px solid var(--mt-footer-line); font-size: 0.9375rem; }
+.mt-footer__end a { color: var(--mt-white); font-weight: 700; }
+@media (min-width: 900px) {
+  .mt-footer__links ul { justify-content: flex-end; }
+}
+
+/* Drawings ------------------------------------------------------------------ */
+/* Lines with pathLength="1" and this class draw themselves once, unless reduced motion is asked for. */
+@media (prefers-reduced-motion: no-preference) {
+  .mt-draw { animation: mt-draw 1.4s ease-out both; animation-delay: var(--mt-delay, 0s); }
+  @keyframes mt-draw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1 1; stroke-dashoffset: 0; } }
+}
+
+@media print {
+  .mt-bar, .mt-division-bar .mt-menu, .mt-footer__links, .mt-button { display: none; }
+}

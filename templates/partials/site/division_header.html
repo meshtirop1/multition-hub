@@ -1,0 +1,27 @@
+<section class="mt-bar mt-bar--thin" aria-label="Multition">
+  <section class="mt-wrap mt-bar__row">
+    <a class="mt-wordmark" href="{% url 'website:home' %}">MULTITION</a>
+    <button class="mt-menu-button" type="button" data-menu-button aria-expanded="false" aria-controls="site-menu{% if division_menu %} division-menu{% endif %}">Menu</button>
+    <section class="mt-collapse mt-bar__collapse" id="site-menu">
+      <nav class="mt-menu" aria-label="Divisions">
+        <ul>
+          {% for item in LIVE_DIVISIONS %}<li><a href="{{ item.get_absolute_url }}"{% if item.slug == division.slug %} aria-current="true"{% endif %}>{{ item.nav_label }}</a></li>{% endfor %}
+        </ul>
+      </nav>
+      {% include 'partials/site/sign_in.html' %}
+    </section>
+  </section>
+</section>
+<header class="mt-division-bar">
+  <section class="mt-wrap mt-division-bar__row">
+    <a class="mt-division-name" href="{{ division.get_absolute_url }}"{% if request.path == division.get_absolute_url %} aria-current="page"{% endif %}>{{ division.name }}</a>
+    {% if division_menu %}
+      <nav class="mt-menu mt-collapse" id="division-menu" aria-label="{{ division.name }}">
+        <ul>
+          {% for item in division_menu %}<li><a href="{{ item.url }}"{% if request.path == item.url %} aria-current="page"{% endif %}>{{ item.label }}</a></li>{% endfor %}
+        </ul>
+      </nav>
+    {% endif %}
+    <a class="mt-button mt-button--small" href="{{ division_request_url }}">Request a service</a>
+  </section>
+</header>

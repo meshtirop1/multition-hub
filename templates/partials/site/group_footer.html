@@ -1,0 +1,17 @@
+<footer class="mt-footer">
+  <section class="mt-wrap mt-footer__row">
+    <address>
+      <strong class="mt-wordmark">MULTITION</strong>
+      {% if SITE.MASTHEAD_SUBTITLE %}<span>{{ SITE.MASTHEAD_SUBTITLE }}</span>{% endif %}
+      <span>{{ SITE.LOCATION }}</span>
+      <a href="mailto:{{ SITE.CONTACT_EMAIL }}">{{ SITE.CONTACT_EMAIL }}</a>
+    </address>
+    <nav class="mt-footer__links" aria-label="Footer">
+      <ul>
+        {% for link in SITE_FRAME.footer_links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}
+        {% for page in CUSTOM_SITE_PAGES %}<li><a href="{{ page.get_absolute_url }}">{{ page.nav_label }}</a></li>{% endfor %}
+      </ul>
+    </nav>
+    {% include 'partials/site/footer_end.html' %}
+  </section>
+</footer>

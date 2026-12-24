@@ -1,0 +1,14 @@
+<header class="mt-bar">
+  <section class="mt-wrap mt-bar__row">
+    <a class="mt-wordmark" href="{% url 'website:home' %}">MULTITION</a>
+    <button class="mt-menu-button" type="button" data-menu-button aria-expanded="false" aria-controls="site-menu">Menu</button>
+    <section class="mt-collapse mt-bar__collapse" id="site-menu">
+      <nav class="mt-menu" aria-label="Main">
+        <ul>
+          {% for item in SITE_FRAME.menu %}<li><a href="{{ item.url }}"{% if item.current %} aria-current="{{ item.current }}"{% endif %}>{{ item.label }}</a></li>{% endfor %}
+        </ul>
+      </nav>
+      {% include 'partials/site/sign_in.html' %}
+    </section>
+  </section>
+</header>

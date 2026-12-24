@@ -1,0 +1,52 @@
+{% load static %}{# The page head shared by every public frame. Extend base_site.html, base_division.html or base_public.html, not this file. #}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ page_seo.title|default:SITE.COMPANY_NAME }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}{{ page_seo.description|default:SITE.TAGLINE }}{% endblock %}">
+  <meta name="robots" content="{% block meta_robots %}{{ page_seo.robots|default:SEO.robots }}{% endblock %}">
+  <meta name="author" content="{{ SITE.COMPANY_NAME }}">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="geo.region" content="KE-110">
+  <meta name="geo.placename" content="{{ SITE.LOCATION }}">
+  <link rel="canonical" href="{% block canonical_url %}{{ SEO.canonical_url }}{% endblock %}">
+  <link rel="alternate" type="application/rss+xml" title="{{ SITE.COMPANY_NAME }} News &amp; Approved Papers" href="{% url 'website:rss_feed' %}">
+
+  <!-- Open Graph / Social Rich Preview -->
+  <meta property="og:site_name" content="{{ SITE.COMPANY_NAME }}">
+  <meta property="og:locale" content="en_KE">
+  <meta property="og:type" content="{% block og_type %}{{ page_seo.og_type|default:SEO.og_type }}{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}{{ page_seo.title|default:SITE.COMPANY_NAME }}{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}{{ page_seo.description|default:SITE.TAGLINE }}{% endblock %}">
+  <meta property="og:url" content="{% block og_url %}{{ SEO.canonical_url }}{% endblock %}">
+  <meta property="og:image" content="{% block og_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ SEO.og_image_alt }}">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{% block twitter_title %}{{ page_seo.title|default:SITE.COMPANY_NAME }}{% endblock %}">
+  <meta name="twitter:description" content="{% block twitter_description %}{{ page_seo.description|default:SITE.TAGLINE }}{% endblock %}">
+  <meta name="twitter:image" content="{% block twitter_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}">
+
+  {% include 'partials/favicons.html' %}
+  {% block styles %}{% endblock %}
+
+  <!-- Structured Data (Schema.org JSON-LD) -->
+  <script type="application/ld+json">{{ SEO.site_jsonld }}</script>
+  {% if page_seo and page_seo.jsonld_blocks %}
+    {% for block_json in page_seo.jsonld_blocks %}
+      <script type="application/ld+json">{{ block_json }}</script>
+    {% endfor %}
+  {% endif %}
+  {% block theme_css %}{% endblock %}
+  {% block extra_head %}{% endblock %}
+</head>
+<body{% block body_attributes %}{% endblock %}>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+{% block body %}{% endblock %}
+</body>
+</html>
