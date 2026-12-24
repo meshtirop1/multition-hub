@@ -1,6 +1,6 @@
 # Model runtime
 
-`model_runtime/` runs one ONNX model at a time in a place without internet, database, secrets or a folder to write to. It is a package of its own with its own `pyproject.toml` and `uv.lock`. The website never installs its packages, and it never uses code of the website.
+`model_runtime/` runs one ONNX model at a time in a place without internet, database, secrets or a folder to write to. It opens the model files of the [AI releases](AI_RELEASES.md). It is a package of its own with its own `pyproject.toml` and `uv.lock`. The website never installs its packages, and it never uses code of the website.
 
 ## How it works
 
@@ -40,4 +40,8 @@ It prints the line for `AI_RUNTIME`, with a word that is valid for this one star
 | `sudo python -m unittest model_runtime.check_shut_in` | Nothing gets out. Linux, root and the installed units are needed; without them it fails |
 | `sudo python -m model_runtime.measure_memory` | How much memory the unit needs |
 
-The CI job "Model runtime is shut in" runs all four and prints the memory numbers.
+The CI job "Model runtime is shut in" runs all four and prints the memory numbers. Then it runs the site against the same service:
+
+```
+AI_RUNTIME=unix:/run/model-runtime/runtime.sock python manage.py test ai_cloud --pattern real_runtime_check.py
+```

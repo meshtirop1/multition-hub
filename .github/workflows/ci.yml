@@ -290,6 +290,15 @@ jobs:
         working-directory: /opt/model-runtime
         run: sudo .venv/bin/python -m model_runtime.measure_memory | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # As a member of the group that may open the socket, like the website on a server.
+      - name: The site passes every gate with it and gets the right answer
+        env:
+          AI_RUNTIME: unix:/run/model-runtime/runtime.sock
+        run: |
+          uv sync
+          sudo usermod -aG model-callers "$USER"
+          sg model-callers -c 'uv run python manage.py test ai_cloud --pattern real_runtime_check.py --verbosity 2'
+
       - name: Log of the runtime
         if: always()
         run: sudo journalctl -u model-runtime.service -o cat --no-pager -n 100
