@@ -10,7 +10,7 @@ What the site does by itself, what somebody has to do once, and what no code can
 | Google Scholar | `citation_*` tags with title, authors, journal, issue, DOI and PDF, the abstract without signing in, and lists of articles by date that lead to every article |
 | Readers and search engines | The full text of an article on its own page, not only in the PDF |
 | Bing, Yandex, Seznam and Naver | A message (IndexNow) at the moment an article, news item or internship is published or changed. Google does not take part |
-| Library services and reading apps | A feed for each journal at `feed.xml`, and OAI-PMH at `/publishing/oai/` |
+| Library services and reading apps | A feed for each journal at `feed.xml`, OAI-PMH at `/publishing/oai/` with the formats `oai_dc` and `jats`, and every article as JATS XML (`article.xml`) |
 
 - The full text comes from the record that the PDF is made from. A journal with the model "Subscription", or a file that
   could not be split into sections, shows only the abstract.
@@ -48,5 +48,6 @@ in the head of every public page.
 ## What no code can do
 
 No setting puts a journal at the top. Position depends on good papers, links and time. DOAJ, Scopus, Web of Science and
-PubMed Central choose journals themselves. Never buy links, citations or a place in an "impact factor" list: search engines
+PubMed Central choose journals themselves. PubMed Central
+asks for JATS XML: check a few articles with its style checker before you apply. Pictures are not in the XML yet. Never buy links, citations or a place in an "impact factor" list: search engines
 and indexes remove journals for it.

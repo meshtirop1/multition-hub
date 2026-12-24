@@ -1,5 +1,5 @@
 """
-OAI-PMH 2.0 data provider for published journal articles (Dublin Core, ``oai_dc``).
+OAI-PMH 2.0 data provider for published journal articles: ``oai_dc`` (Dublin Core) and ``jats`` (the whole article).
 
 Lets research harvesters and indexes (BASE, CORE, OpenAIRE, institutional repositories, OAI-aware
 discovery services) collect article metadata automatically. Implements all six verbs, journal sets
@@ -21,6 +21,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from multition.addresses import main_url
+from multition.plain_text import without_control_characters
+from publishing import jats
 from publishing.models import Journal, PublicationRecord
 
 OAI_NS = 'http://www.openarchives.org/OAI/2.0/'
@@ -97,7 +99,7 @@ def _dc(parent: ET.Element, pub: PublicationRecord, request) -> None:
     dc.set(f'{{{XSI_NS}}}schemaLocation', f'{OAI_DC_NS} http://www.openarchives.org/OAI/2.0/oai_dc.xsd')
 
     def add(tag: str, value: str):
-        value = (value or '').strip()
+        value = without_control_characters(value or '').strip()
         if value:
             ET.SubElement(dc, f'{{{DC_NS}}}{tag}').text = value
 
@@ -128,6 +130,31 @@ def _dc(parent: ET.Element, pub: PublicationRecord, request) -> None:
     add('rights', _license_url(pub.journal.license_name))
     if pub.notice_type and pub.notice_type != PublicationRecord.NoticeType.NONE:
         add('relation', f'{pub.get_notice_type_display()}: {pub.notice_text[:300]}')
+
+
+def _jats(parent: ET.Element, pub: PublicationRecord, request) -> None:
+    slug = {'slug': pub.manuscript.slug}
+    article = jats.article_element(
+        pub, main_url(request, reverse('publishing:article_detail', kwargs=slug)),
+        main_url(request, reverse('publishing:article_download_pdf', kwargs=slug)),
+    )
+    for element in article.iter():
+        element.tag = f'{{{jats.NAMESPACE}}}{element.tag}'
+    parent.append(article)
+
+
+# Prefix: the writer, the schema and the namespace.
+FORMATS = {
+    'oai_dc': (_dc, 'http://www.openarchives.org/OAI/2.0/oai_dc.xsd', OAI_DC_NS),
+    'jats': (_jats, jats.SCHEMA, jats.NAMESPACE),
+}
+
+
+def _writer(params: dict):
+    try:
+        return FORMATS[params.get('metadataPrefix')][0]
+    except KeyError:
+        raise OAIError('cannotDisseminateFormat', f'The formats are {", ".join(FORMATS)}.') from None
 
 
 def _header(parent: ET.Element, pub: PublicationRecord) -> None:
@@ -168,8 +195,7 @@ def _check_args(params: dict, allowed: set[str], required: set[str] = frozenset(
 
 def _selection(params: dict):
     qs = _published()
-    if params.get('metadataPrefix') != 'oai_dc':
-        raise OAIError('cannotDisseminateFormat', 'Only metadataPrefix=oai_dc is supported.')
+    _writer(params)
     start = end = None
     if params.get('from'):
         start = _parse_datestamp(params['from'], end_of_day=False)
@@ -204,6 +230,7 @@ def _list(request, params: dict, *, headers_only: bool) -> HttpResponse:
         offset = 0
 
     qs = _selection(selection_params)
+    write = _writer(selection_params)
     total = qs.count()
     page = list(qs[offset : offset + PAGE_SIZE])
     if not page:
@@ -217,7 +244,7 @@ def _list(request, params: dict, *, headers_only: bool) -> HttpResponse:
         else:
             record = ET.SubElement(container, f'{{{OAI_NS}}}record')
             _header(record, pub)
-            _dc(ET.SubElement(record, f'{{{OAI_NS}}}metadata'), pub, request)
+            write(ET.SubElement(record, f'{{{OAI_NS}}}metadata'), pub, request)
     next_offset = offset + len(page)
     if next_offset < total or 'resumptionToken' in params:
         token_el = ET.SubElement(container, f'{{{OAI_NS}}}resumptionToken')
@@ -254,10 +281,11 @@ def _handle(request, params: dict) -> HttpResponse:
             raise OAIError('idDoesNotExist', 'Unknown identifier.')
         root, _ = _envelope(request, params)
         formats = ET.SubElement(root, f'{{{OAI_NS}}}ListMetadataFormats')
-        fmt = ET.SubElement(formats, f'{{{OAI_NS}}}metadataFormat')
-        ET.SubElement(fmt, f'{{{OAI_NS}}}metadataPrefix').text = 'oai_dc'
-        ET.SubElement(fmt, f'{{{OAI_NS}}}schema').text = 'http://www.openarchives.org/OAI/2.0/oai_dc.xsd'
-        ET.SubElement(fmt, f'{{{OAI_NS}}}metadataNamespace').text = OAI_DC_NS
+        for prefix, (_, schema, namespace) in FORMATS.items():
+            fmt = ET.SubElement(formats, f'{{{OAI_NS}}}metadataFormat')
+            ET.SubElement(fmt, f'{{{OAI_NS}}}metadataPrefix').text = prefix
+            ET.SubElement(fmt, f'{{{OAI_NS}}}schema').text = schema
+            ET.SubElement(fmt, f'{{{OAI_NS}}}metadataNamespace').text = namespace
         return _xml_response(root)
 
     if verb == 'ListSets':
@@ -274,15 +302,14 @@ def _handle(request, params: dict) -> HttpResponse:
 
     if verb == 'GetRecord':
         _check_args(params, {'identifier', 'metadataPrefix'}, {'identifier', 'metadataPrefix'})
-        if params['metadataPrefix'] != 'oai_dc':
-            raise OAIError('cannotDisseminateFormat', 'Only metadataPrefix=oai_dc is supported.')
+        write = _writer(params)
         pub = _find(params['identifier'])
         if not pub:
             raise OAIError('idDoesNotExist', 'Unknown identifier.')
         root, _ = _envelope(request, params)
         record = ET.SubElement(ET.SubElement(root, f'{{{OAI_NS}}}GetRecord'), f'{{{OAI_NS}}}record')
         _header(record, pub)
-        _dc(ET.SubElement(record, f'{{{OAI_NS}}}metadata'), pub, request)
+        write(ET.SubElement(record, f'{{{OAI_NS}}}metadata'), pub, request)
         return _xml_response(root)
 
     if verb == 'ListIdentifiers':

@@ -45,7 +45,7 @@ class OaiPmhTests(TestCase):
         self.assertEqual(root.find('o:Identify/o:protocolVersion', NS).text, '2.0')
         self.assertEqual(root.find('o:Identify/o:granularity', NS).text, 'YYYY-MM-DDThh:mm:ssZ')
         root = parse(self.client.get(OAI_URL, {'verb': 'ListMetadataFormats'}))
-        self.assertEqual(root.find('.//o:metadataPrefix', NS).text, 'oai_dc')
+        self.assertEqual([found.text for found in root.findall('.//o:metadataPrefix', NS)], ['oai_dc', 'jats'])
 
     def test_list_records_dublin_core_and_sets(self):
         root = parse(self.client.get(OAI_URL, {'verb': 'ListRecords', 'metadataPrefix': 'oai_dc'}))

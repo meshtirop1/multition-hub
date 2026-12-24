@@ -23,6 +23,7 @@ from payments.fees import journal_fees
 from publishing import seo as article_seo
 from publishing.forms import AuthorRegistrationForm
 from publishing.full_text import article_sections, word_count
+from publishing.jats import article_xml
 from publishing.journal_sites import page_url, to_its_address
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
@@ -614,6 +615,22 @@ def article_cite_ris_view(request, slug):
     resp = HttpResponse('\r\n'.join(lines) + '\r\n', content_type='application/x-research-info-systems; charset=utf-8')
     resp['Content-Disposition'] = f'attachment; filename="{pub.article_number}.ris"'
     return resp
+
+
+def article_xml_view(request, slug):
+    pub = get_object_or_404(
+        PublicationRecord.objects.public()
+        .select_related('manuscript', 'journal', 'brand_template')
+        .prefetch_related('manuscript__authors'),
+        manuscript__slug=slug,
+    )
+    if elsewhere := to_its_address(request, pub.journal):
+        return elsewhere
+    page, pdf = (page_url(request, reverse(f'publishing:{name}', kwargs={'slug': slug})) for name in ('article_detail', 'article_download_pdf'))
+    answer = HttpResponse(article_xml(pub, page, pdf), content_type='application/xml; charset=utf-8')
+    answer['Content-Disposition'] = f'attachment; filename="{pub.article_number}.xml"'
+    answer['X-Robots-Tag'] = 'noindex'  # The same words as the page, which is the one to find.
+    return answer
 
 
 def author_guidelines_view(request):

@@ -44,6 +44,7 @@ ET.register_namespace('xsi', XSI_NS)
 HTTP_TIMEOUT_SECONDS = 30
 ORCID_RE = re.compile(r'(\d{4}-\d{4}-\d{4}-\d{3}[\dX])$')
 DOI_RE = re.compile(r'^10\.\d{4,9}/\S+$')
+PAGES_RE = re.compile(r'\s*([A-Za-z]?\d+)\s*(?:[-\u2013]\s*([A-Za-z]?\d+))?\s*')
 
 
 class CrossrefNotConfigured(Exception):
@@ -147,7 +148,7 @@ def _date(parent, tag, value):
 
 
 def _pages(parent, page_range: str):
-    match = re.fullmatch(r'\s*([A-Za-z]?\d+)\s*(?:[-\u2013]\s*([A-Za-z]?\d+))?\s*', page_range or '')
+    match = PAGES_RE.fullmatch(page_range or '')
     if not match:
         return
     pages = _sub(parent, 'pages')
