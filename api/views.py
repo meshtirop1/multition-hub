@@ -7,7 +7,7 @@ from rest_framework import generics, permissions, throttling, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from accounts.audit import log_audit_event
+from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import AuditEvent
 from api.permissions import (
     CanAccessFinance,
@@ -302,6 +302,11 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AuditEventSerializer
     filterset_fields = ['action', 'resource_type', 'outcome']
     search_fields = ['actor_email', 'action', 'resource_id', 'request_id']
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return AuditEvent.objects.none()
+        return events_visible_to(self.request.user)
 
 
 class NotificationViewSet(viewsets.ModelViewSet):

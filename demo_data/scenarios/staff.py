@@ -22,6 +22,7 @@ STAFF_ACCOUNTS = [
         "Workspace",
         "Super administrator",
         user_fields={"is_staff": True},
+        group_roles=("publishing-administrator",),
     ),
     DemoAccount(
         "ceo", "ceo", "Dr. Paul Odhiambo", "Workspace", "CEO / managing director"

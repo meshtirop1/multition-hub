@@ -234,6 +234,7 @@ def _count(qs) -> int:
 
 def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan:
     from accounts.models import AuditEvent
+    from accounts.role_services import end_all_grants
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
     from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
@@ -311,6 +312,8 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
 
     tombstone = f'erased-{secrets.token_hex(6)}@erased.invalid'
     with transaction.atomic():
+        if user is not None:
+            end_all_grants(user, note='The account was erased.')
         for doc in docs:
             if doc.file:
                 doc.file.delete(save=False)

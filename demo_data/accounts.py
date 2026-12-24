@@ -24,6 +24,8 @@ class DemoAccount:
     author_profile: dict = field(default_factory=dict)
     ims_profile: dict = field(default_factory=dict)
     user_fields: dict = field(default_factory=dict)
+    journal_roles: tuple[str, ...] = ()
+    group_roles: tuple[str, ...] = ()
 
     @property
     def email(self) -> str:
@@ -83,9 +85,9 @@ PUBLISHING_ACCOUNTS = [
         "Dr. Grace Wanjiru",
         "Publishing",
         "Peer reviewer",
+        journal_roles=("publishing-reviewer",),
         author_profile={
             "affiliation": "Kenyatta National Hospital",
-            "is_reviewer": True,
             "reviewer_expertise": "ECG interpretation, arrhythmia, clinical validation",
         },
     ),
@@ -95,9 +97,9 @@ PUBLISHING_ACCOUNTS = [
         "Dr. Peter Kamau",
         "Publishing",
         "Peer reviewer",
+        journal_roles=("publishing-reviewer",),
         author_profile={
             "affiliation": "Aga Khan University Hospital",
-            "is_reviewer": True,
             "reviewer_expertise": "Diabetes, continuous glucose monitoring, biostatistics",
         },
     ),
@@ -107,9 +109,9 @@ PUBLISHING_ACCOUNTS = [
         "Dr. Aisha Bello",
         "Publishing",
         "Peer reviewer",
+        journal_roles=("publishing-reviewer",),
         author_profile={
             "affiliation": "Lagos University Teaching Hospital",
-            "is_reviewer": True,
             "reviewer_expertise": "Medical imaging, model calibration, fairness",
         },
     ),
@@ -119,7 +121,8 @@ PUBLISHING_ACCOUNTS = [
         "Prof. Esther Mwangi",
         "Publishing",
         "Handling editor",
-        author_profile={"affiliation": "Multition Editorial Board", "is_editor": True},
+        author_profile={"affiliation": "Multition Editorial Board"},
+        journal_roles=("publishing-editor",),
     ),
     DemoAccount(
         "eic",
@@ -127,11 +130,8 @@ PUBLISHING_ACCOUNTS = [
         "Prof. Samuel Okello",
         "Publishing",
         "Editor-in-chief",
-        author_profile={
-            "affiliation": "Multition Editorial Board",
-            "is_editor": True,
-            "is_editor_in_chief": True,
-        },
+        author_profile={"affiliation": "Multition Editorial Board"},
+        journal_roles=("publishing-editor-in-chief",),
     ),
     DemoAccount(
         "publisher",
@@ -139,10 +139,8 @@ PUBLISHING_ACCOUNTS = [
         "John Ouma",
         "Publishing",
         "Publisher (production)",
-        author_profile={
-            "affiliation": "Multition Academic Press",
-            "is_publisher": True,
-        },
+        author_profile={"affiliation": "Multition Academic Press"},
+        journal_roles=("publishing-production-editor",),
     ),
 ]
 
@@ -289,6 +287,23 @@ def align_legacy_seed_passwords(ctx, *, reset_passwords: bool) -> int:
     return changed
 
 
+def grant_demo_roles(user, spec: DemoAccount) -> None:
+    """Journal roles count in every demo journal. A role someone already holds stays as it is."""
+    from accounts.models import UserRoleAssignment
+    from accounts.role_services import grant_role
+    from publishing.models import Journal
+
+    held = set(
+        UserRoleAssignment.objects.not_ended().filter(user=user).values_list("role__slug", "scope_id")
+    )
+    wanted = [(slug, None) for slug in spec.group_roles]
+    if spec.journal_roles:
+        wanted += [(slug, journal) for journal in Journal.objects.all() for slug in spec.journal_roles]
+    for slug, place in wanted:
+        if (slug, str(place.pk) if place else "") not in held:
+            grant_role(user, slug, place, note="Demo data.")
+
+
 def ensure_accounts(ctx, accounts: list[DemoAccount], *, reset_passwords: bool) -> int:
     """Create or refresh every demo account and its portal profile. Returns how many were created."""
     from internships.models import InternshipProfile
@@ -324,6 +339,7 @@ def ensure_accounts(ctx, accounts: list[DemoAccount], *, reset_passwords: bool) 
             AuthorProfile.objects.update_or_create(
                 user=user, defaults=spec.author_profile
             )
+        grant_demo_roles(user, spec)
         if spec.ims_profile:
             InternshipProfile.objects.update_or_create(
                 user=user, defaults=spec.ims_profile

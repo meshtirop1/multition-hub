@@ -97,7 +97,7 @@ class AdminRefundFlowTests(TestCase):
             external_reference='PUB-PAY-PAID1',
             paid_at=timezone.now(),
         )
-        AuthorProfile.objects.create(user=self.admin, is_publisher=True)
+        AuthorProfile.objects.create(user=self.admin)
         self.client.force_login(self.admin)
 
     def test_refund_goes_to_paystack_and_notifies_author(self):

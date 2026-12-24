@@ -97,7 +97,7 @@
               </p>
               <h3><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
               <p class="text-sm text-muted">
-                {% for author in pub.manuscript.authors.all %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                {% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
               </p>
               <menu class="pub-actions">
                 <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">View Article</a></li>

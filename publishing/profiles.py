@@ -23,7 +23,8 @@ from accounts.profile_media import (
     photo_response,
     unique_public_slug,
 )
-from publishing.models import AuthorProfile, ManuscriptAuthor, PublicationRecord
+from publishing.access_rules import open_to_author
+from publishing.models import AuthorProfile, Manuscript, ManuscriptAuthor, PublicationRecord
 from website.seo import absolute_url, safe_jsonld
 
 
@@ -31,9 +32,8 @@ def published_records_for(user):
     """Published articles the user submitted or is listed on as an author."""
     return (
         PublicationRecord.objects.filter(is_published=True)
-        .filter(Q(manuscript__submitting_author=user) | Q(manuscript__authors__email__iexact=user.email))
+        .filter(manuscript__in=Manuscript.objects.filter(open_to_author(user)))
         .select_related('manuscript', 'journal')
-        .distinct()
         .order_by('-publication_date', '-published_at')
     )
 
@@ -41,9 +41,9 @@ def published_records_for(user):
 def _has_published_article():
     by_submitter = PublicationRecord.objects.filter(is_published=True, manuscript__submitting_author=OuterRef('user'))
     by_author_email = ManuscriptAuthor.objects.filter(
-        manuscript__publication_record__is_published=True, email__iexact=OuterRef('user__email')
+        manuscript__publication_record__is_published=True, email__iexact=OuterRef('user__email'), denied_at__isnull=True
     )
-    return Q(Exists(by_submitter)) | Q(Exists(by_author_email))
+    return Q(Exists(by_submitter)) | Q(Exists(by_author_email), user__email_verified_at__isnull=False)
 
 
 def public_author_profiles():

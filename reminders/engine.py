@@ -93,10 +93,11 @@ def _days_since(moment) -> int:
 
 def peer_review_rules(today: date) -> Iterable[Reminder]:
     from publishing.models import PeerReview
+    from publishing.permissions import editors_to_tell
     from publishing.services.notifications import notify_user
 
     # 1. Invitations nobody answered: chase on day 3 and day 7.
-    for review in PeerReview.objects.filter(status=PeerReview.Status.ASSIGNED).select_related('reviewer', 'manuscript'):
+    for review in PeerReview.objects.open().filter(status=PeerReview.Status.ASSIGNED).select_related('reviewer', 'manuscript'):
         age = _days_since(review.assigned_at)
         stage = 'd7' if age >= 7 else 'd3' if age >= 3 else ''
         if not stage or not review.reviewer.email:
@@ -118,7 +119,7 @@ def peer_review_rules(today: date) -> Iterable[Reminder]:
         yield Reminder(f'review-invite:{review.pk}:{stage}', 'review_invitation', review.reviewer.email, deliver)
 
     # 2. Accepted reviews: 3 days before the due date, then on days 1, 7 and 14 after it.
-    accepted = PeerReview.objects.filter(status=PeerReview.Status.ACCEPTED, due_date__isnull=False).select_related(
+    accepted = PeerReview.objects.open().filter(status=PeerReview.Status.ACCEPTED, due_date__isnull=False).select_related(
         'reviewer', 'manuscript__assigned_editor'
     )
     for review in accepted:
@@ -143,9 +144,9 @@ def peer_review_rules(today: date) -> Iterable[Reminder]:
                 manuscript=ms,
             )
             PeerReview.objects.filter(pk=review.pk).update(reminder_sent_at=timezone.now())
-            if stage == 'overdue-7' and ms.assigned_editor and ms.assigned_editor.email:
+            for editor in editors_to_tell(ms) if stage == 'overdue-7' else []:
                 notify_user(
-                    ms.assigned_editor,
+                    editor,
                     subject=f'Overdue review on {ms.manuscript_number}',
                     body=(
                         f'{review.reviewer.full_name or review.reviewer.email} has not submitted their review of '

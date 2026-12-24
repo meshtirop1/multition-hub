@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.audit import log_audit_event
+from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import require_workspace_permission
 from research.models import Dataset, ExperimentRun, ModelVersion, ResearchStudy
@@ -704,7 +704,7 @@ def inquiry_detail_view(request, pk):
 def audit_log_view(request):
     q = request.GET.get('q', '').strip()
     outcome = request.GET.get('outcome', '').strip()
-    events = AuditEvent.objects.select_related('actor').all()
+    events = events_visible_to(request.user).select_related('actor')
     if q:
         events = events.filter(
             Q(action__icontains=q)

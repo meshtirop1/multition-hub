@@ -21,7 +21,7 @@
           <li style="margin-bottom: 1rem;">
             <h3 style="margin: 0 0 0.25rem;"><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
             <p class="text-muted" style="margin: 0;">
-              {% for author in pub.manuscript.authors.all %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+              {% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
             </p>
             <p style="margin: 0.2rem 0 0;">
               {{ pub.manuscript.get_article_type_display }}{% if pub.page_range %} &middot; pp. {{ pub.page_range }}{% endif %}

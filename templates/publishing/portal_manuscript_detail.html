@@ -23,10 +23,10 @@
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:article_detail' manuscript.slug %}">View Published Article</a></li>
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">Download Branded Final PDF</a></li>
         {% endif %}
-        {% if is_pub_editor %}
+        {% if can_handle_paper %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:editorial_manage' manuscript.manuscript_number %}">Open Editorial Workstation</a></li>
         {% endif %}
-        {% if is_pub_publisher and manuscript.status in 'accepted,in_production,proof_review,published,retracted' %}
+        {% if can_produce_paper %}
           <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:production_manage' manuscript.manuscript_number %}">Open Publisher Studio</a></li>
         {% endif %}
       </menu>
@@ -233,25 +233,32 @@
               {% for a in manuscript.authors.all %}
                 <li style="margin-bottom: 0.45rem;">
                   {{ a.formatted_display }}{% if a.orcid %} | ORCID: {{ a.orcid }}{% endif %}
-                  {% if a.coauthor_confirmed %}<span class="pub-badge pub-badge-pass">Confirmed</span>{% else %}<span class="pub-badge pub-badge-warning">Pending Confirmation</span>{% endif %}
+                  {% if a.denied_at %}<span class="pub-badge pub-badge-fail">Says they are not an author</span>{% elif a.coauthor_confirmed %}<span class="pub-badge pub-badge-pass">Confirmed</span>{% else %}<span class="pub-badge pub-badge-warning">Pending Confirmation</span>{% endif %}
                   {% if a.credit_roles %}<br><span class="text-xs text-muted">CRediT Roles: {{ a.credit_roles }}</span>{% endif %}
                 </li>
               {% endfor %}
             </ul>
           {% endif %}
+          {% if own_author_row %}
+            <p class="text-sm"><a href="{% url 'publishing:coauthor_confirm' own_author_row.confirmation_token %}">{% if own_author_row.coauthor_confirmed %}Not an author of this paper? Say so here{% else %}Confirm that you are an author, or say that you are not{% endif %}</a></p>
+          {% endif %}
           <h3>AI Use &amp; Integrity Declarations</h3>
-          <p class="text-sm"><strong>AI Disclosure:</strong> {{ manuscript.get_ai_use_disclosure_type_display }} {% if manuscript.ai_use_disclosure_details %}({{ manuscript.ai_use_disclosure_details }}){% endif %}</p>
+          <p class="text-sm"><strong>AI Disclosure:</strong> {{ manuscript.get_ai_use_disclosure_type_display }} {% if manuscript.ai_use_disclosure_details and not masked_double_blind %}({{ manuscript.ai_use_disclosure_details }}){% endif %}</p>
+          {% if masked_double_blind %}
+            <p class="text-sm">Funding, conflict of interest and ethics statements can name the authors, so they are hidden until the decision.</p>
+          {% else %}
           <p class="text-sm"><strong>Funding:</strong> {{ manuscript.funding_declaration }}</p>
           <p class="text-sm"><strong>COI:</strong> {{ manuscript.coi_declaration }}</p>
           {% if manuscript.ethical_approval_info %}<p class="text-sm"><strong>Ethics:</strong> {{ manuscript.ethical_approval_info }}</p>{% endif %}
           {% if manuscript.withdrawal_reason %}<p class="text-sm"><strong>Withdrawal Reason:</strong> {{ manuscript.withdrawal_reason }}</p>{% endif %}
+          {% endif %}
         </article>
 
         <article class="pub-card">
           <h2>Editorial Decisions &amp; Peer Review Feedback</h2>
-          {% if manuscript.editorial_decisions.all %}
+          {% if editorial_decisions %}
             <ul>
-              {% for dec in manuscript.editorial_decisions.all %}
+              {% for dec in editorial_decisions %}
                 <li style="margin-bottom: 0.75rem;">
                   <span class="pub-badge pub-badge-info">Round {{ dec.round_number }}</span>
                   <strong>{{ dec.get_decision_display }}</strong>
@@ -286,7 +293,7 @@
                 <strong>v{{ ver.version_number }}</strong> ({{ ver.file_format|upper }}, {{ ver.created_at|date:"Y-m-d H:i" }})
                 - <a href="{% url 'publishing:download_manuscript_version' ver.pk %}">Download</a>
                 {% if ver.hidden_text_flagged %}<span class="pub-badge pub-badge-fail">Hidden Text Flagged</span>{% endif %}
-                {% if ver.author_revision_notes %}<br><span class="text-xs text-muted">Notes: {{ ver.author_revision_notes }}</span>{% endif %}
+                {% if ver.author_revision_notes and not masked_double_blind %}<br><span class="text-xs text-muted">Notes: {{ ver.author_revision_notes }}</span>{% endif %}
               </li>
             {% endfor %}
           </ul>

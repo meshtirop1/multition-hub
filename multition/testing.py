@@ -119,3 +119,10 @@ def make_application(opp, applicant, **extra):
         submitted_at=extra.pop('submitted_at', timezone.now()),
         **extra,
     )
+
+
+def grant(user, role: str, place=None, **extra):
+    """Give a role from the catalogue for a journal, a division or, without a place, the whole group."""
+    from accounts.role_services import grant_role
+
+    return grant_role(user, role, place, **extra)

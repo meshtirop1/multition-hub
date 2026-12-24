@@ -178,6 +178,7 @@ def seed(ctx):
             ms,
             {
                 "action": "record_decision",
+                "seen_status": Manuscript.objects.get(pk=ms.pk).status,
                 "decision": decision,
                 "decision_letter": letter,
                 "internal_notes": "Recorded during demo seeding.",

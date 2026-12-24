@@ -34,6 +34,24 @@ def get_client_ip(request):
     return _valid_ip(request.META.get('REMOTE_ADDR'))
 
 
+_hidden_events = []
+
+
+def hide_events(rule) -> None:
+    """``rule(person)`` returns a ``Q`` with the events this person must not see, such as who reviews their paper."""
+    if rule not in _hidden_events:
+        _hidden_events.append(rule)
+
+
+def events_visible_to(person):
+    """Audit events for a page. Being allowed to read the log does not lift a conflict of interest."""
+    events = AuditEvent.objects.all()
+    for rule in _hidden_events:
+        # By key, because an event without an actor or a detail would drop out of a plain exclude.
+        events = events.exclude(pk__in=AuditEvent.objects.filter(rule(person)).values('pk'))
+    return events
+
+
 def log_audit_event(
     *,
     action: str,

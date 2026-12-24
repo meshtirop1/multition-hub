@@ -26,7 +26,7 @@
             <button type="submit" class="pub-btn pub-btn-ghost">Re-Run Stage 1 &amp; 2 Checks</button>
           </form>
         </li>
-        {% if is_pub_publisher and manuscript.status in 'accepted,in_production,proof_review,published,retracted' %}
+        {% if can_produce_paper %}
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:production_manage' manuscript.manuscript_number %}">Proceed to Publisher Studio &rarr;</a></li>
         {% endif %}
       </menu>
@@ -262,12 +262,26 @@
 
         <article class="pub-card">
           <h2>Formal Appeals &amp; Lifecycle Audit Log</h2>
+          {% for row in denied_authors %}
+            <aside class="pub-callout pub-callout-warn">
+              <strong>{{ row.full_name }}</strong> ({{ row.email }}) is listed as an author and says that this is wrong.
+              It stays a conflict of interest until an editor-in-chief agrees. Ask the submitting author first.
+              {% if can_resolve_appeal %}
+                <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="accept_denied_authorship">
+                  <input type="hidden" name="author_id" value="{{ row.pk }}">
+                  <button type="submit" class="pub-btn pub-btn-primary pub-btn-sm">Agree: not an author</button>
+                </form>
+              {% endif %}
+            </aside>
+          {% endfor %}
           {% for ap in appeals %}
             <aside class="pub-callout">
               <strong>Appeal Status:</strong> {{ ap.get_status_display }} ({{ ap.created_at|date:"Y-m-d" }})<br>
               <span class="text-sm"><strong>Grounds:</strong> {{ ap.grounds }}</span>
               {% if ap.resolution_notes %}<br><span class="text-sm"><strong>Resolution:</strong> {{ ap.resolution_notes }}</span>{% endif %}
-              {% if ap.status == 'open' and is_pub_eic %}
+              {% if ap.status == 'open' and can_resolve_appeal %}
                 <form method="post" class="pub-form" style="margin-top: 0.5rem;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="resolve_appeal">
@@ -309,6 +323,7 @@
         <form method="post" class="pub-form">
           {% csrf_token %}
           <input type="hidden" name="action" value="record_decision">
+          <input type="hidden" name="seen_status" value="{{ manuscript.status }}">
           {{ decision_form.as_p }}
           <button type="submit" class="pub-btn pub-btn-primary">Submit Editorial Decision &amp; Notify Author</button>
         </form>

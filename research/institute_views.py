@@ -674,7 +674,8 @@ def calls_manage_view(request):
                     'is_verified_reviewer': track in {ResearcherProfile.Track.REVIEWER, ResearcherProfile.Track.PI, ResearcherProfile.Track.EDITOR},
                 },
             )
-            role = Role.objects.filter(slug=role_slug).first() or Role.objects.filter(can_access_research=True).first()
+            # Only the research roles the page offers. The slug comes from the browser.
+            role = Role.objects.filter(slug=role_slug, can_access_research=True).first() or Role.objects.filter(can_access_research=True).first()
             if role and not UserRoleAssignment.objects.filter(user=user, role=role, revoked_at__isnull=True).exists():
                 UserRoleAssignment.objects.create(
                     user=user,
