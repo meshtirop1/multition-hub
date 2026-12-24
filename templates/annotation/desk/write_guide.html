@@ -1,0 +1,24 @@
+{% extends 'annotation/desk/base.html' %}
+{% block title %}Write the label guide{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'annotation:guide' project.pk %}">Back to the label guide</a></p>
+  <header class="svc-head">
+    <h2>{% if latest.status == 'draft' %}Change version {{ latest.version }}{% else %}Write a new version{% endif %}</h2>
+    <p>Annotators and the client read it. Work that was done before keeps the version it was made with.</p>
+  </header>
+  <form method="post" class="svc-form card svc-block">
+    {% csrf_token %}
+    {% if rows.non_form_errors %}<p class="alert alert-danger" role="alert">{{ rows.non_form_errors|join:" " }}</p>{% endif %}
+    {% include 'partials/form_generic.html' %}
+    <h3>Labels</h3>
+    <p>The first nine have a number key. Every label needs its own name and colour. A renamed label keeps its meaning, so never use an old label for something else. Rows without a name are left out, and saving gives you more rows.</p>
+    {{ rows.management_form }}
+    {% for row in rows %}
+      <fieldset class="svc-milestone-row ann-label-row">
+        <legend>Label {{ row.position }}</legend>
+        {% include 'partials/form_generic.html' with form=row %}
+      </fieldset>
+    {% endfor %}
+    <p><button type="submit" class="btn btn-primary">Save the draft</button></p>
+  </form>
+{% endblock %}

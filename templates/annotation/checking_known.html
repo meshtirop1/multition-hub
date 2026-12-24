@@ -1,0 +1,32 @@
+{% extends 'annotation/frame_checking.html' %}
+{% block title %}Known answer{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'checking:batch' batch.pk %}">Back to batch {{ batch.number }}</a></p>
+  <header class="svc-head">
+    <h2>The right answer</h2>
+    <p>Annotators are compared with what you write here. Follow the label guide exactly.</p>
+  </header>
+  <noscript><p class="alert alert-warning"><span>This page needs JavaScript. Please switch it on in your browser.</span></p></noscript>
+  <section data-status role="status"></section>
+  {{ data|json_script:'ann-data' }}
+  <form class="ann" data-annotate="known" data-kind="{{ project.kind }}" tabindex="-1" hidden>
+    {% csrf_token %}
+    {% include 'annotation/parts/editor.html' %}
+    <section class="ann-send" aria-label="Finish">
+      <fieldset class="ann-choices ann-use">
+        <legend>What is it for?</legend>
+        {% for use in uses %}<label><input type="radio" name="use" value="{{ use.value }}"{% if item.use == use.value %} checked{% endif %}> {{ use.label }}</label>{% endfor %}
+      </fieldset>
+      <button type="submit" class="btn btn-primary btn-lg" data-save>Save the right answer</button>
+      <p><a class="btn btn-outline" href="{{ following }}">Skip this item</a></p>
+      <details class="svc-fold">
+        <summary>How many are needed</summary>
+        {% include 'annotation/parts/wanted.html' %}
+      </details>
+      <details class="svc-fold">
+        <summary>Label guide, version {{ guide.version }}</summary>
+        {% include 'annotation/parts/guide_text.html' %}
+      </details>
+    </section>
+  </form>
+{% endblock %}

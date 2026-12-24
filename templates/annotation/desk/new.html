@@ -1,0 +1,17 @@
+{% extends 'annotation/desk/base.html' %}
+{% block title %}New labelling project{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'services:request' pk=record.pk %}">Back to {{ record.reference }}</a></p>
+  <header class="svc-head">
+    <h2>New labelling project</h2>
+    <p>Images (JPG, PNG) and texts (TXT). Medical scans in DICOM and video are not possible yet.</p>
+    <p class="svc-meta">For {{ record.organization.name }}, {{ record.service_name }}</p>
+  </header>
+  {% if is_active %}
+    <form method="post" class="svc-form card svc-block">
+      {% csrf_token %}
+      {% include 'partials/form_generic.html' %}
+      <button type="submit" class="btn btn-primary">Set it up</button>
+    </form>
+  {% else %}<p class="card">This client project is closed, so no labelling can start in it.</p>{% endif %}
+{% endblock %}

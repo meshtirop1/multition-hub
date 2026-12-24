@@ -36,7 +36,7 @@ def tell(project, action: str, subject: str, text: str) -> None:
     """Everybody whose role for this project allows ``action``."""
     from annotation.access_rules import CHECK
 
-    path = reverse('checking:project', args=[project.pk]) if action == CHECK else ''
+    path = reverse('checking:project' if action == CHECK else 'annotation:project', args=[project.pk])
     for person in role_holders(action, project):
         if can(person, action, project):
             _send(person, f'{subject} ({project.name})', text, path)

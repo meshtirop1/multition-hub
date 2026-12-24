@@ -1,0 +1,39 @@
+{% extends 'annotation/frame_checking.html' %}
+{% load services_tags %}
+{% block title %}Known answers{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'checking:project' project.pk %}">Back to {{ project.name }}</a></p>
+  <header class="svc-head">
+    <h2>Known answers, batch {{ batch.number }}</h2>
+    <p>Choose items that show the guide well, also the difficult ones.</p>
+  </header>
+  {% if not is_preparing %}<p class="alert alert-info"><span>This batch is open, so its known answers stay as they are.</span></p>
+  {% elif not guide %}<p class="alert alert-info"><span>The client has to agree to the label guide first.</span></p>{% endif %}
+  <section class="card svc-block">
+    {% include 'annotation/parts/wanted.html' %}
+    <nav class="svc-tabs" aria-label="Which items">
+      <a href="?"{% if not show %} aria-current="page"{% endif %}>All</a>
+      <a href="?show=work"{% if show == 'work' %} aria-current="page"{% endif %}>Without a known answer</a>
+      <a href="?show=known"{% if show == 'known' %} aria-current="page"{% endif %}>With one</a>
+    </nav>
+    {% if page_obj %}
+      <ol class="svc-files" start="{{ page_obj.start_index }}">
+        {% for item in page_obj %}
+          <li>
+            <section>
+              <strong>Item {{ page_obj.start_index|add:forloop.counter0 }}</strong>
+              <p class="svc-meta">{% if item.use == 'work' %}No known answer{% else %}{{ item.get_use_display }}{% endif %}</p>
+            </section>
+            {% if is_preparing and guide %}
+              <section class="svc-row">
+                <a class="btn btn-outline" href="{% url 'checking:known' item.pk %}" aria-label="{% if item.use == 'work' %}Give{% else %}Change{% endif %} the answer for item {{ page_obj.start_index|add:forloop.counter0 }}">{% if item.use == 'work' %}Give the answer{% else %}Change the answer{% endif %}</a>
+                {% if item.use != 'work' %}{% step_form 'drop' 'Make it ordinary again' target=item.pk look='outline' %}{% endif %}
+              </section>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+      {% if show %}{% include 'partials/pagination.html' with aria_label='Pages of items' querystring='show='|add:show %}{% else %}{% include 'partials/pagination.html' with aria_label='Pages of items' %}{% endif %}
+    {% else %}<p>There are no items here.</p>{% endif %}
+  </section>
+{% endblock %}

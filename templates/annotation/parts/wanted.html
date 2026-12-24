@@ -1,0 +1,5 @@
+{# How many known answers a batch has and needs. Needs counts, tests_needed and hidden_needed. #}
+<dl class="svc-facts">
+  <dt>Test</dt><dd>{{ counts.tests }} in this batch. The project needs {{ tests_needed }}, and test items of earlier batches count as well</dd>
+  <dt>Hidden checks</dt><dd>{{ counts.hidden }} in this batch, {{ hidden_needed }} needed</dd>
+</dl>

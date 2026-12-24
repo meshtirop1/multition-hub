@@ -1,0 +1,31 @@
+{% extends 'annotation/desk/base.html' %}
+{% load services_tags %}
+{% block title %}Label projects{% endblock %}
+{% block content %}
+  <p>A new one starts from its client project: open the <a class="svc-file-link" href="{% url 'services:requests' %}">service request</a> and choose "Set up a labelling project".</p>
+  <form method="get" class="svc-filter" role="search">
+    <p><label for="search">Search by name, client or reference</label><input id="search" class="form-control" type="search" name="q" value="{{ q }}" maxlength="80"></p>
+    <button type="submit" class="btn btn-outline">Search</button>
+  </form>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for project in page_obj %}
+        <li>
+          <a href="{% url 'annotation:project' project.pk %}">
+            <strong>{{ project.name }}</strong>
+            <span class="svc-meta">{{ project.engagement.request.organization.name }}, {{ project.engagement.request.reference }}. {{ project.get_kind_display }}</span>
+          </a>
+          <span class="svc-row">
+            {% if project.engagement.status != 'active' %}{% status_badge project.engagement %}
+            {% elif project.stopped_at %}<span class="badge badge-warning">Stopped</span>
+            {% elif project.open_batches %}<span class="badge badge-success">Work is open</span>
+            {% else %}<span class="badge badge-muted">Nothing open</span>{% endif %}
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with aria_label='Project pages' querystring=filter_query %}
+  {% else %}
+    <p class="card">{% if q %}Nothing was found.{% else %}There is no labelling project yet.{% endif %}</p>
+  {% endif %}
+{% endblock %}

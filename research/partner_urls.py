@@ -11,6 +11,7 @@ urlpatterns = [
     path('models/<uuid:pk>/', partner_views.partner_model_detail_view, name='model_detail'),
     path('models/<uuid:pk>/export.json', partner_views.partner_model_export_json_view, name='model_export_json'),
     path('services/', include('services.client_urls')),
+    path('services/labels/', include('annotation.client_urls')),
     path('integrations/', deploy_partner_views.partner_integrations_view, name='integrations'),
     path('integrations/licenses/<uuid:pk>/download.json', deploy_partner_views.partner_license_download_view, name='license_download'),
     path('billing/', deploy_partner_views.partner_billing_view, name='billing'),

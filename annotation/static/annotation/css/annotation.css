@@ -74,3 +74,21 @@
   .ann > .ann-send { grid-column: 2; grid-row: 4; }
   .ann-labels .ann-choices { display: grid; }
 }
+
+/* The pages of managers and of the client. */
+.svc-form label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.svc-form label > input[type="checkbox"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; }
+.ann-use { margin: 0 0 1rem; }
+.ann-send .btn-lg + p { margin-top: 0.75rem; }
+.ann-use legend { padding: 0; font-weight: 700; }
+.ann-whole { width: 100%; margin: 0; }
+.ann-whole img { display: block; width: auto; max-width: 100%; height: auto; max-height: 80vh; }
+.ann-choose fieldset { min-width: 0; margin: 1rem 0; padding: 0; border: 0; }
+.ann-choose legend { padding: 0; font-weight: 700; }
+.ann-choose .form-check { align-items: center; min-height: 44px; font-size: 1rem; overflow-wrap: anywhere; cursor: pointer; }
+.ann-choose .form-check span { min-width: 0; }
+.ann-choose input { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; }
+.ann-label-row input[type="color"] { width: 6rem; height: 44px; padding: 0.25rem; }
+.ann-progress { flex: 1 1 100%; }
+.ann-progress h3, .ann-progress p { margin: 0 0 0.35rem; }
+.ann-progress progress { display: block; width: 100%; height: 1rem; accent-color: var(--division, var(--navy)); }

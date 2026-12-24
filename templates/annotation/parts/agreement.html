@@ -1,0 +1,2 @@
+{# Needs agreement. #}
+{% if agreement.items %}{{ agreement.get_method_display }} {% if agreement.score is None %}cannot be calculated{% else %}{{ agreement.score|floatformat:2 }}{% endif %}, from {{ agreement.items }} items that two people labelled. Same answer in {{ agreement.same }}.{% else %}No item was labelled by two people yet.{% endif %}

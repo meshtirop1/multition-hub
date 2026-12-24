@@ -9,16 +9,17 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Q
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST, require_safe
 
 from accounts.access import allowed, can, can_anywhere
-from annotation import answers, checking, quality
+from annotation import answers, batches, checking, quality
 from annotation.access_rules import CHECK, find, settle_action
 from annotation.guides import current_guide
-from annotation.models import AnnotationProject, Annotator, Item, LabelClass
+from annotation.models import AnnotationProject, Annotator, Batch, Item, LabelClass
 from annotation.pages import content_response, private_page, refused
+from annotation.progress import batches_with_counts
 from annotation.states import StepRefused
 from services.pages import Step, run_step, target_of
 
@@ -100,17 +101,22 @@ def project_view(request, pk):
         if response is not None:
             return response
     waiting = checking.queue(project, by=request.user)
-    people = Paginator(quality.for_staff(project), PER_PAGE).get_page(request.GET.get('people'))
-    for row in people:
-        row.known_percent, row.decided_percent = quality.percent(row.known_score), quality.percent(row.decided_score)
+    decides = can(request.user, settle_action(project), project)
+    preparing = batches_with_counts(project).filter(status=Batch.Status.PREPARING) if decides else []
     return render(request, 'annotation/checking_project.html', {
-        **_theme(project), 'waiting': Paginator(waiting, PER_PAGE).get_page(request.GET.get('page')), 'people': people,
-        'decides': can(request.user, settle_action(project), project), 'forms': shown_again,
+        **_theme(project), 'waiting': Paginator(waiting, PER_PAGE).get_page(request.GET.get('page')),
+        'people': quality.page_for_staff(project, request.GET.get('people'), PER_PAGE),
+        'decides': decides, 'forms': shown_again,
+        'preparing': Paginator(preparing, PER_PAGE).get_page(request.GET.get('batches')),
         'pause_form': PauseForm(),
     })
 
 
 # ------------------------------------------------------------------------------ one item
+
+
+def _labels(guide) -> list[dict]:
+    return [{'code': row.code, 'name': row.name, 'colour': row.colour, 'key': row.key} for row in guide.classes.all()]
 
 
 def _names(project, sides) -> dict:
@@ -135,14 +141,12 @@ def item_view(request, pk):
         **context, 'sides': sides, 'guide': guide,
         'data': {
             'id': str(item.pk), 'width': item.width, 'height': item.height,
-            'labels': [
-                {'code': row.code, 'name': row.name, 'colour': row.colour, 'key': row.key} for row in guide.classes.all()
-            ],
+            'labels': _labels(guide),
             'names': _names(project, sides),
             'sides': [{'letter': side.letter, 'answer': side.answer} for side in sides],
             'addresses': {
                 'content': reverse('checking:content', args=[item.pk]),
-                'settle': reverse('checking:settle', args=[item.pk]), 'queue': queue_url,
+                'save': reverse('checking:settle', args=[item.pk]),
             },
         },
     })
@@ -171,3 +175,93 @@ def settle_view(request, pk):
         'next': reverse('checking:item', args=[following.pk]) if following
         else reverse('checking:project', args=[item.project_id]),
     })
+
+
+# ------------------------------------------------------------------------------ known answers
+
+
+def _drop(request, batch, form, target):
+    batches.drop_known_answer(
+        target_of(batch.items.select_related('project', 'batch'), target), by=request.user, request=request
+    )
+    return 'This is an ordinary item again.'
+
+
+def _wanted(batch, counts) -> dict:
+    """How many known answers the batch still needs. ``batches.why_not_open`` has the last word."""
+    return {'counts': counts, 'hidden_needed': batches.hidden_needed(counts.work), 'tests_needed': batches.MIN_TEST_ITEMS}
+
+
+@checker_page
+def batch_view(request, pk):
+    """The items of a batch that is being prepared, for whoever may give them a known answer."""
+    rows = Batch.objects.select_related('project__engagement__request__division')
+    row = rows.filter(pk=pk).first()
+    batch = find(request, (settle_action(row.project) if row else CHECK,), rows, pk=pk)
+    project = batch.project
+    if request.method == 'POST':
+        response, _forms = run_step(
+            request, {'drop': Step(_drop)}, batch, back=reverse('checking:batch', args=[batch.pk])
+        )
+        return response
+    items = allowed(
+        request.user, settle_action(project),
+        batch.items.filter(status__in=(Item.Status.OPEN, Item.Status.DONE)).order_by('pk'),
+    )
+    uses = {'known': ~Q(use=Item.Use.WORK), 'work': Q(use=Item.Use.WORK)}
+    show = request.GET.get('show', '')
+    if show in uses:
+        items = items.filter(uses[show])
+    return render(request, 'annotation/checking_batch.html', {
+        **_theme(project), **_wanted(batch, batches_with_counts(project).get(pk=batch.pk)), 'batch': batch,
+        'page_obj': Paginator(items, PER_PAGE).get_page(request.GET.get('page')), 'show': show if show in uses else '',
+        'guide': current_guide(project), 'forms': {}, 'is_preparing': batch.status == Batch.Status.PREPARING,
+    })
+
+
+def _after(item, user) -> str:
+    """The next item without a known answer, or the list when there is none."""
+    items = Item.objects.filter(batch=item.batch, status=Item.Status.OPEN, pk__gt=item.pk).order_by('pk')
+    following = allowed(user, settle_action(item.project), items).first()
+    if following is None:
+        return reverse('checking:batch', args=[item.batch_id])
+    return reverse('checking:known', args=[following.pk])
+
+
+@checker_page
+@require_safe
+def known_view(request, pk):
+    item = _item(request, pk)
+    project, guide = item.project, current_guide(item.project)
+    if (
+        guide is None or item.batch.status != Batch.Status.PREPARING
+        or item.status not in (Item.Status.OPEN, Item.Status.DONE)
+    ):
+        return redirect('checking:batch', pk=item.batch_id)
+    return render(request, 'annotation/checking_known.html', {
+        **_theme(project), **_wanted(item.batch, batches_with_counts(project).get(pk=item.batch_id)),
+        'item': item, 'batch': item.batch, 'guide': guide, 'uses': (Item.Use.TEST, Item.Use.HIDDEN),
+        'following': _after(item, request.user),
+        'data': {
+            'id': str(item.pk), 'width': item.width, 'height': item.height, 'labels': _labels(guide),
+            'answer': item.final_answer,
+            'addresses': {
+                'content': reverse('checking:content', args=[item.pk]),
+                'save': reverse('checking:save_known', args=[item.pk]),
+            },
+        },
+    })
+
+
+@checker_page
+@require_POST
+def save_known_view(request, pk):
+    item = _item(request, pk)
+    try:
+        sent = answers.read(request.body)
+        if not isinstance(sent, dict) or set(sent) != {'use', 'answer'}:
+            raise StepRefused(answers.NOT_READABLE)
+        batches.set_known_answer(item, use=sent['use'], answer=sent['answer'], by=request.user, request=request)
+    except StepRefused as refusal:
+        return refused(refusal)
+    return JsonResponse({'next': _after(item, request.user)})

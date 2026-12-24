@@ -64,6 +64,7 @@ urlpatterns = [
     path('workspace/payments/', include('payments.urls')),
     path('workspace/labelling/', include('annotation.labelling_urls', namespace='labelling')),
     path('workspace/checking/', include('annotation.checking_urls')),
+    path('workspace/annotation/', include('annotation.desk_urls')),
     path('workspace/services/', include('services.urls')),
     path('workspace/', include('workspace.urls')),
     path('', include('research.public_urls')),

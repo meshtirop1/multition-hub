@@ -1,0 +1,83 @@
+{% extends 'services/client/base.html' %}
+{% load static services_tags %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block app_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'annotation/css/annotation.css' %}">{% endblock %}
+{% block page %}
+  <p><a class="svc-file-link" href="{% url 'partner_portal:service_request' pk=record.pk %}">Back to {{ record.reference }}</a></p>
+  <header class="svc-head">
+    <h1 class="svc-title">{{ project.name }}</h1>
+    <p>{{ project.get_kind_display }}</p>
+    {% if project.stopped_at %}<p class="alert alert-info"><span>The work is paused at the moment. Send us a message if you have a question.</span></p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+
+  {% if waiting %}
+    <section class="card svc-block" id="waiting">
+      <h2>Please read: label guide, version {{ waiting.version }}</h2>
+      {% include 'annotation/parts/guide_text.html' with guide=waiting %}
+      {% if may_agree %}
+        {% step_form 'agree' 'Agree to this version' agree_form target=waiting.pk %}
+        {% step_form 'ask-changes' 'Send it back' changes_form target=waiting.pk summary='Ask for changes' look='outline' %}
+      {% else %}<p>An owner of your organization can agree to it or ask for changes.</p>{% endif %}
+    </section>
+  {% endif %}
+
+  <section class="card svc-block" id="progress">
+    <h2>Progress</h2>
+    {% if progress %}
+      <ul class="svc-files">
+        {% for batch in progress %}
+          <li>
+            <section class="ann-progress">
+              <h3>Part {{ batch.number }} <span class="badge badge-muted">{{ batch.status }}</span></h3>
+              <p>{{ batch.done }} of {{ batch.total }} finished{% if batch.left_out %}. {{ batch.left_out }} more could not be used or were taken out{% endif %}</p>
+              <progress max="{{ batch.total|default:1 }}" value="{{ batch.done }}" aria-label="Part {{ batch.number }}, {{ batch.done }} of {{ batch.total }} finished"></progress>
+            </section>
+          </li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=batches page_param='batches' aria_label='Pages of parts' %}
+    {% else %}<p>The work has not started yet.</p>{% endif %}
+  </section>
+
+  <section class="card svc-block" id="results">
+    <h2>Results</h2>
+    {% if results %}
+      <ul class="svc-files">
+        {% for result in results %}
+          <li>
+            <section>
+              <strong>{{ result.get_format_display }}{% if result.batch %}, part {{ result.batch.number }}{% endif %}</strong>
+              <p class="svc-meta">{{ result.items }} items, {{ result.size|filesizeformat }}, delivered with "{{ result.delivery.milestone.title }}". {% if result.can_be_opened %}Download it until {{ result.ends_on|date:"j F Y" }}{% else %}The file is not here any more. Send us a message if you still need it{% endif %}.</p>
+            </section>
+            {% if result.can_be_opened %}<a class="btn btn-primary" href="{% url 'partner_portal:service_labels_result' result.pk %}" download>Download</a>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=results page_param='results' aria_label='Pages of results' %}
+      <p class="svc-meta">Each file holds a data sheet that explains it. To accept a delivery, go back to the project.</p>
+    {% else %}<p>The files are here when we deliver them.</p>{% endif %}
+  </section>
+
+  {% if agreed %}
+    <section class="card svc-block" id="agreed">
+      <h2>The guide you agreed to</h2>
+      <p class="svc-meta">Version {{ agreed.version }}, agreed by {{ agreed.agreed_name }} on {{ agreed.agreed_at|date:"j F Y" }}.</p>
+      <details class="svc-fold"><summary>Read version {{ agreed.version }}</summary>{% include 'annotation/parts/guide_text.html' with guide=agreed %}</details>
+    </section>
+  {% elif not waiting %}<section class="card svc-block"><h2>Label guide</h2><p>We are writing it. You get an email when you can read it.</p></section>{% endif %}
+
+  {% if earlier %}
+    <section class="card svc-block" id="earlier">
+      <h2>Earlier versions</h2>
+      {% for guide in earlier %}
+        <details class="svc-fold">
+          <summary>Version {{ guide.version }}: {{ guide.get_status_display }}</summary>
+          {% if guide.client_note %}<blockquote class="svc-text"><strong>What should change:</strong> {{ guide.client_note|linebreaksbr }}</blockquote>{% endif %}
+          {% include 'annotation/parts/guide_text.html' %}
+        </details>
+      {% endfor %}
+      {% include 'partials/pagination.html' with page_obj=earlier page_param='guides' aria_label='Pages of versions' %}
+    </section>
+  {% endif %}
+{% endblock %}
