@@ -34,6 +34,7 @@
         {% empty %}
           <p>We are still writing this page. <a class="mt-text-link" href="{% url 'website:contact' %}">Ask us a question</a></p>
         {% endfor %}
+        {% block more_text %}{% endblock %}
         <nav aria-label="Other legal pages">
           <ul class="mt-list">
             <li><a href="{% url 'website:legal_privacy' %}">Privacy policy</a></li>

@@ -14,6 +14,8 @@ from deployments.billing import any_package_for_sale
 from divisions.registry import Module
 from divisions.services import contact_form_url, division_frame, live_division, live_divisions, module_is_on, published_module_url
 from research.models import Publication, ResearchStudy
+from publishing.models import Journal
+from publishing.services.reading_help import journals_that_offer_it
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
 from website.home import home_paths, models_link
@@ -440,7 +442,11 @@ def legal_privacy_view(request):
         page_type='WebPage',
         breadcrumbs=[('Privacy Policy', reverse('website:legal_privacy'))],
     )
-    return render(request, 'website/legal_privacy.html', {**cms_ctx, **seo_ctx})
+    return render(request, 'website/legal_privacy.html', {
+        **cms_ctx, **seo_ctx,
+        'journals_with_reading_help': journals_that_offer_it(Journal.objects.public()),
+        'reading_help_days': settings.PUBLISHING_READING_HELP_DAYS_KEPT,
+    })
 
 
 def legal_terms_view(request):
