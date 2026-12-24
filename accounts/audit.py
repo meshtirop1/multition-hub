@@ -1,14 +1,37 @@
+import ipaddress
+
+from django.conf import settings
+
 from accounts.middleware import get_current_request_id
 from accounts.models import AuditEvent
 
 
+def _valid_ip(value) -> str | None:
+    try:
+        address = ipaddress.ip_address((value or '').strip())
+    except ValueError:
+        return None
+    # A zone such as fe80::1%eth0 only means something on one machine, and PostgreSQL cannot store it.
+    return None if getattr(address, 'scope_id', None) else str(address)
+
+
 def get_client_ip(request):
+    """
+    The caller's address, or None when it is unknown.
+
+    Each proxy adds the address it was called from to the right of X-Forwarded-For. Anything further left
+    came with the request and can be made up, so only the last TRUSTED_PROXY_COUNT values count.
+    """
     if request is None:
         return None
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded:
-        return forwarded.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR')
+    proxies = settings.TRUSTED_PROXY_COUNT
+    if proxies > 0:
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')
+        if len(forwarded) >= proxies:
+            address = _valid_ip(forwarded[-proxies])
+            if address:
+                return address
+    return _valid_ip(request.META.get('REMOTE_ADDR'))
 
 
 def log_audit_event(

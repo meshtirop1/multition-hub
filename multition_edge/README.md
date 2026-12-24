@@ -5,13 +5,27 @@ Turnkey offline clinical AI inference appliance designed for hospital LANs, radi
 ## Key Properties
 
 - **Zero Outbound PHI**: Patient physiological data and HL7 FHIR R4 reports stay strictly inside the hospital LAN.
+- **Readings Are Not Stored**: The submitted readings are used to answer the request and are not written to disk or logs. See [What Is Stored](#what-is-stored).
 - **Fail-Closed Cryptographic Licensing**: Verifies Ed25519-signed `.json` license bundles with Multition's public key, expiry dates, perpetual entitlements, and TPM/CPU hardware fingerprints completely offline.
-- **Artifact SHA-256 Integrity**: Verifies local ONNX and JSON model artifacts before inference.
-- **Zero-PHI Telemetry Queue**: Buffers aggregate inference counters in local SQLite (`edge_telemetry.sqlite3`) and syncs non-PHI heartbeats to `/api/v1/deployments/devices/heartbeat/` only when configured and online.
+- **Artifact SHA-256 Integrity**: Hashes the exact `model_bundle.json` bytes loaded into memory and compares that digest with `artifact_sha256` inside the verified, signed license. The edge runtime does not load or run `.onnx` files.
+- **Offline Usage Queue**: Records runs in local SQLite (`edge_telemetry.sqlite3`) and sends device details and the number of runs to `/api/v1/deployments/devices/heartbeat/` only when configured and online.
 
 ## What Answers a Request
 
-A trained `model_bundle.json` answers only when one is present for the package (ECG and glycemic today). The bundled baselines are trained on synthetic data and are not clinically validated. In every other case fixed threshold rules answer: the response has `"demonstration": true` and the report says it must not be used for diagnosis, triage or treatment.
+The edge runtime loads trained weights from `model_bundle.json` when one is present for a supported package (ECG and glycemic today); it does not run `.onnx` files. The bundled baselines are trained on synthetic data and are not clinically validated.
+
+A response counts as a real trained result (`"demonstration": false`) only when all three hold:
+- Trained weights from `model_bundle.json` produced the score.
+- The SHA-256 of the exact `model_bundle.json` bytes loaded equals `artifact_sha256` inside a verified, signed license for that package.
+- That license is a paid license (not `pilot_trial`), which Multition only signs for a validated package.
+
+In every other case (fixed threshold rules, no license, a `pilot_trial` license, a missing or mismatched `model_bundle.json` hash, or the bundled synthetic baselines), the response keeps `"demonstration": true` and the report says it must not be used for diagnosis, triage or treatment. Requests with an unknown package code or unsupported modality are refused with HTTP `400` instead of falling back to lab rules.
+
+## What Is Stored
+
+The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier and confidence. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
+
+Earlier versions saved the full report. The first start of this version removes the readings and references from those rows and rewrites the database file. Usage counts are kept. It cannot clean backups, disk snapshots or other copies made before the update, so delete those yourself. If you go back to an earlier version, it saves full reports again and a later update does not clean them.
 
 ## CLI Usage
 
@@ -22,12 +36,17 @@ python -m multition_edge fingerprint
 # 2. Verify a downloaded license file offline
 python -m multition_edge verify-license ./MHT-LIC-2026-OEMECG01.json --public-key "$MULTITION_LICENSE_PUBLIC_KEY"
 
-# 3. Verify ONNX/JSON model artifact digest
-python -m multition_edge verify-artifact ./ml_pipelines/artifacts/PKG-CARDIO-ECG-01/model.onnx --expected-sha256 "<hex>"
+# 3. Verify model_bundle.json SHA-256 digest
+python -m multition_edge verify-artifact ./ml_pipelines/artifacts/PKG-CARDIO-ECG-01/model_bundle.json --expected-sha256 "<hex>"
 
-# 4. Serve local Hospital LAN REST + HL7 FHIR R4 API
+# 4. Serve local Hospital LAN REST + HL7 FHIR R4 API (create the token once and keep it)
+export MULTITION_EDGE_LOCAL_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 python -m multition_edge serve --port 8090 --license-dir ./edge_licenses --artifact-dir ./ml_pipelines/artifacts
 ```
+
+## Local Token
+
+Set `MULTITION_EDGE_LOCAL_TOKEN` to a long random value. Callers send it as `X-Edge-Token` or as a bearer token on every request except `GET /health`. `docker-compose.edge.yml` needs it, and `serve` does not start with a missing or `change-me` token unless it listens only on this machine (`--host 127.0.0.1`).
 
 ## Public Key
 

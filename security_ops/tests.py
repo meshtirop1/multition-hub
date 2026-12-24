@@ -85,6 +85,13 @@ class HospitalMultiLayerSecurityAndRecoveryTests(TestCase):
         self.assertTrue(token.startswith('enc:v1:'))
         self.assertEqual(decrypt_text(token, purpose='data'), 'TOTP-SECRET-BASE32')
 
+    def test_strict_decryption_refuses_text_that_was_never_encrypted(self):
+        self.assertEqual(decrypt_text('legacy plaintext'), 'legacy plaintext')
+        for text in ('legacy plaintext', '{"a": 1}', '', None):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                decrypt_text(text, require_encrypted=True)
+        self.assertEqual(decrypt_text(encrypt_text('kept', aad='x'), aad='x', require_encrypted=True), 'kept')
+
         # Fail-closed guard: production (DEBUG=False) without encryption keys must raise ImproperlyConfigured
         with override_settings(DEBUG=False, MULTITION_DATA_ENCRYPTION_KEY='', MULTITION_BACKUP_ENCRYPTION_KEY=''):
             with self.assertRaises(ImproperlyConfigured):

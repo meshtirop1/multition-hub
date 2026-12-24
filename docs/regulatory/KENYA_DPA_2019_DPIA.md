@@ -31,7 +31,7 @@ flowchart LR
 ### Technical Data Minimization Enforced in Code
 - **De-Identification Gate (`security_ops/middleware.py`)**: `HospitalWAFAndDLPMiddleware` inspects inbound API/inference requests in `block` mode (`SECURITY_DLP_MODE=block`), rejecting raw Kenya National ID patterns, phone numbers, email PII, and unmasked patient identifiers before persistence.
 - **No Raw Patient Identity Fields**: `InferenceJob` stores only a pseudonymized `external_study_ref` (e.g. `ENC-2026-0091`), the analysis result and a keyed fingerprint of the input. The submitted measurements are not stored unless the client opts in to retention.
-- **On-Premise Zero-PHI Guarantee**: Hospitals running `multition_edge/` keep all physiological payloads and FHIR reports strictly on their local LAN; optional heartbeat sync transmits only device ID, hardware fingerprint, firmware version, and integer inference count.
+- **On-Premise Zero-PHI Guarantee**: Hospitals running `multition_edge/` keep all physiological payloads and FHIR reports strictly on their local LAN. The appliance does not store the submitted readings or the study reference, only a result without them; optional heartbeat sync transmits only device ID, hardware fingerprint, firmware version, and integer inference count.
 - **Payment Card Isolation**: Paystack handles all card and mobile money credentials directly; Multition servers never receive or store PAN/CVV data.
 
 ---
@@ -61,6 +61,7 @@ flowchart LR
 | Staff & Partner Accounts | Isolated PostgreSQL (`internal` Docker network) | Volume + TLS 1.3 + Argon2/PBKDF2 passwords | Duration of relationship + 1 year audit window | Anonymization on verified erasure request (preserving legal audit hash chain) |
 | Inference inputs (submitted measurements) | Not stored by default. Encrypted queue message while an asynchronous job waits | AES-256-GCM | None by default. If the client opts in in writing: until their chosen date, at most one year ahead | Daily retention purge (`apply_retention_schedule_task`) |
 | De-Identified Inference Jobs (results, without the measurements) | Isolated PostgreSQL | AES-256-GCM encrypted backups | 90 days configurable per hospital DPA (or 0 days in pure edge mode) | Automated retention purge (`enforce_retention_and_access_hygiene_task`) |
+| On-Premise Edge results (without the measurements or study reference) | SQLite file on the hospital's own appliance | Hospital disk encryption | Until the hospital deletes the file | Deleted by the hospital. Readings saved by earlier versions are removed on the first start after the update |
 | Tamper-Evident Audit Chain | `AuditEvent` + `AuditIntegrityRecord` | SHA-256 cryptographic chain verified every 30 min | 5 years (statutory / clinical safety traceability) | Append-only governance archive |
 | Encrypted Database Backups | Isolated backup volume | AES-256-GCM (`MULTITION_BACKUP_ENCRYPTION_KEY`) | Rolling 30 snapshots (`BACKUP_RETENTION_COUNT=30`) | Secure automated rotation + nightly dry-run verification |
 

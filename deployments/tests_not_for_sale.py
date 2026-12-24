@@ -7,17 +7,21 @@ what staff and partners see, and the demonstration labels on hosted and edge out
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import User
+from accounts.models import Role, User, UserRoleAssignment
 from deployments.billing import (
     PackageNotForSale,
     generate_deployment_invoice,
@@ -313,6 +317,10 @@ class LicenceAndContractTests(NotForSaleTestCase):
         with self.assertRaises(ValidationError):
             cert.clean()
         cert.license_type = 'pilot_trial'
+        with self.assertRaises(ValidationError) as ctx:
+            cert.clean()
+        self.assertIn('expires_at', ctx.exception.message_dict)
+        cert.expires_at = timezone.now() + timedelta(days=30)
         cert.clean()
         # A paid licence that already exists can still be edited, for example to revoke it.
         cert.save()
@@ -330,6 +338,42 @@ class LicenceAndContractTests(NotForSaleTestCase):
 
         make_sellable(self, self.demo_pkg, self.admin_user)
         self.assertTrue(self.contract_form('rent_subscription').is_valid())
+
+    def test_admin_follows_the_same_contract_rule(self):
+        self.client.force_login(self.admin_user)
+        data = {
+            'client_code': 'CLI-ADMIN', 'organization_name': 'Admin Hospital', 'client_type': 'hospital',
+            'delivery_mode': 'hosted_cloud', 'commercial_model': 'buy_perpetual', 'status': 'active',
+            'licensed_packages': [self.demo_pkg.pk], 'monthly_call_quota': 1, 'max_registered_devices': 1,
+            'monthly_contract_value_usd': '0', 'one_time_purchase_usd': '0', 'country': 'Kenya',
+        }
+        add = reverse('admin:deployments_clientdeployment_add')
+        self.assertContains(self.client.post(add, data), f'Not for sale: {self.demo_pkg.code}')
+        self.assertFalse(ClientDeployment.objects.filter(client_code='CLI-ADMIN').exists())
+        self.assertEqual(self.client.post(add, {**data, 'commercial_model': 'pilot_trial'}).status_code, 302)
+        saved = ClientDeployment.objects.get(client_code='CLI-ADMIN')
+        self.assertEqual(list(saved.licensed_packages.all()), [self.demo_pkg])
+
+        change = reverse('admin:deployments_clientdeployment_change', args=[saved.pk])
+        self.assertContains(self.client.post(change, data), f'Not for sale: {self.demo_pkg.code}')
+        saved.refresh_from_db()
+        self.assertEqual(saved.commercial_model, 'pilot_trial')
+
+    def test_admin_can_still_suspend_an_older_contract_that_breaks_the_rule(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('admin:deployments_clientdeployment_change', args=[self.client_dep.pk]),
+            {
+                'client_code': self.client_dep.client_code, 'organization_name': 'Old', 'client_type': 'hospital',
+                'delivery_mode': 'hosted_cloud', 'commercial_model': self.client_dep.commercial_model,
+                'status': 'suspended', 'licensed_packages': [self.demo_pkg.pk], 'monthly_call_quota': 1,
+                'max_registered_devices': 1, 'monthly_contract_value_usd': '0', 'one_time_purchase_usd': '0',
+                'country': 'Kenya',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.client_dep.refresh_from_db()
+        self.assertEqual(self.client_dep.status, 'suspended')
 
 
 class InvoiceTests(NotForSaleTestCase):
@@ -412,6 +456,82 @@ class InvoiceTests(NotForSaleTestCase):
         self.assertEqual(oem_inv.active_edge_devices, 2)
         self.assertEqual(oem_inv.total_usd, Decimal('66.00'))
 
+    def test_only_finance_staff_can_settle_or_void(self):
+        call_command('seed_multition')
+        invoice = generate_deployment_invoice(self.client_dep, enforce_sale_status=False)
+        url = reverse('deployments:invoice_detail', kwargs={'pk': invoice.pk})
+        for slug, allowed in (
+            ('research-lead', False), ('ai-engineer-data-scientist', False), ('cto', False),
+            ('medical-director', False), ('ceo-managing-director', True), ('super-administrator', True),
+        ):
+            user = User.objects.create_user(email=f'{slug}@multitionhealth.com', password='StrongPassword123!')
+            UserRoleAssignment.objects.create(user=user, role=Role.objects.get(slug=slug))
+            self.client.force_login(user)
+            for action, status in (('void_invoice', 'void'), ('mark_paid', 'paid')):
+                with self.subTest(role=slug, action=action):
+                    DeploymentInvoice.objects.update(status='issued')
+                    page = self.client.get(url)
+                    self.assertEqual(page.status_code, 200)
+                    self.assertEqual('Void Invoice</button>' in page.content.decode(), allowed)
+                    response = self.client.post(url, {'action': action, 'payment_reference': 'WIRE-1'})
+                    self.assertEqual(response.status_code, 302 if allowed else 403)
+                    invoice.refresh_from_db()
+                    self.assertEqual(invoice.status, status if allowed else 'issued')
+
+    def test_test_keys_and_sandbox_runs_use_no_quota_and_are_not_billed(self):
+        sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
+        metered = self.make_client('CLI-METER', 'rent_pay_per_call', monthly_call_quota=1)
+        metered.licensed_packages.set([sold])
+        keys = {env: DeploymentApiKey.issue_key(deployment=metered, name=env, environment=env)[1] for env in ('test', 'live')}
+
+        def call(env):
+            return APIClient().post(
+                INFERENCE_URL, {'package_code': sold.code, 'payload': {'crp_mg_l': 3}}, format='json',
+                HTTP_X_MULTITION_KEY=keys[env],
+            ).status_code
+
+        self.client.force_login(self.admin_user)
+        self.client.post(
+            reverse('deployments:sandbox'),
+            {'package_id': sold.pk, 'client_id': metered.pk, 'payload_json': '{"crp_mg_l": 3}'},
+        )
+        self.assertEqual([call('test'), call('test')], [201, 201])
+        self.assertEqual(InferenceJob.objects.filter(deployment=metered, status='completed').count(), 3)
+        self.assertEqual(metered.current_month_usage(), 0)
+
+        self.assertEqual([call('live'), call('live')], [201, 402])
+        self.assertEqual(call('test'), 201)  # a used up quota does not stop testing
+        self.assertEqual(metered.current_month_usage(), 1)
+        invoice = generate_deployment_invoice(metered)
+        self.assertEqual(invoice.metered_cloud_calls, 1)
+        self.assertEqual(invoice.line_items.get().quantity, 1)
+
+    def test_an_invoice_for_test_calls_alone_has_no_usage_line(self):
+        sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
+        metered = self.make_client('CLI-METER', 'rent_pay_per_call')
+        metered.licensed_packages.set([sold])
+        self.add_job(metered, sold, units=0)
+        invoice = generate_deployment_invoice(metered)
+        self.assertEqual(invoice.total_usd, Decimal('0.00'))
+        self.assertFalse(invoice.line_items.filter(category='api_usage').exists())
+
+    def test_pay_per_call_usage_is_summed_by_the_database(self):
+        sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
+        also_sold = make_sellable(
+            self, self.make_package('PKG-SOLD-2', price_per_1k_calls_usd=Decimal('50.00')), self.admin_user
+        )
+        metered = self.make_client('CLI-METER', 'rent_pay_per_call')
+        metered.licensed_packages.set([sold, also_sold])
+        for package, units in ((sold, 700), (also_sold, 2000), (sold, 300)):
+            self.add_job(metered, package, units=units)
+        with CaptureQueriesContext(connection) as queries:
+            invoice = generate_deployment_invoice(metered)
+        self.assertEqual(
+            list(invoice.line_items.order_by('quantity').values_list('quantity', 'amount_usd')),
+            [(1000, Decimal('20.00')), (2000, Decimal('100.00'))],
+        )
+        self.assertFalse([q for q in queries if 'clinical_report' in q['sql']])
+
     def test_billing_page_explains_the_refusal(self):
         self.client.force_login(self.admin_user)
         resp = self.client.post(
@@ -486,7 +606,7 @@ class DemonstrationOutputTests(TestCase):
                 self.assertTrue(report['summary'].startswith(DEMONSTRATION_PREFIX))
                 self.assertNotIn('approved-model', str(report))
 
-    def test_edge_rules_are_labelled_but_a_trained_bundle_is_not(self):
+    def test_edge_rules_and_unlicensed_trained_weights_are_labelled(self):
         runtime = LocalModelRuntime()
         for code in ('PKG-CARDIO-ECG-01', 'PKG-METABOLIC-CGM-01', 'PKG-VISION-CXR-01', 'PKG-LAB-RISK-01'):
             with self.subTest(code=code):
@@ -501,10 +621,11 @@ class DemonstrationOutputTests(TestCase):
         runtime._bundles['PKG-CARDIO-ECG-01'] = {
             'feature_names': ['heart_rate_bpm'], 'feature_means': [70], 'feature_stds': [10], 'weights': [1],
         }
+        # Weights alone prove nothing. tests_edge_validated covers the signed licence that does.
         trained = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
-        self.assertFalse(trained['demonstration'])
-        self.assertEqual(trained['clinical_report']['model_reference'], 'bundle v1')
-        self.assertNotIn('Demonstration', str(trained))
+        self.assertEqual(trained['inference_engine'], 'trained_ml_artifact')
+        self.assertTrue(trained['demonstration'])
+        self.assertNotIn('bundle v1', str(trained))
 
 
 class DemoSeedTests(TestCase):

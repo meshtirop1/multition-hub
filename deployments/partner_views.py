@@ -61,6 +61,10 @@ def partner_license_download_view(request, pk):
         pk=pk,
         deployment__in=deployments,
     )
+    if not cert.can_be_downloaded:
+        reason = 'was revoked' if cert.revoked_at else 'is being renewed. Ask Multition for the new file'
+        messages.error(request, f'License {cert.license_key} {reason}.')
+        return redirect('partner_portal:integrations')
     response = JsonResponse(cert.export_portable_bundle(), json_dumps_params={'indent': 2})
     response['Content-Disposition'] = f'attachment; filename="{cert.license_key}.json"'
     return response

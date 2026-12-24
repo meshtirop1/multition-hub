@@ -59,10 +59,12 @@
                 <strong class="font-mono">{{ cert.license_key }}</strong> ({{ cert.package.code }})
                 <section class="text-muted">{{ cert.get_license_type_display }} &middot; Grace: {{ cert.offline_grace_days }}d</section>
               </section>
-              {% if cert.needs_reissue %}
-                <span class="text-xs">Being renewed: ask Multition for the new file</span>
-              {% else %}
+              {% if cert.revoked_at %}
+                <span class="badge badge-danger">Revoked</span>
+              {% elif cert.can_be_downloaded %}
                 <a href="{% url 'partner_portal:license_download' pk=cert.pk %}" class="btn btn-outline btn-sm">Download .json</a>
+              {% else %}
+                <span class="text-xs">Being renewed: ask Multition for the new file</span>
               {% endif %}
             </section>
           {% empty %}
@@ -122,7 +124,8 @@ curl -X POST "{{ base_url }}/api/v1/deployments/licenses/verify/" \
   -H "Content-Type: application/json" \
   -d '{
     "license_key": "MHT-LIC-2026-OEMECG01",
-    "hardware_fingerprint": "TPM2-EASTMED-ECG-BOARD-8841A"
+    "hardware_fingerprint": "TPM2-EASTMED-ECG-BOARD-8841A",
+    "signature_hex": "SIGNATURE_HEX_FROM_YOUR_LICENSE_FILE"
   }'
 
 # Sync offline edge device inference counts

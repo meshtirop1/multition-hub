@@ -58,6 +58,8 @@
       {% if input_pretty %}
         <p class="text-xs text-muted">This client asked us to keep submitted data. It is deleted on {{ job.deployment.input_retention_until|date:"Y-m-d" }}.</p>
         <pre style="padding: 0.8rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; font-size: 0.78rem; overflow-x: auto;">{{ input_pretty }}</pre>
+      {% elif input_note %}
+        <p class="text-small text-muted">{{ input_note }}</p>
       {% else %}
         <p class="text-small text-muted">The submitted data and its readings are not stored. The fingerprint below identifies the data without revealing it.</p>
       {% endif %}

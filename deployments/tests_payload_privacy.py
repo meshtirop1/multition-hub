@@ -20,13 +20,13 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from kombu.exceptions import OperationalError
 from rest_framework.test import APIClient
 
-from accounts.models import AuditEvent, User
+from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from deployments.forms import ClientDeploymentForm
 from deployments.licensing import canonical_json, fingerprint_payload
 from deployments.models import ClientDeployment, DeploymentApiKey, InferenceJob, ModelPackage
@@ -290,6 +290,20 @@ class QueueTests(PayloadPrivacyTestCase):
         job.refresh_from_db()
         self.assertEqual(job.status, 'failed')
 
+    def test_unencrypted_payloads_are_never_trusted(self):
+        job = self.new_job()
+        with self.assertLogs('deployments.tasks', 'ERROR'):
+            result = run_inference_job_task(str(job.id), '{"heart_rate_bpm": 150}')
+        self.assertEqual(result['status'], 'failed')
+        job.refresh_from_db()
+        self.assertEqual(job.input_fingerprint, '')
+
+        self.opt_in()
+        job.deployment = self.deployment
+        job.retained_input = '{"heart_rate_bpm": 150}'
+        with self.assertRaises(ValueError):
+            job.read_retained_input()
+
 
 class RetentionOptInTests(PayloadPrivacyTestCase):
     def test_opted_in_input_is_kept_encrypted(self):
@@ -303,6 +317,51 @@ class RetentionOptInTests(PayloadPrivacyTestCase):
         self.client.force_login(self.admin)
         page = self.client.get(reverse('deployments:report_detail', kwargs={'pk': job.pk}))
         self.assertContains(page, '437.31')
+
+    def staff(self, *permissions):
+        role = Role.objects.create(slug='-'.join(permissions), name=' '.join(permissions), **dict.fromkeys(permissions, True))
+        user = User.objects.create_user(email=f'staff{role.pk}@multitionhealth.com', password='StrongPassword123!')
+        UserRoleAssignment.objects.create(user=user, role=role)
+        return user
+
+    def kept_job_url(self):
+        self.opt_in()
+        payload, _markers = SUBMISSIONS['ecg_biosignal']
+        self.job = InferenceJob.objects.get(pk=self.submit('ecg_biosignal', payload).json()['job_id'])
+        return reverse('deployments:report_detail', kwargs={'pk': self.job.pk})
+
+    def views(self):
+        return AuditEvent.objects.filter(action='inference_retained_input_viewed')
+
+    def test_kept_input_needs_restricted_access_and_every_view_is_audited(self):
+        url = self.kept_job_url()
+        self.client.force_login(self.staff('can_access_research'))
+        page = self.client.get(url)
+        self.assertContains(page, self.job.reference_code)
+        self.assertContains(page, 'Your role can read the report, but not that data')
+        self.assertNotContains(page, '437.31')
+        self.assertFalse(self.views().exists())
+
+        reader = self.staff('can_access_research', 'can_access_restricted_documents')
+        self.client.force_login(reader)
+        for count in (1, 2):
+            self.assertContains(self.client.get(url), '437.31')
+            self.assertEqual(self.views().count(), count)
+        event = self.views().first()
+        self.assertEqual((event.actor, event.resource_id, event.outcome), (reader, str(self.job.pk), 'success'))
+        self.assertNotIn('437.31', str(event.metadata))
+        self.assertNotStored(SUBMISSIONS['ecg_biosignal'][1])
+
+    def test_kept_input_that_cannot_be_decrypted_shows_a_note(self):
+        url = self.kept_job_url()
+        self.client.force_login(self.admin)
+        with override_settings(MULTITION_DATA_ENCRYPTION_KEY='another-key'):
+            self.assertContains(self.client.get(url), 'The kept data cannot be opened')
+        for damaged in ('enc:v1:AAAA', 'enc:v1:%%%', '{"heart_rate_bpm": 150}'):
+            with self.subTest(damaged=damaged):
+                InferenceJob.objects.update(retained_input=damaged)
+                self.assertContains(self.client.get(url), 'The kept data cannot be opened')
+        self.assertEqual(set(self.views().values_list('outcome', flat=True)), {'failure'})
 
     def test_purge_deletes_on_the_end_date_or_when_withdrawn(self):
         for ending in (timezone.localdate(), None):

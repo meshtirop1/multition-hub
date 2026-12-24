@@ -8,17 +8,21 @@ Supports:
      ECG (CardioAI), Blood Sugar / CGM (MetabolicAI), Chest X-Ray / Scans (VisionAI), and Lab Panels.
   3. HL7 FHIR R4 DiagnosticReport generation completely inside the hospital LAN (zero outbound PHI).
 
-When no trained bundle answers, the fixed threshold rules do, and the report is labelled as a demonstration.
+When no validated trained bundle answers, the report is labelled as a demonstration.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import math
 import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from multition_edge.license_guard import LicenseStatus
 
 CLINICAL_SAFETY_NOTICE = (
     'Assistive analysis output generated offline by a governed Multition Health Tech Edge Appliance. '
@@ -33,6 +37,7 @@ DEMONSTRATION_NOTICE = (
 )
 DEMONSTRATION_REF = 'Fixed threshold rules (demonstration, no trained model)'
 TRAINED_ENGINE = 'trained_ml_artifact'
+PAID_LICENSE_TYPES = frozenset({'rent_subscription', 'buy_perpetual', 'oem_embedded'})
 
 PACKAGE_MODALITY_MAP = {
     'PKG-CARDIO-ECG-01': 'ecg_biosignal',
@@ -40,6 +45,11 @@ PACKAGE_MODALITY_MAP = {
     'PKG-VISION-CXR-01': 'chest_xray_dicom',
     'PKG-LAB-RISK-01': 'clinical_lab_panel',
 }
+SUPPORTED_MODALITIES = frozenset(PACKAGE_MODALITY_MAP.values())
+
+
+class UnsupportedModalityError(ValueError):
+    """Raised when a request names an unknown package code or unsupported modality."""
 
 
 def _clamp(val: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -74,15 +84,72 @@ class LocalModelRuntime:
     def __init__(self, artifact_dir: str | Path | None = None):
         self.artifact_dir = Path(artifact_dir) if artifact_dir else None
         self._bundles: dict[str, dict[str, Any]] = {}
+        self._bundle_hashes: dict[str, str] = {}
         if self.artifact_dir and self.artifact_dir.is_dir():
-            for bundle_path in self.artifact_dir.rglob('model_bundle.json'):
+            for bundle_path in sorted(self.artifact_dir.rglob('model_bundle.json')):
+                if not bundle_path.is_file():
+                    continue
                 try:
-                    data = json.loads(bundle_path.read_text(encoding='utf-8'))
+                    raw_bytes = bundle_path.read_bytes()
+                    digest = hashlib.sha256(raw_bytes).hexdigest()
+                    data = json.loads(raw_bytes.decode('utf-8'))
+                    if not isinstance(data, dict):
+                        continue
                     pkg_code = data.get('package_code')
-                    if pkg_code:
-                        self._bundles[pkg_code] = data
+                    if isinstance(pkg_code, str) and pkg_code.strip():
+                        code = pkg_code.strip()
+                        canonical_path = self.artifact_dir / code / 'model_bundle.json'
+                        if code not in self._bundles or bundle_path == canonical_path:
+                            self._bundles[code] = data
+                            self._bundle_hashes[code] = digest
                 except (OSError, ValueError):
                     continue
+
+    def bundle_sha256(self, package_code: str) -> str:
+        """Return the SHA-256 hex digest of the loaded model_bundle.json bytes, or ''."""
+        return self._bundle_hashes.get(package_code, '')
+
+    def _bundle_is_validated(self, package_code: str, license_status: LicenseStatus | None) -> bool:
+        if not isinstance(license_status, LicenseStatus) or license_status.valid is not True:
+            return False
+        if license_status.package_code != package_code:
+            return False
+        if (license_status.license_type or '').strip().lower() not in PAID_LICENSE_TYPES:
+            return False
+        loaded_sha = self._bundle_hashes.get(package_code, '').strip().lower()
+        licensed_sha = (license_status.artifact_sha256 or '').strip().lower()
+        if not loaded_sha or not licensed_sha:
+            return False
+        return hmac.compare_digest(loaded_sha.encode('utf-8'), licensed_sha.encode('utf-8'))
+
+    def _resolve_modality(self, package_code: str, payload: dict[str, Any]) -> str:
+        raw_modality = payload.get('modality')
+        if raw_modality is None:
+            requested_modality = ''
+        elif isinstance(raw_modality, str):
+            requested_modality = raw_modality.strip()
+        else:
+            raise UnsupportedModalityError('Field "modality" must be a string.')
+
+        mapped_modality = PACKAGE_MODALITY_MAP.get(package_code)
+        if mapped_modality is not None:
+            if requested_modality and requested_modality != mapped_modality:
+                raise UnsupportedModalityError(
+                    f'Modality "{requested_modality}" does not match package "{package_code}" ({mapped_modality}).'
+                )
+            return mapped_modality
+
+        if not requested_modality:
+            raise UnsupportedModalityError(
+                f'Unknown package code "{package_code}". Supply a supported modality: '
+                f'{", ".join(sorted(SUPPORTED_MODALITIES))}.'
+            )
+        if requested_modality not in SUPPORTED_MODALITIES:
+            raise UnsupportedModalityError(
+                f'Unsupported modality "{requested_modality}". Supported modalities: '
+                f'{", ".join(sorted(SUPPORTED_MODALITIES))}.'
+            )
+        return requested_modality
 
     def score_with_trained_model(self, package_code: str, feature_map: dict[str, float]) -> float | None:
         bundle = self._bundles.get(package_code)
@@ -114,20 +181,34 @@ class LocalModelRuntime:
         model_ref: str = '',
         reference_code: str = '',
         external_study_ref: str = '',
+        license_status: LicenseStatus | None = None,
     ) -> dict[str, Any]:
-        modality = PACKAGE_MODALITY_MAP.get(package_code, str(payload.get('modality') or 'clinical_lab_panel'))
-        effective_ref = model_ref or f'{package_code} (Edge Offline)'
+        pkg_code = str(package_code or '').strip()
+        if not pkg_code:
+            raise UnsupportedModalityError('package_code is required.')
+        modality = self._resolve_modality(pkg_code, payload)
+        effective_ref = (
+            model_ref
+            or (license_status.model_ref if isinstance(license_status, LicenseStatus) else '')
+            or f'{pkg_code} (Edge Offline)'
+        )
 
         if modality == 'ecg_biosignal':
-            res = self._analyze_ecg(package_code, payload, effective_ref)
+            res = self._analyze_ecg(pkg_code, payload, effective_ref)
         elif modality == 'glycemic_metabolic':
-            res = self._analyze_glycemic(package_code, payload, effective_ref)
+            res = self._analyze_glycemic(pkg_code, payload, effective_ref)
         elif modality == 'chest_xray_dicom':
             res = self._analyze_imaging(payload, effective_ref)
-        else:
+        elif modality == 'clinical_lab_panel':
             res = self._analyze_lab(payload, effective_ref)
+        else:
+            raise UnsupportedModalityError(f'Unsupported modality "{modality}".')
 
-        res['demonstration'] = res['inference_engine'] != TRAINED_ENGINE
+        validated = (
+            res['inference_engine'] == TRAINED_ENGINE
+            and self._bundle_is_validated(pkg_code, license_status)
+        )
+        res['demonstration'] = not validated
         if res['demonstration']:
             effective_ref = DEMONSTRATION_REF
             report = res['clinical_report']
@@ -136,9 +217,9 @@ class LocalModelRuntime:
             report['safety_disclaimer'] = DEMONSTRATION_NOTICE
 
         fhir = build_edge_fhir_report(
-            reference_code=reference_code or f'EDGE-{package_code}',
+            reference_code=reference_code or f'EDGE-{pkg_code}',
             external_study_ref=external_study_ref,
-            package_code=package_code,
+            package_code=pkg_code,
             model_ref=effective_ref,
             modality=modality,
             risk_score=res['risk_score'],

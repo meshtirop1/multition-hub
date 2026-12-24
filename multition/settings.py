@@ -218,7 +218,19 @@ PUBLISHING_FEE_WEBHOOK_SECRET = os.environ.get('PUBLISHING_FEE_WEBHOOK_SECRET', 
 IMS_FEE_WEBHOOK_SECRET = os.environ.get('IMS_FEE_WEBHOOK_SECRET', '').strip()
 
 # Django REST Framework
+# How many of our own proxies add to X-Forwarded-For before a request reaches Django. The caller's address is
+# read that many places from the right, because everything further left can be made up by the caller. IP
+# allowlists, sign-in lockouts, IP blocks and rate limits all depend on it.
+#   0: nothing in front of Django. The header is ignored.
+#   1: one proxy, such as the nginx in docker/nginx (default).
+#   2: Cloudflare in front of nginx. Cloudflare adds the visitor and nginx adds Cloudflare. With 1 here, all
+#      visitors would share Cloudflare's addresses, so one lockout or IP block would hit many people. With 2,
+#      the server must accept web traffic only from Cloudflare: someone reaching nginx directly controls the
+#      value that is read. If nginx restores the visitor's address itself (real_ip_header), keep 1.
+TRUSTED_PROXY_COUNT = max(0, int(os.environ.get('TRUSTED_PROXY_COUNT', '1')))
+
 REST_FRAMEWORK = {
+    'NUM_PROXIES': TRUSTED_PROXY_COUNT,
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.SessionAuthentication',
         'rest_framework.authentication.TokenAuthentication',

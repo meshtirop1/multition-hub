@@ -1,7 +1,9 @@
+from django.conf import settings
 from django.core import mail
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
+from accounts.audit import get_client_ip
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from accounts.totp import (
     build_otpauth_uri,
@@ -10,6 +12,7 @@ from accounts.totp import (
     render_qr_svg_data_uri,
     verify_totp_code,
 )
+from publishing.services.rate_limit import _client_fingerprint
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -154,3 +157,42 @@ class TotpMfaAndSecurityTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('SMTP Verification Test', mail.outbox[0].subject)
 
+
+class ClientIpTests(TestCase):
+    """The caller controls the left of X-Forwarded-For, so only the part our own proxies add is believed."""
+
+    def ip(self, forwarded=None, remote='10.0.0.1', proxies=1):
+        meta = {'REMOTE_ADDR': remote}
+        if forwarded is not None:
+            meta['HTTP_X_FORWARDED_FOR'] = forwarded
+        with override_settings(TRUSTED_PROXY_COUNT=proxies):
+            return get_client_ip(RequestFactory().get('/', **meta))
+
+    def test_reads_from_the_right(self):
+        for forwarded, proxies, expected in (
+            ('203.0.113.9', 1, '203.0.113.9'),
+            ('1.1.1.1, 203.0.113.9', 1, '203.0.113.9'),
+            ('1.1.1.1, 203.0.113.9, 172.64.0.1', 2, '203.0.113.9'),
+            ('1.1.1.1,2001:DB8::1', 1, '2001:db8::1'),
+            ('1.1.1.1', 0, '10.0.0.1'),
+            ('203.0.113.9', 2, '10.0.0.1'),
+            (None, 1, '10.0.0.1'),
+            ('', 1, '10.0.0.1'),
+            ('1.1.1.1, not-an-address', 1, '10.0.0.1'),
+            ('fe80::1%eth0', 1, '10.0.0.1'),
+        ):
+            with self.subTest(forwarded=forwarded, proxies=proxies):
+                self.assertEqual(self.ip(forwarded, proxies=proxies), expected)
+
+    def test_unknown_address_is_none(self):
+        self.assertIsNone(get_client_ip(None))
+        self.assertIsNone(self.ip(remote=''))
+
+    def test_publishing_rate_limit_cannot_be_dodged_with_a_made_up_address(self):
+        requests = [
+            RequestFactory().get('/', HTTP_X_FORWARDED_FOR=f'198.51.100.{n}, 203.0.113.9') for n in range(3)
+        ]
+        self.assertEqual(len({_client_fingerprint(request) for request in requests}), 1)
+
+    def test_api_throttle_uses_the_same_number_of_proxies(self):
+        self.assertEqual(settings.REST_FRAMEWORK['NUM_PROXIES'], settings.TRUSTED_PROXY_COUNT)

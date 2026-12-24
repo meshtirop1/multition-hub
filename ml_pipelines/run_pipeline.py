@@ -93,7 +93,7 @@ def run_single_pipeline(
     bundle_dict['onnx_sha256'] = onnx_sha256
     bundle_path = out_dir / 'model_bundle.json'
     bundle_text = json.dumps(bundle_dict, indent=2, sort_keys=True)
-    bundle_path.write_text(bundle_text, encoding='utf-8')
+    bundle_path.write_bytes(bundle_text.encode('utf-8'))  # the exact bytes the checksum below is made from
     bundle_sha256 = hashlib.sha256(bundle_text.encode('utf-8')).hexdigest()
 
     eval_path = out_dir / 'evaluation_report.json'

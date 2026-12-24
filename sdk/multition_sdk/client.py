@@ -149,7 +149,12 @@ class MultitionClient:
         hardware_fingerprint: str = '',
         signature_hex: str = '',
     ) -> dict[str, Any]:
-        """Verify an on-premise or hardware license online against Multition Licensing Control Plane."""
+        """
+        Verify an on-premise or hardware license online against Multition Licensing Control Plane.
+
+        Pass `signature_hex` from the license file to also get the license type, package, end date and the
+        reason for a refusal. Without it the answer is only whether the license is valid.
+        """
         body = {'license_key': license_key}
         if hardware_fingerprint:
             body['hardware_fingerprint'] = hardware_fingerprint

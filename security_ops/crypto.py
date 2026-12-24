@@ -101,8 +101,15 @@ def encrypt_text(plaintext: str, *, purpose: str = 'data', aad: str = '') -> str
     return 'enc:v1:' + base64.urlsafe_b64encode(raw).decode('ascii')
 
 
-def decrypt_text(token: str, *, purpose: str = 'data', aad: str = '') -> str:
-    """Decrypt a token produced by encrypt_text (passes through legacy plaintext if unprefixed)."""
+def decrypt_text(token: str, *, purpose: str = 'data', aad: str = '', require_encrypted: bool = False) -> str:
+    """
+    Decrypt a token produced by encrypt_text (passes through legacy plaintext if unprefixed).
+
+    With ``require_encrypted``, anything that is not an encrypted token raises ValueError. Use it wherever
+    plaintext was never stored, so that text put there by someone else is not trusted.
+    """
+    if require_encrypted and not (token or '').startswith('enc:v1:'):
+        raise ValueError('Expected encrypted text.')
     if not token:
         return ''
     if not token.startswith('enc:v1:'):
