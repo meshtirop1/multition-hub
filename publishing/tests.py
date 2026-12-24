@@ -455,6 +455,7 @@ class AcademicPublishingPlatformTests(TestCase):
             reverse('publishing:editorial_manage', kwargs={'manuscript_number': ms.manuscript_number}),
             {
                 'action': 'record_decision',
+                'seen_status': Manuscript.objects.get(pk=ms.pk).status,
                 'decision': EditorialDecisionRecord.Decision.ACCEPT,
                 'decision_letter': 'Congratulations, your manuscript is accepted for branded publication.',
                 'internal_notes': 'All integrity checks satisfied.',
@@ -1575,6 +1576,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
             reverse('publishing:editorial_manage', kwargs={'manuscript_number': ms.manuscript_number}),
             {
                 'action': 'record_decision',
+                'seen_status': Manuscript.objects.get(pk=ms.pk).status,
                 'decision': EditorialDecisionRecord.Decision.DESK_REJECT,
                 'decision_letter': 'Outside scope for this journal issue.',
             },

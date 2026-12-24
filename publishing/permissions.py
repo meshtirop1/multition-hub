@@ -10,7 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.urls import reverse
 
-from accounts.access import access_rule, can, can_anywhere, live_grants, role_holders
+from accounts.access import access_rule, can, can_anywhere, granted, live_grants, role_holders
 from accounts.audit import log_audit_event
 from accounts.models import User
 from accounts.permissions import enforce
@@ -55,14 +55,14 @@ def opens_as_author(user, manuscript: Manuscript) -> bool:
     return _is_one_of(user, manuscript, open_to_author)
 
 
-def tell_about_denied_authorship(author_row) -> None:
-    """The editors-in-chief hear when someone says they did not write a paper. Without any, the superusers do."""
+def tell_chiefs_about_authorship(author_row, *, subject: str, text: str, event_type: str) -> None:
+    """The editors-in-chief hear when an answer about authorship changes. Without any, the superusers do."""
     paper = author_row.manuscript
 
     def others(people):
         return [
             person for person in people
-            if person.email.lower() != author_row.email.lower() and not is_manuscript_author(person, paper)
+            if person.email.lower() != author_row.email.lower() and can(person, RESOLVE_APPEAL, paper)
         ]
 
     for person in others(role_holders(RESOLVE_APPEAL, paper)) or others(
@@ -70,14 +70,9 @@ def tell_about_denied_authorship(author_row) -> None:
     ):
         notify_user(
             recipient=person,
-            subject=f'Listed author says they did not write {paper.manuscript_number}',
-            body=(
-                f'{author_row.full_name} ({author_row.email}) is listed as an author of '
-                f'{paper.manuscript_number} and says that this is wrong. Ask the submitting author about it. '
-                + ('This person had confirmed the authorship before. ' if author_row.coauthor_confirmed else '')
-                + 'It stays a conflict of interest until an editor-in-chief agrees on the page of the paper.'
-            ),
-            event_type='authorship_denied',
+            subject=f'{subject} {paper.manuscript_number}',
+            body=f'{author_row.full_name} ({author_row.email}) {text}',
+            event_type=event_type,
             manuscript=paper,
         )
 
@@ -127,7 +122,11 @@ def enforce_paper(request, action: str, manuscript: Manuscript, message: str) ->
 
 def enforce_editor(request, manuscript: Manuscript) -> None:
     """The editorial page of one paper, with its own words for an editor who wrote the paper."""
-    if can_anywhere(request.user, HANDLE_PAPER) and is_manuscript_author(request.user, manuscript):
+    # Only for an editor of this journal. Anybody else would learn from the answer who wrote the paper.
+    would_handle = request.user.is_superuser or Manuscript.objects.filter(pk=manuscript.pk).exclude(
+        status=Manuscript.Status.DRAFT
+    ).filter(granted(request.user, HANDLE_PAPER, Manuscript)).exists()
+    if would_handle and is_manuscript_author(request.user, manuscript):
         log_audit_event(
             action='publishing.editorial.coi_blocked',
             resource_type='manuscript',

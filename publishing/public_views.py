@@ -26,7 +26,7 @@ from publishing.models import (
     Manuscript,
     PublicationRecord,
 )
-from publishing.permissions import tell_about_denied_authorship
+from publishing.permissions import tell_chiefs_about_authorship
 from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.notifications import notify_user
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
@@ -329,7 +329,7 @@ def article_detail_view(request, slug):
     from publishing.profiles import author_profile_public_url, public_profiles_by_email
     from website.seo import safe_jsonld
 
-    authors = list(publication.manuscript.authors.all())
+    authors = publication.manuscript.credited_authors
     public_profiles = public_profiles_by_email(a.email for a in authors)
     author_pages = {email: author_profile_public_url(p) for email, p in public_profiles.items()}
     for author in authors:
@@ -461,8 +461,29 @@ def coauthor_confirm_view(request, token):
                 request=request,
                 metadata={'coauthor_email': author_row.email},
             )
-            tell_about_denied_authorship(author_row)
+            tell_chiefs_about_authorship(
+                author_row,
+                subject='Listed author says they did not write',
+                text=(
+                    f'is listed as an author of {paper.manuscript_number} and says that this is wrong. '
+                    'Ask the submitting author about it. '
+                    + ('This person had confirmed the authorship before. ' if author_row.coauthor_confirmed else '')
+                    + 'It stays a conflict of interest until an editor-in-chief agrees on the page of the paper.'
+                ),
+                event_type='authorship_denied',
+            )
     elif request.method == 'POST' and (is_listed_person if author_row.denied_at else not author_row.coauthor_confirmed):
+        if author_row.denial_accepted_at:
+            tell_chiefs_about_authorship(
+                author_row,
+                subject='Somebody is an author after all:',
+                text=(
+                    f'now confirms being an author of {paper.manuscript_number}, after an editor-in-chief agreed that '
+                    'this was a mistake. Check whether this person worked on the paper as an editor or reviewer since '
+                    f'{author_row.denial_accepted_at:%d %B %Y}.'
+                ),
+                event_type='authorship_denial_reversed',
+            )
         same_person.update(denied_at=None, denial_accepted_at=None, denial_accepted_by=None)
         author_row.denied_at = None
         author_row.coauthor_confirmed = True
@@ -500,7 +521,7 @@ def article_cite_bibtex_view(request, slug):
         is_published=True,
     )
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
-    authors_bib = ' and '.join(a.full_name for a in pub.manuscript.authors.all()) or str(pub.manuscript.submitting_author)
+    authors_bib = ' and '.join(a.full_name for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author)
     cite_key = f'{pub.journal.code.lower()}{year}{pub.article_number.lower()}'
     doi_line = f'  doi = {{{pub.doi}}},\n' if (pub.doi_status == PublicationRecord.DOIStatus.REGISTERED and pub.doi) else ''
     content = (
@@ -529,7 +550,7 @@ def article_cite_ris_view(request, slug):
     )
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
     lines = ['TY  - JOUR', f'TI  - {pub.manuscript.title}']
-    for author in pub.manuscript.authors.all():
+    for author in pub.manuscript.credited_authors:
         lines.append(f'AU  - {author.full_name}')
     lines.extend(
         [

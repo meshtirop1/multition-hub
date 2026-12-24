@@ -95,6 +95,7 @@ from publishing.services import orcid as orcid_client
 from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.lifecycle import (
     StatusChangedError,
+    can_transition_status,
     strip_docx_identifying_metadata,
     transition_manuscript_status,
     verify_and_record_fee_webhook,
@@ -138,14 +139,20 @@ def _report_changed_paper(view):
     """When someone else was faster, say so and show the paper as it is now."""
 
     @wraps(view)
-    def wrapped(request, manuscript_number):
+    def wrapped(request, *args, **kwargs):
         try:
-            return view(request, manuscript_number)
+            return view(request, *args, **kwargs)
         except StatusChangedError as error:
             messages.error(request, error.messages[0])
             return redirect(request.path)
 
     return wrapped
+
+
+def _lock_draft(draft: Manuscript | None) -> None:
+    """Inside the transaction that saves a draft: it must not have been sent in another tab meanwhile."""
+    if draft and Manuscript.objects.select_for_update().get(pk=draft.pk).status != Manuscript.Status.DRAFT:
+        raise StatusChangedError()
 
 
 def _replace_authors(paper, rows) -> list[ManuscriptAuthor]:
@@ -310,6 +317,7 @@ def author_profile_view(request):
 
 
 @login_required(login_url='/publishing/login/')
+@_report_changed_paper
 def manuscript_submit_view(request, manuscript_number: str | None = None):
     profile = get_or_create_author_profile(request.user)
     draft_instance: Manuscript | None = None
@@ -366,6 +374,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             submitter = draft_instance.submitting_author if draft_instance else request.user
             if is_draft_save:
                 with transaction.atomic():
+                    _lock_draft(draft_instance)
                     ms: Manuscript = form.save(commit=False)
                     ms.submitting_author = submitter
                     ms.template_version = ms.journal.active_author_template
@@ -386,6 +395,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             was_draft = bool(draft_instance)
 
             with transaction.atomic():
+                _lock_draft(draft_instance)
                 ms = form.save(commit=False)
                 ms.submitting_author = submitter
                 ms.template_version = ms.journal.active_author_template
@@ -884,10 +894,12 @@ def manuscript_detail_view(request, manuscript_number):
             'latest_sim_report': latest_sim_report,
             'pub_record': pub_record,
             'visible_reviews': visible_reviews,
-            'state_transitions': state_transitions,
+            # Letters, appeals and their history can name the authors.
+            'state_transitions': [] if masked_double_blind else state_transitions,
+            'editorial_decisions': [] if masked_double_blind else ms.editorial_decisions.all(),
             'can_handle_paper': is_editor,
             'can_produce_paper': can(request.user, PRODUCE_PAPER, ms),
-            'appeals': ms.appeals.all(),
+            'appeals': [] if masked_double_blind else ms.appeals.all(),
             'is_author': is_author,
             'own_author_row': next(
                 (
@@ -1265,32 +1277,33 @@ def editorial_manage_view(request, manuscript_number):
                 due_date = assign_form.cleaned_data.get('due_date') or (
                     timezone.now().date() + timedelta(days=ms.journal.review_deadline_days or 14)
                 )
-                rev_obj, created = PeerReview.objects.get_or_create(
-                    manuscript=ms,
-                    reviewer=reviewer_user,
-                    round_number=ms.current_version_number,
-                    defaults={
-                        'manuscript_version': latest_version,
-                        'assigned_by': request.user,
-                        'due_date': due_date,
-                    },
-                )
-                if created:
-                    if not ms.assigned_editor_id:
+                with transaction.atomic():
+                    # Locked, so that nobody is invited to a paper that is decided or withdrawn at this moment.
+                    if Manuscript.objects.select_for_update().get(pk=ms.pk).status != ms.status:
+                        raise StatusChangedError()
+                    _review, created = PeerReview.objects.get_or_create(
+                        manuscript=ms,
+                        reviewer=reviewer_user,
+                        round_number=ms.current_version_number,
+                        defaults={
+                            'manuscript_version': latest_version,
+                            'assigned_by': request.user,
+                            'due_date': due_date,
+                        },
+                    )
+                    if created and not ms.assigned_editor_id:
                         ms.assigned_editor = request.user
                         ms.save(update_fields=['assigned_editor', 'updated_at'])
-                    if ms.status in {Manuscript.Status.EDITORIAL_ASSESSMENT, Manuscript.Status.SUBMITTED}:
-                        try:
-                            transition_manuscript_status(
-                                ms,
-                                Manuscript.Status.UNDER_REVIEW,
-                                actor=request.user,
-                                version=latest_version,
-                                # Authors read this history, so only the audit event names the reviewer.
-                                reason=f'Assigned a peer reviewer for Round {ms.current_version_number}.',
-                            )
-                        except ValidationError:
-                            pass
+                    if created and can_transition_status(ms.status, Manuscript.Status.UNDER_REVIEW):
+                        transition_manuscript_status(
+                            ms,
+                            Manuscript.Status.UNDER_REVIEW,
+                            actor=request.user,
+                            version=latest_version,
+                            # Authors read this history, so only the audit event names the reviewer.
+                            reason=f'Assigned a peer reviewer for Round {ms.current_version_number}.',
+                        )
+                if created:
                     log_audit_event(
                         action='publishing.reviewer.assigned',
                         resource_type='manuscript',
@@ -1560,7 +1573,7 @@ def editorial_manage_view(request, manuscript_number):
 
         elif action == 'record_decision':
             decision_form = EditorialDecisionForm(request.POST)
-            if request.POST.get('seen_status', ms.status) != ms.status:
+            if request.POST.get('seen_status') != ms.status:
                 raise StatusChangedError()
             if decision_form.is_valid():
                 rec: EditorialDecisionRecord = decision_form.save(commit=False)
@@ -1909,6 +1922,11 @@ def production_manage_view(request, manuscript_number):
                 return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
             if pub_record.author_proof_status not in PROOF_CLEARED_STATUSES:
                 messages.error(request, _proof_gate_message(pub_record))
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            if ms.has_open_authorship_question:
+                messages.error(
+                    request, 'Somebody on the author list says they did not write this paper. An editor-in-chief settles that first.'
+                )
                 return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
             if not pub_record.final_pdf_file:
                 finalize_official_publication_pdf(

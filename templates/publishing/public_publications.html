@@ -57,7 +57,7 @@
             <a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a>
           </h2>
           <p class="text-sm text-muted" style="margin: 0 0 0.55rem;">
-            {% for a in pub.manuscript.authors.all %}{{ a.full_name }} ({{ a.affiliation }}){% if not forloop.last %}; {% endif %}{% endfor %}
+            {% for a in pub.manuscript.credited_authors %}{{ a.full_name }} ({{ a.affiliation }}){% if not forloop.last %}; {% endif %}{% endfor %}
           </p>
           <p>{{ pub.manuscript.abstract|truncatewords:45 }}</p>
           <menu class="pub-actions">

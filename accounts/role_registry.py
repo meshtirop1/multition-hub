@@ -61,7 +61,7 @@ class RoleSpec:
 
     @property
     def can_grant(self) -> bool:
-        return any(action.endswith('.grant_roles') for action in self.actions)
+        return any('.grant_' in action for action in self.actions)
 
 
 places: dict[str, Place] = {}

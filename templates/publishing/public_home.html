@@ -76,7 +76,7 @@
             </section>
             <section class="row-body">
               <h3><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
-              <p class="row-meta">{% for author in pub.manuscript.authors.all %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              <p class="row-meta">{% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
               <p>{{ pub.manuscript.abstract|truncatewords:36 }}</p>
             </section>
           </li>

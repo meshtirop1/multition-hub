@@ -108,6 +108,10 @@ class RoleAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return super().has_delete_permission(request, obj) and (obj is None or obj.slug not in roles)
 
+    def get_actions(self, request):
+        # Deleting many at once would not ask about each role.
+        return {name: action for name, action in super().get_actions(request).items() if name != 'delete_selected'}
+
 
 @admin.register(AuditEvent)
 class AuditEventAdmin(admin.ModelAdmin):

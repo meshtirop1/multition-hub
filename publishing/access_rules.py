@@ -32,6 +32,7 @@ VIEW_FEES = 'publishing.view_fees'
 MANAGE_FEES = 'publishing.manage_fees'
 VIEW_REPORTS = 'publishing.view_reports'
 REVIEW_PAPERS = 'publishing.review_papers'
+GRANT_EDITORS = 'publishing.grant_editors'
 GRANT_ROLES = 'publishing.grant_roles'
 
 EDITOR = 'publishing-editor'
@@ -110,20 +111,44 @@ def fees_hidden_from(person) -> Q:
 
     if person.is_superuser:
         return NOTHING
-    return Q(status__in=Manuscript.UNDECIDED) & (granted(person, HANDLE_PAPER, Manuscript) | on_review_by(person))
+    return Q(status__in=Manuscript.UNDECIDED) & (
+        granted(person, HANDLE_PAPER, Manuscript) | on_review_by(person) | reviewed_by(person)
+    )
+
+
+def _events_about(papers, keys=()) -> Q:
+    """Events that name one of the papers, or one of ``keys``, also in the address of a request that was stopped."""
+    numbers = list(papers.values_list('manuscript_number', flat=True))
+    names = [*numbers, *map(str, keys)]
+    about = Q(resource_id__in=names) | Q(metadata__manuscript__in=numbers)
+    for name in names:
+        about |= Q(resource_type='http_request', resource_id__contains=f'/{name}/')
+    return about
 
 
 def hidden_audit_events(person) -> Q:
-    """Events that would tell an author who reviews their paper, or an editor who paid."""
-    from publishing.models import Manuscript, PeerReview
+    """Events that would tell an author who reviews their paper, a reviewer who wrote it, or an editor who paid."""
+    from publishing.models import Manuscript, PeerReview, PublishingFeeInvoice
+    from publishing.permissions import author_names_visible
 
     papers = Manuscript.objects.filter(written_by(person))
-    numbers = list(papers.values_list('manuscript_number', flat=True))
     reviews = PeerReview.objects.filter(manuscript__in=papers)
-    about = Q(resource_id__in=[*numbers, *map(str, reviews.values_list('pk', flat=True))])
-    about |= Q(metadata__manuscript__in=numbers)
     # Whatever a reviewer did with the paper gives them away, also a page that refused them.
-    hidden = about & (Q(action__startswith='publishing.review') | Q(actor__in=reviews.values('reviewer')))
+    hidden = _events_about(papers, reviews.values_list('pk', flat=True)) & (
+        Q(action__startswith='publishing.review') | Q(actor__in=reviews.values('reviewer'))
+    )
+    # And whatever happened to a paper may name its author, also what the author did with a file or an invoice.
+    masked = Manuscript.objects.filter(
+        pk__in=PeerReview.objects.filter(reviewer=person).values('manuscript')
+    ).exclude(pk__in=Manuscript.objects.filter(author_names_visible(person)).values('pk'))
+    invoices = list(
+        PublishingFeeInvoice.objects.filter(manuscript__in=masked).values_list('invoice_number', flat=True)
+    )
+    hidden |= ~Q(actor=person) & (
+        _events_about(masked, invoices)
+        | Q(metadata__target__in=[f'publishing_invoice:{number}' for number in invoices])
+        | Q(action__startswith='publishing.', actor__in=masked.values('submitting_author'))
+    )
     if never_learns_who_paid(person):
         hidden |= Q(action__startswith='publishing.fee')
         hidden |= Q(action='payments.discount_code.redeemed', metadata__target__startswith='publishing_invoice:')
@@ -172,7 +197,8 @@ def register() -> None:
         MANAGE_FEES: 'Issue, waive and refund the invoices of a paper.',
         VIEW_REPORTS: 'See the publishing totals of a journal.',
         REVIEW_PAPERS: 'Belong to the reviewers of a journal. Opens no paper: an invitation does that.',
-        GRANT_ROLES: 'Grant and end the roles of a journal.',
+        GRANT_EDITORS: 'Appoint handling editors and reviewers of a journal, and change its settings.',
+        GRANT_ROLES: 'Appoint editors-in-chief, production editors and administrators of a journal.',
     })
     everywhere = ('journal', 'division', GROUP)
     register_role(
@@ -181,14 +207,14 @@ def register() -> None:
         description='Assesses papers, invites reviewers and records decisions. Never sees fees or their own paper.',
         places=everywhere,
         actions=(OPEN_PAPER, HANDLE_PAPER),
-        grant_action=GRANT_ROLES,
+        grant_action=GRANT_EDITORS,
     )
     register_role(
         EDITOR_IN_CHIEF,
         name='Editor-in-chief',
-        description='Everything a handling editor does, plus appeals and the roles of the journal.',
+        description='Everything a handling editor does, plus appeals. Appoints the editors and reviewers of the journal.',
         places=everywhere,
-        actions=(OPEN_PAPER, HANDLE_PAPER, RESOLVE_APPEAL, GRANT_ROLES),
+        actions=(OPEN_PAPER, HANDLE_PAPER, RESOLVE_APPEAL, GRANT_EDITORS),
         grant_action=GRANT_ROLES,
     )
     register_role(
@@ -205,14 +231,14 @@ def register() -> None:
         description='Belongs to the reviewers of the journal. Each paper opens only through its own invitation.',
         places=everywhere,
         actions=(REVIEW_PAPERS,),
-        grant_action=GRANT_ROLES,
+        grant_action=GRANT_EDITORS,
     )
     register_role(
         ADMINISTRATOR,
         name='Publishing administrator',
         description='Sees totals, manages invoices and grants roles. Opens no papers.',
         places=everywhere,
-        actions=(VIEW_REPORTS, VIEW_FEES, MANAGE_FEES, GRANT_ROLES),
+        actions=(VIEW_REPORTS, VIEW_FEES, MANAGE_FEES, GRANT_EDITORS, GRANT_ROLES),
         grant_action=GRANT_ROLES,
     )
-    extend_role(DIVISION_MANAGER, (VIEW_REPORTS, GRANT_ROLES))
+    extend_role(DIVISION_MANAGER, (VIEW_REPORTS, GRANT_EDITORS, GRANT_ROLES))

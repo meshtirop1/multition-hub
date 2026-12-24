@@ -6,7 +6,7 @@ commands and in other apps:
 
 - nobody changes their own roles, except to give one up
 - people grant roles only for a place they control
-- a role that can itself grant roles is given from one level higher
+- a role that can itself grant roles is given from one level higher, and for the whole group by a superuser
 - a grant is never deleted or reopened, only ended
 
 ``by=None`` means the system itself (a migration, a seed or a command run on the server).
@@ -82,7 +82,9 @@ def is_inside(place, outer) -> bool:
 
 def may_grant(by, spec: RoleSpec, place) -> bool:
     """Whether ``by`` controls ``place`` for this kind of role."""
-    if spec.can_grant and place is not None:
+    if spec.can_grant:
+        if place is None:
+            return can(by, spec.grant_action, None) and by.is_superuser
         place = bigger_place(place)
     return can(by, spec.grant_action, place)
 
@@ -191,9 +193,16 @@ def grant_role(
 
 def _lock_open(grant: UserRoleAssignment) -> UserRoleAssignment:
     fresh = UserRoleAssignment.objects.select_for_update(of=('self',)).select_related('role', 'user').get(pk=grant.pk)
-    if fresh.revoked_at is not None:
+    if fresh.status in ('revoked', 'expired'):
         raise ValidationError('This role has already ended. Grant it again if it is still needed.')
     return fresh
+
+
+def _forget(grant: UserRoleAssignment, *people) -> None:
+    """The accounts in memory may be other copies than the one of the grant, for example the signed-in person."""
+    for person in (grant.user, *people):
+        if person is not None and person.pk == grant.user_id:
+            forget_grants(person)
 
 
 def may_change(by, grant: UserRoleAssignment) -> bool:
@@ -210,6 +219,7 @@ def may_change(by, grant: UserRoleAssignment) -> bool:
 @transaction.atomic
 def end_grant(grant: UserRoleAssignment, *, by=None, note: str = '', request=None) -> UserRoleAssignment:
     """End a role now. People may always give up their own."""
+    person = grant.user
     grant = _lock_open(grant)
     if by is not None and by.pk != grant.user_id and not may_change(by, grant):
         raise ValidationError('You cannot end this role, because you do not control its place.')
@@ -218,7 +228,7 @@ def end_grant(grant: UserRoleAssignment, *, by=None, note: str = '', request=Non
     if note:
         grant.note = note[:300]
     grant.save(update_fields=['revoked_at', 'revoked_by', 'note'])
-    forget_grants(grant.user)
+    _forget(grant, person, by)
     _audit('role.ended', grant, by=by, request=request, note=note[:300])
     return grant
 
@@ -235,11 +245,12 @@ def check_change(grant: UserRoleAssignment, *, by, starts_at, ends_at) -> None:
 
 @transaction.atomic
 def change_dates(grant: UserRoleAssignment, *, starts_at, ends_at, by=None, request=None) -> UserRoleAssignment:
+    person = grant.user
     grant = _lock_open(grant)
     check_change(grant, by=by, starts_at=starts_at, ends_at=ends_at)
     grant.starts_at, grant.ends_at = starts_at, ends_at
     grant.save(update_fields=['starts_at', 'ends_at'])
-    forget_grants(grant.user)
+    _forget(grant, person, by)
     _audit('role.dates_changed', grant, by=by, request=request)
     return grant
 
@@ -285,9 +296,10 @@ def narrow_grant(grant: UserRoleAssignment, new_places: Iterable, *, by=None, re
 
 def end_all_grants(person, *, by=None, note: str = '', request=None) -> int:
     """End every role a person holds, for example when the account is erased."""
-    open_grants = list(UserRoleAssignment.objects.filter(user=person, revoked_at__isnull=True))
+    open_grants = list(UserRoleAssignment.objects.not_ended().filter(user=person))
     for grant in open_grants:
         end_grant(grant, by=by, note=note, request=request)
+    forget_grants(person)
     return len(open_grants)
 
 

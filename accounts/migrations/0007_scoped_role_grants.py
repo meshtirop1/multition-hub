@@ -7,10 +7,11 @@ from django.utils import timezone
 
 
 def close_expired(apps, schema_editor):
-    """The older code does not know end dates, so on the way back an expired role is closed for good."""
-    apps.get_model('accounts', 'UserRoleAssignment').objects.filter(
-        revoked_at__isnull=True, ends_at__lte=timezone.now()
-    ).update(revoked_at=models.F('ends_at'))
+    """The older code knows no dates, so on the way back a role that expired or has not started is closed for good."""
+    now = timezone.now()
+    grants = apps.get_model('accounts', 'UserRoleAssignment').objects.filter(revoked_at__isnull=True)
+    grants.filter(ends_at__lte=now).update(revoked_at=models.F('ends_at'))
+    grants.filter(starts_at__gt=now).update(revoked_at=now)
 
 
 class Migration(migrations.Migration):
