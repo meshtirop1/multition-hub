@@ -206,9 +206,10 @@ class UnreadableListTests(EngineReadingsTestCase):
         for modality, name, good in self.LISTS:
             for bad in (*NOT_NUMBERS, None, 0, -5, 1e9):
                 payload = {FIRST_READING[modality]: COMPLETE[modality][FIRST_READING[modality]], name: [*good, bad]}
+                payload['unit'] = 'mmol/L'
                 self.assertRefused(modality, payload, name)
         with self.assertRaisesMessage(hosted_readings.ReadingsRefused, 'glucose_readings item 2'):
-            hosted('glycemic_metabolic', {'glucose_readings': [5, 'x', 6]})
+            hosted('glycemic_metabolic', {'unit': 'mmol/L', 'glucose_readings': [5, 'x', 6]})
 
     def test_something_that_is_not_a_list_is_refused(self):
         for modality, name, _good in self.LISTS:
@@ -219,8 +220,8 @@ class UnreadableListTests(EngineReadingsTestCase):
         for modality, name, good in self.LISTS:
             for run, _ in self.on_both():
                 self.assertEqual(
-                    run(modality, {name: [str(item) for item in good]})['clinical_report'],
-                    run(modality, {name: good})['clinical_report'],
+                    run(modality, {'unit': 'mmol/L', name: [str(item) for item in good]})['clinical_report'],
+                    run(modality, {'unit': 'mmol/L', name: good})['clinical_report'],
                 )
 
     def test_too_few_intervals_to_judge_the_rhythm_are_refused(self):
@@ -297,7 +298,7 @@ class NotGivenTests(EngineReadingsTestCase):
             for name in names:
                 value = 126 if name == 'fasting_glucose_mgdl' else COMPLETE[modality].get(name, [5.1, 6.2])
                 for run, _ in self.on_both():
-                    run(modality, {name: value})
+                    run(modality, {'unit': 'mmol/L', name: value})
 
     def test_a_complete_request_mentions_nothing_missing(self):
         for modality, payload in COMPLETE.items():
@@ -409,6 +410,7 @@ class NotScoredTests(EngineReadingsTestCase):
             for modality in modalities:
                 table = {n: r for n, r in hosted_readings.READINGS[modality].items() if not r.other_form_of}
                 calm = {name: rule.reference for name, rule in table.items() if rule.reference is not None}
+                calm['unit'] = 'mmol/L'
                 with_lists = {**calm, **{name: self.LISTS[name][0] for name in table if name in self.LISTS}}
                 for base in (calm, with_lists):
                     for name, rule in table.items():
@@ -445,9 +447,9 @@ class NotScoredTests(EngineReadingsTestCase):
         for run, _ in self.on_both():
             both = {'fasting_glucose_mmol': 5, 'fasting_glucose_mgdl': 400}
             self.assertEqual(run('glycemic_metabolic', both)['clinical_report']['readings_not_scored'], ['fasting_glucose_mgdl'])
-            both = {'glucose_readings': [5, 6], 'glucose_readings_24h': [15, 16]}
+            both = {'unit': 'mmol/L', 'glucose_readings': [5, 6], 'glucose_readings_24h': [15, 16]}
             self.assertEqual(run('glycemic_metabolic', both)['clinical_report']['readings_not_scored'], ['glucose_readings_24h'])
-            both = {'fasting_glucose_mgdl': 90, 'glucose_readings': [5, 6]}
+            both = {'unit': 'mmol/L', 'fasting_glucose_mgdl': 90, 'glucose_readings': [5, 6]}
             self.assertEqual(run('glycemic_metabolic', both)['clinical_report']['readings_not_scored'], ['fasting_glucose_mgdl'])
 
     def test_a_reading_of_another_modality_is_named(self):
@@ -497,7 +499,7 @@ class HeartRateFromIntervalsTests(EngineReadingsTestCase):
 
 
 class GlucoseUnitTests(EngineReadingsTestCase):
-    """The unit of a glucose value is never guessed when it could be either."""
+    """The unit of a glucose value is never guessed from its size."""
 
     SERIES = ('glucose_readings', 'glucose_readings_24h')
 
@@ -533,17 +535,38 @@ class GlucoseUnitTests(EngineReadingsTestCase):
             self.assertRefused('glycemic_metabolic', {'unit': 'mmol/L', name: [6, 35.1]}, name)
             self.assertRefused('glycemic_metabolic', {'unit': 'mmol/L', name: [126, 140]}, name)
 
-    def test_without_a_unit_a_series_that_is_clear_still_works(self):
-        for run, _ in self.on_both():
+    def test_a_series_without_a_unit_is_always_refused(self):
+        for series in ([5, 10, 19.9], [90, 180], [15], [40], [32, 30], [5, 6, 90], ['7.1']):
             for name in self.SERIES:
-                self.assertEqual(self.mean(run, {name: [5, 10, 19.9]}), 11.63)
-                self.assertEqual(self.mean(run, {name: [90.091, 180.182], 'unit': None}), 7.5)
-
-    def test_without_a_unit_a_series_that_could_be_either_is_refused(self):
-        for unclear in ([20], [35], [32, 30], [5, 6, 27.5], [90, 100, 33], [5, 6, 90], [19.9, 35.1]):
-            for name in self.SERIES:
-                self.assertRefused('glycemic_metabolic', {'hba1c_pct': 6, name: unclear}, 'unit')
+                for unit in ({}, {'unit': None}):
+                    self.assertRefused('glycemic_metabolic', {'hba1c_pct': 6, name: series, **unit}, 'unit')
         self.assertRefused('glycemic_metabolic', {'glucose_readings': [5], 'glucose_readings_24h': [90]}, 'unit')
+        for name in self.SERIES:  # the unit is asked for in the same answer as the bad item
+            self.assertRefused('glycemic_metabolic', {name: [5, 'ZEBRA']}, name, 'unit')
+        with self.assertRaisesMessage(hosted_readings.ReadingsRefused, 'Send unit as mg/dL or mmol/L'):
+            hosted('glycemic_metabolic', {'glucose_readings': [5, 6]})
+
+    def test_a_series_that_was_not_sent_needs_no_unit(self):
+        for run, _ in self.on_both():
+            for nothing in ([], None):
+                run('glycemic_metabolic', {'hba1c_pct': 6, 'glucose_readings': nothing, 'glucose_readings_24h': nothing})
+
+    def test_a_fasting_value_above_35_needs_a_unit(self):
+        for value in (35.1, 40, 126, 180, '250', 2700):
+            self.assertRefused('glycemic_metabolic', {'fasting_glucose_mmol': value}, 'unit')
+        with self.assertRaisesMessage(hosted_readings.ReadingsRefused, 'or use fasting_glucose_mgdl'):
+            hosted('glycemic_metabolic', {'fasting_glucose_mmol': 180})
+        self.assertRefused('glycemic_metabolic', {'fasting_glucose_mmol': 2701}, 'fasting_glucose_mmol')
+        for payload, mmol in (
+            ({'fasting_glucose_mmol': 35}, 35),
+            ({'fasting_glucose_mmol': 40, 'unit': 'mmol/L'}, 40),
+            ({'fasting_glucose_mgdl': 400}, 22.2),
+        ):
+            self.assertAlmostEqual(
+                hosted('glycemic_metabolic', payload)['clinical_report']['metrics']['fasting_glucose_mmol_l'], mmol, 1
+            )
+            self.assertIn(f'Fasting {mmol:.1f} mmol/L', json.dumps(edge('glycemic_metabolic', payload)['clinical_report']))
+        self.assertRefused('glycemic_metabolic', {'fasting_glucose_mmol': 151, 'unit': 'mmol/L'}, 'fasting_glucose_mmol')
 
     def test_fasting_glucose_in_mg_dl(self):
         for run, _ in self.on_both():

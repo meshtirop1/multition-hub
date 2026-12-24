@@ -47,7 +47,10 @@ SUBMISSIONS = {
         ['137.4', '137 BPM', '493.7', '494 ms', '1.37', '+1.4 mm', '437.31', '611.17'],
     ),
     'glycemic_metabolic': (
-        {'fasting_glucose_mmol': 9.137, 'hba1c_pct': 8.73, 'glucose_readings_24h': [3.171, 14.931, 17.313], 'bmi': 33.71},
+        {
+            'unit': 'mmol/L', 'fasting_glucose_mmol': 9.137, 'hba1c_pct': 8.73,
+            'glucose_readings_24h': [3.171, 14.931, 17.313], 'bmi': 33.71,
+        },
         ['9.137', '9.14', '8.73', '8.7%', '3.171', '14.931', '17.313', '11.8 mmol', 'TIR ', '33.71', '33.7 kg'],
     ),
     'chest_xray_dicom': (

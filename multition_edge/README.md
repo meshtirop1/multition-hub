@@ -29,7 +29,7 @@ A reading that was sent but is not a finite number, or that lies outside what ca
 
 Leave out a reading that was not measured, or send `null`. The rules then use a reference value, and the report names the reading in `clinical_report.readings_not_given`, in its summary and in the FHIR report. The saved FHIR result keeps those names too. Metrics that were not given are `null`.
 
-The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6. Always send `unit` (`mg/dL` or `mmol/L`) with glucose readings: a series that could be either is refused without it. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
+The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6. Always send `unit` (`mg/dL` or `mmol/L`) with glucose readings: a list of glucose readings is always refused without it, and so is a `fasting_glucose_mmol` above 35. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
 
 A reading that was sent but does not count in the score is named in `clinical_report.readings_not_scored`, in the summary and in the FHIR report, saved result included. The edge rules do not score `ldl_mmol_l` and `hba1c_pct` (lab panel), `suspicious_nodule_mm`, `pr_interval_ms`, `bmi`, or the fasting glucose when a glucose series is sent, so the hosted service can give a different score for the same request. When a trained `model_bundle.json` answers, the names are the readings that the model has no input for. Fields with an unknown name are counted in `clinical_report.unknown_fields_count`, and their names are never repeated.
 

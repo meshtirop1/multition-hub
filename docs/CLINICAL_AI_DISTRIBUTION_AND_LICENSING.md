@@ -370,10 +370,10 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 | `unit` | `glucose_readings_24h`, `glucose_readings` | `fasting_glucose_mmol` |
 | :--- | :--- | :--- |
 | `mg/dL` | every item is mg/dL, 2 to 2700 | over 30 is read as mg/dL. 30 or less is refused, because the field is named for mmol/L: use `fasting_glucose_mgdl` |
-| `mmol/L` | every item is mmol/L, 0.1 to 35. An item over 35 refuses the list | mmol/L |
-| not sent | all items under 20: mmol/L. All items over 35: mg/dL. Anything else is refused and `fields` names `unit` | mmol/L |
+| `mmol/L` | every item is mmol/L, 0.1 to 35. An item over 35 refuses the list | mmol/L, 0.1 to 150 |
+| not sent | always refused, and `fields` names `unit` | up to 35 is read as mmol/L. Above 35 is refused, and `fields` names `unit`: send it, or use `fasting_glucose_mgdl` |
 
-`fasting_glucose_mgdl` is always mg/dL. Without a unit, a true 40 mmol/L is still read as 40 mg/dL and a true 15 mg/dL as 15 mmol/L, so send the unit every time.
+`fasting_glucose_mgdl` is always mg/dL and needs no unit.
 
 The edge appliance has the same table and gives the same refusals.
 
