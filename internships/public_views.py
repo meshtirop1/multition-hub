@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import json
 
 from django.contrib import messages
 from django.contrib.auth import login, logout
-from django.db.models import Count, Q
-from django.http import Http404, HttpResponse, JsonResponse
+from django.db.models import Q
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -18,6 +15,7 @@ from accounts.audit import get_client_ip, log_audit_event
 from accounts.email_verification import send_verification_email
 from accounts.models import User
 from accounts.portals import INTERNSHIPS
+from divisions.services import division_context, live_divisions
 from internships.forms import ApplicantRegistrationForm, IMSLoginForm
 from internships.models import (
     CertificateVerificationLog,
@@ -38,6 +36,15 @@ from internships.services.workflows import verify_and_record_application_fee_web
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 from website.seo import safe_jsonld
 from workspace.models import Department
+
+
+def _division_frame_context(division_id) -> dict:
+    if not division_id:
+        return {'frame_template': 'base_site.html'}
+    division = next((item for item in live_divisions() if item.pk == division_id), None)
+    if division is None:
+        return {'frame_template': 'base_site.html'}
+    return {**division_context(division), 'frame_template': 'base_division.html'}
 
 
 def _smart_portal_redirect(user):
@@ -233,6 +240,7 @@ def opportunity_detail_view(request, slug: str):
         request,
         'internships/public_opportunity_detail.html',
         {
+            **_division_frame_context(opportunity.program.division_id if opportunity.program_id else None),
             'opportunity': opportunity,
             'invite_valid': invite_valid,
             'invite_code': invite_code,
