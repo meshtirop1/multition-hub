@@ -22,7 +22,6 @@ class StaticWebsiteSitemap(Sitemap):
         ('website:research', 'research', 0.9, 'weekly'),
         ('research_public:papers_list', 'papers', 0.9, 'daily'),
         ('research_public:calls_list', 'calls', 0.85, 'weekly'),
-        ('research_public:submit_manuscript', 'submit-manuscript', 0.8, 'monthly'),
         ('website:about', 'about', 0.8, 'monthly'),
         ('website:partnerships', 'partnerships', 0.85, 'monthly'),
         ('website:careers', 'careers', 0.8, 'weekly'),

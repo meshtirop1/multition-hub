@@ -2,6 +2,7 @@ import json
 
 from django import forms
 
+from publishing.models import Journal
 from research.desk_rules import REQUIRED_REVIEWS, WORKING_STATUSES
 from research.doi import is_invented
 from research.models import (
@@ -299,9 +300,7 @@ class ResearchCallForm(forms.ModelForm):
             'title',
             'call_type',
             'field',
-            'review_mode',
-            'submission_fee_usd',
-            'publication_fee_usd',
+            'journal',
             'deadline',
             'is_open',
             'description',
@@ -310,12 +309,23 @@ class ResearchCallForm(forms.ModelForm):
             'title': forms.TextInput(attrs={'class': 'form-control'}),
             'call_type': forms.Select(attrs={'class': 'form-control'}),
             'field': forms.TextInput(attrs={'class': 'form-control'}),
-            'review_mode': forms.Select(attrs={'class': 'form-control'}),
-            'submission_fee_usd': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'publication_fee_usd': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'journal': forms.Select(attrs={'class': 'form-control'}),
             'deadline': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['journal'].queryset = Journal.objects.accepting_submissions().order_by('title')
+
+    def clean(self):
+        data = super().clean()
+        if data.get('call_type') == ResearchCall.CallType.ABSTRACT_CALL:
+            if not data.get('journal') and 'journal' not in self.errors:
+                self.add_error('journal', 'Choose the journal that takes the papers of this call.')
+        else:
+            data['journal'] = None
+        return data
 
 
 class ResearcherApplicationForm(forms.ModelForm):
@@ -331,39 +341,6 @@ class ResearcherApplicationForm(forms.ModelForm):
             'cv_url': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://orcid.org/... or CV PDF URL'}),
             'referees': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Referee 1 Name <email>; Referee 2 Name <email>'}),
             'cover_note': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
-        }
-
-
-class PublicManuscriptSubmissionForm(forms.ModelForm):
-    class Meta:
-        model = ManuscriptSubmission
-        fields = [
-            'call',
-            'title',
-            'field',
-            'keywords',
-            'authors_text',
-            'corresponding_email',
-            'abstract',
-            'ethics_statement',
-            'data_availability_statement',
-            'code_availability_statement',
-            'coi_declaration',
-            'pdf_url',
-        ]
-        widgets = {
-            'call': forms.Select(attrs={'class': 'form-control'}),
-            'title': forms.TextInput(attrs={'class': 'form-control'}),
-            'field': forms.TextInput(attrs={'class': 'form-control'}),
-            'keywords': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ECG, diabetes, clinical AI, validation'}),
-            'authors_text': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'One author per line with affiliation and ORCID'}),
-            'corresponding_email': forms.EmailInput(attrs={'class': 'form-control'}),
-            'abstract': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
-            'ethics_statement': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
-            'data_availability_statement': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
-            'code_availability_statement': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
-            'coi_declaration': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
-            'pdf_url': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://...'}),
         }
 
 

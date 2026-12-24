@@ -15,8 +15,10 @@ from django.utils import timezone
 
 from divisions.models import Division
 from divisions.tests import create_division
-from multition.testing import health_division, make_user
+from multition.testing import health_division, make_journal, make_user
 from payments.models import DiscountCode
+from payments.models import FeeRule as JournalFeeRule
+from payments.tests_fee_rules import approved_rule
 from research.models import (
     FeeRule,
     ManuscriptSubmission,
@@ -252,7 +254,6 @@ class PublicResearchLookTests(TestCase):
             reverse('research_public:call_apply', kwargs={'slug': self.fellowship_call.slug}),
             reverse('research_public:papers_list'),
             self.group_paper.get_absolute_url(),
-            reverse('research_public:submit_manuscript'),
             self.checkout_submission.get_checkout_url(),
         ]
         for url in urls:
@@ -346,7 +347,11 @@ class PublicResearchLookTests(TestCase):
         self.assertNotIn('/energy/', draft_html)
         self.assertNotIn('base_division.html', [t.name for t in draft_resp.templates])
 
-    def test_calls_list_preserves_call_types_fees_waivers_and_links(self):
+    def test_calls_list_shows_call_types_the_fees_of_the_journal_and_links(self):
+        self.abstract_call.journal = make_journal()
+        self.abstract_call.save(update_fields=['journal'])
+        approved_rule(JournalFeeRule.Kind.PAPER_SUBMISSION, self.abstract_call.journal, '20.00')
+        approved_rule(JournalFeeRule.Kind.PAPER_PUBLICATION, self.abstract_call.journal, '150.00')
         url = reverse('research_public:calls_list')
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -354,21 +359,15 @@ class PublicResearchLookTests(TestCase):
         self.assertIn(f"{reverse('research_public:submit_manuscript')}?call={self.abstract_call.slug}", html)
         self.assertIn('Submit to this call', html)
         self.assertIn(reverse('research_public:call_apply', kwargs={'slug': self.fellowship_call.slug}), html)
-        self.assertIn('Submission fee USD 20.00', html)
-        self.assertIn('Publication fee USD 150.00', html)
-        self.assertIn('Waivers available', html)
+        self.assertIn('Submission fee: USD 20.00', html)
+        self.assertIn('Publication fee: USD 150.00', html)
 
-    def test_call_apply_and_submit_manuscript_forms_have_labels_and_aria_describedby_errors(self):
+    def test_call_apply_form_has_labels_and_aria_describedby_errors(self):
         cases = [
             (
                 reverse('research_public:call_apply', kwargs={'slug': self.fellowship_call.slug}),
                 {'email': 'not-an-email', 'cv_url': 'not-a-url'},
                 ('id_full_name', 'id_email', 'id_affiliation', 'id_research_interests', 'id_cv_url'),
-            ),
-            (
-                reverse('research_public:submit_manuscript'),
-                {'corresponding_email': 'bad-email', 'pdf_url': 'not-a-url'},
-                ('id_title', 'id_authors_text', 'id_corresponding_email', 'id_abstract', 'id_pdf_url'),
             ),
         ]
         for url, bad_payload, expected_error_ids in cases:
