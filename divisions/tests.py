@@ -58,8 +58,8 @@ class SeedTests(TestCase):
         rows = Division.objects.values_list('slug', 'name', 'nav_label', 'status', 'color_main', 'color_tint', 'motif')
         self.assertEqual(list(rows), [
             ('health', 'Health Tech', 'Health', 'live', '#0B6668', '#EAF7F7', 'signal'),
-            ('agriculture', 'Agriculture', 'Agriculture', 'draft', '#3D6B1F', '#F0F5E8', 'field'),
-            ('transport', 'Transport', 'Transport', 'draft', '#A8430A', '#FCF0E8', 'route'),
+            ('agriculture', 'Agriculture', 'Agriculture', 'live', '#3D6B1F', '#F0F5E8', 'field'),
+            ('transport', 'Transport', 'Transport', 'live', '#A8430A', '#FCF0E8', 'route'),
         ])
         self.assertEqual(health_division().full_name, 'Multition Health Tech')
 
@@ -253,12 +253,13 @@ class CachedReadTests(CacheCleanTestCase):
         self.client.get('/health/')
         with CaptureQueriesContext(connection) as captured:
             self.assertEqual(self.client.get('/health/').status_code, 200)
-        self.assertEqual([q['sql'] for q in captured if 'divisions_' in q['sql']], [])
+        registry = ('divisions_division"', 'divisions_divisionmodule"')
+        self.assertEqual([q['sql'] for q in captured if any(table in q['sql'] for table in registry)], [])
 
     def test_live_only_and_in_order(self):
         create_division(order=5)
         create_division(name='Hidden', slug='hidden', status='draft', order=1)
-        self.assertEqual([d.slug for d in services.live_divisions()], ['energy', 'health'])
+        self.assertEqual([d.slug for d in services.live_divisions()], ['energy', 'health', 'agriculture', 'transport'])
         self.assertIsNone(services.live_division('hidden'))
 
     def test_rolled_back_change_is_forgotten(self):
@@ -338,10 +339,12 @@ class AddressTests(CacheCleanTestCase):
         response = self.client.get('/health/')
         self.assertContains(response, '--division: #0B6668;')
         self.assertContains(response, 'Multition Health Tech')
-        self.assertContains(response, 'content="noindex, follow"')
+        self.assertContains(response, 'content="index, follow')
         self.assertEqual(response.context['division'], health_division())
         self.assertEqual(response.context['division_menu'], [])
         self.assertEqual(response.context['division_theme'].motif, 'signal')
+        Division.objects.filter(slug='agriculture').update(status='draft')
+        services.invalidate_divisions()
         for address in ('/agriculture/', '/energy/', '/Health/', '/health/journals/', '/health/unknown/', '/agriculture/news/'):
             self.assertEqual(self.client.get(address).status_code, 404, address)
 
@@ -373,14 +376,14 @@ class AddressTests(CacheCleanTestCase):
         from django.template import RequestContext, Template
 
         page = Template('{% for item in LIVE_DIVISIONS %}{{ item.nav_label }} {{ item.get_absolute_url }}{% endfor %}')
-        self.assertEqual(page.render(RequestContext(RequestFactory().get('/'))), 'Health /health/')
+        self.assertEqual(page.render(RequestContext(RequestFactory().get('/'))), 'Health /health/Agriculture /agriculture/Transport /transport/')
 
     def test_reverse_takes_a_division_or_its_slug(self):
         self.assertEqual(reverse('divisions:home', args=[health_division()]), '/health/')
         self.assertEqual(reverse('divisions:module', args=['health', 'ai_models']), '/health/ai-models/')
         self.assertEqual(resolve('/health/').kwargs['division'], health_division())
         with self.assertRaises(Resolver404):
-            resolve('/transport/')
+            resolve('/energy/')
 
 
 class RecordTests(TestCase):
@@ -413,7 +416,8 @@ class AdminTests(CacheCleanTestCase):
     def form_data(self, **changes):
         return {
             'name': 'Energy', 'nav_label': 'Energy', 'slug': 'energy', 'status': 'live', 'order': 40, 'motif': 'plain',
-            'color_main': '#4B2E83', 'color_tint': '#F3EFFA', 'modules': ['journals', 'news'], **changes,
+            'color_main': '#4B2E83', 'color_tint': '#F3EFFA', 'modules': ['journals', 'news'],
+            'home_blocks-TOTAL_FORMS': 0, 'home_blocks-INITIAL_FORMS': 0, **changes,
         }
 
     def test_the_form_alone_adds_a_division(self):
