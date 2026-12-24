@@ -1,0 +1,13 @@
+{% extends frame %}
+{% block title %}Label guide{% endblock %}
+{% block content %}
+  <header class="svc-head">
+    <h1>Label guide</h1>
+    <p>{{ project.name }}{% if guide %}, version {{ guide.version }}{% endif %}</p>
+  </header>
+  <section class="card svc-block">
+    {% if guide %}{% include 'annotation/parts/guide_text.html' %}
+      <p><a class="btn btn-primary" href="{% url 'labelling:screen' project.pk %}">Start labelling</a></p>
+    {% else %}<p>There is no label guide yet. We will tell you when the work starts.</p>{% endif %}
+  </section>
+{% endblock %}

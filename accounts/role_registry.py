@@ -70,12 +70,22 @@ actions: dict[str, str] = {}
 roles: dict[str, RoleSpec] = {}
 
 
-def register_place(key: str, *, label: str, model: type[Model], parent: str = '', parent_path: str = '') -> None:
+def register_place(
+    key: str,
+    *,
+    label: str,
+    model: type[Model],
+    parent: str = '',
+    parent_path: str = '',
+    limits: Callable[[object, str], Q | None] | None = None,
+    own: Callable[[object, str], Q | None] | None = None,
+) -> None:
     """
     Let roles be granted for one record of ``model``.
 
-    ``parent`` is the kind of the bigger place and ``parent_path`` the field that leads to it. When a
-    record is deleted its grants end, so they can never apply to a later record.
+    ``parent`` is the kind of the bigger place and ``parent_path`` the field that leads to it. ``limits`` and
+    ``own`` count for questions about the place itself, see ``Subject``. When a record is deleted its grants
+    end, so they can never apply to a later record.
     """
     from accounts.role_services import end_grants_of_deleted_place
 
@@ -84,7 +94,7 @@ def register_place(key: str, *, label: str, model: type[Model], parent: str = ''
     if parent and parent not in places:
         raise ImproperlyConfigured(f'Register the place "{parent}" before "{key}".')
     places[key] = Place(key, label, model, parent, parent_path)
-    subjects[model] = Subject(model, place=key)
+    subjects[model] = Subject(model, place=key, limits=limits, own=own)
     post_delete.connect(end_grants_of_deleted_place, sender=model, dispatch_uid=f'accounts:place:{key}')
 
 

@@ -154,6 +154,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Answers of the labelling screen that were not sent yet stay in this tab only until somebody signs out.
+  document.addEventListener('submit', (event) => {
+    if (!event.target.action || !new URL(event.target.action).pathname.endsWith('/logout/')) return;
+    try {
+      Object.keys(sessionStorage)
+        .filter((name) => name.startsWith('mlt-draft:'))
+        .forEach((name) => sessionStorage.removeItem(name));
+    } catch (_err) { /* Storage is switched off, so nothing is there. */ }
+  });
+
   // Dismissible flash alerts
   document.querySelectorAll('[data-dismiss-alert]').forEach((btn) => {
     btn.addEventListener('click', () => {

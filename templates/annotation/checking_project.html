@@ -1,0 +1,60 @@
+{% extends 'annotation/frame_checking.html' %}
+{% load services_tags %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'checking:projects' %}">All projects you check</a></p>
+  <header class="svc-head">
+    <h2>{{ project.name }}</h2>
+    <p>{{ project.get_kind_display }}</p>
+  </header>
+  {% include 'services/parts/mistake.html' %}
+  <section class="card svc-block" id="waiting">
+    <h2>Waiting for a decision</h2>
+    {% if not decides %}
+      <p>This project holds health data, so a clinician decides. You look after the annotators.</p>
+    {% elif waiting %}
+      <p><a class="btn btn-primary" href="{% url 'checking:item' waiting.0.pk %}">Decide the first one</a></p>
+      <ul class="svc-list">
+        {% for item in waiting %}
+          <li>
+            <a href="{% url 'checking:item' item.pk %}">
+              <strong>{{ item.get_review_reason_display }}</strong>
+              <span class="svc-meta">Waiting since {{ item.waiting_since|date:"j M Y, H:i" }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=waiting aria_label='Pages of waiting items' %}
+    {% else %}
+      <p>Nothing waits for you. Items you labelled yourself are not shown here.</p>
+    {% endif %}
+  </section>
+  <section class="card svc-block" id="people">
+    <h2>Annotators</h2>
+    {% if people %}
+      <ul class="svc-files">
+        {% for row in people %}
+          <li>
+            <section>
+              <h3>{{ row.person }} <span class="badge badge-{% if row.status == 'working' %}success{% elif row.status in 'failed paused' %}warning{% else %}muted{% endif %}">{{ row.get_status_display }}</span></h3>
+              {% if row.status == 'paused' %}<p class="callout">{{ row.pause_note|default:'No reason was written.' }}</p>{% endif %}
+              <dl class="svc-facts">
+                <dt>Test</dt><dd>{% if row.test_score is None %}Not finished{% else %}{{ row.test_score }} percent, try {{ row.attempt }}{% endif %}</dd>
+                <dt>Labelled</dt><dd>{{ row.saved }}, and {{ row.asked }} sent to a checker</dd>
+                <dt>Hidden checks</dt><dd>{% if row.known_count %}{{ row.known_percent }} percent in {{ row.known_count }}{% else %}None yet{% endif %}</dd>
+                <dt>Decided by a checker</dt><dd>{% if row.decided_count %}{{ row.decided_percent }} percent in {{ row.decided_count }}{% else %}None yet{% endif %}</dd>
+              </dl>
+            </section>
+            {% if row.person_id == request.user.pk %}<p class="svc-meta">This is you.</p>
+            {% elif row.status == 'working' %}{% step_form 'pause' 'Pause' pause_form target=row.pk summary='Pause the work' look='outline' %}
+            {% elif row.status == 'paused' %}{% step_form 'resume' 'Let them go on' target=row.pk %}
+            {% elif row.status == 'failed' %}{% step_form 'another-try' 'Allow another try' target=row.pk look='outline' %}{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=people page_param='people' aria_label='Pages of annotators' %}
+    {% else %}
+      <p>Nobody has started yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}

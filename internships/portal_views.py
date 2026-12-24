@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from accounts.profile_media import ProfilePhotoForm
 from internships.profiles import public_page_status
+from accounts.access import can_anywhere
 from accounts.audit import log_audit_event
 from accounts.email_verification import require_verified_email, send_verification_email
 from accounts.models import User
@@ -126,6 +127,7 @@ def _ims_nav_context(user) -> dict:
         'ims_is_supervisor': is_ims_supervisor_or_mentor(user),
         'ims_has_enrollment': has_enrollment,
         'ims_unread_notifications': unread_count,
+        'ims_can_label': can_anywhere(user, 'annotation.label'),
     }
 
 

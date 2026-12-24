@@ -11,6 +11,7 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from django.apps import apps
 from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -79,6 +80,23 @@ class DataSubjectRequestTests(TempMediaMixin, TestCase):
         account = payload['sections']['account']['records'][0]
         self.assertNotIn('password', account)
         self.assertNotIn('totp_secret', account)
+
+    def test_each_kind_of_record_says_what_is_held_back_and_why(self):
+        archive, data = build_export_archive('person@uni.ac.ke')
+        self.assertIn('Security secrets', data['sections']['account']['held_back'])
+        self.assertIn('notes', data['sections']['inquiries']['held_back'])
+        for section in data['sections'].values():
+            self.assertTrue(section['held_back'])
+        with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+            self.assertIn('"held_back"', zf.read('README.txt').decode())
+            self.assertEqual(json.loads(zf.read('personal_data.json'))['sections'], json.loads(json.dumps(data['sections'], default=str)))
+
+    def test_every_model_that_holds_more_back_says_why(self):
+        for model in apps.get_models():
+            if hasattr(model, 'WITHHELD_FROM_EXPORT'):
+                with self.subTest(model=model.__name__):
+                    self.assertGreater(len(model.WHY_WITHHELD), 40)
+                    self.assertLessEqual(model.WITHHELD_FROM_EXPORT, {field.name for field in model._meta.concrete_fields})
 
     def test_erasure_deletes_anonymizes_and_retains_with_legal_basis(self):
         plan = plan_or_execute_erasure('person@uni.ac.ke', execute=True)

@@ -18,6 +18,7 @@
       {% if ims_has_enrollment %}
         <li><a href="{% url 'internships:intern_dashboard' %}" {% if 'intern_' in un or un == 'task_detail' or un == 'submission_detail' %}class="is-active" aria-current="page"{% endif %}>Internship workspace</a></li>
       {% endif %}
+      {% if ims_can_label %}<li><a href="{% url 'intern_labelling:work' %}" {% if request.resolver_match.app_name == 'labelling' %}class="is-active" aria-current="page"{% endif %}>Labelling work</a></li>{% endif %}
       <li><a href="{% url 'internships:opportunities_list' %}">Open opportunities</a></li>
     </menu>
   </nav>

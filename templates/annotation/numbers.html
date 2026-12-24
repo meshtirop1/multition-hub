@@ -1,0 +1,29 @@
+{% extends frame %}
+{% block title %}My numbers{% endblock %}
+{% block content %}
+  <header class="svc-head">
+    <h1>My numbers</h1>
+    <p>{{ project.name }}</p>
+  </header>
+  <section class="card svc-block">
+    <h2>The test</h2>
+    {% if place.test_score is not None %}
+      <p>Your last result: <strong>{{ place.test_score }} percent</strong>. {{ project.pass_mark }} percent are needed.</p>
+    {% else %}
+      <p>You have not finished the test yet. {{ project.pass_mark }} percent are needed.</p>
+    {% endif %}
+  </section>
+  <section class="card svc-block">
+    <h2>My work</h2>
+    {% if place.shown_at %}
+      <dl class="svc-facts">
+        <dt>My quality score</dt><dd>{% if place.shown_score is None %}Not known yet{% else %}{{ place.shown_score }} percent{% endif %}</dd>
+        <dt>Accepted</dt><dd>{{ place.shown_accepted }}</dd>
+      </dl>
+      <p class="svc-meta">Counted on {{ place.shown_at|date:"j M Y" }}. The numbers change once a day.</p>
+    {% else %}
+      <p>Your numbers appear here the night after {{ enough }} of your items are finished.</p>
+    {% endif %}
+    <p>The score says how close your answers are to the final ones. Asking a checker never counts against you.</p>
+  </section>
+{% endblock %}

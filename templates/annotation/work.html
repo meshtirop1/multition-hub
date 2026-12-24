@@ -1,0 +1,25 @@
+{% extends frame %}
+{% block title %}My labelling work{% endblock %}
+{% block content %}
+  <header class="svc-head">
+    <h1>My labelling work</h1>
+    <p>You label pictures or texts one after the other. The system chooses the next one.</p>
+  </header>
+  {% if rows %}
+    <ul class="svc-list">
+      {% for project, place in rows %}
+        <li>
+          <p class="ann-work"><strong>{{ project.name }}</strong> <span class="svc-meta">{{ project.get_kind_display }}</span></p>
+          <p class="svc-row">
+            <a class="btn btn-primary" href="{% url 'labelling:screen' project.pk %}">{% if place.status in 'failed paused' %}See why it stopped{% elif place.status == 'working' %}Go on labelling{% else %}Start with the test{% endif %}<span class="ann-hear">: {{ project.name }}</span></a>
+            <span class="badge badge-{% if place.status == 'working' %}success{% elif place.status in 'failed paused' %}warning{% else %}muted{% endif %}">{{ place.get_status_display|default:'New' }}</span>
+            <a class="svc-file-link" href="{% url 'labelling:guide' project.pk %}">Label guide<span class="ann-hear"> of {{ project.name }}</span></a>
+            <a class="svc-file-link" href="{% url 'labelling:numbers' project.pk %}">My numbers<span class="ann-hear"> in {{ project.name }}</span></a>
+          </p>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="card">There is no labelling work for you at the moment. When somebody adds you to a project, we send you a message.</p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends frame %}
+{% block title %}Label{% endblock %}
+{% block content %}
+  <header class="svc-head">
+    <h1>{{ project.name }}</h1>
+    <p>Some items are labelled by somebody else too. Neither of you sees the answer of the other.</p>
+  </header>
+  <noscript><p class="alert alert-warning"><span>This page needs JavaScript. Please switch it on in your browser.</span></p></noscript>
+  <section data-status role="status"></section>
+  <form class="ann" data-annotate="label" data-kind="{{ project.kind }}" data-next="{{ next_url }}" tabindex="-1" hidden>
+    {% csrf_token %}
+    <p class="ann-test" data-test hidden><strong>This is the test.</strong> Choose the answer that fits best. The real work comes after it.</p>
+    {% include 'annotation/parts/editor.html' %}
+    <section class="ann-send" aria-label="Finish">
+      <button type="submit" class="btn btn-primary btn-lg" data-save>Save and next</button>
+      <details class="svc-fold" data-ask>
+        <summary>Not sure? Ask a checker</summary>
+        <p>A checker decides this one. That never counts against you.</p>
+        <p class="form-group"><label for="ann-note">What are you not sure about? (not required)</label>
+          <textarea id="ann-note" class="form-control" rows="2" maxlength="500" data-note></textarea></p>
+        <button type="button" class="btn btn-outline" data-ask-send>Send it to a checker</button>
+      </details>
+      <p class="svc-meta">Label guide version <span data-guide></span>. <a class="svc-file-link" href="{% url 'labelling:guide' project.pk %}" target="_blank">Open the guide in a new tab</a></p>
+    </section>
+  </form>
+  <p data-after hidden><a class="btn btn-outline" href="{% url 'labelling:work' %}">Back to my work</a> <a class="btn btn-outline" href="">Load the page again</a></p>
+{% endblock %}

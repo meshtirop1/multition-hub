@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     'security_ops.apps.SecurityOpsConfig',
     'payments.apps.PaymentsConfig',
     'services.apps.ServicesConfig',
+    'annotation.apps.AnnotationConfig',
     'reminders.apps.RemindersConfig',
     'demo_data.apps.DemoDataConfig',
     'api.apps.ApiConfig',
@@ -389,6 +390,16 @@ CELERY_BEAT_SCHEDULE = {
     'recheck-waiting-client-files': {
         'task': 'services.tasks.check_waiting_files',
         'schedule': crontab(minute='*/10'),
+        'options': {'queue': 'default'},
+    },
+    'annotation-upkeep': {
+        'task': 'annotation.tasks.upkeep',
+        'schedule': crontab(minute='*/10'),
+        'options': {'queue': 'default'},
+    },
+    'nightly-annotator-numbers': {
+        'task': 'annotation.tasks.refresh_shown_numbers',
+        'schedule': crontab(hour=1, minute=20),
         'options': {'queue': 'default'},
     },
     'nightly-encrypted-backup-and-drill': {
