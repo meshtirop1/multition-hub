@@ -16,6 +16,7 @@ import logging
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
+from urllib.parse import urlencode
 
 from django.core.cache import cache
 from django.db import connection, transaction
@@ -187,13 +188,16 @@ def division_menu(division: Division) -> list[dict]:
     ]
 
 
-def service_request_url(division: Division) -> str:
-    """
-    Where "Request a service" leads. The contact form files the message under this division.
+def contact_form_url(division: Division, **more) -> str:
+    """The contact form, which files the message under this division."""
+    return f"{reverse('website:contact')}?{urlencode({'division': division.slug, **more})}#form"
 
-    Change it here when the services app brings its own request form.
-    """
-    return f"{reverse('website:contact')}?division={division.slug}#form"
+
+def service_request_url(division: Division) -> str:
+    """Where "Request a service" leads: the request form once the division has a service, or the contact form."""
+    if Module.SERVICES in visible_modules(division):
+        return reverse('service_pages:request', kwargs={'division': division.slug})
+    return contact_form_url(division)
 
 
 def service_request_label(division: Division) -> str:
@@ -203,7 +207,7 @@ def service_request_label(division: Division) -> str:
 
 def editorial_board_url(division: Division) -> str:
     """Where "Join the editorial board" leads: the same form, with its own subject."""
-    return f"{reverse('website:contact')}?division={division.slug}&topic=editorial-board#form"
+    return contact_form_url(division, topic='editorial-board')
 
 
 def division_context(division: Division) -> dict:

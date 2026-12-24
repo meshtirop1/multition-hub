@@ -1,0 +1,12 @@
+{% extends 'base_division_list.html' %}
+
+{% block records %}
+  <ul class="mt-rows">
+    {% for offering in page_obj %}
+      <li>
+        <h2 class="mt-row-title"><a href="{{ offering.get_absolute_url }}">{{ offering.name }}</a></h2>
+        <section class="mt-prose">{{ offering.summary|linebreaks }}{% if offering.reply_promise %}<p class="mt-muted">{{ offering.reply_promise }}</p>{% endif %}</section>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}

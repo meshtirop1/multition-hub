@@ -8,11 +8,12 @@
     <ul class="mt-rows mt-rows--division">
       {% for service in home.services.items %}
         <li>
-          <h3>{{ service.title }}</h3>
+          <h3>{% if service.url %}<a href="{{ service.url }}">{{ service.title }}</a>{% else %}{{ service.title }}{% endif %}</h3>
           <section class="mt-prose">{{ service.text|linebreaks }}</section>
           {% if service.note %}<p class="mt-muted">{{ service.note }}</p>{% endif %}
         </li>
       {% endfor %}
     </ul>
+    {% if home.services.more_url %}<p><a class="mt-text-link" href="{{ home.services.more_url }}">See all services</a></p>{% endif %}
   </section>
 </section>

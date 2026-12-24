@@ -1,0 +1,13 @@
+{% extends 'base_division.html' %}
+
+{% block title %}Request sent | {{ division.full_name }}{% endblock %}
+
+{% block content %}
+<section class="mt-hero mt-section--tint">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">Thank you, your request is sent</h1>
+    <p class="mt-lead">Your reference is <strong>{{ reference }}</strong>. We have sent it to your email address as well, and we will answer you there.</p>
+    <a class="mt-button" href="{% url 'divisions:home' division=division %}">Back to {{ division.name }}</a>
+  </section>
+</section>
+{% endblock %}

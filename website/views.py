@@ -11,7 +11,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from deployments.billing import any_package_for_sale
 from divisions.registry import Module
-from divisions.services import live_division, live_divisions, module_is_on, published_module_url, service_request_url
+from divisions.services import contact_form_url, live_division, live_divisions, module_is_on, published_module_url
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
@@ -154,7 +154,7 @@ def product_detail_view(request, slug):
     if division.is_regulated:
         discuss_url = f"{reverse('website:partnerships')}?product={product.slug}"
     else:
-        discuss_url = service_request_url(division).replace('#', f'&product={product.slug}#')
+        discuss_url = contact_form_url(division, product=product.slug)
     seo_ctx = build_page_seo_bundle(
         request,
         title=f'{product.name} | {division.full_name}',

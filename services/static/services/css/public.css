@@ -1,0 +1,17 @@
+/* The request form on the public site. Colours and sizes come from public.css. */
+
+.svc-request { display: grid; gap: 1.25rem; max-width: 41.25rem; }
+.svc-request :is(label, legend) { display: block; color: var(--mt-heading); font-weight: 700; }
+.svc-request :is(label, legend) .mt-muted, .svc-request .svc-choice { font-weight: 400; }
+.svc-request p > .mt-muted { display: block; font-size: 1rem; }
+.svc-request p > label .mt-muted { display: inline; }
+.svc-request .form-control { width: 100%; min-height: 48px; margin-top: 0.375rem; padding: 0.625rem 0.75rem; border: 1px solid #6B7F8C; border-radius: var(--mt-radius); background: var(--mt-white); color: var(--mt-text); font: inherit; }
+.svc-request textarea.form-control { resize: vertical; }
+.svc-request [aria-invalid="true"].form-control { border-color: #8A1C12; }
+.svc-request fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.svc-request .svc-choice { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; color: var(--mt-text); }
+.svc-request .svc-choice input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--division); }
+.svc-request .mt-button { justify-self: start; }
+.svc-problem { display: block; color: #8A1C12; font-weight: 700; }
+/* A field that only programs fill in. */
+.svc-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
