@@ -1,0 +1,23 @@
+{# Needs quote. #}
+{% load services_tags %}
+<section class="table-wrap" role="region" aria-label="Milestones of quote {{ quote.version }}" tabindex="0">
+  <table class="data-table svc-stack">
+    <thead><tr><th scope="col">Milestone</th><th scope="col">Ready by</th><th scope="col">Rounds of changes</th><th scope="col" class="svc-number">Price</th></tr></thead>
+    <tbody>
+      {% for item in quote.milestones.all %}
+        <tr>
+          <td><strong>{{ item.position }}. {{ item.title }}</strong><p class="svc-text">{{ item.description|linebreaksbr }}</p></td>
+          <td data-label="Ready by">{{ item.due_on|date:"j M Y"|default:"Not fixed" }}</td>
+          <td data-label="Rounds of changes">{{ item.change_rounds }}</td>
+          <td data-label="Price" class="svc-number">{% money item.amount quote.currency %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="3">Total</th><td class="svc-number"><strong>{% money quote.total quote.currency %}</strong></td></tr></tfoot>
+  </table>
+</section>
+<dl class="svc-facts">
+  <dt>Last day to accept</dt><dd>{{ quote.valid_until|date:"j F Y" }}</dd>
+  <dt>Each invoice is due</dt><dd>{{ quote.payment_days }} day{{ quote.payment_days|pluralize }} after it is sent</dd>
+  <dt>Terms</dt><dd class="svc-text">{{ quote.terms|linebreaksbr }}</dd>
+</dl>

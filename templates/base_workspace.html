@@ -38,6 +38,7 @@
         <a href="{% url 'workspace:recruitment_list' %}" {% if 'recruitment' in request.resolver_match.url_name or 'applicant' in request.resolver_match.url_name %}class="is-active"{% endif %}>Recruitment</a>
         <a href="{% url 'workspace:finance_dashboard' %}" {% if request.resolver_match.url_name == 'finance_dashboard' %}class="is-active"{% endif %}>Finance &amp; Budgets</a>
         <a href="{% url 'payments:finance_overview' %}" {% if request.resolver_match.namespace == 'payments' %}class="is-active"{% endif %}>Payments &amp; Revenue</a>
+        <a href="{% url 'services:requests' %}" {% if request.resolver_match.namespace == 'services' %}class="is-active"{% endif %}>Service Requests</a>
         <a href="{% url 'workspace:inquiries_list' %}" {% if 'inquir' in request.resolver_match.url_name %}class="is-active"{% endif %}>Public Inquiries</a>
       </nav>
 

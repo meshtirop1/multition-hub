@@ -1,0 +1,14 @@
+{% extends 'base_partner.html' %}
+{% load static %}
+{# The menu of the client space. #}
+{% block app_css %}<link rel="stylesheet" href="{% static 'services/css/services.css' %}">{% endblock %}
+{% block portal_notice %}{% endblock %}
+{% block content %}
+  <nav class="svc-tabs" aria-label="Client space">
+    {% with here=request.resolver_match.url_name %}
+      <a href="{% url 'partner_portal:service_requests' %}"{% if here in 'service_requests service_request' %} aria-current="page"{% endif %}>Requests and projects</a>
+      <a href="{% url 'partner_portal:service_invoices' %}"{% if here in 'service_invoices service_invoice' %} aria-current="page"{% endif %}>Invoices</a>
+    {% endwith %}
+  </nav>
+  {% block page %}{% endblock %}
+{% endblock %}

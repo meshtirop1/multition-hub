@@ -16,12 +16,14 @@ from accounts.models import AuditEvent
 from research.forms import PartnerReviewNoteForm
 from research.models import Dataset, ModelVersion, PartnerReviewNote, PartnerStudyAccess, ResearchStudy
 from research.views import build_model_card_payload
+from services.access_rules import is_client
 from workspace.models import Notification, notify_user
 
 
 def _can_use_partner_portal(user) -> bool:
     return (
         user.is_superuser
+        or is_client(user)
         or user.has_workspace_permission('can_access_partner_portal')
         or user.has_workspace_permission('can_manage_research')
     )
@@ -54,6 +56,9 @@ def partner_dashboard_view(request):
     _require_partner_portal(request)
     grants = get_active_partner_grants(request.user)
     study_ids = list(grants.values_list('study_id', flat=True))
+    if not study_ids and is_client(request.user) and request.user.is_partner_only:
+        # Nobody shared a study with this client, so the page of their requests is the useful one.
+        return redirect('partner_portal:service_requests')
     models = (
         ModelVersion.objects.select_related('training_run', 'training_run__study')
         .filter(training_run__study_id__in=study_ids)

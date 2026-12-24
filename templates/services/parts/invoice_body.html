@@ -1,0 +1,23 @@
+{# Needs invoice. #}
+{% load services_tags %}
+<section class="table-wrap" role="region" aria-label="Lines of invoice {{ invoice.number }}" tabindex="0">
+  <table class="data-table svc-stack">
+    <thead><tr><th scope="col">Description</th><th scope="col" class="svc-number">Amount</th></tr></thead>
+    <tbody>
+      {% for line in invoice.lines.all %}
+        <tr><td>{{ line.description }}</td><td data-label="Amount" class="svc-number">{% money line.amount invoice.currency %}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">Total</th><td class="svc-number"><strong>{% money invoice.total invoice.currency %}</strong></td></tr></tfoot>
+  </table>
+</section>
+<dl class="svc-facts">
+  <dt>Billed to</dt><dd>{{ invoice.billed_to }}</dd>
+  <dt>Sent</dt><dd>{{ invoice.issued_at|date:"j F Y" }}</dd>
+  <dt>Due</dt><dd>{{ invoice.due_on|date:"j F Y" }}{% if invoice.is_overdue %} <span class="badge badge-danger">Late</span>{% endif %}</dd>
+  {% if invoice.paid_at %}
+    <dt>Paid</dt><dd>{{ invoice.paid_at|date:"j F Y, H:i" }}, {{ invoice.get_payment_method_display }}</dd>
+    <dt>Payment reference</dt><dd>{{ invoice.payment_reference }}</dd>
+    {% if invoice.paid_currency != invoice.currency and invoice.paid_amount %}<dt>Charged</dt><dd>{% money invoice.paid_amount invoice.paid_currency %}</dd>{% endif %}
+  {% endif %}
+</dl>

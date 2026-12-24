@@ -1,0 +1,23 @@
+{% extends 'services/desk/base.html' %}
+{% load services_tags %}
+{% block title %}Invoice {{ invoice.number }}{% endblock %}
+{% block page %}
+  <header class="svc-head">
+    <h2>Invoice {{ invoice.number }}</h2>
+    <p>{% status_badge invoice %} <a class="svc-file-link" href="{% url 'services:request' pk=invoice.engagement.request_id %}">{{ invoice.engagement.request.reference }}</a></p>
+    {% if invoice.note %}<p class="callout">{{ invoice.note }}</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+  <section class="card svc-block">{% include 'services/parts/invoice_body.html' %}</section>
+  {% if may_manage %}
+    {% if invoice.status == 'issued' %}
+      <section class="card svc-block">
+        <h2>Finance</h2>
+        {% step_form 'bank-payment' 'Record the payment' bank_form summary='Record a bank payment' %}
+        {% step_form 'void' 'Cancel the invoice' void_form summary='Cancel this invoice' look='danger' %}
+      </section>
+    {% elif may_reissue %}
+      <section class="card svc-block"><h2>Finance</h2>{% step_form 'reissue' 'Make a new invoice for this milestone' %}</section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

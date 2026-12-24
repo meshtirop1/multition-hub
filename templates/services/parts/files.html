@@ -1,0 +1,36 @@
+{# Needs files, uploads_closed, upload_form, may, forms and file_url (the name of the download address). #}
+{% load services_tags %}
+<section class="card svc-block" id="files">
+  <h2>Files</h2>
+  {% if uploads_closed %}
+    <p class="text-muted">{{ uploads_closed }}</p>
+  {% elif may.take_part or may.work_on_project %}
+    {% step_form 'upload' 'Upload' upload_form summary='Upload files' %}
+  {% endif %}
+  {% if files %}
+    <ul class="svc-files">
+      {% for file in files %}
+        <li>
+          <section>
+            {% if file.can_be_opened %}
+              <a class="svc-file-link" href="{% url file_url pk=file.pk %}" download>{{ file.name }}</a>
+            {% else %}
+              <span class="svc-file-link">{{ file.name }}</span>
+            {% endif %}
+            <p class="svc-meta">
+              {{ file.size|filesizeformat }}, from {% if file.from_client %}the client{% else %}Multition{% endif %}, {{ file.uploaded_at|date:"j M Y, H:i" }}{% if file.deliverable %}, part of "{{ file.deliverable.milestone.title }}"{% endif %}
+            </p>
+            {% if file.note %}<p class="svc-text">{{ file.note }}</p>{% endif %}
+          </section>
+          <section class="svc-row">
+            {% if file.removed_at %}<span class="badge badge-muted">Deleted {{ file.removed_at|date:"j M Y" }}</span>{% elif file.check_status != 'clean' %}{% status_badge file 'check_status' %}{% endif %}
+            {% if file.may_remove %}{% step_form 'remove-file' 'Delete' target=file.pk look='outline' %}{% endif %}
+          </section>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with page_obj=files page_param='files' aria_label='File pages' %}
+  {% elif not uploads_closed %}
+    <p class="text-muted">There are no files yet.</p>
+  {% endif %}
+</section>

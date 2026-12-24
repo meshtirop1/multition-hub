@@ -1,0 +1,75 @@
+/* The workspace pages and the client space of the services app. Everything else comes from multition.css. */
+
+.svc-title { margin: 0 0 1rem; font-size: clamp(1.4rem, 1.2rem + 1vw, 1.8rem); overflow-wrap: anywhere; }
+.svc-block { margin-bottom: 1.25rem; }
+.svc-block > h2 { margin-top: 0; }
+.svc-head { margin-bottom: 1.25rem; }
+.svc-head > * { margin: 0 0 0.4rem; }
+.svc-quote > .table-wrap { margin-top: 0.75rem; }
+.svc-meta { margin: 0; color: var(--gray-700); font-size: 0.9rem; overflow-wrap: anywhere; }
+.svc-text { overflow-wrap: anywhere; }
+.svc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.svc-plain { margin: 0 0 1rem; padding: 0; list-style: none; }
+
+/* Tabs. They wrap on phones. */
+.svc-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border); }
+.svc-tabs a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--ink); text-decoration: none; }
+.svc-tabs a[aria-current] { font-weight: 700; box-shadow: inset 0 -3px 0 var(--teal); }
+.svc-tabs a:hover { text-decoration: underline; }
+
+/* Lists of requests and invoices. The whole text is one link. */
+.svc-list, .svc-files, .svc-messages, .svc-milestones { margin: 0 0 1rem; padding: 0; list-style: none; }
+.svc-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.35rem 1rem; border: 1px solid var(--border); border-bottom-width: 0; background: var(--white); }
+.svc-list > li:first-child { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.svc-list > li:last-child { border-bottom-width: 1px; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.svc-list > li > a { display: grid; flex: 1 1 16rem; align-content: center; min-width: 0; min-height: 44px; padding: 0.4rem 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.svc-list > li > a:hover strong { text-decoration: underline; }
+
+.svc-files > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
+.svc-files > li > section { min-width: 0; }
+.svc-files .svc-form { margin: 0; }
+.svc-file-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; overflow-wrap: anywhere; }
+
+.svc-messages > li { margin-bottom: 0.75rem; padding: 0.75rem 1rem; border-left: 4px solid var(--navy); background: var(--gray-25); }
+.svc-messages > li.is-client { border-left-color: var(--teal); }
+.svc-messages .svc-text { margin: 0.35rem 0 0; }
+
+.svc-milestones > li { padding: 1rem 0; border-top: 1px solid var(--border); }
+.svc-delivery, .svc-quote { margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.svc-delivery blockquote { margin: 0.5rem 0 0; padding-left: 0.75rem; border-left: 3px solid var(--warning); }
+
+/* Label and value pairs: beside each other when there is room. */
+.svc-facts { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin: 1rem 0; }
+.svc-facts dt { color: var(--gray-700); }
+.svc-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Forms */
+.svc-form { max-width: 44rem; margin: 0.75rem 0; }
+.svc-form .form-check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.svc-form .form-check input { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; }
+.svc-form .form-error { display: block; }
+.svc-milestone-row { min-width: 0; margin: 0 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.svc-milestone-row legend { padding: 0 0.35rem; font-weight: 700; }
+.svc-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-bottom: 1.25rem; }
+.svc-filter p { flex: 1 1 12rem; max-width: 24rem; margin: 0; }
+.svc-fold > summary { display: flex; align-items: center; min-height: 44px; color: var(--navy); font-weight: 700; cursor: pointer; }
+.svc-fold > summary::before { content: "+"; width: 1.25rem; }
+.svc-fold[open] > summary::before { content: "\2212"; }
+.svc-form + .svc-fold, .svc-fold + .svc-fold { border-top: 1px solid var(--border); }
+
+table .svc-number { text-align: right; white-space: nowrap; }
+.svc-stack tfoot th { background: none; }
+
+/* On phones each row of a table becomes a small block, so nothing scrolls sideways. */
+@media (max-width: 767px) {
+  .table-wrap > .svc-stack { min-width: 0; }
+  .svc-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .svc-stack, .svc-stack :is(tbody, tfoot, tr, th, td) { display: block; }
+  .svc-stack tr { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+  .svc-stack :is(td, tfoot th, .svc-number) { padding: 0.2rem 0.75rem; border: 0; text-align: left; white-space: normal; }
+  .svc-stack td[data-label]::before { content: attr(data-label) ": "; color: var(--gray-700); }
+  .svc-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .svc-facts dd { margin-bottom: 0.6rem; }
+}
+/* The shared page links are a little too small for a finger. */
+:is(.ws-content, .portal-main) nav .btn-sm { min-height: 44px; }

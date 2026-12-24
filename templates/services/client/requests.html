@@ -1,0 +1,20 @@
+{% extends 'services/client/base.html' %}
+{% load services_tags %}
+{% block title %}Requests and projects{% endblock %}
+{% block page %}
+  <h1 class="svc-title">Requests and projects</h1>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for record in page_obj %}
+        <li>
+          <a href="{% url 'partner_portal:service_request' pk=record.pk %}">
+            <strong>{{ record.service_name }}</strong>
+            <span class="svc-meta">{{ record.reference }}, {{ record.organization.name }}, {{ record.created_at|date:"j M Y" }}</span>
+          </a>
+          {% if record.engagement %}{% status_badge record.engagement %}{% else %}{% status_badge record %}{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with aria_label='Request pages' %}
+  {% else %}<p class="card">Your organization has not asked for a service yet.</p>{% endif %}
+{% endblock %}
