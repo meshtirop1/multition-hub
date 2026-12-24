@@ -1,13 +1,36 @@
 """The numbers, checked against examples worked out by hand."""
 
+import random
+
 from django.test import SimpleTestCase
 
-from annotation.comparison import box_agreement, class_agreement, match_boxes, merged, overlap, same, score
+from annotation.comparison import MATCH_AT, agreed, box_agreement, class_agreement, match_boxes, score
 from annotation.testing import box, boxes
 
 
 def labels(*pairs):
     return [({'label': a}, {'label': b}) for a, b in pairs]
+
+
+def overlap(a, b):
+    """Intersection over union, written as in the definition."""
+    wide = min(a['x'] + a['w'], b['x'] + b['w']) - max(a['x'], b['x'])
+    high = min(a['y'] + a['h'], b['y'] + b['h']) - max(a['y'], b['y'])
+    shared = max(0, wide) * max(0, high)
+    return shared / (a['w'] * a['h'] + b['w'] * b['h'] - shared)
+
+
+def match_one_by_one(first, second):
+    """The rule of docs/ANNOTATION.md without any shortcut."""
+    free = sorted(second, key=lambda box: (box['x'], box['y'], box['w'], box['h']))
+    pairs = []
+    for one in sorted(first, key=lambda box: (-box['w'] * box['h'], box['x'], box['y'], box['w'])):
+        possible = [other for other in free if other['label'] == one['label'] and overlap(one, other) >= MATCH_AT]
+        if possible:
+            best = max(possible, key=lambda other: overlap(one, other))
+            free.remove(best)
+            pairs.append((one, best))
+    return pairs
 
 
 class OverlapTests(SimpleTestCase):
@@ -39,6 +62,20 @@ class OverlapTests(SimpleTestCase):
         first = [box(number % 40, number // 40, 200, 200) for number in range(400)]
         self.assertEqual(len(match_boxes(first, list(first))), 400)
 
+    def test_the_shortcuts_change_nothing(self):
+        chance = random.Random(7)
+
+        def some_boxes(spread):
+            return [
+                box(chance.randrange(spread), chance.randrange(spread), 2 + chance.randrange(spread),
+                    2 + chance.randrange(spread), label=chance.choice(['rust', 'healthy']))
+                for _number in range(chance.randrange(90))
+            ]
+
+        for spread in (3, 10, 40, 200) * 12:
+            first, second = some_boxes(spread), some_boxes(spread)
+            self.assertEqual(match_boxes(first, second), match_one_by_one(first, second))
+
 
 class ScoreTests(SimpleTestCase):
     def test_class(self):
@@ -52,11 +89,17 @@ class ScoreTests(SimpleTestCase):
         self.assertEqual(score(boxes(), boxes()), 1, 'both found nothing')
 
     def test_same_needs_a_partner_for_every_box(self):
-        self.assertTrue(same(boxes(box(0, 0)), boxes(box(1, 1))))
-        self.assertFalse(same(boxes(box(0, 0)), boxes(box(0, 0), box(30, 20))))
+        self.assertIsNotNone(agreed(boxes(box(0, 0)), boxes(box(1, 1))))
+        self.assertIsNone(agreed(boxes(box(0, 0)), boxes(box(0, 0), box(30, 20))))
+        self.assertIsNone(agreed(boxes(box(0, 0)), boxes(box(30, 20))))
+        self.assertEqual(agreed(boxes(), boxes()), boxes(), 'both found nothing')
+
+    def test_same_class(self):
+        self.assertEqual(agreed({'label': 'rust'}, {'label': 'rust'}), {'label': 'rust'})
+        self.assertIsNone(agreed({'label': 'rust'}, {'label': 'healthy'}))
 
     def test_two_that_agree_become_their_average(self):
-        final = merged(boxes(box(10, 10, 20, 20)), boxes(box(12, 10, 20, 24)))
+        final = agreed(boxes(box(10, 10, 20, 20)), boxes(box(12, 10, 20, 24)))
         self.assertEqual(final, boxes(box(11, 10, 20, 22)))
 
 

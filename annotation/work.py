@@ -354,15 +354,15 @@ def _settle_if_complete(item: Item) -> None:
     saved = list(Label.objects.filter(item=item, status=Label.Status.SAVED).order_by('place'))
     if len(saved) < item.labels_wanted:
         return
-    if len(saved) == 2 and not comparison.same(saved[0].answer, saved[1].answer):
+    final, settled = saved[0].answer, Item.Settled.SINGLE
+    if len(saved) == 2:
+        final, settled = comparison.agreed(saved[0].answer, saved[1].answer), Item.Settled.AGREED
+    if final is None:
         return send_to_checker(item, Item.Review.DISAGREE)
     if any(label.by_intern for label in saved):
         return send_to_checker(item, Item.Review.INTERN)
     if len(saved) == 2:
-        final, settled = comparison.merged(saved[0].answer, saved[1].answer), Item.Settled.AGREED
         Label.objects.filter(pk__in=[label.pk for label in saved]).update(score=1.0)
-    else:
-        final, settled = saved[0].answer, Item.Settled.SINGLE
     finish(item, final, guide=max((label.guide for label in saved), key=lambda guide: guide.version), settled=settled)
 
 

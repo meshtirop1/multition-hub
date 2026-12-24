@@ -6,22 +6,43 @@ docs/ANNOTATION.md explains the numbers in words. Change both together.
 
 from __future__ import annotations
 
-from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-MATCH_AT = 0.5  # Two boxes mean the same thing when their overlap (IoU) is at least this.
+MATCH_AT = 0.5  # Two boxes mean the same thing when their overlap (intersection over union) is at least this.
+GROUP_SIZE = 24
 
 
-def overlap(a: dict, b: dict) -> float:
-    """Intersection over union: 1 for the same box, 0 for boxes that do not touch."""
-    wide = min(a['x'] + a['w'], b['x'] + b['w']) - max(a['x'], b['x'])
-    high = min(a['y'] + a['h'], b['y'] + b['h']) - max(a['y'], b['y'])
-    if wide <= 0 or high <= 0:
-        return 0.0
-    shared = wide * high
-    return shared / (a['w'] * a['h'] + b['w'] * b['h'] - shared)
+def _split(rows: list[tuple]) -> list[list[tuple]]:
+    """Small groups of boxes that lie close together and have about the same size."""
+    if len(rows) <= GROUP_SIZE:
+        return [rows]
+    edge = max(range(4), key=lambda edge: max(row[edge] for row in rows) - min(row[edge] for row in rows))
+    rows = sorted(rows, key=lambda row: (row[edge], row[5]))
+    middle = len(rows) // 2
+    return _split(rows[:middle]) + _split(rows[middle:])
+
+
+def _group(boxes: list[dict]) -> dict[str, list[tuple]]:
+    """
+    For each label the groups of its boxes, as ``(left, top, right, bottom, size, position, rows)``.
+
+    The edges enclose every box of the group, ``size`` is the smallest one and ``position`` the first one. Each row
+    has the same fields for a single box, with the box itself at the end.
+    """
+    by_label = defaultdict(list)
+    for position, box in enumerate(sorted(boxes, key=lambda box: (box['x'], box['y'], box['w'], box['h']))):
+        by_label[box['label']].append(
+            (box['x'], box['y'], box['x'] + box['w'], box['y'] + box['h'], box['w'] * box['h'], position, box)
+        )
+    return {
+        label: [
+            (*(pick(row[field] for row in rows) for field, pick in enumerate((min, min, max, max, min, min))), rows)
+            for rows in _split(all_rows)
+        ]
+        for label, all_rows in by_label.items()
+    }
 
 
 def match_boxes(first: list[dict], second: list[dict]) -> list[tuple[dict, dict]]:
@@ -29,28 +50,50 @@ def match_boxes(first: list[dict], second: list[dict]) -> list[tuple[dict, dict]
     Pairs of boxes with the same label and enough overlap. Each box is in one pair at most.
 
     The boxes of the first answer choose in order of size, largest first, and each takes the free box it overlaps
-    most. That needs no list of all possible pairs, so many boxes on one spot cannot use up the memory.
+    most, the first one from the left when several are equal. That needs no list of all possible pairs, so many
+    boxes on one spot cannot use up the memory.
+
+    An item is locked while this runs, so it has to be quick with thousands of boxes on one spot as well. The boxes
+    of the second answer are put in groups. No box of a group can overlap more than ``most``, so most groups are
+    passed over without a look at their boxes. The arithmetic is written out twice, because calls would take most
+    of the time.
     """
-    others = defaultdict(list)
-    for box in sorted(second, key=lambda box: (box['x'], box['y'], box['w'], box['h'])):
-        others[box['label']].append(box)
-    starts = {label: [box['x'] for box in boxes] for label, boxes in others.items()}
-    taken, pairs = set(), []
+    groups = _group(second)
+    pairs = []
     for box in sorted(first, key=lambda box: (-box['w'] * box['h'], box['x'], box['y'], box['w'])):
-        candidates = others.get(box['label'], [])
-        best, best_overlap = None, 0.0
-        # With an overlap of a half, the other box starts at most one width before this one.
-        position = bisect_left(starts.get(box['label'], []), box['x'] - box['w'])
-        while position < len(candidates) and candidates[position]['x'] < box['x'] + box['w']:
-            other = candidates[position]
-            if id(other) not in taken:
-                value = overlap(box, other)
-                if value >= MATCH_AT and value > best_overlap:
-                    best, best_overlap = other, value
-            position += 1
+        left, top, size = box['x'], box['y'], box['w'] * box['h']
+        right, bottom = left + box['w'], top + box['h']
+        near = []
+        for x0, y0, x1, y1, smallest, position, rows in groups.get(box['label'], ()):
+            wide = (x1 if x1 < right else right) - (x0 if x0 > left else left)
+            high = (y1 if y1 < bottom else bottom) - (y0 if y0 > top else top)
+            if wide > 0 and high > 0:
+                shared = wide * high
+                most = shared / (size + smallest - shared)
+                if most >= MATCH_AT:
+                    near.append((-most, position, rows))
+        near.sort(key=lambda group: group[:2])
+        best, best_overlap, best_position, home = None, 0.0, 0, None
+        for most, position, rows in near:
+            if -most < best_overlap:
+                break
+            if -most == best_overlap and position > best_position:
+                continue
+            for row in rows:
+                x0, y0, x1, y1, other_size, position, _box = row
+                wide = (x1 if x1 < right else right) - (x0 if x0 > left else left)
+                high = (y1 if y1 < bottom else bottom) - (y0 if y0 > top else top)
+                if wide <= 0 or high <= 0:
+                    continue
+                shared = wide * high
+                value = shared / (size + other_size - shared)
+                if value >= MATCH_AT and (
+                    value > best_overlap or value == best_overlap and position < best_position
+                ):
+                    best, best_overlap, best_position, home = row, value, position, rows
         if best is not None:
-            taken.add(id(best))
-            pairs.append((box, best))
+            home.remove(best)
+            pairs.append((box, best[6]))
     return pairs
 
 
@@ -62,17 +105,20 @@ def score(answer: dict, truth: dict) -> float:
     return 2 * len(match_boxes(answer['boxes'], truth['boxes'])) / total if total else 1.0
 
 
-def same(first: dict, second: dict) -> bool:
-    """Whether two answers agree: the same class, or every box of each has a partner in the other."""
-    return score(first, second) == 1.0
-
-
-def merged(first: dict, second: dict) -> dict:
-    """One answer from two that agree. Matched boxes are averaged, so neither person is preferred."""
+def agreed(first: dict, second: dict) -> dict | None:
+    """
+    One answer from two that agree, or ``None`` when they do not. They agree with the same class, or when every box
+    of each has a partner in the other. Matched boxes are averaged, so neither person is preferred.
+    """
     if 'boxes' not in first:
-        return first
+        return first if first['label'] == second['label'] else None
+    if len(first['boxes']) != len(second['boxes']):
+        return None
+    pairs = match_boxes(first['boxes'], second['boxes'])
+    if len(pairs) != len(first['boxes']):
+        return None
     boxes = []
-    for a, b in match_boxes(first['boxes'], second['boxes']):
+    for a, b in pairs:
         left, top = (a['x'] + b['x']) // 2, (a['y'] + b['y']) // 2
         right = (a['x'] + a['w'] + b['x'] + b['w']) // 2
         bottom = (a['y'] + a['h'] + b['y'] + b['h']) // 2
