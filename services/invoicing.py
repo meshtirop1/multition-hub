@@ -14,10 +14,10 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from payments import discounts, paystack
+from payments import discounts, paystack, settlement
 from payments.models import DiscountCode
 from payments.receipts import Receipt
-from payments.refunds import total_refunded
+from payments.refunds import refunded_summary, total_refunded, was_refunded
 from services.access_rules import CLIENT_MONEY, MANAGE_INVOICES, need, step
 from services.models import Milestone, ServiceCheckout, ServiceInvoice, ServiceInvoiceLine
 from services.notifications import record, tell_client, tell_staff
@@ -209,6 +209,14 @@ def _charged(invoice, checkout, event, request) -> tuple[bool, str]:
             'A payment arrived for an invoice that was already settled or cancelled. It probably has to be refunded.'
         ))
         return True, f'Invoice {invoice.number} was already closed. Our finance team will look at this payment.'
+    if held := settlement.refund_before_settlement(event, flow='services', record=invoice.number, request=request):
+        if not was_refunded(event):
+            _tell_finance_once(
+                invoice, event, request, 'refund_before_payment', 'Payment after a refund',
+                'A payment arrived after part of it had already been refunded. The invoice stays open for finance to check.',
+                refunded=refunded_summary(event.reference),
+            )
+        return held.ok, held.message
     fits, why = paystack.amount_matches(event, invoice.total, invoice.currency)
     if not fits:
         first = _tell_finance_once(invoice, event, request, 'payment_mismatch', 'Payment does not match', (
@@ -232,26 +240,56 @@ def _charged(invoice, checkout, event, request) -> tuple[bool, str]:
         currency=invoice.paid_currency, sandbox=event.sandbox, verified_via_api=event.verified_via_api,
     )
     _tell_paid(invoice)
-    if checkout.amount > invoice.total:  # The payment page was opened before a discount code was used.
+    extra = paystack.overpaid_by(event, invoice.total, invoice.currency)
+    if extra > 0:
         _tell_finance_once(invoice, event, request, 'overpaid', 'Paid too much', (
-            'A client paid the price from before their discount code. The invoice is paid. Please look at the difference.'
-        ), difference=str(checkout.amount - invoice.total))
+            'A client paid more than the invoice total. The invoice is paid. Please look at the difference.'
+        ), difference=f'{extra:.2f}', overpaid_currency=(event.currency or '').upper())
         return True, (
-            f'Invoice {invoice.number} is paid. You paid the price from before your discount code. '
+            f'Invoice {invoice.number} is paid. You paid more than the invoice total. '
             'Our finance team has been told about the difference.'
         )
     return True, f'Invoice {invoice.number} is paid. Thank you.'
 
 
+def _known_extra_payment(reference: str) -> bool:
+    from accounts.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action__in=('services.payment_mismatch', 'services.unexpected_payment'),
+        resource_type='service_payment',
+        resource_id=reference,
+    ).exists()
+
+
 def _refunded(invoice, checkout, event, request) -> tuple[bool, str]:
     refunded = total_refunded(event)
-    if invoice.status != Status.PAID or invoice.payment_reference != event.reference:
-        if checkout.unmatched_minor is not None and (refunded is None or refunded >= checkout.unmatched_minor):
-            checkout.unmatched_minor = None  # All of it went back, so the client can pay again.
-            checkout.save(update_fields=['unmatched_minor'])
+    if invoice.status == Status.REFUNDED and invoice.payment_reference == event.reference:
+        return True, f'Refund already recorded for invoice {invoice.number}.'
+    if invoice.status == Status.PAID and invoice.payment_reference != event.reference:
         _record('extra_payment_refunded', invoice, request=request, payment=event.reference)
         return True, f'Refund noted. Invoice {invoice.number} stays as it is.'
-    if refunded is not None and refunded < paystack.to_minor(invoice.paid_amount or 0):
+    if invoice.status != Status.PAID:
+        if checkout.unmatched_minor is not None:
+            if refunded is None or refunded >= checkout.unmatched_minor:
+                checkout.unmatched_minor = None  # All of it went back, so the client can pay again.
+                checkout.save(update_fields=['unmatched_minor'])
+            _record('extra_payment_refunded', invoice, request=request, payment=event.reference)
+            return True, f'Refund noted. Invoice {invoice.number} stays as it is.'
+        if _known_extra_payment(event.reference):
+            _record('extra_payment_refunded', invoice, request=request, payment=event.reference)
+            return True, f'Refund noted. Invoice {invoice.number} stays as it is.'
+        held = settlement.refund_before_settlement(event, flow='services', record=invoice.number, request=request)
+        _tell_finance_once(
+            invoice, event, request, 'refund_first', 'Refund without a payment',
+            'Paystack refunded a payment that was never recorded here. The invoice did not change.',
+        )
+        return held.ok, held.message
+    paid_minor = settlement.paid_minor_for(
+        event, amount=invoice.total, currency=invoice.currency,
+        paid_amount=invoice.paid_amount, paid_currency=invoice.paid_currency,
+    )
+    if refunded is not None and refunded < paid_minor:
         _tell_finance_once(invoice, event, request, 'partial_refund', 'Partial refund', (
             'A part of a payment was refunded. The invoice stays paid.'
         ))

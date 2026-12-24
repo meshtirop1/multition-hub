@@ -3,6 +3,7 @@
 import re
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.core.cache import cache
@@ -16,8 +17,8 @@ from divisions.migrations._home_words import HOME_WORDS
 from divisions.models import HomeBlock
 from internships.models import InternshipOpportunity
 from multition.testing import make_internship_setup, make_journal, make_manuscript, make_publication, make_user
-from website.models import NewsArticle, SitePage, SiteSettings
-from website.public_texts import DIVISION_TEXTS, OLD_TEXTS, apply_new_texts, fingerprint
+from website.models import NewsArticle, PageSection, SitePage, SiteSettings
+from website.public_texts import DIVISION_TEXTS, OLD_TEXTS, apply_new_texts, fingerprint, missing_sections
 
 # Promises that nothing in the platform keeps, and sample wording. Each stood on a public page once.
 FORBIDDEN = (
@@ -153,6 +154,19 @@ class NewTextsTests(TestCase):
             self.assertNotEqual(old, new)
         apply_new_texts()
         self.assertFalse(HomeBlock.objects.filter(text__contains='Farmers agree').exists())
+
+    def test_two_sections_with_one_key_are_both_looked_at(self):
+        page = SitePage.objects.get(slug='contact')
+        with mock.patch.dict(OLD_TEXTS, {'contact/twice/heading': (fingerprint('Older'), fingerprint('Old'))}), \
+                mock.patch('website.public_texts.DEFAULT_PAGES', [
+                    {'slug': 'contact', 'sections': [{'section_key': 'twice', 'heading': 'New'}, {'section_key': 'gone'}]},
+                ]):
+            for title in ('Old', 'Older', 'Our own'):
+                PageSection.objects.create(page=page, section_key='twice', heading=title)
+            self.assertEqual(apply_new_texts().count('contact/twice/heading'), 2)
+            self.assertEqual(missing_sections(), ['contact/gone'])
+        titles = PageSection.objects.filter(page=page, section_key='twice').values_list('heading', flat=True)
+        self.assertEqual(sorted(titles), ['New', 'New', 'Our own'])
 
     def test_the_command_can_be_tried_first(self):
         out = StringIO()

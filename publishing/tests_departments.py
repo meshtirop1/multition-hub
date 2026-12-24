@@ -65,6 +65,20 @@ class DepartmentJournalTests(TestCase):
         self.assertEqual(len(open_department_journals()), 4)
         self.assertEqual(Division.objects.get(slug='tourism').highlights, 'Our own point')
 
+    def test_a_journal_that_has_one_of_the_addresses_is_left_alone(self):
+        Journal.objects.filter(code='MJSTH').update(code='OURS', title='Our own title')
+        out = io.StringIO()
+        call_command('open_department_journals', stdout=out)
+        self.assertIn('0 journals opened', out.getvalue())
+        self.assertIn('OURS', out.getvalue())
+        self.assertEqual(Journal.objects.get(code='OURS').title, 'Our own title')
+        self.assertFalse(Journal.objects.filter(code='MJSTH').exists())
+
+    def test_the_promise_of_a_first_journal_goes_even_when_nothing_new_opens(self):
+        Division.objects.filter(slug='tourism').update(highlights=f'Our own point\r\n{BEFORE_THE_FIRST} ')
+        self.assertEqual(open_department_journals(), [])
+        self.assertEqual(Division.objects.get(slug='tourism').highlight_list, ['Our own point', OPEN])
+
     def test_colours_can_be_read_on_paper(self):
         for brand in PublisherBrandTemplate.objects.all():
             self.assertGreaterEqual(contrast_ratio(brand.primary_color_hex, '#FFFFFF'), 4.5, brand)

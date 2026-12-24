@@ -9,7 +9,7 @@ from django.utils import timezone
 from payments import discounts, settlement
 from payments import paystack as paystack_core
 from payments.issues import close_refund_due
-from payments.models import DiscountCode
+from payments.models import DiscountCode, PaymentCheckout
 from payments.receipts import Receipt
 from publishing.models import PublishingFeeInvoice
 from publishing.services import fees
@@ -73,6 +73,7 @@ def start_invoice_checkout(invoice: PublishingFeeInvoice, *, payer_email: str, c
     if res.get('mode') in {'live', 'sandbox'}:
         invoice.paystack_reference = res.get('reference') or reference
         invoice.save(update_fields=['paystack_reference', 'updated_at'])
+        PaymentCheckout.record_attempt(flow='publishing', record=invoice.invoice_number, reference=invoice.paystack_reference)
         res['reference'] = invoice.paystack_reference
     return res
 
@@ -131,10 +132,12 @@ def _invoice_of(event: paystack_core.ChargeEvent) -> PublishingFeeInvoice | None
     The invoice this payment is for, locked.
 
     An author may start a checkout twice and pay the first one. The invoice then remembers only the second
-    reference, so the reference that was paid and the invoice number we sent with the checkout are tried as well.
+    reference, so the reference that was paid, the list of checkouts and the number we sent along are tried as well.
     """
     invoices = PublishingFeeInvoice.objects.select_for_update(of=('self',)).select_related('manuscript')
-    number = str((event.metadata or {}).get('invoice_number') or '')
+    number = PaymentCheckout.record_for(flow='publishing', reference=event.reference) or str(
+        (event.metadata or {}).get('invoice_number') or ''
+    )
     return (
         invoices.filter(paystack_reference=event.reference).first()
         or invoices.filter(external_reference=event.reference).first()

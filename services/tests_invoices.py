@@ -15,8 +15,9 @@ from accounts.models import AuditEvent, Role, UserRoleAssignment
 from multition.testing import make_user
 from payments import paystack
 from payments.discounts import DiscountError
+from payments.issues import issues_for, record_issue
 from payments.ledger import LedgerFilters, build_ledger
-from payments.models import DiscountCode
+from payments.models import DiscountCode, PaymentIssue
 from payments.reconciliation import _pending_references
 from services import invoicing, projects
 from services.models import Milestone, ServiceCheckout, ServiceInvoice, ServiceRequest
@@ -451,3 +452,22 @@ class FinanceTests(InvoiceTestCase):
         for person in (self.reviewer, self.other_owner, self.finance, self.superuser):
             with self.subTest(person=person.email), self.assertRaises(PermissionDenied):
                 invoicing.start_checkout(invoice, by=person, callback_url='')
+
+
+class RefundOrderTests(InvoiceTestCase):
+    """A refund can reach us before the payment it belongs to."""
+
+    def test_a_partial_refund_before_the_payment_keeps_the_invoice_open(self):
+        invoice = self.invoice()
+        self.checkout(invoice)
+        self.pay(amount=4000, event='refund.processed', event_id='refund:1')
+        self.pay()
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, ServiceInvoice.Status.ISSUED)
+        self.assertEqual(PaymentIssue.objects.get().kind, PaymentIssue.Kind.REFUND_FIRST)
+
+    def test_a_client_who_also_does_finance_does_not_see_their_own_case(self):
+        invoice = self.invoice()
+        record_issue(flow='services', kind=PaymentIssue.Kind.LATE, record=invoice.number, reference='SRV-PAY-1')
+        self.assertEqual(issues_for(self.owner).count(), 0)
+        self.assertEqual(issues_for(make_user('finance@example.org')).count(), 1)

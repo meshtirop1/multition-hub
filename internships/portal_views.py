@@ -119,6 +119,7 @@ from multition.query_values import id_or_none, sent_object_or_404
 from payments import discounts
 from payments import paystack as paystack_core
 from payments.fees import attach_position_fees, position_fee
+from payments.models import PaymentCheckout
 from workspace.models import Department
 
 
@@ -372,7 +373,9 @@ def applicant_application_detail_view(request, application_number: str):
     # Applicant returning from Paystack checkout: verify server-to-server before showing the fee as paid.
     returned_ref = (request.GET.get('reference') or request.GET.get('trxref') or '').strip()
     if request.method == 'GET' and returned_ref and app.applicant_id == request.user.pk:
-        if app.paystack_reference and returned_ref == app.paystack_reference:
+        if returned_ref == app.paystack_reference or PaymentCheckout.matches(
+            flow='internships', records=app.application_number, reference=returned_ref
+        ):
             ok, msg = paystack_core.confirm_reference(returned_ref, request=request)
             (messages.success if ok else messages.info)(request, msg)
         return redirect(detail_url)

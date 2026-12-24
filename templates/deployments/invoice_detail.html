@@ -14,7 +14,7 @@
       </p>
     </section>
     <section style="display: flex; gap: 0.5rem; align-items: center;">
-      <span class="badge {% if invoice.status == 'paid' %}badge-success{% elif invoice.status == 'void' %}badge-danger{% else %}badge-warning{% endif %}">
+      <span class="badge {% if invoice.status == 'paid' %}badge-success{% elif invoice.status == 'void' or invoice.status == 'refunded' %}badge-danger{% else %}badge-warning{% endif %}">
         {{ invoice.get_status_display }}
       </span>
       <a href="{% url 'deployments:invoice_receipt_json' pk=invoice.pk %}" class="btn btn-outline btn-sm">Download Receipt (.json)</a>
@@ -75,7 +75,7 @@
         <dd class="font-mono text-xs" style="margin: 0; word-break: break-all;">{{ invoice.receipt_sha256 }}</dd>
       </dl>
 
-      {% if invoice.status == 'paid' or invoice.status == 'void' %}
+      {% if invoice.status == 'paid' or invoice.status == 'void' or invoice.status == 'refunded' %}
       {% elif can_settle %}
         <form method="post" style="padding: 1rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 0.75rem;">
           {% csrf_token %}

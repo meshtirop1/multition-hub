@@ -20,9 +20,10 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from payments import discounts
+from payments import discounts, settlement
 from payments import paystack as paystack_core
-from payments.models import DiscountCode
+from payments.issues import close_refund_due
+from payments.models import DiscountCode, PaymentCheckout
 from payments.receipts import Receipt
 from deployments.models import (
     ClientDeployment,
@@ -35,6 +36,7 @@ from deployments.models import (
 
 DEFAULT_KES_PER_USD = Decimal('129.0000')
 TWO_DP = Decimal('0.01')
+PAYABLE_STATUSES = {DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE}
 
 
 class BillingRefused(ValueError):
@@ -408,10 +410,15 @@ def initialize_invoice_paystack_checkout(
 ) -> dict:
     """
     Create a Paystack checkout session for a hospital, app, or OEM invoice through the shared payments layer.
-    Returns mode live | sandbox (local development only) | unavailable | error | already_paid.
+    Returns mode live | sandbox (local development only) | unavailable | error | already_paid | not_payable.
     """
     if invoice.status == DeploymentInvoice.Status.PAID:
         return {'mode': 'already_paid', 'reference': invoice.payment_reference}
+    if invoice.status not in PAYABLE_STATUSES:
+        return {
+            'mode': 'not_payable',
+            'error': f'Invoice {invoice.invoice_number} cannot be paid ({invoice.get_status_display()}).',
+        }
 
     email = (payer_email or invoice.payer_email or invoice.deployment.contact_email or 'billing@multition.com').strip()
     reference = paystack_core.new_reference('deployments')
@@ -444,44 +451,92 @@ def initialize_invoice_paystack_checkout(
             'payment_method',
             'paystack_access_code',
             'paystack_authorization_url',
+            'updated_at',
         ]
+    )
+    PaymentCheckout.record_attempt(
+        flow='deployments', record=invoice.invoice_number, reference=invoice.payment_reference
     )
     return {**res, 'reference': invoice.payment_reference}
 
 
-def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple[bool, str]:
-    """Settle a deployment invoice from a verified Paystack charge (webhook, return callback or local sandbox)."""
-    invoice = (
-        DeploymentInvoice.objects.select_related('deployment')
-        .filter(payment_reference=event.reference)
-        .first()
+def _invoice_of(event: paystack_core.ChargeEvent) -> DeploymentInvoice | None:
+    """The invoice this payment is for, locked. Checks earlier checkout attempts too."""
+    invoices = DeploymentInvoice.objects.select_for_update(of=('self',)).select_related('deployment')
+    number = PaymentCheckout.record_for(flow='deployments', reference=event.reference) or str(
+        (event.metadata or {}).get('invoice_number') or ''
     )
+    return (
+        invoices.filter(payment_reference=event.reference).first()
+        or (invoices.filter(invoice_number=number).first() if number else None)
+    )
+
+
+def _as_fee(invoice: DeploymentInvoice) -> settlement.Fee:
+    Status = DeploymentInvoice.Status
+    states = {Status.PAID: settlement.PAID, Status.REFUNDED: settlement.REFUNDED}
+    settled = invoice.status in states
+    return settlement.Fee(
+        flow='deployments',
+        record=invoice.invoice_number,
+        state=settlement.OPEN if invoice.status in PAYABLE_STATUSES else states.get(invoice.status, settlement.CLOSED),
+        amount=invoice.total_currency_amount,
+        currency=invoice.currency,
+        paid_reference=invoice.payment_reference if settled else '',  # Before that it is only the last checkout.
+        paid_amount=invoice.paid_amount,
+        paid_currency=invoice.paid_currency,
+    )
+
+
+@transaction.atomic
+def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple[bool, str]:
+    """Apply a verified Paystack event to a deployment invoice (webhook, return callback or local sandbox)."""
+    invoice = _invoice_of(event)
     if not invoice:
         return False, f'No deployment invoice matches Paystack reference {event.reference}.'
-    if event.event != 'charge.success':
-        return True, f'Paystack event "{event.event}" acknowledged for {invoice.invoice_number}.'
-    if invoice.status == DeploymentInvoice.Status.PAID:
-        return True, f'Invoice {invoice.invoice_number} already settled (idempotent).'
-    if invoice.status == DeploymentInvoice.Status.VOID:
-        return False, f'Invoice {invoice.invoice_number} is void and cannot be settled.'
-    ok, why = paystack_core.amount_matches(event, invoice.total_currency_amount, invoice.currency)
-    if not ok:
-        log_audit_event(
-            action='deployment_invoice_amount_mismatch',
-            resource_type='DeploymentInvoice',
-            resource_id=str(invoice.id),
+
+    if event.event == 'charge.success':
+        decision = settlement.decide_charge(event, _as_fee(invoice), request)
+        if not decision.apply:
+            if not decision.ok:
+                _log_payment(invoice, 'deployment_invoice_amount_mismatch', event, request, detail=decision.message)
+            return decision.ok, decision.message
+        mark_invoice_paid(
+            invoice,
+            payment_reference=event.reference,
+            payment_method='sandbox_paystack' if event.sandbox else 'paystack',
+            webhook_event_id=event.event_id,
+            payment_details=paystack_core.payment_record(event, invoice.currency),
             request=request,
-            metadata={'invoice_number': invoice.invoice_number, 'reference': event.reference, 'detail': why},
         )
-        return False, why
-    mark_invoice_paid(
-        invoice,
-        payment_reference=event.reference,
-        payment_method='sandbox_paystack' if event.sandbox else 'paystack',
-        webhook_event_id=event.event_id,
+        return True, f'Invoice {invoice.invoice_number} settled via Paystack ({event.reference}).'
+
+    if event.event == 'refund.processed':
+        decision = settlement.decide_refund(event, _as_fee(invoice), request)
+        if not decision.apply:
+            return decision.ok, decision.message
+        invoice.status = DeploymentInvoice.Status.REFUNDED
+        invoice.receipt_sha256 = invoice.compute_receipt_hash()
+        invoice.save(update_fields=['status', 'receipt_sha256', 'updated_at'])
+        _log_payment(invoice, 'deployment_invoice_refunded', event, request, receipt_sha256=invoice.receipt_sha256)
+        close_refund_due(flow='deployments', record=invoice.invoice_number, resolution='Refunded through Paystack.')
+        return True, f'Refund recorded for invoice {invoice.invoice_number}.'
+
+    if event.event == 'refund.failed' and _as_fee(invoice).paid_reference == event.reference:
+        decision = settlement.note_failed_refund(event, _as_fee(invoice), request)
+        return decision.ok, decision.message
+
+    return True, f'Paystack event "{event.event}" acknowledged for {invoice.invoice_number}.'
+
+
+def _log_payment(invoice: DeploymentInvoice, action: str, event: paystack_core.ChargeEvent, request, **details) -> None:
+    log_audit_event(
+        action=action,
+        resource_type='DeploymentInvoice',
+        resource_id=str(invoice.id),
         request=request,
+        metadata={'invoice_number': invoice.invoice_number, 'reference': event.reference, **details},
     )
-    return True, f'Invoice {invoice.invoice_number} settled via Paystack ({event.reference}).'
 
 
 def _send_invoice_receipt(invoice: DeploymentInvoice) -> None:
@@ -522,11 +577,16 @@ def mark_invoice_paid(
     payment_reference: str = '',
     payment_method: str = 'paystack',
     webhook_event_id: str = '',
+    payment_details: dict | None = None,
     actor=None,
     request=None,
 ) -> DeploymentInvoice:
     """Idempotently settle an invoice, compute tamper-evident SHA-256 receipt hash, and write an audit event."""
-    if invoice.status == DeploymentInvoice.Status.PAID:
+    if invoice.status in {
+        DeploymentInvoice.Status.PAID,
+        DeploymentInvoice.Status.VOID,
+        DeploymentInvoice.Status.REFUNDED,
+    }:
         return invoice
 
     invoice.status = DeploymentInvoice.Status.PAID
@@ -537,18 +597,21 @@ def mark_invoice_paid(
         invoice.payment_method = payment_method[:32]
     if webhook_event_id:
         invoice.webhook_event_id = webhook_event_id[:120]
+    update_fields = [
+        'status',
+        'paid_at',
+        'payment_reference',
+        'payment_method',
+        'webhook_event_id',
+        'receipt_sha256',
+        'updated_at',
+    ]
+    if payment_details:
+        for name, value in payment_details.items():
+            setattr(invoice, name, value)
+            update_fields.append(name)
     invoice.receipt_sha256 = invoice.compute_receipt_hash()
-    invoice.save(
-        update_fields=[
-            'status',
-            'paid_at',
-            'payment_reference',
-            'payment_method',
-            'webhook_event_id',
-            'receipt_sha256',
-            'updated_at',
-        ]
-    )
+    invoice.save(update_fields=update_fields)
 
     _send_invoice_receipt(invoice)
     log_audit_event(
@@ -570,7 +633,6 @@ def mark_invoice_paid(
     return invoice
 
 
-DISCOUNTABLE_STATUSES = {DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE}
 
 
 def discount_key(invoice: DeploymentInvoice) -> str:
@@ -582,7 +644,7 @@ def apply_discount_code(invoice: DeploymentInvoice, raw_code: str, *, payer_user
     Apply a discount code to an unpaid partner invoice. The discount is added as a negative line item and
     the totals are recomputed; a 100% code settles the invoice with payment method ``discount_code``.
     """
-    if invoice.status not in DISCOUNTABLE_STATUSES or invoice.total_currency_amount <= 0:
+    if invoice.status not in PAYABLE_STATUSES or invoice.total_currency_amount <= 0:
         return False, f'Invoice {invoice.invoice_number} has nothing to pay.'
     try:
         redemption = discounts.redeem(

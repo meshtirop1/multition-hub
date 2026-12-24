@@ -837,6 +837,7 @@ class DeploymentInvoice(models.Model):
         ISSUED = 'issued', 'Issued (Awaiting Payment)'
         PAID = 'paid', 'Paid & Settled'
         OVERDUE = 'overdue', 'Overdue'
+        REFUNDED = 'refunded', 'Refunded'
         VOID = 'void', 'Void / Cancelled'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -869,6 +870,15 @@ class DeploymentInvoice(models.Model):
     payer_email = models.EmailField(blank=True)
     payment_method = models.CharField(max_length=32, blank=True, default='paystack')
     payment_reference = models.CharField(max_length=80, blank=True, db_index=True)
+    paid_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    paid_currency = models.CharField(max_length=8, blank=True)
+    exchange_rate = models.DecimalField(
+        max_digits=18,
+        decimal_places=8,
+        null=True,
+        blank=True,
+        help_text='Units of the paid currency for one unit of the invoice currency.',
+    )
     paystack_access_code = models.CharField(max_length=80, blank=True)
     paystack_authorization_url = models.URLField(blank=True)
     webhook_event_id = models.CharField(max_length=120, blank=True)

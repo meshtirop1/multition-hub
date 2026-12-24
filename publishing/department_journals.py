@@ -150,14 +150,21 @@ JOURNALS = [
 ]
 
 
+def journals_in_the_way() -> list[Journal]:
+    """Journals that somebody made with the address of one of these, but with another code. They stay as they are."""
+    codes = {words['slug']: code for _, code, _, words in JOURNALS}
+    return [journal for journal in Journal.objects.filter(slug__in=codes) if journal.code != codes[journal.slug]]
+
+
 @transaction.atomic
 def open_department_journals() -> list[Journal]:
     """Create the journals that are missing. Returns the new ones. A department that was removed gets none."""
+    taken = {journal.slug for journal in journals_in_the_way()}
     divisions = {division.slug: division for division in Division.objects.all()}
     created = []
     for slug, code, (main, accent, tint), words in JOURNALS:
         division = divisions.get(slug)
-        if division is None:
+        if division is None or words['slug'] in taken:
             continue
         journal, is_new = Journal.objects.get_or_create(code=code, defaults={**SHARED, **words, 'division': division})
         if not is_new:
@@ -171,10 +178,11 @@ def open_department_journals() -> list[Journal]:
             tint_color_hex=tint,
         )
         created.append(journal)
-    for division in {journal.division for journal in created}:
-        lines = division.highlights.splitlines()
+    for division in Division.objects.filter(pk__in=Journal.objects.filter(is_active=True).values('division')):
+        lines = [line.strip() for line in division.highlights.splitlines()]
         if BEFORE_THE_FIRST in lines:
-            division.highlights = '\n'.join(OPEN if line == BEFORE_THE_FIRST else line for line in lines)
+            without = [line for line in lines if line != OPEN]
+            division.highlights = '\n'.join(OPEN if line == BEFORE_THE_FIRST else line for line in without)
             division.save(update_fields=['highlights'])
     invalidate_divisions()
     return created

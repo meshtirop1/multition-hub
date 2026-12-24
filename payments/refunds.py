@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
+
+from django.db.models import Q
 
 from payments import paystack as paystack_core
 from payments.models import PaymentRefund
@@ -17,22 +20,51 @@ class RefundOutcome:
 
 
 def total_refunded(event: paystack_core.ChargeEvent) -> int | None:
-    """Write this refund down, once, and say how much of the payment has come back. None means all of it."""
+    """Write this refund down, once, and say how much came back in its currency. None means all of it."""
+    currency = (event.currency or '').upper()[:8]
     PaymentRefund.objects.get_or_create(
-        event_id=event.event_id or f'{event.reference}:{event.amount_minor}',
-        defaults={'reference': event.reference, 'amount_minor': event.amount_minor},
+        event_id=event.event_id or f'{event.reference}:{currency}:{event.amount_minor}',
+        defaults={'reference': event.reference, 'amount_minor': event.amount_minor, 'currency': currency},
     )
-    return _total(event.reference)
+    return _total(event.reference, currency)
 
 
-def _total(reference: str) -> int | None:
-    parts = PaymentRefund.objects.filter(reference=reference).values_list('amount_minor', flat=True)
-    return None if None in parts else sum(parts)
+def _total(reference: str, currency: str = '') -> int | None:
+    rows = PaymentRefund.objects.filter(reference=reference)
+    code = (currency or '').upper()
+    full_rows = rows.filter(amount_minor__isnull=True)
+    if code:
+        # An amountless row without a currency means the whole payment went back.
+        if full_rows.filter(Q(currency='') | Q(currency=code)).exists():
+            return None
+        return sum(rows.filter(currency=code).values_list('amount_minor', flat=True))
+    if full_rows.exists():
+        return None
+    return 0
+
+
+def has_refund(reference: str) -> bool:
+    """Whether Paystack has already reported any refund for this payment."""
+    return PaymentRefund.objects.filter(reference=reference).exists()
+
+
+def refunded_summary(reference: str) -> str:
+    """A plain-English summary of refunds recorded for ``reference``, keeping currencies separate."""
+    rows = list(PaymentRefund.objects.filter(reference=reference).values_list('currency', 'amount_minor'))
+    if not rows:
+        return ''
+    if any(amount is None for _, amount in rows):
+        return 'the full amount'
+    totals: dict[str, int] = {}
+    for currency, amount in rows:
+        key = currency or 'unknown currency'
+        totals[key] = totals.get(key, 0) + amount
+    return ', '.join(f'{cur} {Decimal(minor) / 100:.2f}' for cur, minor in sorted(totals.items()))
 
 
 def was_refunded(charge: paystack_core.ChargeEvent) -> bool:
     """Whether all of this payment went back. Paystack may tell us about the payment after the refund."""
-    total = _total(charge.reference)
+    total = _total(charge.reference, charge.currency)
     return total is None or 0 < (charge.amount_minor or 0) <= total
 
 

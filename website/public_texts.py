@@ -17,11 +17,11 @@ from django.db import transaction
 
 from divisions.models import HomeBlock
 from website.cms_defaults import DEFAULT_PAGES, DEFAULT_SITE_SETTINGS
-from website.models import SitePage, SiteSettings
+from website.models import PageSection, SitePage, SiteSettings
 
 SECTION_FIELDS = ('eyebrow', 'heading', 'body')
 
-# The text (page and field, or page, section and field) and the fingerprint of its old default.
+# The text (page and field, or page, section and field) and the fingerprint of its old default, or several in a tuple.
 OLD_TEXTS = {
     'about/eyebrow': 'e2000f739062d524',
     'about/headline': 'd94e223ac6b56a84',
@@ -199,52 +199,64 @@ def fingerprint(text: str) -> str:
     return hashlib.sha256(text.replace('\r\n', '\n').strip().encode()).hexdigest()[:16]
 
 
-def _replace(record, field: str, name: str, new: str) -> str | None:
-    """Put ``new`` in the field when it still holds the old default. Returns the name of a changed text."""
-    old = OLD_TEXTS.get(name)
-    if old is None or fingerprint(getattr(record, field)) != old:
-        return None
-    setattr(record, field, new)
-    return name
+def _replace(record, name: str, wanted: dict[str, str]) -> dict[str, str]:
+    """Put each new text in its field when it still holds an old default. Returns the changed fields with their names."""
+    changed = {}
+    for field, new in wanted.items():
+        old = OLD_TEXTS.get(f'{name}/{field}', ())
+        if fingerprint(getattr(record, field)) in ((old,) if isinstance(old, str) else old):
+            setattr(record, field, new)
+            changed[field] = f'{name}/{field}'
+    return changed
 
 
 def _changed_records():
-    """Each record with a text to replace, and the names of these texts. Nothing is saved here."""
-    settings = SiteSettings.objects.first()
+    """Each record with the fields that got a new text. Nothing is saved here. The records stay locked until the end."""
+    settings = SiteSettings.objects.select_for_update().first()
     if settings:
-        yield settings, [_replace(settings, field, f'settings/{field}', new) for field, new in DEFAULT_SITE_SETTINGS.items()]
+        yield settings, _replace(settings, 'settings', DEFAULT_SITE_SETTINGS)
 
-    pages = {page.slug: page for page in SitePage.objects.prefetch_related('sections')}
+    pages = {page.slug: page for page in SitePage.objects.select_for_update()}
+    sections = {}
+    for section in PageSection.objects.select_for_update().filter(page__in=pages.values()):
+        # A page can have two sections with one key, for example a draft beside the published one.
+        sections.setdefault((section.page_id, section.section_key), []).append(section)
     for spec in DEFAULT_PAGES:
         page = pages.get(spec['slug'])
         if page is None:
             continue
-        yield page, [
-            _replace(page, field, f'{page.slug}/{field}', new) for field, new in spec.items() if isinstance(new, str)
-        ]
-        sections = {section.section_key: section for section in page.sections.all()}
+        yield page, _replace(page, page.slug, {field: new for field, new in spec.items() if isinstance(new, str)})
         for wanted in spec['sections']:
-            section = sections.get(wanted['section_key'])
-            if section:
-                yield section, [
-                    _replace(section, field, f'{page.slug}/{section.section_key}/{field}', wanted.get(field, ''))
-                    for field in SECTION_FIELDS
-                ]
+            texts = {field: wanted.get(field, '') for field in SECTION_FIELDS}
+            for section in sections.get((page.pk, wanted['section_key']), ()):
+                yield section, _replace(section, f'{page.slug}/{section.section_key}', texts)
 
     for division, place, title, field, old, new in DIVISION_TEXTS:
-        for block in HomeBlock.objects.filter(division__slug=division, section=place, title=title):
+        blocks = HomeBlock.objects.select_for_update(of=('self',))
+        for block in blocks.filter(division__slug=division, section=place, title=title):
             if getattr(block, field).replace('\r\n', '\n').strip() == old:
                 setattr(block, field, new)
-                yield block, [f'{division} home/{title}/{field}']
+                yield block, {field: f'{division} home/{title}/{field}'}
 
 
 @transaction.atomic
 def apply_new_texts(*, save: bool = True) -> list[str]:
     """Replace every text that nobody edited. Returns the names of the texts, also when ``save`` is off."""
-    changed = []
-    for record, names in _changed_records():
-        names = [name for name in names if name]
-        if names and save:
-            record.save()
-        changed += names
-    return changed
+    names = []
+    for record, changed in _changed_records():
+        if changed and save:
+            stamps = [field.name for field in record._meta.concrete_fields if getattr(field, 'auto_now', False)]
+            record.save(update_fields=[*changed, *stamps])
+        names += changed.values()
+    return names
+
+
+def missing_sections() -> list[str]:
+    """Sections of the default pages that this site does not have. Somebody may have removed them on purpose."""
+    here = set(PageSection.objects.values_list('page__slug', 'section_key'))
+    slugs = {slug for slug, _ in here}
+    return [
+        f'{spec["slug"]}/{wanted["section_key"]}'
+        for spec in DEFAULT_PAGES if spec['slug'] in slugs
+        for wanted in spec['sections'] if (spec['slug'], wanted['section_key']) not in here
+    ]

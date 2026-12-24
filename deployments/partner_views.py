@@ -19,13 +19,18 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from deployments.billing import apply_discount_code, discount_key, initialize_invoice_paystack_checkout
+from deployments.billing import (
+    PAYABLE_STATUSES,
+    apply_discount_code,
+    discount_key,
+    initialize_invoice_paystack_checkout,
+)
 from deployments.licensing import get_license_public_key_hex
 from deployments.limits import current_billing_month_start
 from deployments.models import ClientDeployment, DeploymentInvoice, InferenceJob, ModelLicenseCertificate
 from research.partner_views import _require_partner_portal, get_active_partner_grants
 from payments import paystack as paystack_core
-from payments.models import DiscountRedemption
+from payments.models import DiscountRedemption, PaymentCheckout
 
 DEPLOYMENTS_PER_PAGE = 20
 INVOICES_PER_PAGE = 20
@@ -145,6 +150,9 @@ def partner_invoice_pay_view(request, pk):
     if invoice.status == DeploymentInvoice.Status.VOID:
         messages.error(request, f'Invoice {invoice.invoice_number} is void.')
         return redirect('partner_portal:billing')
+    if invoice.status not in PAYABLE_STATUSES and invoice.status != DeploymentInvoice.Status.PAID:
+        messages.error(request, f'Invoice {invoice.invoice_number} cannot be paid ({invoice.get_status_display()}).')
+        return redirect('partner_portal:billing')
 
     callback_url = request.build_absolute_uri(
         reverse('partner_portal:billing_verify', kwargs={'pk': invoice.pk})
@@ -206,8 +214,11 @@ def partner_invoice_verify_view(request, pk):
         deployment__in=deployments,
     )
     reference = (request.GET.get('reference') or request.GET.get('trxref') or '').strip()
-    if not reference or reference != invoice.payment_reference:
-        # Never accept an arbitrary reference: it must be the checkout we started for THIS invoice.
+    if not reference or (
+        reference != invoice.payment_reference
+        and not PaymentCheckout.matches(flow='deployments', records=invoice.invoice_number, reference=reference)
+    ):
+        # Never accept an arbitrary reference: it must be a checkout we started for THIS invoice.
         messages.error(request, 'Payment reference does not match this invoice.')
         return redirect('partner_portal:billing')
 

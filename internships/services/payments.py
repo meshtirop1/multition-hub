@@ -11,7 +11,7 @@ from internships.services import fees
 from payments import discounts, settlement
 from payments import paystack as paystack_core
 from payments.issues import close_refund_due
-from payments.models import DiscountCode
+from payments.models import DiscountCode, PaymentCheckout
 from payments.receipts import Receipt
 
 
@@ -65,6 +65,7 @@ def start_application_fee_checkout(app: InternshipApplication, *, callback_url: 
     if res.get('mode') in {'live', 'sandbox'}:
         app.paystack_reference = res.get('reference') or reference
         app.save(update_fields=['paystack_reference', 'updated_at'])
+        PaymentCheckout.record_attempt(flow='internships', record=app.application_number, reference=app.paystack_reference)
         res['reference'] = app.paystack_reference
     return res
 
@@ -124,12 +125,14 @@ def _apply_discount_code(app: InternshipApplication, raw_code: str, *, request) 
 def _application_of(event: paystack_core.ChargeEvent) -> InternshipApplication | None:
     """
     The application this payment is for, locked. Somebody may start two checkouts and pay the first one, so the
-    reference that was paid and the number we sent with the checkout are tried after the last reference.
+    reference that was paid, the list of checkouts and the number we sent along are tried after the last reference.
     """
     applications = InternshipApplication.objects.select_for_update(of=('self',)).select_related(
         'opportunity', 'applicant'
     )
-    number = str((event.metadata or {}).get('application_number') or '')
+    number = PaymentCheckout.record_for(flow='internships', reference=event.reference) or str(
+        (event.metadata or {}).get('application_number') or ''
+    )
     return (
         applications.filter(paystack_reference=event.reference).first()
         or applications.filter(payment_reference=event.reference, fee_status__in=SETTLED_STATUSES).first()

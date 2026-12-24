@@ -633,7 +633,15 @@ def invoice_detail_view(request, pk):
     if request.method == 'POST':
         enforce_workspace_permission(request, 'can_access_finance', resource_type='finance')
         action = request.POST.get('action')
+        closed_statuses = {
+            DeploymentInvoice.Status.PAID,
+            DeploymentInvoice.Status.VOID,
+            DeploymentInvoice.Status.REFUNDED,
+        }
         if action == 'mark_paid':
+            if invoice.status in closed_statuses:
+                messages.error(request, f'Invoice {invoice.invoice_number} is already {invoice.get_status_display()}.')
+                return redirect('deployments:invoice_detail', pk=invoice.pk)
             ref = (request.POST.get('payment_reference') or f'MANUAL-{invoice.invoice_number}').strip()
             method = (request.POST.get('payment_method') or 'wire_eft').strip()
             mark_invoice_paid(
@@ -645,7 +653,7 @@ def invoice_detail_view(request, pk):
             )
             messages.success(request, f'Invoice {invoice.invoice_number} marked as PAID ({method}).')
             return redirect('deployments:invoice_detail', pk=invoice.pk)
-        if action == 'void_invoice' and invoice.status != DeploymentInvoice.Status.PAID:
+        if action == 'void_invoice' and invoice.status not in closed_statuses:
             invoice.status = DeploymentInvoice.Status.VOID
             invoice.save(update_fields=['status', 'updated_at'])
             messages.warning(request, f'Invoice {invoice.invoice_number} voided.')

@@ -42,6 +42,7 @@ class ReconcileSummary:
 def _pending_references(now) -> list[str]:
     from deployments.models import DeploymentInvoice
     from internships.models import InternshipApplication
+    from payments.models import PaymentCheckout
     from publishing.models import PublishingFeeInvoice
     from research.models import PaymentTransaction
     from services.models import ServiceCheckout, ServiceInvoice
@@ -56,31 +57,55 @@ def _pending_references(now) -> list[str]:
         .order_by('created_at')
         .values_list('reference', flat=True)[:limit]
     )
+    open_publishing = PublishingFeeInvoice.objects.filter(status=PublishingFeeInvoice.Status.UNPAID)
     refs += list(
-        PublishingFeeInvoice.objects.filter(
-            status=PublishingFeeInvoice.Status.UNPAID,
-            updated_at__lte=min_age,
-            updated_at__gte=window_start,
+        PaymentCheckout.objects.filter(
+            flow='publishing',
+            record__in=open_publishing.values('invoice_number'),
+            started_at__lte=min_age,
+            started_at__gte=window_start,
         )
+        .order_by('started_at')
+        .values_list('reference', flat=True)[:limit]
+    )
+    refs += list(
+        open_publishing.filter(updated_at__lte=min_age, updated_at__gte=window_start)
         .exclude(paystack_reference='')
         .values_list('paystack_reference', flat=True)[:limit]
     )
+    open_internships = InternshipApplication.objects.filter(
+        fee_status__in=[InternshipApplication.FeeStatus.UNPAID, InternshipApplication.FeeStatus.PENDING_VERIFICATION]
+    )
     refs += list(
-        InternshipApplication.objects.filter(
-            fee_status__in=[InternshipApplication.FeeStatus.UNPAID, InternshipApplication.FeeStatus.PENDING_VERIFICATION],
-            updated_at__lte=min_age,
-            updated_at__gte=window_start,
+        PaymentCheckout.objects.filter(
+            flow='internships',
+            record__in=open_internships.values('application_number'),
+            started_at__lte=min_age,
+            started_at__gte=window_start,
         )
+        .order_by('started_at')
+        .values_list('reference', flat=True)[:limit]
+    )
+    refs += list(
+        open_internships.filter(updated_at__lte=min_age, updated_at__gte=window_start)
         .exclude(paystack_reference='')
         .values_list('paystack_reference', flat=True)[:limit]
     )
+    open_deployments = DeploymentInvoice.objects.filter(
+        status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]
+    )
     refs += list(
-        DeploymentInvoice.objects.filter(
-            status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE],
-            payment_method='paystack',
-            updated_at__lte=min_age,
-            updated_at__gte=window_start,
+        PaymentCheckout.objects.filter(
+            flow='deployments',
+            record__in=open_deployments.values('invoice_number'),
+            started_at__lte=min_age,
+            started_at__gte=window_start,
         )
+        .order_by('started_at')
+        .values_list('reference', flat=True)[:limit]
+    )
+    refs += list(
+        open_deployments.filter(payment_method='paystack', updated_at__lte=min_age, updated_at__gte=window_start)
         .exclude(payment_reference='')
         .values_list('payment_reference', flat=True)[:limit]
     )

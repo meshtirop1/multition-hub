@@ -233,6 +233,7 @@ class PaymentRefund(models.Model):
     event_id = models.CharField(max_length=300, unique=True, help_text='A message that is sent again finds this row.')
     reference = models.CharField(max_length=140, db_index=True, help_text='The payment that was refunded.')
     amount_minor = models.PositiveBigIntegerField(null=True, blank=True, help_text='Empty: all of it.')
+    currency = models.CharField(max_length=8, blank=True)
     received_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -240,6 +241,45 @@ class PaymentRefund(models.Model):
 
     def __str__(self):
         return f'Refund of {self.reference}'
+
+
+class PaymentCheckout(models.Model):
+    """One online checkout attempt. Kept so a second attempt never hides the first from reconciliation or return."""
+
+    flow = models.CharField(max_length=20)
+    record = models.CharField(max_length=48, help_text='The invoice or application number.')
+    reference = models.CharField(max_length=140, unique=True)
+    started_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-started_at', '-pk']
+        indexes = [
+            models.Index(fields=['flow', 'record'], name='pay_checkout_record_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.flow}:{self.record} ({self.reference})'
+
+    @classmethod
+    def record_attempt(cls, *, flow: str, record: str, reference: str) -> None:
+        if reference:
+            cls.objects.get_or_create(
+                reference=reference[:140],
+                defaults={'flow': flow[:20], 'record': record[:48]},
+            )
+
+    @classmethod
+    def record_for(cls, *, flow: str, reference: str) -> str:
+        if not reference:
+            return ''
+        return cls.objects.filter(flow=flow, reference=reference).values_list('record', flat=True).first() or ''
+
+    @classmethod
+    def matches(cls, *, flow: str, records, reference: str) -> bool:
+        if not reference:
+            return False
+        names = [records] if isinstance(records, str) else list(records)
+        return bool(names) and cls.objects.filter(flow=flow, record__in=names, reference=reference).exists()
 
 
 class DiscountCode(models.Model):

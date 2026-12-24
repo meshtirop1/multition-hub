@@ -204,6 +204,7 @@ def _deployment_entries(viewer) -> list[LedgerEntry]:
         DeploymentInvoice.Status.PAID: PAID,
         DeploymentInvoice.Status.ISSUED: OUTSTANDING,
         DeploymentInvoice.Status.OVERDUE: OUTSTANDING,
+        DeploymentInvoice.Status.REFUNDED: REFUNDED,
         DeploymentInvoice.Status.VOID: CLOSED,
         DeploymentInvoice.Status.DRAFT: CLOSED,
     }

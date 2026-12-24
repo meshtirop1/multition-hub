@@ -110,7 +110,7 @@ from publishing.services.notifications import notify_user
 from publishing.services.payments import apply_discount_code as apply_invoice_discount_code
 from publishing.services.payments import discount_key as invoice_discount_key
 from publishing.services.payments import start_invoice_checkout
-from payments.models import DiscountRedemption
+from payments.models import DiscountRedemption, PaymentCheckout
 from publishing.services.publisher_engine import (
     finalize_official_publication_pdf,
     generate_publication_preview_pdf,
@@ -673,7 +673,9 @@ def manuscript_detail_view(request, manuscript_number):
     # Author returning from Paystack checkout: verify server-to-server before showing the invoice as paid.
     returned_ref = (request.GET.get('reference') or request.GET.get('trxref') or '').strip()
     if request.method == 'GET' and returned_ref and show_fee_invoices:
-        if any(inv.paystack_reference == returned_ref for inv in fee_invoices):
+        if any(inv.paystack_reference == returned_ref for inv in fee_invoices) or PaymentCheckout.matches(
+            flow='publishing', records=[inv.invoice_number for inv in fee_invoices], reference=returned_ref
+        ):
             ok, msg = paystack_core.confirm_reference(returned_ref, request=request)
             (messages.success if ok else messages.info)(request, msg)
         return redirect(detail_url)

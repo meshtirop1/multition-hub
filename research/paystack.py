@@ -21,9 +21,11 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from payments import discounts
+from payments import discounts, settlement
 from payments import paystack as paystack_core
-from payments.models import DiscountCode
+from payments.issues import Kind as IssueKind
+from payments.issues import record_event_issue
+from payments.models import DiscountCode, PaymentIssue
 from payments.refunds import total_refunded
 from research.models import FeeRule, ManuscriptSubmission, PaymentTransaction
 
@@ -223,6 +225,10 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                     return True, 'Transaction already marked paid (idempotent).'
                 if tx.status in {PaymentTransaction.Status.REFUNDED, PaymentTransaction.Status.WAIVED}:
                     return True, f'Transaction {tx.reference} is {tx.status}; charge acknowledged without change.'
+                if held := settlement.refund_before_settlement(
+                    event, flow='research', record=tx.submission.submission_code, request=request
+                ):
+                    return held.ok, held.message
 
                 ok, why = paystack_core.amount_matches(event, tx.amount_usd, tx.currency)
                 if not ok:
@@ -238,9 +244,14 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 tx.status = PaymentTransaction.Status.PAID
                 tx.verified_via_api = event.verified_via_api
                 tx.paid_at = timezone.now()
+                paid = paystack_core.payment_record(event, tx.currency)
+                for name, value in paid.items():
+                    setattr(tx, name, value)
+                update_fields = ['status', 'verified_via_api', 'paid_at', *paid]
                 if event_id:
                     tx.webhook_event_id = event_id
-                tx.save(update_fields=['status', 'verified_via_api', 'paid_at', 'webhook_event_id'])
+                    update_fields.append('webhook_event_id')
+                tx.save(update_fields=update_fields)
 
                 # Unlock submission stage if waiting on submission fee
                 sub = tx.submission
@@ -287,16 +298,42 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 if tx.status == PaymentTransaction.Status.REFUNDED:
                     return True, f'Refund already recorded for {tx.reference} (idempotent).'
                 if tx.status != PaymentTransaction.Status.PAID:
-                    return True, f'Refund for {tx.reference} acknowledged; transaction was not paid ({tx.status}).'
+                    held = settlement.refund_before_settlement(
+                        event, flow='research', record=tx.submission.submission_code, request=request
+                    )
+                    return held.ok, held.message
                 refunded = total_refunded(event)
-                same_currency = event.currency == (tx.currency or 'USD').upper()
-                if same_currency and refunded is not None and refunded < paystack_core.to_minor(tx.amount_usd):
+                paid_minor = settlement.paid_minor_for(
+                    event,
+                    amount=tx.amount_usd,
+                    currency=tx.currency or 'USD',
+                    paid_amount=tx.paid_amount,
+                    paid_currency=tx.paid_currency,
+                )
+                if refunded is not None and refunded < paid_minor:
+                    record_event_issue(
+                        event,
+                        flow='research',
+                        kind=IssueKind.PARTLY_REFUNDED,
+                        record=tx.submission.submission_code,
+                        request=request,
+                        detail='Only a part was refunded, so the fee still counts as paid.',
+                    )
                     return True, f'Partial refund for {tx.reference} noted; it still counts as paid.'
+                PaymentIssue.objects.filter(
+                    flow='research',
+                    record=tx.submission.submission_code,
+                    reference=event.reference,
+                    kind=IssueKind.PARTLY_REFUNDED,
+                    resolved_at__isnull=True,
+                ).update(resolved_at=timezone.now(), resolution='Paystack refunded the rest.')
                 tx.status = PaymentTransaction.Status.REFUNDED
                 tx.refunded_at = timezone.now()
+                update_fields = ['status', 'refunded_at']
                 if event_id:
                     tx.webhook_event_id = event_id
-                tx.save(update_fields=['status', 'refunded_at', 'webhook_event_id'])
+                    update_fields.append('webhook_event_id')
+                tx.save(update_fields=update_fields)
                 log_audit_event(
                     action='research.payment.refund_webhook',
                     resource_type='payment_transaction',

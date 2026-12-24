@@ -128,7 +128,7 @@
                 {% endif %}
               </td>
               <td>
-                <span class="badge {% if inv.status == 'paid' %}badge-success{% elif inv.status == 'void' %}badge-danger{% else %}badge-warning{% endif %}">
+                <span class="badge {% if inv.status == 'paid' %}badge-success{% elif inv.status == 'void' or inv.status == 'refunded' %}badge-danger{% else %}badge-warning{% endif %}">
                   {{ inv.get_status_display }}
                 </span>
               </td>

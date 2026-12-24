@@ -41,6 +41,13 @@ def add_tourism(apps, schema_editor):
         ])
 
 
+def refresh_pages(apps, schema_editor):
+    """A site that is running keeps the list of divisions for some minutes. Signals do not see what a migration does."""
+    from divisions.services import invalidate_divisions
+
+    invalidate_divisions()
+
+
 def add_journal_words(apps, schema_editor):
     """The words beside the journals of a division. The page shows them once a journal is open."""
     HomeBlock = apps.get_model('divisions', 'HomeBlock')
@@ -66,4 +73,5 @@ class Migration(migrations.Migration):
         # Going back keeps the division, because records may already belong to it.
         migrations.RunPython(add_tourism, migrations.RunPython.noop),
         migrations.RunPython(add_journal_words, migrations.RunPython.noop),
+        migrations.RunPython(refresh_pages, migrations.RunPython.noop),
     ]

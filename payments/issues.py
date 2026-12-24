@@ -57,11 +57,21 @@ def close_refund_due(*, flow: str, record: str, person=None, resolution: str) ->
 
 
 def issues_for(person):
-    """What the person may see. Money of an undecided paper stays hidden from the editor who handles it."""
+    """What the person may see. Undecided papers they handle or review and conflicted service clients are left out."""
     from publishing.access_rules import invoices_hidden_from
+    from research.desk_rules import fees_hidden_from as research_fees_hidden_from
+    from research.models import ManuscriptSubmission
+    from services.access_rules import conflict as service_conflict
+    from services.models import ServiceInvoice
 
-    hidden = invoices_hidden_from(person).values('invoice_number')
-    return PaymentIssue.objects.exclude(Q(flow='publishing') & Q(record__in=hidden))
+    hidden_publishing = invoices_hidden_from(person).values('invoice_number')
+    hidden_research = ManuscriptSubmission.objects.filter(research_fees_hidden_from(person)).values('submission_code')
+    hidden_services = ServiceInvoice.objects.filter(service_conflict(person, 'engagement__request__')).values('number')
+    return (
+        PaymentIssue.objects.exclude(Q(flow='publishing') & Q(record__in=hidden_publishing))
+        .exclude(Q(flow='research') & Q(record__in=hidden_research))
+        .exclude(Q(flow='services') & Q(record__in=hidden_services))
+    )
 
 
 def resolve(issue: PaymentIssue, person, *, resolution: str, request=None) -> PaymentIssue:

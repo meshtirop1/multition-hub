@@ -1776,6 +1776,15 @@ class PaymentTransaction(models.Model):
     )
     amount_usd = models.DecimalField(max_digits=8, decimal_places=2)
     currency = models.CharField(max_length=8, default='USD')
+    paid_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    paid_currency = models.CharField(max_length=8, blank=True)
+    exchange_rate = models.DecimalField(
+        max_digits=18,
+        decimal_places=8,
+        null=True,
+        blank=True,
+        help_text='Units of the paid currency for one unit of the fee currency.',
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     waiver_reason = models.CharField(max_length=240, blank=True)
     waived_by = models.ForeignKey(
