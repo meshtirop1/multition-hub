@@ -11,6 +11,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
+from multition.certificates.batches import CertificateBatchBase, CertificateBatchItemBase
+from multition.certificates.numbers import new_reviewer_number
 
 
 def default_required_sections() -> list[str]:
@@ -588,6 +590,10 @@ class AuthorProfile(models.Model):
     public_profile_enabled = models.BooleanField(
         default=True,
         help_text='Show a public author page (and list it for search engines) once the author has a published article.',
+    )
+    named_on_certificates = models.BooleanField(
+        default=True,
+        help_text='Whether the public check page of a reviewer certificate shows the name of the reviewer.',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1386,6 +1392,13 @@ class PeerReview(models.Model):
         return f'{self.manuscript.manuscript_number} Review by {self.reviewer} (R{self.round_number})'
 
 
+class EditorialDecisionQuerySet(models.QuerySet):
+    def final(self):
+        """Decisions that end the review of a paper."""
+        Decision = EditorialDecisionRecord.Decision
+        return self.filter(decision__in=(Decision.ACCEPT, Decision.REJECT, Decision.DESK_REJECT))
+
+
 class EditorialDecisionRecord(models.Model):
     """Immutable audit record of every editorial decision made on a manuscript."""
 
@@ -1422,6 +1435,8 @@ class EditorialDecisionRecord(models.Model):
         help_text='Why the editor-in-chief accepted the paper with fewer reviews than the journal asks for.',
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = EditorialDecisionQuerySet.as_manager()
 
     class Meta:
         ordering = ['-created_at']
@@ -1943,3 +1958,105 @@ class PublishingNotification(models.Model):
 
     def __str__(self):
         return f'{self.event_type} -> {self.recipient.email}'
+
+
+class ReviewerCertificate(models.Model):
+    """
+    A journal thanks one person for the reviews of one year.
+
+    It never leads to a paper: there is no link to a review here, only a number that is rounded down for small
+    journals. The rules are in ``publishing/services/reviewer_certificates.py``.
+    """
+
+    class Status(models.TextChoices):
+        VALID = 'valid', 'Valid'
+        REVOKED = 'revoked', 'Revoked'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    certificate_number = models.CharField(
+        max_length=48, unique=True, editable=False, default=new_reviewer_number
+    )
+    journal = models.ForeignKey(Journal, on_delete=models.PROTECT, related_name='reviewer_certificates')
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='reviewer_certificates'
+    )
+    year = models.PositiveSmallIntegerField(help_text='The year in which the journal decided on the papers.')
+    review_count = models.PositiveSmallIntegerField(help_text='The person completed at least this many reviews.')
+    # As printed, also when an account or a journal changes later.
+    reviewer_name = models.CharField(max_length=180, blank=True, help_text='Empty once the account was erased.')
+    journal_title = models.CharField(max_length=220)
+    publisher_name = models.CharField(max_length=180)
+    chief_name = models.CharField(max_length=180, blank=True, help_text='The editor-in-chief on the day of issue.')
+
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.VALID)
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    issued_at = models.DateTimeField(default=timezone.now)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revocation_reason = models.TextField(
+        blank=True, help_text='For the reviewer and the people who issue certificates. The check page does not show it.'
+    )
+
+    class Meta:
+        ordering = ['-year', 'journal_title', 'reviewer_name']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['journal', 'reviewer', 'year'], condition=models.Q(status='valid'), name='pub_rev_cert_one_valid'
+            ),
+        ]
+        indexes = [models.Index(fields=['journal', '-year'], name='pub_rev_cert_journal_idx')]
+
+    @property
+    def can_be_printed(self) -> bool:
+        return self.status == self.Status.VALID and bool(self.reviewer_name)
+
+    def get_check_url(self) -> str:
+        return reverse('publishing:verify_certificate_detail', args=[self.certificate_number])
+
+    def __str__(self):
+        return f'{self.certificate_number} ({self.journal_title}, {self.year})'
+
+
+class ReviewerCertificateBatch(CertificateBatchBase):
+    """Certificates of one journal and one year, issued to one or many reviewers in one go."""
+
+    journal = models.ForeignKey(Journal, on_delete=models.PROTECT, related_name='+')
+    year = models.PositiveSmallIntegerField()
+
+    class Meta(CertificateBatchBase.Meta):
+        verbose_name_plural = 'reviewer certificate batches'
+
+    def __str__(self):
+        return f'{self.journal.code} {self.year}, {self.created_at:%Y-%m-%d %H:%M}'
+
+
+class ReviewerCertificateBatchItem(CertificateBatchItemBase):
+    batch = models.ForeignKey(ReviewerCertificateBatch, on_delete=models.CASCADE, related_name='items')
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    certificate = models.OneToOneField(
+        ReviewerCertificate, on_delete=models.SET_NULL, null=True, blank=True, related_name='batch_item'
+    )
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['batch', 'reviewer'], name='pub_rev_cert_batch_once')]
+
+
+class ReviewerCertificateCheck(models.Model):
+    """Somebody looked up a number on the public check page."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    certificate = models.ForeignKey(
+        ReviewerCertificate, on_delete=models.CASCADE, null=True, blank=True, related_name='checks'
+    )
+    queried_number = models.CharField(max_length=64, db_index=True)
+    result_status = models.CharField(max_length=24)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    checked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-checked_at']
+
+    def __str__(self):
+        return f'{self.queried_number}: {self.result_status}'
