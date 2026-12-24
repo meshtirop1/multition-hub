@@ -1,0 +1,512 @@
+/* ==========================================================================
+   Public research pages on the Multition public frame (base_site.html /
+   base_division.html). Loaded after static/css/public.css via page_css.
+
+   Rules:
+   - Every custom class starts with .mt-res- to avoid clashing with public.css
+     or legacy workspace research styles.
+   - Colours come strictly from the CSS variables of static/css/public.css.
+   - Nearly square corners, 1px lines, no shadows, PT Sans type.
+   ========================================================================== */
+
+/* Body and prose links follow the division colour on light and tint bands. */
+:where(.mt-section, .mt-section--tint) a:not(.mt-button) {
+  color: var(--division);
+}
+
+:where(.mt-section--division, .mt-section--deep, .mt-section--navy) a:not(.mt-button) {
+  color: inherit;
+}
+
+.mt-row-title a {
+  color: var(--mt-heading);
+}
+
+.mt-row-title a:hover {
+  color: var(--division);
+}
+
+/* Kickers, breadcrumbs and hero polish ------------------------------------ */
+.mt-hero .mt-title {
+  max-width: 51.25rem;
+}
+
+.mt-res-kicker {
+  color: var(--division);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.mt-res-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  list-style: none;
+  padding: 0;
+  font-size: 0.9375rem;
+  color: var(--mt-muted);
+}
+
+.mt-res-breadcrumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.mt-res-breadcrumbs li + li::before {
+  content: "/";
+  color: var(--mt-muted);
+}
+
+.mt-res-breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--division);
+}
+
+/* Action rows and buttons ------------------------------------------------- */
+.mt-res-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-res-actions--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.mt-res-actions li {
+  max-width: 100%;
+}
+
+.mt-res-actions .mt-button {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.mt-res-button-full,
+.mt-stack > .mt-res-button-full {
+  width: 100%;
+  align-self: stretch;
+}
+
+/* Flat status and metadata tags ------------------------------------------- */
+.mt-res-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-res-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+  color: var(--mt-heading);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mt-res-tag--accent {
+  border-color: var(--division);
+  background: var(--division-tint);
+  color: var(--division-deep);
+}
+
+.mt-res-tag--solid {
+  border-color: var(--division);
+  background: var(--division);
+  color: var(--division-on);
+}
+
+.mt-res-tag--soft {
+  border-color: var(--mt-line);
+  background: var(--mt-mist);
+  color: var(--mt-heading);
+}
+
+.mt-res-tag--strong {
+  border-color: var(--mt-navy);
+  background: var(--mt-navy);
+  color: var(--mt-white);
+}
+
+/* Notice variations built on .mt-notice ----------------------------------- */
+.mt-res-notice--soft {
+  border-color: var(--mt-line);
+  border-left-color: var(--division);
+  background: var(--mt-soft);
+  color: var(--mt-text);
+}
+
+.mt-res-notice--strong {
+  border-color: var(--mt-navy-line);
+  border-left-color: var(--mt-navy);
+  background: var(--mt-mist);
+  color: var(--mt-heading);
+}
+
+.mt-res-notice--strong strong,
+.mt-res-notice--soft strong {
+  color: var(--mt-heading);
+}
+
+/* Accessible form controls and filter grid -------------------------------- */
+.mt-res-form {
+  min-width: 0;
+}
+
+.mt-res-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mt-res-form label {
+  display: block;
+  font-weight: 700;
+  color: var(--mt-heading);
+}
+
+.mt-res-required {
+  color: var(--division);
+}
+
+.mt-res-form :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  font: inherit;
+  color: var(--mt-heading);
+  background: var(--mt-white);
+}
+
+.mt-res-form textarea {
+  min-height: 6.5rem;
+  resize: vertical;
+}
+
+.mt-res-form :is(input, select, textarea)::placeholder {
+  color: var(--mt-muted);
+  opacity: 1;
+}
+
+.mt-res-form :is(input:not([type="checkbox"]), select, textarea)[aria-invalid="true"] {
+  border-color: var(--mt-navy);
+  background: var(--mt-soft);
+}
+
+.mt-res-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.mt-res-check input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  accent-color: var(--division);
+}
+
+.mt-res-help {
+  font-size: 0.9375rem;
+  color: var(--mt-muted);
+}
+
+.mt-page .mt-res-error {
+  display: block;
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.mt-res-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.mt-res-filter-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .mt-res-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .mt-res-filter-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  }
+}
+
+/* Panels, detail layouts, definition lists and ruled lists ---------------- */
+.mt-rows > li > * {
+  min-width: 0;
+}
+
+.mt-rows > li > .mt-stack {
+  gap: 0.65rem;
+}
+
+.mt-records .mt-res-tags + .mt-row-title a {
+  margin-top: 0;
+}
+
+.mt-res-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.mt-res-detail-grid > * {
+  min-width: 0;
+}
+
+.mt-res-detail-grid .mt-notice,
+.mt-res-panel .mt-notice {
+  max-width: none;
+}
+
+@media (min-width: 960px) {
+  .mt-res-detail-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+.mt-res-panel {
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  padding: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  background: var(--mt-white);
+  min-width: 0;
+}
+
+.mt-res-panel--soft {
+  background: var(--mt-soft);
+}
+
+.mt-res-narrow {
+  max-width: 48rem;
+  width: 100%;
+}
+
+.mt-res-dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0;
+}
+
+.mt-res-dl dt {
+  font-weight: 700;
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+  margin-top: 0.75rem;
+}
+
+.mt-res-dl dt:first-child {
+  margin-top: 0;
+}
+
+.mt-res-dl dd {
+  min-width: 0;
+  color: var(--mt-heading);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mt-res-mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (min-width: 640px) {
+  .mt-res-dl {
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+    gap: 0.65rem 1.5rem;
+    align-items: baseline;
+  }
+
+  .mt-res-dl dt {
+    margin-top: 0;
+  }
+}
+
+/* Papers library and paper detail ----------------------------------------- */
+.mt-res-papers {
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-res-papers > li {
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--mt-rule);
+}
+
+.mt-res-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  color: var(--mt-muted);
+}
+
+.mt-res-meta li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mt-res-authors {
+  font-size: 0.9375rem;
+  color: var(--mt-text);
+  overflow-wrap: break-word;
+}
+
+.mt-res-abstract {
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.mt-res-pre {
+  margin: 0;
+  padding: 0.875rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-soft);
+  color: var(--mt-heading);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+/* Submission steps and checkout ------------------------------------------- */
+.mt-res-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-left: 1.35rem;
+  color: var(--mt-text);
+}
+
+.mt-res-fee-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.mt-res-fee-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 720px) {
+  .mt-res-fee-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mt-res-amount {
+  font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--mt-heading);
+}
+
+.mt-res-currency {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--mt-muted);
+}
+
+.mt-res-discount-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--mt-line);
+}
+
+.mt-res-discount-form__field {
+  flex: 1 1 10rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.mt-res-discount-form__field label {
+  font-size: 0.9375rem;
+}
+
+.mt-res-code-input {
+  text-transform: uppercase;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.mt-res-discount-applied {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--mt-line);
+  font-size: 0.9375rem;
+  color: var(--mt-text);
+}
+
+.mt-res-receipts {
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-res-receipts > li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--mt-rule);
+}
+
+.mt-res-receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+@media print {
+  .mt-res-discount-form {
+    display: none;
+  }
+}

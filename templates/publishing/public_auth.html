@@ -1,54 +1,279 @@
-{% extends "base_public.html" %}
-{% block content %}
-  {% include "publishing/_subnav.html" %}
+{% extends "base_site.html" %}
+{% load static %}
 
-  <section class="pub-section">
-    <section class="container" style="max-width: 680px;">
-      <article class="pub-card">
-        {% if auth_mode == 'register' %}
-          <h1>Author &amp; Researcher Registration</h1>
-          <p class="text-muted">Create your publishing account to submit manuscripts, view verification reports, and track editorial progress. It is separate from any Multition internship account.</p>
-          <form method="post" class="pub-form" data-pub-loading-form>
-            {% csrf_token %}
-            {{ form.as_p }}
-            <button type="submit" class="pub-btn pub-btn-primary" data-loading-label="Creating Account...">Create Researcher Account</button>
-            <a class="pub-btn pub-btn-outline" href="{% url 'publishing:login' %}">Already Registered? Sign In</a>
-          </form>
-        {% else %}
-          <h1>Author, Reviewer &amp; Editorial Sign In</h1>
-          <p class="text-muted">Sign in with your registered email address to access your publishing dashboard.</p>
-          {% if error_msg %}
-            <aside class="pub-callout pub-callout-danger">{{ error_msg }}</aside>
-          {% endif %}
-          <form method="post" class="pub-form">
-            {% csrf_token %}
-            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-            <p>
-              <label for="id_email">Email Address</label>
-              <input id="id_email" type="email" name="email" required autofocus>
-            </p>
-            <p>
-              <label for="id_password">Password</label>
-              <input id="id_password" type="password" name="password" required>
-            </p>
-            <button type="submit" class="pub-btn pub-btn-primary">Sign In to Publishing Portal</button>
-            <a class="pub-btn pub-btn-outline" href="{% url 'publishing:register' %}">New Researcher? Register</a>
-            <p class="text-sm" style="margin: 0.85rem 0 0;">
-              <a href="{% url 'accounts:password_reset' %}">Forgot your password?</a>
-            </p>
-          </form>
-          {% if orcid_pending %}
-            <aside class="pub-callout" style="margin-top: 1rem;">
-              ORCID iD <strong>{{ orcid_pending.orcid }}</strong> will be linked to the account you sign in to (or register) now.
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}"><link rel="stylesheet" href="{% static 'css/account-public.css' %}">{% endblock %}
+
+{% block content %}
+  {% include "publishing/_public_subnav.html" %}
+
+  <section class="mt-section">
+    <section class="mt-wrap">
+      {% if auth_mode == 'register' %}
+        <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
+          <p class="mt-acc-portal-tag">Academic publishing portal</p>
+          <h1 class="mt-heading">Author &amp; Researcher Registration</h1>
+          <p class="mt-muted mt-measure">Create your publishing account to submit manuscripts, view verification reports, and track editorial progress. It is separate from any Multition internship account.</p>
+
+          {% if form.non_field_errors %}
+            <aside id="pub-register-error" class="alert alert-danger mt-acc-alert" role="alert">
+              {% for error in form.non_field_errors %}
+                <p>{{ error }}</p>
+              {% endfor %}
             </aside>
           {% endif %}
-          {% if orcid_enabled %}
-            <p style="margin: 1rem 0 0;">
-              <a class="pub-btn pub-btn-outline" href="{% url 'publishing:orcid_start' %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">Sign in with ORCID</a>
+
+          <form method="post" class="mt-acc-form">
+            {% csrf_token %}
+
+            <p class="mt-acc-field">
+              <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
+              <input
+                id="{{ form.full_name.id_for_label }}"
+                type="text"
+                name="{{ form.full_name.html_name }}"
+                value="{{ form.full_name.value|default:'' }}"
+                maxlength="150"
+                autocomplete="name"
+                required
+                {% if form.full_name.errors %}aria-invalid="true" aria-describedby="{{ form.full_name.id_for_label }}_error"{% endif %}
+              >
+              {% if form.full_name.errors %}
+                <span id="{{ form.full_name.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.full_name.errors|join:" " }}</span>
+              {% endif %}
             </p>
+
+            <p class="mt-acc-field">
+              <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+              <input
+                id="{{ form.email.id_for_label }}"
+                type="email"
+                name="{{ form.email.html_name }}"
+                value="{{ form.email.value|default:'' }}"
+                autocomplete="email"
+                inputmode="email"
+                required
+                {% if form.email.errors %}aria-invalid="true" aria-describedby="{{ form.email.id_for_label }}_error"{% endif %}
+              >
+              {% if form.email.errors %}
+                <span id="{{ form.email.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.email.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+
+            <section class="mt-acc-grid">
+              <p class="mt-acc-field">
+                <label for="{{ form.password1.id_for_label }}">{{ form.password1.label }}</label>
+                <input
+                  id="{{ form.password1.id_for_label }}"
+                  type="password"
+                  name="{{ form.password1.html_name }}"
+                  autocomplete="new-password"
+                  required
+                  {% if form.password1.errors or form.non_field_errors %}aria-invalid="true"{% endif %}
+                  {% if form.password1.errors and form.non_field_errors %}aria-describedby="{{ form.password1.id_for_label }}_error pub-register-error"{% elif form.password1.errors %}aria-describedby="{{ form.password1.id_for_label }}_error"{% elif form.non_field_errors %}aria-describedby="pub-register-error"{% endif %}
+                >
+                {% if form.password1.errors %}
+                  <span id="{{ form.password1.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.password1.errors|join:" " }}</span>
+                {% endif %}
+              </p>
+
+              <p class="mt-acc-field">
+                <label for="{{ form.password2.id_for_label }}">{{ form.password2.label }}</label>
+                <input
+                  id="{{ form.password2.id_for_label }}"
+                  type="password"
+                  name="{{ form.password2.html_name }}"
+                  autocomplete="new-password"
+                  required
+                  {% if form.password2.errors %}aria-invalid="true" aria-describedby="{{ form.password2.id_for_label }}_error"{% endif %}
+                >
+                {% if form.password2.errors %}
+                  <span id="{{ form.password2.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.password2.errors|join:" " }}</span>
+                {% endif %}
+              </p>
+            </section>
+
+            <p class="mt-acc-field">
+              <label for="{{ form.affiliation.id_for_label }}">{{ form.affiliation.label }}</label>
+              <input
+                id="{{ form.affiliation.id_for_label }}"
+                type="text"
+                name="{{ form.affiliation.html_name }}"
+                value="{{ form.affiliation.value|default:'' }}"
+                maxlength="220"
+                autocomplete="organization"
+                required
+                {% if form.affiliation.errors %}aria-invalid="true" aria-describedby="{{ form.affiliation.id_for_label }}_error"{% endif %}
+              >
+              {% if form.affiliation.errors %}
+                <span id="{{ form.affiliation.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.affiliation.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+
+            <p class="mt-acc-field">
+              <label for="{{ form.department.id_for_label }}">{{ form.department.label }} <span class="mt-acc-optional">(optional)</span></label>
+              <input
+                id="{{ form.department.id_for_label }}"
+                type="text"
+                name="{{ form.department.html_name }}"
+                value="{{ form.department.value|default:'' }}"
+                maxlength="180"
+                {% if form.department.errors %}aria-invalid="true" aria-describedby="{{ form.department.id_for_label }}_error"{% endif %}
+              >
+              {% if form.department.errors %}
+                <span id="{{ form.department.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.department.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+
+            <section class="mt-acc-grid">
+              <p class="mt-acc-field">
+                <label for="{{ form.city.id_for_label }}">{{ form.city.label }}</label>
+                <input
+                  id="{{ form.city.id_for_label }}"
+                  type="text"
+                  name="{{ form.city.html_name }}"
+                  value="{{ form.city.value|default:'' }}"
+                  maxlength="100"
+                  autocomplete="address-level2"
+                  required
+                  {% if form.city.errors %}aria-invalid="true" aria-describedby="{{ form.city.id_for_label }}_error"{% endif %}
+                >
+                {% if form.city.errors %}
+                  <span id="{{ form.city.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.city.errors|join:" " }}</span>
+                {% endif %}
+              </p>
+
+              <p class="mt-acc-field">
+                <label for="{{ form.country.id_for_label }}">{{ form.country.label }}</label>
+                <input
+                  id="{{ form.country.id_for_label }}"
+                  type="text"
+                  name="{{ form.country.html_name }}"
+                  value="{{ form.country.value|default:'' }}"
+                  maxlength="100"
+                  autocomplete="country-name"
+                  required
+                  {% if form.country.errors %}aria-invalid="true" aria-describedby="{{ form.country.id_for_label }}_error"{% endif %}
+                >
+                {% if form.country.errors %}
+                  <span id="{{ form.country.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.country.errors|join:" " }}</span>
+                {% endif %}
+              </p>
+            </section>
+
+            <p class="mt-acc-field">
+              <label for="{{ form.orcid.id_for_label }}">{{ form.orcid.label }}</label>
+              <input
+                id="{{ form.orcid.id_for_label }}"
+                type="text"
+                name="{{ form.orcid.html_name }}"
+                value="{{ form.orcid.value|default:'' }}"
+                maxlength="40"
+                placeholder="0000-0002-1825-0097"
+                {% if form.orcid.errors %}aria-invalid="true" aria-describedby="{{ form.orcid.id_for_label }}_error"{% endif %}
+              >
+              {% if form.orcid.errors %}
+                <span id="{{ form.orcid.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.orcid.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+
+            <p class="mt-acc-field">
+              <label for="{{ form.biography.id_for_label }}">{{ form.biography.label }} <span class="mt-acc-optional">(optional)</span></label>
+              <textarea
+                id="{{ form.biography.id_for_label }}"
+                name="{{ form.biography.html_name }}"
+                rows="3"
+                {% if form.biography.errors %}aria-invalid="true" aria-describedby="{{ form.biography.id_for_label }}_error"{% endif %}
+              >{{ form.biography.value|default:'' }}</textarea>
+              {% if form.biography.errors %}
+                <span id="{{ form.biography.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.biography.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+
+            <menu class="mt-acc-actions">
+              <li><button type="submit" class="mt-button">Create Researcher Account</button></li>
+              <li><a class="mt-button mt-button--outline" href="{% url 'publishing:login' %}" rel="nofollow">Already Registered? Sign In</a></li>
+            </menu>
+          </form>
+
+          <section class="mt-acc-divider">
+            <p class="mt-muted">Applying for an internship? <a class="mt-text-link" href="{% url 'internships:register' %}" rel="nofollow">Register on the Internship Portal</a>.</p>
+          </section>
+        </article>
+      {% else %}
+        {% with next_target=next_url %}
+        <article class="mt-acc-panel mt-stack">
+          <p class="mt-acc-portal-tag">Academic publishing portal</p>
+          <h1 class="mt-heading">Author, Reviewer &amp; Editorial Sign In</h1>
+          <p class="mt-muted mt-measure">Sign in with your registered publishing portal email address to access your publishing dashboard. Internship portal accounts are separate and sign in on the internship portal.</p>
+
+          {% if error_msg %}
+            <aside id="pub-login-error" class="alert alert-danger mt-acc-alert" role="alert">
+              <p>{{ error_msg }}</p>
+            </aside>
           {% endif %}
-        {% endif %}
-      </article>
+
+          <form method="post" class="mt-acc-form">
+            {% csrf_token %}
+            {% if next_target %}<input type="hidden" name="next" value="{{ next_target }}">{% endif %}
+
+            <p class="mt-acc-field">
+              <label for="id_email">Email Address</label>
+              <input
+                id="id_email"
+                type="email"
+                name="email"
+                value="{{ request.POST.email|default:'' }}"
+                autocomplete="username"
+                inputmode="email"
+                required
+                {% if error_msg %}aria-invalid="true" aria-describedby="pub-login-error"{% endif %}
+              >
+            </p>
+
+            <p class="mt-acc-field">
+              <label for="id_password">Password</label>
+              <input
+                id="id_password"
+                type="password"
+                name="password"
+                autocomplete="current-password"
+                required
+                {% if error_msg %}aria-invalid="true" aria-describedby="pub-login-error"{% endif %}
+              >
+            </p>
+
+            <menu class="mt-acc-actions">
+              <li><button type="submit" class="mt-button">Sign In to Publishing Portal</button></li>
+              <li><a class="mt-button mt-button--outline" href="{% url 'publishing:register' %}" rel="nofollow">New Researcher? Register</a></li>
+            </menu>
+
+            <p>
+              <a class="mt-acc-link" href="{% url 'accounts:password_reset' %}" rel="nofollow">Forgot your password?</a>
+            </p>
+          </form>
+
+          {% if orcid_pending %}
+            <aside class="mt-notice" role="status">
+              <p>ORCID iD <strong>{{ orcid_pending.orcid }}</strong> will be linked to the account you sign in to (or register) now.</p>
+            </aside>
+          {% endif %}
+
+          {% if orcid_enabled %}
+            <section class="mt-acc-divider mt-stack">
+              <p class="mt-muted">Or sign in with your verified ORCID iD.</p>
+              <menu class="mt-acc-actions">
+                <li><a class="mt-button mt-button--outline" href="{% url 'publishing:orcid_start' %}{% if next_target %}?next={{ next_target|urlencode }}{% endif %}" rel="nofollow">Sign in with ORCID</a></li>
+              </menu>
+            </section>
+          {% endif %}
+
+          <section class="mt-acc-divider">
+            <p class="mt-muted">Applying for or completing an internship? <a class="mt-text-link" href="{% url 'internships:login' %}" rel="nofollow">Sign in to the Internship Portal</a>.</p>
+          </section>
+        </article>
+        {% endwith %}
+      {% endif %}
     </section>
   </section>
 {% endblock %}

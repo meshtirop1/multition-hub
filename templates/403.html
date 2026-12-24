@@ -1,21 +1,22 @@
-{% extends "base_public.html" %}
-{% block title %}403 Access Denied | {{ SITE.COMPANY_NAME }}{% endblock %}
+{% extends "base_error.html" %}
+{% block title %}403 Access Denied | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
 {% block meta_robots %}noindex, nofollow{% endblock %}
+
 {% block content %}
-  <section class="section">
-    <section class="container" style="max-width: 680px; padding: 3rem 0;">
-      <article class="card" style="padding: 2rem;">
-        <p class="text-xs text-muted" style="letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.4rem;">HTTP 403</p>
-        <h1 style="margin-bottom: 0.65rem;">Access Restricted</h1>
+  <section class="mt-section">
+    <section class="mt-wrap">
+      <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
+        <p><span class="mt-acc-code">HTTP 403</span></p>
+        <h1 class="mt-heading">Access Restricted</h1>
         {% if exception %}
-          <p>{{ exception }}</p>
-          <p class="text-muted">If you think you should have access, contact your Multition administrator.</p>
+          <p class="mt-measure">{{ exception }}</p>
+          <p class="mt-muted mt-measure">If you think you should have access, contact your Multition administrator.</p>
         {% else %}
-          <p class="text-muted">Your account does not have permission to view this resource. If you believe this is an error, contact your Multition administrator.</p>
+          <p class="mt-muted mt-measure">Your account does not have permission to view this resource. If you believe this is an error, contact your Multition administrator.</p>
         {% endif %}
-        <menu style="display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 1.25rem;">
-          <li><a href="{% url 'website:home' %}" class="btn btn-navy">Return Home</a></li>
-          <li><a href="{% url 'accounts:login' %}" class="btn btn-outline">Sign In with Another Account</a></li>
+        <menu class="mt-acc-actions">
+          <li><a href="{% url 'website:home' %}" class="mt-button">Return Home</a></li>
+          <li><a href="{% url 'accounts:login' %}" class="mt-button mt-button--outline" rel="nofollow">Sign In with Another Account</a></li>
         </menu>
       </article>
     </section>
