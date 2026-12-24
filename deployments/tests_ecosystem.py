@@ -358,14 +358,20 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             manifest = run_single_pipeline('cardioai_ecg_baseline', artifacts_root=tmp / 'artifacts', num_patients=120)
-            onnx_file = Path(manifest['artifacts']['onnx_file'])
+            bundle_file = Path(manifest['artifacts']['bundle_file'])
+            bundle_sha = manifest['artifacts']['bundle_sha256']
             onnx_sha = manifest['artifacts']['onnx_sha256']
-            self.assertTrue(verify_artifact_sha256(onnx_file, onnx_sha))
+            self.assertTrue(verify_artifact_sha256(bundle_file, bundle_sha))
+            self.assertFalse(verify_artifact_sha256(bundle_file, onnx_sha))
+            self.assertFalse(verify_artifact_sha256(bundle_file, ''))
+            self.assertFalse(verify_artifact_sha256(bundle_file, '   '))
+            self.assertFalse(verify_artifact_sha256(bundle_file, 'caf\xe9'))
 
-            # Issue hardware-bound license matching real ONNX SHA-256
+            # Issue hardware-bound license matching model_bundle.json SHA-256
             hw_fp = get_hardware_fingerprint('TPM2-EDGE-UNIT-TEST-01')
-            self.pkg.artifact_sha256 = onnx_sha
-            self.pkg.save(update_fields=['artifact_sha256'])
+            self.pkg.artifact_format = ModelPackage.ArtifactFormat.JSON_BUNDLE
+            self.pkg.artifact_sha256 = bundle_sha
+            self.pkg.save(update_fields=['artifact_format', 'artifact_sha256'])
             cert = ModelLicenseCertificate(
                 deployment=self.dep,
                 package=self.pkg,
@@ -440,6 +446,7 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
                     result = json.loads(resp.read().decode('utf-8'))
                 self.assertEqual(result['execution_mode'], 'offline_hospital_edge')
                 self.assertEqual(result['inference_engine'], 'trained_ml_artifact')
+                self.assertFalse(result['demonstration'])
                 self.assertEqual(result['fhir_diagnostic_report']['resourceType'], 'DiagnosticReport')
                 self.assertEqual(telemetry.pending_count(), 1)
 
@@ -491,26 +498,67 @@ class ReproducibleMlPipelineAndGovernanceTests(TestCase):
             modality=ModelPackage.Modality.GLYCEMIC_METABOLIC,
         )
         # Written to a temporary folder, so running the tests does not change the tracked model files.
-        with tempfile.TemporaryDirectory() as tmp, mock.patch(
-            'research.management.commands.register_ml_pipeline.run_single_pipeline',
-            side_effect=lambda key, **kwargs: run_single_pipeline(key, artifacts_root=tmp, **kwargs),
-        ):
-            call_command('register_ml_pipeline', '--model', 'metabolicai_glycemic_baseline', '--patients', '420')
+        manifests = []
 
-        mv = ModelVersion.objects.get(model_id='metabolicai-glycemic-baseline')
-        self.assertTrue(mv.leakage_check_passed)
-        self.assertEqual(len(mv.artifact_checksum), 64)
-        self.assertEqual(mv.model_card_completeness, 100)
-        self.assertTrue(ExperimentRun.objects.filter(pk=mv.training_run_id).exists())
+        def _run_in_tmp(tmp_dir, key, **kwargs):
+            m = run_single_pipeline(key, artifacts_root=tmp_dir, **kwargs)
+            manifests.append(m)
+            return m
 
-        ev = EvaluationReport.objects.get(model_version=mv)
-        self.assertGreater(float(ev.roc_auc), 0.70)
-        self.assertLess(float(ev.ece_calibration), 0.20)
-        self.assertTrue(ev.subgroup_audit_passed)
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch(
+                'research.management.commands.register_ml_pipeline.run_single_pipeline',
+                side_effect=lambda key, **kwargs: _run_in_tmp(tmp, key, **kwargs),
+            ):
+                call_command('register_ml_pipeline', '--model', 'metabolicai_glycemic_baseline', '--patients', '420')
 
-        pkg.refresh_from_db()
-        self.assertEqual(pkg.model_version_id, mv.pk)
-        self.assertEqual(pkg.artifact_sha256, mv.artifact_checksum)
+            art = manifests[0]['artifacts']
+            mv = ModelVersion.objects.get(model_id='metabolicai-glycemic-baseline')
+            self.assertTrue(mv.leakage_check_passed)
+            self.assertEqual(len(mv.artifact_checksum), 64)
+            self.assertEqual(mv.artifact_checksum, art['bundle_sha256'])
+            self.assertEqual(mv.artifact_reference, art['bundle_file'])
+            self.assertEqual(mv.model_card_completeness, 100)
+            exp_run = ExperimentRun.objects.get(pk=mv.training_run_id)
+            self.assertEqual(exp_run.artifact_reference, art['onnx_file'])
+            self.assertEqual(exp_run.configuration['onnx_sha256'], art['onnx_sha256'])
+
+            ev = EvaluationReport.objects.get(model_version=mv)
+            self.assertGreater(float(ev.roc_auc), 0.70)
+            self.assertLess(float(ev.ece_calibration), 0.20)
+            self.assertTrue(ev.subgroup_audit_passed)
+
+            pkg.refresh_from_db()
+            self.assertEqual(pkg.model_version_id, mv.pk)
+            self.assertEqual(pkg.artifact_format, ModelPackage.ArtifactFormat.JSON_BUNDLE)
+            self.assertEqual(pkg.artifact_sha256, art['bundle_sha256'])
+            self.assertEqual(pkg.artifact_uri, art['bundle_file'])
+            self.assertNotEqual(pkg.artifact_sha256, art['onnx_sha256'])
+            self.assertEqual(pkg.artifact_sha256, mv.artifact_checksum)
+            self.assertNotIn('checksum', ' '.join(pkg.sale_blockers()).lower())
+
+            # Signed license carries the bundle format and checksum that the edge appliance and SDK verify.
+            dep = ClientDeployment.objects.create(
+                client_code='CLI-ML-REG-LIC',
+                organization_name='ML Reg Hospital',
+                delivery_mode=ClientDeployment.DeliveryMode.ON_PREM_APPLIANCE,
+            )
+            cert = ModelLicenseCertificate(
+                deployment=dep,
+                package=pkg,
+                license_type=ModelLicenseCertificate.LicenseType.BUY_PERPETUAL,
+            )
+            cert.sign_and_save()
+            claims = cert.export_portable_bundle()['certificate']
+            self.assertEqual(claims['artifact_format'], 'json_bundle')
+            self.assertEqual(claims['artifact_sha256'], art['bundle_sha256'])
+            self.assertTrue(verify_artifact_sha256(pkg.artifact_uri, claims['artifact_sha256']))
+            guard = EdgeLicenseGuard(
+                public_key=get_license_public_key_hex(),
+                hardware_fingerprint='TEST-HOST',
+                artifact_dir=tmp,
+            )
+            self.assertTrue(guard.verify_package_artifact(pkg.code, claims['artifact_sha256'])[0])
 
 
 class ProductionCiGuardsAndRegulatoryPackTests(TestCase):
@@ -527,6 +575,8 @@ class ProductionCiGuardsAndRegulatoryPackTests(TestCase):
         self.assertIn('SECURITY_DLP_MODE=block', env_text)
         self.assertIn('SECURITY_ENFORCE_PRIVILEGED_MFA=true', env_text)
         self.assertRegex(env_text, r'(?m)^MULTITION_LICENSE_PRIVATE_KEY=[0-9a-f]{64}$')
+        self.assertRegex(env_text, r'(?m)^TRUSTED_PROXY_COUNT=1$')
+        self.assertIn('Warning:', env_text)
         self.assertIn('DJANGO_CSRF_TRUSTED_ORIGINS=https://multitionhealth.com', env_text)
 
     def test_kenya_regulatory_and_pilot_pack_present_and_clean(self):

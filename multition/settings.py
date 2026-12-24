@@ -227,7 +227,7 @@ IMS_FEE_WEBHOOK_SECRET = os.environ.get('IMS_FEE_WEBHOOK_SECRET', '').strip()
 #      visitors would share Cloudflare's addresses, so one lockout or IP block would hit many people. With 2,
 #      the server must accept web traffic only from Cloudflare: someone reaching nginx directly controls the
 #      value that is read. If nginx restores the visitor's address itself (real_ip_header), keep 1.
-TRUSTED_PROXY_COUNT = max(0, int(os.environ.get('TRUSTED_PROXY_COUNT', '1')))
+TRUSTED_PROXY_COUNT = max(0, int(os.environ.get('TRUSTED_PROXY_COUNT', '').strip() or '1'))
 
 REST_FRAMEWORK = {
     'NUM_PROXIES': TRUSTED_PROXY_COUNT,

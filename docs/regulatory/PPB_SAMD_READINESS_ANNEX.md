@@ -36,7 +36,7 @@ Under IMDRF/SaMD WG/N12 (*Possible Framework for Risk Categorization*):
 | **5.1 Software Development Planning** | Modular Django monolith + isolated `ml_pipelines/` + `multition_edge/` + `sdk/` | `docs/MULTITION_PLATFORM_MASTER_DOCUMENTATION.md` |
 | **5.3 Architecture & Segregation** | Strict separation between public web, internal ERP, Research Institute, Commercial Deployments, and Security Ops; zero-PHI edge runtime | `multition/settings.py`, `docker-compose.yml`, `docker-compose.edge.yml` |
 | **5.5-5.7 Verification & CI** | Automated GitHub Actions CI running Django tests, OpenAPI schema validation, JS checks, compliance guards, security scans, and Docker builds | `.github/workflows/ci.yml`, `scripts/ci_guards.py` |
-| **8.0 Configuration & Model Lineage** | Every release links `Dataset` -> `ExperimentRun` (git commit, random seed, split strategy) -> `ModelVersion` (ONNX SHA-256 checksum) -> `EvaluationReport` -> `ModelPackage` | `research/models.py`, `ml_pipelines/run_pipeline.py` |
+| **8.0 Configuration & Model Lineage** | Every release links `Dataset` -> `ExperimentRun` (git commit, random seed, split strategy) -> `ModelVersion` (`model_bundle.json` SHA-256 checksum) -> `EvaluationReport` -> `ModelPackage` | `research/models.py`, `ml_pipelines/run_pipeline.py` |
 | **Release Gate Sign-Off** | `ModelVersion.approve_for_release()` blocks promotion unless Model Card = 100%, `leakage_check_passed = True`, and `subgroup_audit_passed = True` | `research/models.py:314-333` |
 
 ---

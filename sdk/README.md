@@ -7,7 +7,7 @@ Python client library for hospitals, digital health applications, diagnostic lab
 - **Cloud Inference & HL7 FHIR R4**: Run ECG (`PKG-CARDIO-ECG-01`), Blood Sugar/CGM (`PKG-METABOLIC-CGM-01`), Chest X-Ray/Scan (`PKG-VISION-CXR-01`), and Multi-Factor Lab (`PKG-LAB-RISK-01`) analyses with scoped `X-Multition-Key` authentication.
 - **Clinician-in-the-Loop Feedback**: Submit clinician disposition (`agreed`, `modified`, `overridden`) back to Multition safety governance.
 - **Webhook Verification**: Constant-time HMAC-SHA256 verification of `X-Multition-Signature` headers with replay-window protection. Your webhook address must be a public `https://` address on port 443 or 8443 (for example `https://emr.hospital.example/multition/webhook/`). Redirects are not followed.
-- **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates with Multition's Ed25519 public key, and ONNX/TensorRT artifact SHA-256 checksums, without internet connectivity.
+- **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates with Multition's Ed25519 public key, and local model artifact SHA-256 checksums (`model_bundle.json` for the edge appliance), without internet connectivity.
 - **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`.
 
 ## Quickstart

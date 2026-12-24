@@ -7,14 +7,17 @@ what staff and partners see, and the demonstration labels on hosted and edge out
 
 from __future__ import annotations
 
+import importlib
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest import mock
 
+from django.apps import apps as django_apps
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, migrations
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -375,6 +378,55 @@ class LicenceAndContractTests(NotForSaleTestCase):
         self.client_dep.refresh_from_db()
         self.assertEqual(self.client_dep.status, 'suspended')
 
+    def test_existing_paying_contract_checks_only_newly_added_packages_when_model_unchanged(self):
+        extra_demo = self.make_package('PKG-DEMO-EXTRA')
+        sold = make_sellable(self, self.make_package('PKG-SOLD-NEW'), self.admin_user)
+        self.client_dep.licensed_packages.set([self.demo_pkg, extra_demo])
+
+        def payload(packages, commercial_model=None):
+            return {
+                'client_code': self.client_dep.client_code,
+                'organization_name': self.client_dep.organization_name,
+                'client_type': self.client_dep.client_type,
+                'delivery_mode': self.client_dep.delivery_mode,
+                'commercial_model': commercial_model or self.client_dep.commercial_model,
+                'status': self.client_dep.status,
+                'licensed_packages': [pkg.pk for pkg in packages],
+                'monthly_call_quota': self.client_dep.monthly_call_quota,
+                'max_registered_devices': self.client_dep.max_registered_devices,
+                'monthly_contract_value_usd': '0',
+                'one_time_purchase_usd': '0',
+                'country': self.client_dep.country,
+            }
+
+        # Removing a package keeps the paying contract editable without being blocked by remaining older packages.
+        remove_form = ClientDeploymentForm(payload([self.demo_pkg]), instance=self.client_dep)
+        self.assertTrue(remove_form.is_valid(), remove_form.errors)
+        remove_form.save()
+        self.assertEqual(list(self.client_dep.licensed_packages.all()), [self.demo_pkg])
+
+        # Adding a package that is for sale succeeds even though an older not-for-sale package is still attached.
+        self.client.force_login(self.admin_user)
+        change_url = reverse('admin:deployments_clientdeployment_change', args=[self.client_dep.pk])
+        add_sold = self.client.post(change_url, payload([self.demo_pkg, sold]))
+        self.assertEqual(add_sold.status_code, 302)
+        self.assertEqual(set(self.client_dep.licensed_packages.all()), {self.demo_pkg, sold})
+
+        # Adding another not-for-sale package is refused, naming only the newly added package.
+        add_blocked = ClientDeploymentForm(payload([self.demo_pkg, sold, extra_demo]), instance=self.client_dep)
+        self.assertFalse(add_blocked.is_valid())
+        err_text = str(add_blocked.errors['licensed_packages'])
+        self.assertIn(extra_demo.code, err_text)
+        self.assertNotIn(self.demo_pkg.code, err_text)
+
+        # Changing the commercial model to another paying model re-checks every package on the contract.
+        switch_paid = ClientDeploymentForm(
+            payload([self.demo_pkg, sold], commercial_model=ClientDeployment.CommercialModel.BUY_PERPETUAL),
+            instance=self.client_dep,
+        )
+        self.assertFalse(switch_paid.is_valid())
+        self.assertIn(self.demo_pkg.code, str(switch_paid.errors['licensed_packages']))
+
 
 class InvoiceTests(NotForSaleTestCase):
     def test_client_with_no_package_for_sale_cannot_be_invoiced(self):
@@ -506,6 +558,59 @@ class InvoiceTests(NotForSaleTestCase):
         self.assertEqual(invoice.metered_cloud_calls, 1)
         self.assertEqual(invoice.line_items.get().quantity, 1)
 
+    def test_migration_0011_zeros_only_past_test_key_jobs_in_one_update(self):
+        migration = importlib.import_module('deployments.migrations.0011_zero_test_key_billable_units')
+        self.assertEqual(migration.Migration.dependencies, [('deployments', '0010_division_required')])
+        self.assertIs(migration.Migration.operations[0].reverse_code, migrations.RunPython.noop)
+
+        sold = make_sellable(self, self.make_package('PKG-SOLD-MIG'), self.admin_user)
+        metered = self.make_client('CLI-MIG-0011', 'rent_pay_per_call')
+        metered.licensed_packages.set([sold])
+        test_key, _ = DeploymentApiKey.issue_key(deployment=metered, name='Test', environment='test')
+        live_key, _ = DeploymentApiKey.issue_key(deployment=metered, name='Live', environment='live')
+
+        test_job = InferenceJob.objects.create(
+            deployment=metered, package=sold, api_key=test_key, modality=sold.modality,
+            status=InferenceJob.Status.COMPLETED, billable_units=3,
+        )
+        test_job_zero = InferenceJob.objects.create(
+            deployment=metered, package=sold, api_key=test_key, modality=sold.modality,
+            status=InferenceJob.Status.COMPLETED, billable_units=0,
+        )
+        live_job = InferenceJob.objects.create(
+            deployment=metered, package=sold, api_key=live_key, modality=sold.modality,
+            status=InferenceJob.Status.COMPLETED, billable_units=2,
+        )
+        sandbox_job = InferenceJob.objects.create(
+            deployment=metered, package=sold, api_key=None, modality=sold.modality,
+            status=InferenceJob.Status.COMPLETED, billable_units=0,
+        )
+        nokey_job = InferenceJob.objects.create(
+            deployment=metered, package=sold, api_key=None, modality=sold.modality,
+            status=InferenceJob.Status.COMPLETED, billable_units=4,
+        )
+        invoice = generate_deployment_invoice(metered)
+        before_calls = invoice.metered_cloud_calls
+        before_total = invoice.total_usd
+
+        with CaptureQueriesContext(connection) as queries:
+            migration.zero_test_key_billable_units(django_apps, SimpleNamespace(connection=connection))
+
+        self.assertEqual(len(queries), 1)
+        self.assertTrue(queries[0]['sql'].lstrip().upper().startswith('UPDATE '), queries[0]['sql'])
+        for job, expected in (
+            (test_job, 0),
+            (test_job_zero, 0),
+            (live_job, 2),
+            (sandbox_job, 0),
+            (nokey_job, 4),
+        ):
+            job.refresh_from_db()
+            self.assertEqual(job.billable_units, expected)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.metered_cloud_calls, before_calls)
+        self.assertEqual(invoice.total_usd, before_total)
+
     def test_an_invoice_for_test_calls_alone_has_no_usage_line(self):
         sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
         metered = self.make_client('CLI-METER', 'rent_pay_per_call')
@@ -618,14 +723,16 @@ class DemonstrationOutputTests(TestCase):
                 self.assertIn('Demonstration', fhir['extension'][0]['valueString'])
                 self.assertTrue(fhir['conclusion'].startswith('DEMONSTRATION ONLY: '))
 
+        rules_only = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
         runtime._bundles['PKG-CARDIO-ECG-01'] = {
-            'feature_names': ['heart_rate_bpm'], 'feature_means': [70], 'feature_stds': [10], 'weights': [1],
+            'feature_names': ['heart_rate_bpm'], 'feature_means': [70], 'feature_stds': [10], 'weights': [10], 'bias': 10,
         }
-        # Weights alone prove nothing. tests_edge_validated covers the signed licence that does.
-        trained = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
-        self.assertEqual(trained['inference_engine'], 'trained_ml_artifact')
-        self.assertTrue(trained['demonstration'])
-        self.assertNotIn('bundle v1', str(trained))
+        # Unvalidated weights are never used to score; fixed threshold rules answer as a demonstration.
+        unlicensed = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload={}, model_ref='bundle v1')
+        self.assertEqual(unlicensed['inference_engine'], 'clinical_rule_engine')
+        self.assertEqual(unlicensed['risk_score'], rules_only['risk_score'])
+        self.assertTrue(unlicensed['demonstration'])
+        self.assertNotIn('bundle v1', str(unlicensed))
 
 
 class DemoSeedTests(TestCase):

@@ -1,9 +1,14 @@
+import os
+from unittest import mock
+
 from django.conf import settings
 from django.core import mail
-from django.test import RequestFactory, TestCase, override_settings
+from django.core.checks import Tags, Warning as CheckWarning, run_checks
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from accounts.audit import get_client_ip
+from accounts.checks import trusted_proxy_count_is_set
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from accounts.totp import (
     build_otpauth_uri,
@@ -196,3 +201,29 @@ class ClientIpTests(TestCase):
 
     def test_api_throttle_uses_the_same_number_of_proxies(self):
         self.assertEqual(settings.REST_FRAMEWORK['NUM_PROXIES'], settings.TRUSTED_PROXY_COUNT)
+
+
+class TrustedProxyCheckTests(SimpleTestCase):
+    def test_warns_only_when_unset_or_blank_and_only_for_deploy_checks(self):
+        for value in (None, '', '   '):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {}, clear=False):
+                if value is None:
+                    os.environ.pop('TRUSTED_PROXY_COUNT', None)
+                else:
+                    os.environ['TRUSTED_PROXY_COUNT'] = value
+
+                messages = trusted_proxy_count_is_set(None)
+                self.assertEqual([m.id for m in messages], ['accounts.W001'])
+                self.assertIsInstance(messages[0], CheckWarning)
+
+                normal_ids = {m.id for m in run_checks(tags=[Tags.security], include_deployment_checks=False)}
+                deploy_ids = {m.id for m in run_checks(tags=[Tags.security], include_deployment_checks=True)}
+                self.assertNotIn('accounts.W001', normal_ids)
+                self.assertIn('accounts.W001', deploy_ids)
+
+    def test_passes_when_set_explicitly(self):
+        for value in ('0', '1', '2'):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {'TRUSTED_PROXY_COUNT': value}, clear=False):
+                self.assertEqual(trusted_proxy_count_is_set(None), [])
+                deploy_ids = {m.id for m in run_checks(tags=[Tags.security], include_deployment_checks=True)}
+                self.assertNotIn('accounts.W001', deploy_ids)

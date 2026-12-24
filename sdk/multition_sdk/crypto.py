@@ -148,7 +148,7 @@ def verify_offline_license(
 
 
 def compute_file_sha256(file_path: str | Path) -> str:
-    """Stream-compute SHA-256 hex digest for an ONNX, TensorRT, or JSON model artifact."""
+    """Stream-compute SHA-256 hex digest for a local model artifact (such as model_bundle.json)."""
     hasher = hashlib.sha256()
     with open(file_path, 'rb') as fh:
         for chunk in iter(lambda: fh.read(65536), b''):
@@ -157,8 +157,9 @@ def compute_file_sha256(file_path: str | Path) -> str:
 
 
 def verify_artifact_sha256(file_path: str | Path, expected_sha256: str) -> bool:
-    """Constant-time check that a local model weight file matches the signed license SHA-256."""
-    if not expected_sha256:
+    """Constant-time check that a local model artifact (such as model_bundle.json) matches the signed license SHA-256."""
+    expected = str(expected_sha256 or '').strip().lower()
+    if not expected:
         return False
-    actual = compute_file_sha256(file_path)
-    return hmac.compare_digest(actual.lower(), expected_sha256.strip().lower())
+    actual = compute_file_sha256(file_path).lower()
+    return hmac.compare_digest(actual.encode('utf-8'), expected.encode('utf-8'))

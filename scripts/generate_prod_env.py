@@ -35,6 +35,9 @@ DJANGO_ALLOWED_HOSTS={clean_domain},www.{clean_domain},localhost,127.0.0.1,web,n
 DJANGO_CSRF_TRUSTED_ORIGINS=https://{clean_domain},https://www.{clean_domain}
 DJANGO_SECURE_SSL_REDIRECT=true
 DJANGO_TIME_ZONE=Africa/Nairobi
+# Number of our own proxies in front of Django (0 = none, 1 = nginx, 2 = Cloudflare in front of nginx).
+# Warning: a wrong value breaks IP allowlists, sign-in lockouts and rate limits. With 2, let only Cloudflare reach nginx.
+TRUSTED_PROXY_COUNT=1
 
 # Keep interactive OpenAPI docs hidden in production
 MULTITION_ENABLE_API_DOCS=false
