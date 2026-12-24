@@ -116,6 +116,7 @@ uv run python manage.py test
 - [Clinical AI Distribution, Licensing, Flows & Hardware OEM Architecture](docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md)
 - [Research Institute Platform Specification & Implementation (M1-M14)](docs/RESEARCH_INSTITUTE_PLATFORM.md)
 - [Certificates for interns and reviewers](docs/CERTIFICATES.md)
+- [Reading help from Gemini for reviewers](docs/READING_HELP.md)
 - [Which desk handles papers, and the order of a release](docs/PAPER_DESKS.md)
 - [Multi-Layered Hospital Security, Data Recovery & Vulnerability Architecture](docs/SECURITY_AND_RECOVERY_ARCHITECTURE.md)
 - [Kenya Regulatory & Hospital Pilot Pack](docs/regulatory/KENYA_DPA_2019_DPIA.md):

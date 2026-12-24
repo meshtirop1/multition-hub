@@ -56,7 +56,7 @@ A person with separate accounts for the publishing portal and the workspace need
 | `publishing.manage_fees` | Issue, waive and refund invoices |
 | `publishing.view_reports` | See the totals of a journal. They name no paper |
 | `publishing.review_papers` | Belong to the reviewers of a journal. Opens no paper |
-| `publishing.grant_editors` | Appoint handling editors and reviewers, and change the settings of a journal |
+| `publishing.grant_editors` | Appoint handling editors and reviewers, and change the settings of a journal, also whether reviewers get [reading help](READING_HELP.md) |
 | `publishing.grant_roles` | Appoint editors-in-chief, production editors and administrators |
 | `publishing.issue_certificates` | Thank the reviewers of a journal with a certificate, and revoke one, see [CERTIFICATES.md](CERTIFICATES.md) |
 | `accounts.grant_roles` | Appoint the manager of a division |
@@ -70,6 +70,7 @@ These rules beat every role:
 - Nobody handles a paper they agreed to review or have reviewed. An invitation alone changes nothing. Before the decision their other roles do not count on it either, so names and fees stay hidden.
 - Someone who handles a paper as an editor does not see its fees before the decision, whatever other roles they have.
 - A reviewer reads a paper while their review is open. It closes when they finish or decline, and when the decision is made. They do not read the other reviews.
+- Only the assigned reviewer opens the reading help for a review. Editors and authors do not learn from any page or log that it was used, except when the reviewer says so in the review, see [READING_HELP.md](READING_HELP.md).
 - Editors do not see drafts, nor papers whose submission fee is still open.
 - An appeal is decided once, and not by the editor who rejected the paper.
 - Nobody issues or revokes their own certificate as a reviewer. Who wrote a paper that a journal decided in a year sees no reviewers and no certificates of that journal and year. Another chief or an administrator does it.
