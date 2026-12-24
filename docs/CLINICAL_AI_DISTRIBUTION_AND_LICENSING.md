@@ -197,7 +197,7 @@ sequenceDiagram
     Guard->>Guard: Check WAF rules & block raw PHI (National ID / SSN / phone)
     Guard->>Guard: SHA-256 hash key -> check active, IP allowlist, scope, rate limit
     Guard->>API: Authorized Tenant Context
-    API->>API: Verify package is licensed & monthly quota remaining
+    API->>API: Verify package is licensed, refuse unusable readings (400), then check monthly quota
     API->>Worker: Execute ECG / Glycemic / X-Ray / Lab model pipeline
     Worker->>Worker: Compute risk_score, risk_tier, factor drivers & HL7 FHIR R4 bundle
     Worker->>Worker: Store the result and a keyed fingerprint of the input, never the input
@@ -306,7 +306,7 @@ Calls made with a sandbox key and staff sandbox runs use no quota and are never 
 | Method & Path | Required Scope | Purpose | Key Status Codes |
 | :--- | :--- | :--- | :--- |
 | `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |
-| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400`, `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429` |
+| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400` (also for [readings that cannot be used](#readings-what-is-accepted)), `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429` |
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
 | `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
 | `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
@@ -321,6 +321,49 @@ We do not store the data you submit. For each analysis we keep the result (risk 
 - **Asynchronous jobs** cross our queue encrypted (AES-256-GCM) and are not written to the database. If a job ends as `failed`, submit it again: we have no copy to run it from.
 - **Do not put health data in `external_study_ref` or in feedback `notes`.** Those are stored as you send them.
 - **Keeping submitted data is optional.** If a client asks us in writing, staff set "Keep submitted data until" on the client, at most one year ahead. From then on we keep an encrypted copy of new submissions. It stops being readable on that date and the daily retention task deletes it. Clearing the date has the same effect. Copies inside database backups go when those backups are rotated out.
+
+### Readings: what is accepted
+
+A reading that cannot be used is refused. It is never replaced by a normal value.
+
+- **What counts as a number.** A JSON number, or text that holds one, such as `"72"`. `true`, `false`, empty text, `"nan"`, `NaN` and `Infinity` are not numbers. In a list, one bad item refuses the whole list, and the message gives its position.
+- **Limits.** Each reading has limits for what can be measured at all (table below). They are not normal ranges. Zero is accepted where it is possible, such as ST deviation or a score, and refused where it is not, such as a heart rate.
+- **Refused requests** get `400` with `detail` and `fields`, the names of the readings at fault. They use no quota, are not billed and nothing is stored. The answer and our logs never repeat the value. A body that contains `NaN` or `Infinity` is not valid JSON, so that `400` has only `detail`.
+- **Main readings.** At least one reading marked "main" is needed, otherwise the request is refused.
+- **Readings you leave out.** Leave out a reading that was not measured, or send `null`. The rules then use a reference value for the score, and the report says so: `clinical_report.readings_not_given` lists the names, the summary repeats them, and the FHIR report has them in its `conclusion` and in the extension `https://multition.com/fhir/StructureDefinition/readings-not-given`. Their `metrics` are `null` and no risk factor quotes them as measured. When nothing is missing, `readings_not_given` is absent.
+- **Worked out values.** Without `heart_rate_bpm`, the rate is worked out from `rr_intervals_ms` and the summary says so. Without `rr_intervals_ms` and `irregular_rhythm`, the report says "rhythm not given" and does not call the rhythm normal. Without a glucose series, time in range, mean glucose and variability are `null`.
+- **Flags.** `irregular_rhythm` takes `true`, `false`, `1`, `0`, `"true"` or `"false"`. Anything else is refused.
+
+| Package type | Reading | Limits | Main |
+| :--- | :--- | :--- | :--- |
+| ECG | `heart_rate_bpm` | 10 to 400 BPM | yes |
+| ECG | `rr_intervals_ms` | list of 3 or more, each 200 to 10000 ms | yes |
+| ECG | `pr_interval_ms` | 20 to 1000 ms | |
+| ECG | `qrs_duration_ms` | 20 to 500 ms | |
+| ECG | `qtc_ms` | 100 to 1000 ms | |
+| ECG | `st_deviation_mm` | -30 to 30 mm | |
+| ECG | `irregular_rhythm` | true or false | |
+| Glycemic | `fasting_glucose_mmol` or `fasting_glucose_mgdl` | 0.1 to 150 mmol/L or 2 to 2700 mg/dL | yes |
+| Glycemic | `hba1c_pct` | 1 to 30 % | yes |
+| Glycemic | `glucose_readings_24h` or `glucose_readings` | list, each 0.1 to 2700 (see the warning below) | yes |
+| Glycemic | `resting_hr_bpm` | 10 to 400 BPM | |
+| Glycemic | `systolic_bp_mmhg` | 20 to 400 mmHg | |
+| Glycemic | `bmi` | 5 to 250 kg/m2 | |
+| X-ray | `cardiothoracic_ratio` | 0.1 to 1 | yes |
+| X-ray | `pulmonary_opacity_score`, `pleural_effusion_score`, `pneumothorax_score` | 0 to 1 | yes |
+| X-ray | `suspicious_nodule_mm` | 0 to 500 mm | |
+| X-ray | `image_quality_snr_db` | -50 to 150 dB | |
+| X-ray | `scan_type` | text; without it the report says "Scan (type not given)" | |
+| Lab, multimodal | `egfr_ml_min` | 0 to 300 mL/min/1.73m2 | yes |
+| Lab, multimodal | `crp_mg_l` | 0 to 1500 mg/L | yes |
+| Lab, multimodal | `spo2_pct` | 1 to 100 % | yes |
+| Lab, multimodal | `systolic_bp_mmhg` | 20 to 400 mmHg | yes |
+| Lab, multimodal | `ldl_mmol_l` | 0 to 50 mmol/L | |
+| Lab, multimodal | `hba1c_pct` | 1 to 30 % | |
+
+> **Warning about glucose units.** `unit` applies only to `fasting_glucose_mmol`: with a unit that contains `mg`, a value over 30 is read as mg/dL. Any other text in `unit` means mmol/L. In a glucose series each item over 35 is read as mg/dL and every other item as mmol/L, whatever `unit` says. So a real 32 mg/dL (very low) is read as 32 mmol/L (very high), and a real 38 mmol/L as 38 mg/dL. Convert a series to mmol/L before you send it, and do not send values over 35 mmol/L.
+
+A field name we do not know is ignored, so check `readings_not_given` for a misspelled name. The edge appliance has the same table and gives the same refusals.
 
 ### Example Request (`POST /api/v1/deployments/inference/`)
 
@@ -355,7 +398,7 @@ We do not store the data you submit. For each analysis we keep the result (risk 
   "modality": "glycemic_metabolic",
   "external_study_ref": "ENC-2026-0091",
   "risk_tier": "critical",
-  "risk_score": 0.94,
+  "risk_score": 0.98,
   "confidence_score": 0.9,
   "latency_ms": 2,
   "clinician_disposition": "pending",
@@ -366,8 +409,8 @@ We do not store the data you submit. For each analysis we keep the result (risk 
       "time_in_range_pct": 55.6,
       "time_below_range_pct": 22.2,
       "time_above_range_pct": 22.2,
-      "estimated_gmi_pct": 6.66,
-      "glycemic_variability_cv_pct": 42.1
+      "estimated_gmi_pct": 6.67,
+      "glycemic_variability_cv_pct": 42.5
     },
     "risk_factors": [
       {
@@ -383,7 +426,7 @@ We do not store the data you submit. For each analysis we keep the result (risk 
         "direction": "risk_up"
       }
     ],
-    "uncertainty_interval": [0.88, 1.0],
+    "uncertainty_interval": [0.92, 1.0],
     "recommended_clinical_actions": [
       "Review nocturnal and pre-prandial hypoglycemia safety protocol immediately.",
       "Correlate automated glycemic metrics with laboratory HbA1c and clinical medication history."

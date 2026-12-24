@@ -427,6 +427,10 @@ report = resp.json()
 print("Risk Tier:", report["risk_tier"], "Score:", report["risk_score"])
 print("Summary:", report["clinical_report"]["summary"])
 
+# Readings you did not send are named here ("bmi" in this example). A reading that cannot be used gets a 400
+# with "detail" and "fields". Limits: docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md, section 6.
+print("Not given:", report["clinical_report"].get("readings_not_given", []))
+
 # 2. Fetch pure HL7 FHIR R4 DiagnosticReport for KenyaEMR / OpenMRS ingestion
 job_id = report["job_id"]
 fhir_bundle = requests.get(

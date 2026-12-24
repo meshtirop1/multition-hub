@@ -47,6 +47,10 @@ client.submit_feedback(
 )
 ```
 
+## Readings that cannot be used
+
+A reading that is not a finite number, or that cannot be measured at all, is refused. `predict()` raises `MultitionApiError` with status `400`. Leave out a reading that was not measured, or send `None`: the report then names it in `report["clinical_report"]["readings_not_given"]` and its metric is `None`.
+
 ## Checking a License Offline
 
 Use the public key shown beside your license download in the Partner Portal. It cannot be used to create a license.
