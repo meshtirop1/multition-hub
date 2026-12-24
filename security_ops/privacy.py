@@ -60,8 +60,10 @@ def _jsonable(value):
 
 def serialize_instance(obj: Model) -> dict:
     data = {}
+    # A model can name more fields that the person must not learn about, for example that an item was a check.
+    withheld = WITHHELD_FIELDS | getattr(obj, 'WITHHELD_FROM_EXPORT', frozenset())
     for f in obj._meta.concrete_fields:
-        if f.name in WITHHELD_FIELDS:
+        if f.name in withheld:
             continue
         value = getattr(obj, f.attname)
         data[f.name] = _jsonable(value)
@@ -97,6 +99,7 @@ def _q_user_or_email(subject: Subject, user_field: str, email_field: str | None)
 
 def _sources():
     from accounts.models import AuditEvent, User
+    from annotation import privacy as annotation
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
     from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
@@ -138,6 +141,8 @@ def _sources():
         ),
         ('service_requests', 'Requests for services', lambda s: services.requests_of(s.email, s.user)),
         ('service_messages', 'Messages in client projects', lambda s: services.messages_of(s.user)),
+        ('annotation_places', 'Work as an annotator', lambda s: annotation.places_of(s.user)),
+        ('annotation_labels', 'Labels made in annotation projects', lambda s: annotation.labels_of(s.user)),
         ('publishing_notifications', 'Publishing notifications', lambda s: PublishingNotification.objects.filter(recipient=s.user) if s.user else PublishingNotification.objects.none()),
         ('internship_notifications', 'Internship notifications', lambda s: InternshipNotification.objects.filter(recipient=s.user) if s.user else InternshipNotification.objects.none()),
         ('workspace_notifications', 'Workspace notifications', lambda s: Notification.objects.filter(recipient=s.user) if s.user else Notification.objects.none()),
@@ -240,6 +245,7 @@ def _count(qs) -> int:
 def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan:
     from accounts.models import AuditEvent
     from accounts.role_services import end_all_grants
+    from annotation import privacy as annotation
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
     from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
@@ -311,6 +317,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         ),
         'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),
         'Messages in client projects': (_count(services.messages_of(user)), LEGAL_BASIS['contract']),
+        'Labels made in annotation projects': (_count(annotation.labels_of(user)), LEGAL_BASIS['contract']),
         'Security audit events': (AuditEvent.objects.filter(actor=user).count() if user else 0, LEGAL_BASIS['security']),
     }
     plan.delete = {k: v for k, v in plan.delete.items() if v}
@@ -334,6 +341,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         reminders.delete()
         services.delete_never_opened(service_requests)
         services.anonymize(services.requests_of(subject.email, user), tombstone)
+        annotation.clear_notes(user)
         for q in notif_qs:
             q.delete()
 

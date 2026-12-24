@@ -1,0 +1,87 @@
+# Data annotation
+
+People label the images or texts of a client, and the numbers show how good the labels are. The code is in `annotation/`. Quotes, contract, files, deliveries and invoices stay in `services/`, see [SERVICES.md](SERVICES.md).
+
+This describes the rules and the steps. The pages, the export and the demo data are not built yet.
+
+## The way of an item
+
+1. A coordinator or manager makes an annotation project for an active client project: boxes on an image, one class for an image, or one class for a text.
+2. We write a label guide with the names, colours and number keys of the labels. The client owner agrees to it. A version that was sent never changes, and each label keeps the version it was made with.
+3. Checked files of the client space become items of a batch. We store our own copy: an image is decoded and written again, so position, comments, previews and profiles are gone.
+4. A checker gives some items a known answer. They become the test, or hidden checks during the work.
+5. A coordinator or manager confirms the safeguard of the division with their full name, and opens the batch.
+6. An annotator passes the test and then gets one item after the other. The server chooses them.
+7. Two people label an item, or one, as agreed with the client. If they agree it is done. If not, or if somebody asked, a checker decides.
+8. When the last item is done the batch closes and its agreement is calculated.
+
+| Division | What somebody confirms by name |
+| --- | --- |
+| Health, and every other regulated division | The data was de-identified before it was uploaded |
+| Agriculture | The name and the location of the farm are hidden |
+| Transport | Faces and number plates are blurred |
+| Others | No person, address or client can be recognised |
+
+A batch does not open without this, and adding items takes the confirmation back. It also needs an agreed guide, five test items in the project and one hidden check for each 50 items.
+
+## Who may do what
+
+| Role | Granted for | May |
+| --- | --- | --- |
+| Division manager, coordinator | division | Set up projects, guides and batches, take items out, follow the progress. Only the manager chooses the team |
+| Annotator `annotator` | one annotation project | Take the test and label what the system assigns |
+| Checker `annotation-checker` | one annotation project | Decide items, set known answers, pause and resume annotators |
+| Clinician `annotation-clinician` | one annotation project | The same, and the only one who decides with health data |
+| Client owner | the client | Agree to a guide or ask for changes, see the progress |
+| Client reviewer | the client | See the guide and the progress |
+
+- Nobody labels in a project they know from the inside: managers, coordinators, project members, finance officers, checkers, people of the client and superusers. For roles in the project itself this also counts after the role has ended.
+- Being a superuser never lets somebody label or check.
+- Nobody decides about an item they had themselves, and no checker looks after their own work.
+- Interns label only in projects that are open to interns, only while their placement is running, and never where the client project holds personal data. A checker looks at each of their labels.
+- When the client project ends, all roles in it end. The rules also close it at that moment.
+
+## What stays secret
+
+An annotator never learns the client, the farm, the other answer, or which items are hidden checks.
+
+- `annotation.work` gives out a `Task` and the content, nothing else. Its id belongs to the label of this person, so two people cannot find out that they had the same item by comparing addresses.
+- Saving an answer to a hidden check does exactly what saving a first answer does. It is compared up to ten minutes later by a task that runs by the clock, and a pause comes from there.
+- The own score and the number of accepted items change once a night, and appear after ten finished ordinary items. Hidden checks count in both like any other item.
+- When the time for an item runs out, the answer is refused for all items alike.
+- Names, guides and texts are refused when they hold the name of the client, its contact person, the address or the reference. This finds whole names only, so somebody still has to look.
+- The audit log and the export of personal data leave out what would show a check.
+
+What we cannot prevent: people who sit together and compare pictures.
+
+## Never a third label
+
+An item has the places 1 and 2. A label on it takes one of them, and the database refuses a second label for the same place, a label without a place and a second label of the same person. So a third label is not possible, even with a mistake in the code. A row lock on the item makes sure that people who press "next" together do not get an error: one gets the place and the other gets another item. An item with a known answer has no places, so any number of people can label it.
+
+A claim lasts 60 minutes. The page can ask for more, up to four hours. After that the item goes back.
+
+## How the numbers are calculated
+
+**Same answer.** For a class: the same label. For boxes: every box of each answer has a partner in the other. Two boxes are partners when they have the same label and their intersection over union is at least 0.5. The boxes of the first answer choose in order of size, largest first, and each takes the free box it overlaps most. When two answers agree, the final box is the average of the two.
+
+**Agreement for classes** is Fleiss' kappa with two answers for each item. Cohen's kappa is made for two fixed people, and here the pair changes from item to item. `P` is the share of items with the same answer. `E` is what chance alone would give: the sum of the squared shares of each label in all answers. Kappa is `(P - E) / (1 - E)`. 1 is perfect, 0 is no better than chance. When only one label was ever used it cannot be calculated and stays empty.
+
+**Agreement for boxes** is F1 over all images together: two times the number of partners, divided by the number of boxes in both answers. It stays empty when nobody drew a box.
+
+Both use the items with two saved answers, as they were before any checker saw them. Items where somebody asked a checker, items labelled once, known answers and items taken out do not count. The share of the same answers is stored next to the score.
+
+**The score of one answer** is 1 or 0 for a class and F1 of the boxes for an image. The test is passed when the average reaches the pass mark. Another try always uses items the person has not seen.
+
+**A pause** follows when the average of the last ten hidden checks, and at least five, is below the pass mark.
+
+**The own score** is the average over all finished answers with something to compare to: hidden checks, items where two people agreed, and items a checker decided. **Accepted** are the finished answers at or above the pass mark. An answer that was the only one for its item counts as accepted. Asking a checker counts for neither.
+
+## Limits
+
+JPEG and PNG with 8 bits for each colour, up to 40 million pixels. Texts in UTF-8 up to 20 000 letters, one text in each file. An image has 2000 boxes at most. DICOM-SEG and video are not part of this.
+
+Boxes are whole pixels of the image the right way up. When the camera stored an image turned, `Item.source_orientation` says how, because the original of the client may still be turned.
+
+## Upkeep
+
+`annotation.tasks.upkeep` runs every ten minutes: it gives old claims back, compares hidden checks, deletes our copy of files that were removed from the client space, and repeats lost tasks. `annotation.tasks.refresh_shown_numbers` runs every night.
