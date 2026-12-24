@@ -1,49 +1,34 @@
 {% extends "website/page_base.html" %}
 {% load cms_tags %}
 
-{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Partnerships | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+{% block heading %}{{ cms_page.headline|default:"Work with us" }}{% endblock %}
 
-{% block content %}
-  <header class="page-hero">
-    <section class="container">
-      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1>{{ cms_page.headline|default:"Collaborating with clinical, academic and healthcare leaders" }}</h1>
-      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
-    </section>
-  </header>
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-columns">
+      <section class="mt-stack">
+        <h2 class="mt-heading">Who we want to work with</h2>
+        {% if cms_groups.pathways %}
+          <ul class="mt-terms">
+            {% for section in cms_groups.pathways %}
+              <li id="{{ section.anchor_id }}"><h3>{{ section.heading }}</h3><section class="mt-prose mt-web-text">{{ section.body|render_cms_body:SITE }}</section></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if cms_page.notice_body %}
+          <aside class="mt-notice mt-web-text">{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</aside>
+        {% endif %}
+      </section>
 
-  <section class="section">
-    <section class="container split-2">
-        <section>
-          {% if cms_groups.pathways %}
-            <ul class="channel-list">
-              {% for section in cms_groups.pathways %}
-                <li class="card" id="{{ section.anchor_id }}">
-                  <h3>{{ section.heading }}</h3>
-                  <section class="text-muted">{{ section.body|render_cms_body:SITE }}</section>
-                </li>
-              {% endfor %}
-            </ul>
-          {% endif %}
-          {% if cms_page.notice_body %}
-            <aside class="callout" style="margin-top: 1.25rem;">
-              {% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}
-            </aside>
-          {% endif %}
-        </section>
-
-        <section class="card form-card" id="form">
-          <h2 style="font-size: var(--step-3);">{{ cms_page.closing_heading|default:"Partnership inquiry" }}</h2>
-          {% if cms_page.closing_body %}<section class="text-muted text-small">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
-          <form method="post" novalidate>
-            {% csrf_token %}
-            {% include "partials/form_fields.html" with privacy_link=True %}
-            <button type="submit" class="btn btn-primary btn-block btn-lg">Send partnership inquiry</button>
-          </form>
-        </section>
+      <section class="mt-stack" id="form">
+        <h2 class="mt-heading">{{ cms_page.closing_heading|default:"Tell us about your idea" }}</h2>
+        {% if cms_page.closing_body %}<section class="mt-prose">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
+        <form method="post" action="#form" class="mt-web-form" novalidate>
+          {% csrf_token %}
+          {% include "partials/form_fields.html" %}
+          <button type="submit" class="mt-button">Send your message</button>
+        </form>
+      </section>
     </section>
   </section>
-
-  {% include "partials/cms_extra_sections.html" %}
 {% endblock %}

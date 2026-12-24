@@ -1,0 +1,48 @@
+{% extends "website/page_base.html" %}
+{% load cms_tags %}
+{# The legal pages: a long text from the admin with its list of contents. #}
+
+{% block opening_end %}
+  <ul class="mt-facts mt-web-contact">
+    <li>{% block contact_label %}Contact{% endblock %}: <a href="mailto:{{ SITE.PRIVACY_EMAIL }}">{{ SITE.PRIVACY_EMAIL }}</a></li>
+    {% if cms_page.document_version %}<li>Version {{ cms_page.document_version }}</li>{% endif %}
+    {% if cms_page.effective_date %}<li>Last updated: {{ cms_page.effective_date }}</li>{% endif %}
+  </ul>
+{% endblock %}
+
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-web-document{% if cms_ordered_sections|length > 2 %} mt-web-document--contents{% endif %}">
+      {% if cms_ordered_sections|length > 2 %}
+        <nav class="mt-web-contents" aria-label="On this page">
+          <details open>
+            <summary>On this page</summary>
+            <ol>{% for section in cms_ordered_sections %}<li><a href="#{{ section.anchor_id }}">{{ section.heading }}</a></li>{% endfor %}</ol>
+          </details>
+        </nav>
+      {% endif %}
+      <article class="mt-web-article mt-web-text">
+        {% if cms_page.notice_body %}
+          <aside class="mt-notice">{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</aside>
+        {% endif %}
+        {% for section in cms_ordered_sections %}
+          <section class="mt-prose" id="{{ section.anchor_id }}">
+            {% if section.eyebrow %}<p class="mt-web-kicker">{{ section.eyebrow }}</p>{% endif %}
+            <h2>{{ section.heading }}</h2>
+            {{ section.body|render_cms_body:SITE }}
+          </section>
+        {% empty %}
+          <p>We are still writing this page. <a class="mt-text-link" href="{% url 'website:contact' %}">Ask us a question</a></p>
+        {% endfor %}
+        <nav aria-label="Other legal pages">
+          <ul class="mt-list">
+            <li><a href="{% url 'website:legal_privacy' %}">Privacy policy</a></li>
+            <li><a href="{% url 'website:legal_terms' %}">Terms of use</a></li>
+            <li><a href="{% url 'website:legal_accessibility' %}">Accessibility statement</a></li>
+          </ul>
+        </nav>
+      </article>
+    </section>
+  </section>
+{% endblock %}
+{% block extra_sections %}{% endblock %}

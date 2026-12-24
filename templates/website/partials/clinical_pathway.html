@@ -1,45 +1,16 @@
 {% load cms_tags %}{# How a product reaches a clinic, and the eight gates. #}
-  <section class="section section-muted" id="home-rt">
-    <section class="container split" style="align-items: start;">
-      <section>
-        <h2>{% if cms_sections.research_pathway %}{{ cms_sections.research_pathway.heading }}{% else %}How a product reaches a clinic{% endif %}</h2>
-        {% if cms_sections.research_pathway and cms_sections.research_pathway.body %}
-          <section class="prose">{{ cms_sections.research_pathway.body|render_cms_body:SITE }}</section>
-        {% else %}
-          <p>We keep a strict line between early concepts, internal prototypes, independent external validation, controlled pilots and authorized clinical software.</p>
-        {% endif %}
-        <h3 style="margin-top: 2rem;">Who we work with</h3>
-        <menu class="tabs" role="tablist" aria-label="Who we work with">
-          <li><button type="button" class="tab is-active" data-pillar-tab="hospitals" role="tab" aria-selected="true">Hospitals</button></li>
-          <li><button type="button" class="tab" data-pillar-tab="universities" role="tab" aria-selected="false">Universities</button></li>
-          <li><button type="button" class="tab" data-pillar-tab="labs" role="tab" aria-selected="false">Labs and public health</button></li>
-        </menu>
-        <article data-pillar-panel>
-          <h4 data-pillar-title>Hospitals &amp; Clinics</h4>
-          <p data-pillar-desc>Structured ECG and imaging research, long-term diabetes tracking and clinician-assistive prototypes, designed with practising physicians under formal ethics review.</p>
-          <ul data-pillar-tags>
-            <li>Patient-level splits</li>
-            <li>Sensitivity, ROC-AUC and calibration</li>
-            <li>External physician review</li>
-          </ul>
-        </article>
+  <section class="mt-section mt-section--mist" id="pathway">
+    <section class="mt-wrap mt-columns">
+      <section class="mt-stack">
+        <h2 class="mt-heading">{{ cms_sections.research_pathway.heading|default:"From an idea to a clinic" }}</h2>
+        {% if cms_sections.research_pathway.body %}<section class="mt-prose">{{ cms_sections.research_pathway.body|render_cms_body:SITE }}</section>{% endif %}
+        <p><a class="mt-text-link" href="{% url 'website:partnerships' %}">Work with us on a study</a></p>
       </section>
-      <section>
-        <h3>{% if cms_sections.eight_gates %}{{ cms_sections.eight_gates.heading }}{% else %}The eight gates{% endif %}</h3>
-        {% if cms_sections.eight_gates and cms_sections.eight_gates.body %}
-          <section class="prose">{{ cms_sections.eight_gates.body|render_cms_body:SITE }}</section>
-        {% else %}
-          <ol class="steps">
-            <li>Documented clinical need and physician interviews</li>
-            <li>Data access rights, ethics approvals and quality audit</li>
-            <li>Baseline model and reproducible benchmark</li>
-            <li>Technical validation, subgroup bias and calibration analysis</li>
-            <li>Clinical expert review and independent external validation</li>
-            <li>Security, privacy, usability and regulatory assessment</li>
-            <li>Controlled institutional pilot with safety monitoring</li>
-            <li>Authorization, clinical release and post-deployment surveillance</li>
-          </ol>
-        {% endif %}
-      </section>
+      {% if cms_sections.eight_gates %}
+        <section class="mt-stack">
+          <h3 class="mt-row-title">{{ cms_sections.eight_gates.heading }}</h3>
+          <section class="mt-prose">{{ cms_sections.eight_gates.body|render_cms_body:SITE }}</section>
+        </section>
+      {% endif %}
     </section>
   </section>

@@ -1,12 +1,10 @@
 {% load cms_tags %}
 {% for section in cms_extra_sections %}
-  <section class="section {% cycle 'section-muted' '' %}" id="{{ section.anchor_id }}">
-    <section class="container">
-      <section class="prose">
-        {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
-        <h2>{{ section.heading }}</h2>
-        {{ section.body|render_cms_body:SITE }}
-      </section>
+  <section class="mt-section {% cycle 'mt-section--soft' '' %}" id="{{ section.anchor_id }}">
+    <section class="mt-wrap mt-stack">
+      {% if section.eyebrow %}<p class="mt-web-kicker">{{ section.eyebrow }}</p>{% endif %}
+      <h2 class="mt-heading">{{ section.heading }}</h2>
+      <section class="mt-prose mt-measure mt-web-text">{{ section.body|render_cms_body:SITE }}</section>
     </section>
   </section>
 {% endfor %}

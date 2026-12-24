@@ -1,26 +1,11 @@
-{% load cms_tags %}{# Interactive glucose figure. Needs website.css and website.js. #}
-  <section class="section" id="diabetes-focus">
-    <section class="container">
-      <section class="split" style="align-items: start; margin-bottom: 2rem;">
-        <h2>{% if cms_sections.diabetes %}{{ cms_sections.diabetes.heading }}{% else %}Diabetes and cardiometabolic health{% endif %}</h2>
-        <section class="prose">
+{% load cms_tags %}{# Interactive glucose figure. Needs figures.css and figures.js. #}
+  <section class="mt-section" id="diabetes-focus">
+    <section class="mt-wrap mt-stack mt-stack--loose">
+      <section class="mt-columns">
+        <h2 class="mt-heading">{% if cms_sections.diabetes %}{{ cms_sections.diabetes.heading }}{% else %}Diabetes and cardiometabolic health{% endif %}</h2>
+        <section class="mt-prose">
           {% if cms_sections.diabetes and cms_sections.diabetes.body %}
             {{ cms_sections.diabetes.body|render_cms_body:SITE }}
-          {% else %}
-        <p>
-          Diabetes mellitus is one of the fastest-growing chronic health conditions across Kenya, sub-Saharan Africa,
-          and globally. Through <a href="{% url 'website:product_detail' slug='multition-metabolicai' %}">Multition MetabolicAI</a>
-          and <a href="{% url 'website:product_detail' slug='multition-cardioai' %}">Multition CardioAI</a>,
-          we work with clinicians to study longitudinal glucose trajectories alongside cardiovascular signals.
-        </p>
-
-        <ul class="checklist">
-          <li><strong>Longitudinal glycemic &amp; HbA1c patterns:</strong> Studying post-meal spikes, overnight dips, and long-term HbA1c trajectories beyond single fasting snapshots.</li>
-          <li><strong>The diabetes-cardiovascular link:</strong> Chronic hyperglycemia shapes autonomic heart regulation and vascular health, making joint research essential.</li>
-          <li><strong>Regional relevance &amp; bias audits:</strong> Requiring local subgroup parity reporting and institutional ethics approval before any clinical pilot.</li>
-        </ul>
-
-
           {% endif %}
         </section>
       </section>

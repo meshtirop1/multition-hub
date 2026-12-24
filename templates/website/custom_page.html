@@ -1,34 +1,24 @@
 {% extends "website/page_base.html" %}
 {% load cms_tags %}
 
-{% block title %}{{ cms_page.meta_title|default:cms_page.headline }} | {{ SITE.COMPANY_NAME }}{% endblock %}
-{% block meta_description %}{{ cms_page.meta_description|default:SITE.TAGLINE }}{% endblock %}
-
-{% block content %}
-  <header class="page-hero">
-    <section class="container">
-      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1>{{ cms_page.headline }}</h1>
-      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
-    </section>
-  </header>
-  <section class="section">
-    <section class="container">
-      {% if cms_page.notice_body %}
-        <aside class="notice" style="margin-bottom: 2rem;"><span>{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</span></aside>
-      {% endif %}
-      <article class="prose">
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-web-document">
+      <article class="mt-web-article mt-web-text">
+        {% if cms_page.notice_body %}
+          <aside class="mt-notice">{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</aside>
+        {% endif %}
         {% for section in cms_ordered_sections %}
-          <section class="doc-section" {% if section.section_key %}id="{{ section.section_key }}"{% endif %}>
-            {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+          <section class="mt-prose"{% if section.section_key %} id="{{ section.section_key }}"{% endif %}>
+            {% if section.eyebrow %}<p class="mt-web-kicker">{{ section.eyebrow }}</p>{% endif %}
             <h2>{{ section.heading }}</h2>
             {{ section.body|render_cms_body:SITE }}
           </section>
         {% endfor %}
         {% if cms_page.closing_heading or cms_page.closing_body %}
-          <section class="doc-section">
+          <section class="mt-prose">
             {% if cms_page.closing_heading %}<h2>{{ cms_page.closing_heading }}</h2>{% endif %}
-            {% if cms_page.closing_body %}{{ cms_page.closing_body|render_cms_body:SITE }}{% endif %}
+            {{ cms_page.closing_body|render_cms_body:SITE }}
           </section>
         {% endif %}
       </article>

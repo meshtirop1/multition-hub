@@ -1,10 +1,21 @@
-{% extends "base_site.html" %}
-{% load static %}
-{# The website's older pages: the new frame around content that still uses the components of multition.css. #}
+{% extends frame_template|default:"base_site.html" %}
+{% load static cms_tags %}
+{# The company's own pages: the opening band, then the block "page", then sections an editor added. Titles and descriptions come from page_seo. #}
 
-{% block base_css %}
-  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
-  <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
+{% block page_css %}<link rel="stylesheet" href="{% static 'website/css/website.css' %}">{% endblock %}
+
+{% block body_attributes %} class="mt-page"{% if APP_ASSETS %} data-app="{{ APP_ASSETS.app }}"{% endif %}{% endblock %}
+{% block page_js %}<script src="{% static 'website/js/website.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      {% block above_title %}{% if cms_page.eyebrow %}<p class="mt-web-kicker">{{ cms_page.eyebrow }}</p>{% endif %}{% endblock %}
+      <h1 class="mt-title">{% block heading %}{{ cms_page.headline }}{% endblock %}</h1>
+      {% block lead %}{% if cms_page.lead_paragraph %}<section class="mt-prose mt-lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}{% endblock %}
+      {% block opening_end %}{% endblock %}
+    </section>
+  </section>
+  {% block page %}{% endblock %}
+  {% block extra_sections %}{% include "partials/cms_extra_sections.html" %}{% endblock %}
 {% endblock %}
-{% block body_attributes %} class="mt-page public-site" data-app="{{ APP_ASSETS.app }}"{% endblock %}
-{% block page_js %}<script src="{% static APP_ASSETS.js %}" defer></script>{% endblock %}
