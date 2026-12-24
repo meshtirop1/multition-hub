@@ -392,6 +392,21 @@ class PublicResearchLookTests(TestCase):
                     self.assertIn(error_id, described, f'{field_id} missing {error_id} in aria-describedby on {url}')
                     self.assertIn(error_id, parser.element_ids, f'Missing element #{error_id} on {url}')
 
+    def test_the_title_in_the_page_is_the_one_that_search_results_show_in_full(self):
+        name = 'Early Warning Scores Recalibrated for Hospitals at a High Altitude'
+        type(self.group_paper).objects.filter(pk=self.group_paper.pk).update(title=name)
+        type(self.fellowship_call).objects.filter(pk=self.fellowship_call.pk).update(title=name)
+        for address, title in (
+            (self.group_paper.get_absolute_url(), name),
+            (reverse('research_public:call_apply', kwargs={'slug': self.fellowship_call.slug}), f'{name} | Apply'),
+            (reverse('research_public:papers_list'), 'Papers | Multition'),
+            (reverse('research_public:calls_list'), 'Open calls for researchers | Multition'),
+        ):
+            with self.subTest(address):
+                page = self.client.get(address)
+                self.assertContains(page, f'<title>{title}</title>')
+                self.assertContains(page, f'<meta property="og:title" content="{title}">')
+
     def test_papers_list_preserves_filters_notices_citation_links_and_isolation(self):
         self.group_paper.notice_type = ManuscriptSubmission.NoticeType.CORRECTION
         self.group_paper.notice_text = 'Updated Table 2 units.'

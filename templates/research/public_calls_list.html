@@ -1,7 +1,6 @@
 {% extends "base_site.html" %}
 {% load cms_tags static %}
 
-{% block title %}{% if cms_page and cms_page.meta_title %}{{ cms_page.meta_title }}{% else %}Open Calls for Researchers | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
 {% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ page_seo.description|default:SITE.TAGLINE }}{% endif %}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 

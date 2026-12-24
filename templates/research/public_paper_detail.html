@@ -1,7 +1,6 @@
 {% extends frame_template|default:"base_site.html" %}
 {% load static %}
 
-{% block title %}{{ paper.title }} | Multition Research Institute{% endblock %}
 {% block meta_description %}{{ paper.abstract|truncatechars:160 }}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 

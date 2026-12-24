@@ -288,7 +288,7 @@ def public_call_apply_view(request, slug):
 
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page_title(call.title, 'Open Calls | Multition', 'Open call', always=True),
+        title=page_title(call.title, 'Apply | Multition', 'Apply', always=True),
         description=call.description[:220],
         breadcrumbs=[
             ('Research', reverse('website:research')),
