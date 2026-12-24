@@ -12,6 +12,7 @@ key is an error, and model analyses need one to fingerprint what was submitted.
 
 from __future__ import annotations
 
+from django.core.mail.utils import DNS_NAME
 from django.test import Client
 from django.test.runner import DiscoverRunner
 
@@ -55,6 +56,8 @@ class PortalAwareRunner(DiscoverRunner):
 
         if not settings.MULTITION_DATA_ENCRYPTION_KEY:
             settings.MULTITION_DATA_ENCRYPTION_KEY = 'test-only-data-encryption-key'
+        # Emails sent in tests would otherwise ask the network for this computer's name, which can hang.
+        DNS_NAME._fqdn = 'localhost'
         Client._set_login_cookies = set_login_cookies_for_every_portal
         Client.session = property(portal_aware_session)
 

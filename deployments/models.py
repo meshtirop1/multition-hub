@@ -38,6 +38,7 @@ from deployments.licensing import (
     sign_license_payload,
     verify_license_payload,
 )
+from deployments.webhooks import validate_webhook_url
 from security_ops.crypto import decrypt_text, encrypt_text
 
 MAX_INPUT_RETENTION_DAYS = 365
@@ -249,7 +250,11 @@ class ClientDeployment(models.Model):
     one_time_purchase_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
 
     # Integration & security configuration
-    webhook_url = models.URLField(blank=True, help_text='HTTPS endpoint receiving signed async inference reports.')
+    webhook_url = models.URLField(
+        blank=True,
+        validators=[validate_webhook_url],
+        help_text='Public https:// address (port 443 or 8443) that receives signed async inference reports.',
+    )
     webhook_secret = models.CharField(max_length=96, blank=True, default=generate_webhook_secret)
     allowed_ip_cidrs = models.CharField(
         max_length=255,
@@ -303,6 +308,17 @@ class ClientDeployment(models.Model):
     @property
     def keeps_inputs(self) -> bool:
         return bool(self.input_retention_until and self.input_retention_until > timezone.localdate())
+
+    @property
+    def webhook_url_problem(self) -> str:
+        """Why deliveries to the saved address are refused, or an empty string. Older records may hold http addresses."""
+        if not self.webhook_url:
+            return ''
+        try:
+            validate_webhook_url(self.webhook_url)
+        except ValidationError as exc:
+            return exc.messages[0]
+        return ''
 
     def current_month_usage(self) -> int:
         month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)

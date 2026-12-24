@@ -204,6 +204,8 @@
         <section style="margin-top: 0.75rem;">
           <label class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>
           {{ form.webhook_url }}
+          <section class="text-xs text-muted">{{ form.webhook_url.help_text }}</section>
+          {{ form.webhook_url.errors }}
         </section>
         <section style="margin-top: 0.75rem;">
           <label class="text-xs" style="font-weight: 700;" for="{{ form.input_retention_until.id_for_label }}">{{ form.input_retention_until.label }}</label>

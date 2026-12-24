@@ -16,6 +16,7 @@ import threading
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 
@@ -481,7 +482,12 @@ class ReproducibleMlPipelineAndGovernanceTests(TestCase):
             name='MetabolicAI CGM',
             modality=ModelPackage.Modality.GLYCEMIC_METABOLIC,
         )
-        call_command('register_ml_pipeline', '--model', 'metabolicai_glycemic_baseline', '--patients', '420')
+        # Written to a temporary folder, so running the tests does not change the tracked model files.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            'research.management.commands.register_ml_pipeline.run_single_pipeline',
+            side_effect=lambda key, **kwargs: run_single_pipeline(key, artifacts_root=tmp, **kwargs),
+        ):
+            call_command('register_ml_pipeline', '--model', 'metabolicai_glycemic_baseline', '--patients', '420')
 
         mv = ModelVersion.objects.get(model_id='metabolicai-glycemic-baseline')
         self.assertTrue(mv.leakage_check_passed)

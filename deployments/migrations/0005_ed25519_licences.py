@@ -5,7 +5,7 @@ class Migration(migrations.Migration):
     """Ed25519 signatures are 128 hex characters. Existing licenses are re-signed by manage.py reissue_licenses."""
 
     dependencies = [
-        ('deployments', '0003_alter_invoicelineitem_category'),
+        ('deployments', '0004_modelpackage_is_for_sale'),
     ]
 
     operations = [

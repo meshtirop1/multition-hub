@@ -272,8 +272,8 @@ class SigningKeyMissingTests(LicensingTestCase):
         )
         self.detail_url = reverse('deployments:client_detail', kwargs={'pk': self.deployment.pk})
         self.form = {
-            'action': 'issue_license', 'package': self.package.pk, 'license_type': 'buy_perpetual',
-            'hardware_binding': '', 'max_seats_or_devices': 1, 'offline_grace_days': 30, 'valid_days': '',
+            'action': 'issue_license', 'package': self.package.pk, 'license_type': 'pilot_trial',
+            'hardware_binding': '', 'max_seats_or_devices': 1, 'offline_grace_days': 30, 'valid_days': 30,
         }
 
     def test_staff_cannot_issue_without_a_key_and_are_told_why(self):

@@ -414,7 +414,9 @@ We do not store the data you submit. For each analysis we keep the result (risk 
    - Outbound webhooks are signed with HMAC-SHA256 using a separate secret for each client, and verified with `hmac.compare_digest`.
 5. **Tenant Isolation**:
    - Every inference job, FHIR bundle, clinician feedback call, hardware heartbeat, and Partner Portal view is strictly filtered by `deployment=api_key.deployment` or the partner's authorized `PartnerOrganization`.
-6. **Clinical Oversight Boundary**:
+6. **Safe Outbound Webhooks**:
+   - Webhook addresses must start with `https://`, use port 443 or 8443, and resolve only to public internet addresses. Private networks are refused and redirects are not followed, so register the final address. Refused and failed deliveries are written to the audit log as `deployment.webhook.refused` and `deployment.webhook.failed`.
+7. **Clinical Oversight Boundary**:
    - Every report carries an uncertainty interval, image/signal quality flags, and an explicit safety notice. While the threshold rules answer, the interval is a fixed band, not calibrated, and the notice says the report is a demonstration that must not be used for diagnosis, triage or treatment.
 
 ---

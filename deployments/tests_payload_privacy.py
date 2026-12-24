@@ -89,7 +89,7 @@ class PayloadPrivacyTestCase(TestCase):
             self.packages[modality] = package
             self.deployment.licensed_packages.add(package)
         _key, self.raw_key = DeploymentApiKey.issue_key(
-            deployment=self.deployment, name='Privacy', rate_limit_per_minute=1000
+            deployment=self.deployment, name='Privacy', environment='test', rate_limit_per_minute=1000
         )
         self.api = APIClient()
         self.api.credentials(HTTP_X_MULTITION_KEY=self.raw_key)

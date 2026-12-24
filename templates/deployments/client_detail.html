@@ -57,6 +57,7 @@
     <section class="card">
       <section class="text-xs text-muted">Webhook &amp; Contract</section>
       <section class="text-xs" style="margin-top: 0.35rem;">Webhook: <span class="font-mono">{{ deployment.webhook_url|default:"Not configured" }}</span></section>
+      {% if deployment.webhook_url_problem %}<section class="text-xs" style="margin-top: 0.25rem; color: var(--danger);">Reports are not being delivered. {{ deployment.webhook_url_problem }}</section>{% endif %}
       <section class="text-xs text-muted" style="margin-top: 0.25rem;">Contact: {{ deployment.contact_name|default:"-" }} ({{ deployment.contact_email|default:"-" }})</section>
       <section class="text-xs text-muted" style="margin-top: 0.25rem;">Contract: {{ deployment.contract_start|default:"-" }} to {{ deployment.contract_end|default:"Perpetual" }}</section>
       <section class="text-xs text-muted" style="margin-top: 0.25rem;">Submitted data: {% if deployment.keeps_inputs %}kept encrypted until {{ deployment.input_retention_until|date:"Y-m-d" }}, then deleted{% else %}not stored{% endif %}</section>

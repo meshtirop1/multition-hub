@@ -112,7 +112,7 @@ class NotForSaleTestCase(TestCase):
         job = InferenceJob.objects.create(
             deployment=deployment, package=package, modality=package.modality, billable_units=units
         )
-        execute_inference_job(job)
+        execute_inference_job(job, {'heart_rate_bpm': 72})
         return job
 
 

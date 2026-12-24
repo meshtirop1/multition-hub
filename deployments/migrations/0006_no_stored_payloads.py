@@ -71,7 +71,7 @@ def fingerprint_and_delete_inputs(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('deployments', '0003_alter_invoicelineitem_category'),
+        ('deployments', '0005_ed25519_licences'),
     ]
 
     operations = [
