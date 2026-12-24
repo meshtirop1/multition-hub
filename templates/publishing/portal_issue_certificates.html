@@ -1,0 +1,59 @@
+{% extends "publishing/base_portal.html" %}
+{% load static %}
+{% block title %}Certificates for reviewers | Multition Publishing{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}">{% endblock %}
+{% block app_js %}<script src="{% static 'js/certificates.js' %}" defer></script>{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <p class="app-kicker">Certificates</p>
+    <h1>Thank your reviewers</h1>
+    <p class="app-lead">One certificate for one journal and one year that is over. It says "at least" so many reviews and never names a paper.</p>
+  </header>
+  <section class="app-page cert-page">
+    <section class="app-panel">
+      <form method="get" class="app-form cert-fields">
+        <p>{{ choice.journal.label_tag }}{{ choice.journal }}{{ choice.journal.errors }}</p>
+        <p>{{ choice.year.label_tag }}{{ choice.year }}{{ choice.year.errors }}</p>
+        <p><button type="submit" class="app-btn app-btn-outline">Show</button></p>
+      </form>
+    </section>
+
+    <section class="app-panel">
+      <h2>Reviewers without a certificate ({{ found }})</h2>
+      {% if problem %}<p class="cert-warning">{{ problem }}</p>{% endif %}
+      {% if found > most %}<p class="cert-warning">The list shows the first {{ most }}, the most for one time. The others follow once these are issued.</p>{% endif %}
+      {% if people %}
+        <form method="post" class="app-form">
+          {% csrf_token %}
+          <input type="hidden" name="journal" value="{{ choice.cleaned_data.journal.slug }}">
+          <input type="hidden" name="year" value="{{ choice.cleaned_data.year }}">
+          {% include "certificates/_choose.html" %}
+          <p><button type="submit" name="step" value="preview" class="app-btn">See the preview</button></p>
+        </form>
+      {% elif not problem %}
+        <p>Nobody waits for a certificate.</p>
+      {% endif %}
+      {% if left_out %}
+        <details>
+          <summary>Left out ({{ left_out|length }})</summary>
+          {% include "certificates/_people.html" with people=left_out %}
+        </details>
+      {% endif %}
+    </section>
+
+    {% if page_obj.object_list %}
+      <section class="app-panel">
+        <h2>Issued ({{ page_obj.paginator.count }})</h2>
+        <ul class="cert-list">
+          {% for certificate in page_obj %}
+            <li class="cert-row">
+              <span class="cert-who"><a class="cert-link" href="{% url 'publishing:certificate_manage' certificate.pk %}">{{ certificate.reviewer_name|default:"Erased account" }}</a></span>
+              <span class="cert-state cert-state--{% if certificate.status == 'valid' %}good{% else %}bad{% endif %}">{{ certificate.get_status_display }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+        {% include "publishing/_pagination.html" %}
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
+from multition.certificates.batches import CertificateBatchBase, CertificateBatchItemBase
 from workspace.models import Department
 
 
@@ -1948,3 +1949,30 @@ class CertificateVerificationLog(models.Model):
 
     def __str__(self):
         return f'Verify {self.queried_number} -> {self.result_status}'
+
+
+class CertificateBatch(CertificateBatchBase):
+    """Certificates issued to many interns in one go."""
+
+    certificate_type = models.CharField(max_length=24, choices=IssuedCertificate.CertificateType.choices)
+    template = models.ForeignKey(CertificateTemplate, on_delete=models.PROTECT, related_name='+')
+    replace_valid = models.BooleanField(
+        default=False, help_text='Also issue to people who have a valid certificate. The old one is then superseded.'
+    )
+
+    class Meta(CertificateBatchBase.Meta):
+        verbose_name_plural = 'certificate batches'
+
+    def __str__(self):
+        return f'{self.get_certificate_type_display()}, {self.created_at:%Y-%m-%d %H:%M}'
+
+
+class CertificateBatchItem(CertificateBatchItemBase):
+    batch = models.ForeignKey(CertificateBatch, on_delete=models.CASCADE, related_name='items')
+    enrollment = models.ForeignKey(InternshipEnrollment, on_delete=models.PROTECT, related_name='certificate_batch_items')
+    certificate = models.OneToOneField(
+        IssuedCertificate, on_delete=models.SET_NULL, null=True, blank=True, related_name='batch_item'
+    )
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['batch', 'enrollment'], name='ims_cert_batch_once')]

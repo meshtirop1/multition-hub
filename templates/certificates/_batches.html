@@ -1,0 +1,6 @@
+{# The last lists that were started. Needs batches and batch_address, the name of the page of one list. #}
+<ul class="cert-list">
+  {% for batch in batches %}
+    <li><a class="cert-link" href="{% url batch_address batch.pk %}">{{ batch }}, started by {{ batch.created_by.full_name|default:batch.created_by.email }}</a></li>
+  {% endfor %}
+</ul>

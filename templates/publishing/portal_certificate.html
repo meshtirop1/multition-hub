@@ -1,0 +1,42 @@
+{% extends "publishing/base_portal.html" %}
+{% load static %}
+{% block title %}Reviewer certificate | Multition Publishing{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}">{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <p class="app-kicker">Reviewer certificate</p>
+    <h1>{{ certificate.reviewer_name|default:"Erased account" }}</h1>
+  </header>
+  <section class="app-page cert-page">
+    <section class="app-panel">
+      <dl class="cert-facts">
+        <dt>State</dt><dd>{{ certificate.get_status_display }}</dd>
+        <dt>Journal</dt><dd>{{ certificate.journal_title }}</dd>
+        <dt>Year</dt><dd>{{ certificate.year }}</dd>
+        <dt>Printed number</dt><dd>At least {{ reviews }}</dd>
+        <dt>Issued</dt><dd>{{ certificate.issued_at|date:"j F Y" }}, {{ certificate.issued_by.full_name|default:certificate.issued_by.email }}</dd>
+        {% if certificate.revoked_at %}
+          <dt>Revoked</dt><dd>{{ certificate.revoked_at|date:"j F Y" }}, {{ certificate.revoked_by.full_name|default:"account closed" }}</dd>
+          <dt>Reason</dt><dd>{{ certificate.revocation_reason }}</dd>
+        {% endif %}
+        <dt>Number</dt><dd>{{ certificate.certificate_number }}</dd>
+      </dl>
+      <menu class="app-actions">
+        {% if certificate.can_be_printed %}<li><a class="app-btn" href="{% url 'publishing:certificate_pdf' certificate.pk %}">Download PDF</a></li>{% endif %}
+        <li><a class="app-btn app-btn-outline" href="{{ certificate.get_check_url }}">Open the check page</a></li>
+        <li><a class="app-btn app-btn-outline" href="{{ back_url }}">All certificates</a></li>
+      </menu>
+    </section>
+    {% if certificate.status == 'valid' %}
+      <section class="app-panel">
+        <h2>Revoke</h2>
+        <p>This cannot be undone. You can issue a new certificate afterwards.</p>
+        <form method="post" class="app-form">
+          {% csrf_token %}
+          <p>{{ form.reason.label_tag }}{{ form.reason }}<small>{{ form.reason.help_text }}</small>{{ form.reason.errors }}</p>
+          <p><button type="submit" class="app-btn app-btn-danger">Revoke this certificate</button></p>
+        </form>
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

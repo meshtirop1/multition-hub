@@ -34,6 +34,8 @@ from internships.permissions import (
     is_ims_supervisor_or_mentor,
 )
 from internships.services.workflows import verify_and_record_application_fee_webhook
+from multition.certificates.checks import check_page, refuse_too_many
+from multition.certificates.numbers import clean_number
 from multition.query_values import id_or_none
 from payments.fees import attach_position_fees, open_position_fees, position_fee
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
@@ -283,9 +285,9 @@ def opportunity_detail_view(request, slug: str):
 
 
 def verify_certificate_lookup_view(request):
-    cert_num = (request.GET.get('certificate_number') or '').strip().upper()
+    cert_num = clean_number(request.GET.get('certificate_number'))
     if cert_num:
-        return redirect('internships:verify_certificate_detail', certificate_number=cert_num)
+        return redirect(check_page(cert_num, 'internships:verify_certificate_detail'))
     return render(
         request,
         'internships/public_verify_certificate.html',
@@ -301,11 +303,10 @@ def verify_certificate_lookup_view(request):
 
 
 def verify_certificate_detail_view(request, certificate_number: str):
-    allowed, retry_after = check_rate_limit(request, scope='ims_cert_verify', limit=60, window_seconds=300)
-    if not allowed:
-        return rate_limit_exceeded_response('Too many certificate verification requests. Please wait shortly.', retry_after)
+    if refused := refuse_too_many(request):
+        return refused
 
-    queried = certificate_number.strip().upper()
+    queried = clean_number(certificate_number)
     cert = (
         IssuedCertificate.objects.select_related('enrollment', 'template')
         .filter(certificate_number__iexact=queried)

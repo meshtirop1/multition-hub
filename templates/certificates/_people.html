@@ -1,0 +1,8 @@
+{# A list of people to read. Needs people (name, detail, warning). #}
+<ul class="cert-list">
+  {% for person in people %}
+    <li class="cert-person">
+      <span><strong>{{ person.name }}</strong><span class="cert-detail">{{ person.detail }}</span>{% if person.warning %}<span class="cert-detail cert-warning">{{ person.warning }}</span>{% endif %}</span>
+    </li>
+  {% endfor %}
+</ul>

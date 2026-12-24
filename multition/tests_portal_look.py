@@ -84,6 +84,7 @@ class SignedInPageTests(TestCase):
         'payments:fee_rules', 'services:requests', 'services:offerings', 'ai_cloud:releases', 'ai_cloud:release_new', 'accounts:security', 'accounts:invite_user',
         'partner_portal:dashboard', 'partner_portal:integrations',
         'publishing:author_dashboard', 'publishing:submit_manuscript', 'publishing:editorial_desk', 'publishing:admin_dashboard',
+        'publishing:issue_certificates', 'publishing:my_certificates', 'internships:bulk_certificates',
         'internships:applicant_dashboard', 'internships:admin_dashboard', 'internships:recruitment_dashboard',
     )
 

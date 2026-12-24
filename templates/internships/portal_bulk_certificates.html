@@ -1,0 +1,52 @@
+{% extends "internships/base_portal.html" %}
+{% load static %}
+{% block title %}Issue many certificates | Multition Internships{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}">{% endblock %}
+{% block app_js %}<script src="{% static 'js/certificates.js' %}" defer></script>{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <p class="app-kicker">Certificates</p>
+    <h1>Issue many certificates</h1>
+    <p class="app-lead">Choose interns whose completion is approved. You see a preview before anything is issued.</p>
+  </header>
+  <section class="app-page cert-page">
+    <section class="app-panel">
+      <h2>Find interns</h2>
+      <form method="get" class="app-form cert-fields">
+        {% for field in filter %}
+          <p{% if field.name == 'without_certificate' %} class="cert-tick"{% endif %}>
+            {% if field.name == 'without_certificate' %}<label>{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}
+            {{ field.errors }}
+          </p>
+        {% endfor %}
+        <p><button type="submit" name="find" value="1" class="app-btn app-btn-outline">Show</button></p>
+      </form>
+    </section>
+
+    <section class="app-panel">
+      <h2>{{ found }} intern{{ found|pluralize }} found</h2>
+      {% if found > most %}<p class="cert-warning">The list shows the first {{ most }}. That is also the most for one time. Choose a programme or dates to see others.</p>{% endif %}
+      {% if people %}
+        <form method="post" class="app-form">
+          {% csrf_token %}
+          <section class="cert-fields">
+            <p>{{ choice.certificate_type.label_tag }}{{ choice.certificate_type }}{{ choice.certificate_type.errors }}</p>
+            <p>{{ choice.template.label_tag }}{{ choice.template }}{{ choice.template.errors }}</p>
+            <p class="cert-tick"><label>{{ choice.replace_valid }} {{ choice.replace_valid.label }}</label><small>{{ choice.replace_valid.help_text }}</small></p>
+          </section>
+          {% include "certificates/_choose.html" %}
+          <p><button type="submit" name="step" value="preview" class="app-btn">See the preview</button></p>
+        </form>
+      {% else %}
+        <p>Nobody fits. Change the choices above.</p>
+      {% endif %}
+    </section>
+
+    {% if batches %}
+      <section class="app-panel">
+        <h2>Last lists</h2>
+        {% include "certificates/_batches.html" with batch_address='internships:certificate_batch' %}
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

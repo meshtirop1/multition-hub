@@ -71,12 +71,14 @@ PAPER = {
     'resume_draft', 'manuscript_detail', 'author_proof_pdf', 'download_verification_report',
     'download_manuscript_version', 'reviewer_evaluate', 'editorial_manage', 'production_manage', 'production_preview_pdf',
 }
+# Certificates of reviewers and lists of them. Who gets in is tested in tests_certificates.py.
+CERTIFICATE = {'certificate_pdf', 'certificate_manage', 'certificate_batch', 'certificate_batch_zip'}
 # Pages for a role, with no paper in the address. They show only what the person may see.
-FOR_A_ROLE = {'editorial_desk', 'production_studio', 'admin_dashboard'}
+FOR_A_ROLE = {'editorial_desk', 'production_studio', 'admin_dashboard', 'issue_certificates'}
 # Pages about the signed-in person, their own papers and their own reviews.
 OWN = {
     'resend_verification', 'author_dashboard', 'author_profile', 'profile_photo_update', 'own_photo', 'account_delete',
-    'submit_manuscript', 'reviewer_dashboard', 'orcid_start', 'orcid_callback', 'orcid_disconnect',
+    'submit_manuscript', 'reviewer_dashboard', 'my_certificates', 'orcid_start', 'orcid_callback', 'orcid_disconnect',
 }
 # What visitors may see is another rule: Model.objects.public(), and secrets in the address or signature.
 PUBLIC = {
@@ -85,6 +87,7 @@ PUBLIC = {
     'public_author_photo', 'article_detail', 'article_download_pdf', 'article_download_version_pdf',
     'article_cite_bibtex', 'article_cite_ris', 'coauthor_confirm', 'fee_webhook', 'author_guidelines',
     'editorial_policies', 'publication_ethics', 'register', 'login', 'logout',
+    'verify_certificate', 'verify_certificate_detail',
 }
 API_PUBLIC = {
     f'api-publishing-{name}-{kind}' for name in ('journals', 'templates', 'publications') for kind in ('list', 'detail')
@@ -199,14 +202,14 @@ class AddressTests(JournalsSetUp):
 
     def test_every_address_is_listed_here(self):
         found = set(names(urls.urlpatterns))
-        listed = PAPER | FOR_A_ROLE | OWN | PUBLIC
+        listed = PAPER | CERTIFICATE | FOR_A_ROLE | OWN | PUBLIC
         self.assertEqual(found - listed, set(), 'Say in this file what protects the new address, and test it.')
         self.assertEqual(listed - found, set(), 'This address no longer exists.')
         self.assertEqual(set(names(api_urls.urlpatterns)), API_PUBLIC | API_PROTECTED)
         for pattern in urls.urlpatterns:
-            record_names = set(pattern.pattern.converters) - {'slug', 'volume', 'issue', 'template_id', 'history_id', 'token'}
+            record_names = set(pattern.pattern.converters) - {'slug', 'volume', 'issue', 'template_id', 'history_id', 'token', 'certificate_number'}
             if record_names:
-                self.assertIn(pattern.name, PAPER, f'{pattern.name} takes {record_names}')
+                self.assertIn(pattern.name, PAPER | CERTIFICATE, f'{pattern.name} takes {record_names}')
 
     def test_no_outsider_opens_a_paper_through_any_address(self):
         self.paper.publication = make_publication(self.paper)

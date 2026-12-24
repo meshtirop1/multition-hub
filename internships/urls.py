@@ -4,7 +4,7 @@ from django.urls import path
 
 from accounts import verification_views
 
-from internships import portal_views, profiles, public_views
+from internships import certificate_views, portal_views, profiles, public_views
 
 app_name = 'internships'
 
@@ -71,6 +71,14 @@ urlpatterns = [
     # Coordinator & Administrator / Director Portal + Exports
     path('portal/admin/', portal_views.admin_coordinator_dashboard_view, name='admin_dashboard'),
     path('portal/admin/export/<str:dataset>/<str:fmt>/', portal_views.admin_export_view, name='admin_export'),
+    # Certificates for many interns at once
+    path('portal/admin/certificates/', certificate_views.bulk_certificates_view, name='bulk_certificates'),
+    path('portal/admin/certificates/<uuid:batch_id>/', certificate_views.certificate_batch_view, name='certificate_batch'),
+    path(
+        'portal/admin/certificates/<uuid:batch_id>/certificates.zip',
+        certificate_views.certificate_batch_zip_view,
+        name='certificate_batch_zip',
+    ),
     # Authorized Private Document Downloads (Section 22)
     path('portal/files/application-doc/<uuid:doc_id>/', portal_views.download_application_document_view, name='download_application_doc'),
     path('portal/files/offer/<str:offer_number>.pdf', portal_views.download_offer_pdf_view, name='download_offer_pdf'),

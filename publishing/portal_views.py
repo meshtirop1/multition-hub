@@ -37,6 +37,7 @@ from payments import paystack as paystack_core
 from payments.fees import attach_journal_fees, journal_fees
 from publishing.access_rules import (
     HANDLE_PAPER,
+    ISSUE_CERTIFICATES,
     MANAGE_FEES,
     OPEN_PAPER,
     PRODUCE_PAPER,
@@ -186,6 +187,7 @@ def _portal_nav_context(user) -> dict:
         'is_pub_reviewer': is_publishing_reviewer(user),
         'is_pub_publisher': can_anywhere(user, PRODUCE_PAPER),
         'is_pub_admin': can_anywhere(user, VIEW_REPORTS),
+        'issues_certificates': can_anywhere(user, ISSUE_CERTIFICATES),
         'my_places': my_places(user),
         'unread_pub_notifications': PublishingNotification.objects.filter(recipient=user, is_read=False).count(),
     }

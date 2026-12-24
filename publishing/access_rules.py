@@ -37,6 +37,7 @@ VIEW_REPORTS = 'publishing.view_reports'
 REVIEW_PAPERS = 'publishing.review_papers'
 GRANT_EDITORS = 'publishing.grant_editors'
 GRANT_ROLES = 'publishing.grant_roles'
+ISSUE_CERTIFICATES = 'publishing.issue_certificates'
 
 EDITOR = 'publishing-editor'
 EDITOR_IN_CHIEF = 'publishing-editor-in-chief'
@@ -183,6 +184,31 @@ def _own_papers(person, action: str) -> Q | None:
     return open_to_author(person) | reviewed_by(person) if action == OPEN_PAPER else None
 
 
+def years_with_own_papers(person):
+    """
+    The journals and years in which a paper of this person was decided, as rows of journal and year.
+
+    In those years nobody shows them who reviewed for the journal, because one of these people reviewed their paper.
+    """
+    from publishing.models import EditorialDecisionRecord, Manuscript
+
+    return EditorialDecisionRecord.objects.final().filter(
+        manuscript__in=Manuscript.objects.filter(written_by(person)).order_by().values('pk')
+    ).order_by().values_list('manuscript__journal', 'created_at__year').distinct()
+
+
+def _years_closed_for(person, action: str) -> Q:
+    rule = NOTHING
+    for journal, year in years_with_own_papers(person):
+        rule |= Q(journal=journal, year=year)
+    return rule
+
+
+def _certificates_closed_for(person, action: str) -> Q:
+    """Nobody issues or revokes their own certificate."""
+    return Q(reviewer=person) | _years_closed_for(person, action)
+
+
 def register() -> None:
     from publishing import models
 
@@ -207,6 +233,9 @@ def register() -> None:
     for model in (models.VerificationReport, models.AIDetectionReport, models.SimilarityReport):
         register_subject(model, path='manuscript_version', same_as=models.ManuscriptVersion)
     register_subject(models.PublicationVersionHistory, path='publication', same_as=models.PublicationRecord)
+    register_subject(models.ReviewerCertificate, place='journal', path='journal', limits=_certificates_closed_for)
+    register_subject(models.ReviewerCertificateBatch, place='journal', path='journal', limits=_years_closed_for)
+    register_subject(models.ReviewerCertificateCheck, path='certificate', same_as=models.ReviewerCertificate)
 
     register_actions('publishing', {
         OPEN_PAPER: 'Read a paper with its files, reports and reviews.',
@@ -220,6 +249,7 @@ def register() -> None:
         REVIEW_PAPERS: 'Belong to the reviewers of a journal. Opens no paper: an invitation does that.',
         GRANT_EDITORS: 'Appoint handling editors and reviewers of a journal, and change its settings.',
         GRANT_ROLES: 'Appoint editors-in-chief, production editors and administrators of a journal.',
+        ISSUE_CERTIFICATES: 'Thank the reviewers of a journal with a certificate, and revoke one.',
     })
     everywhere = ('journal', 'division', GROUP)
     register_role(
@@ -235,10 +265,10 @@ def register() -> None:
         name='Editor-in-chief',
         description=(
             'Everything a handling editor does, plus appeals and, with a written reason, accepting a paper with fewer '
-            'reviews. Appoints the editors and reviewers of the journal.'
+            'reviews. Appoints the editors and reviewers of the journal, and issues certificates to reviewers.'
         ),
         places=everywhere,
-        actions=(OPEN_PAPER, HANDLE_PAPER, RESOLVE_APPEAL, ACCEPT_WITHOUT_REVIEWS, GRANT_EDITORS),
+        actions=(OPEN_PAPER, HANDLE_PAPER, RESOLVE_APPEAL, ACCEPT_WITHOUT_REVIEWS, GRANT_EDITORS, ISSUE_CERTIFICATES),
         grant_action=GRANT_ROLES,
     )
     register_role(
@@ -260,9 +290,9 @@ def register() -> None:
     register_role(
         ADMINISTRATOR,
         name='Publishing administrator',
-        description='Sees totals, manages invoices and grants roles. Opens no papers.',
+        description='Sees totals, manages invoices, grants roles and issues certificates to reviewers. Opens no papers.',
         places=everywhere,
-        actions=(VIEW_REPORTS, VIEW_FEES, MANAGE_FEES, GRANT_EDITORS, GRANT_ROLES),
+        actions=(VIEW_REPORTS, VIEW_FEES, MANAGE_FEES, GRANT_EDITORS, GRANT_ROLES, ISSUE_CERTIFICATES),
         grant_action=GRANT_ROLES,
     )
     extend_role(DIVISION_MANAGER, (VIEW_REPORTS, GRANT_EDITORS, GRANT_ROLES))

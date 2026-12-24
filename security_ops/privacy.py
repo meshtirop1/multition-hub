@@ -135,11 +135,29 @@ def _journal_papers(subject: Subject):
     )
 
 
+def _of(model, field_name: str, subject: Subject):
+    """Records that belong to the account of the person."""
+    return model.objects.filter(**{field_name: subject.user}) if subject.user else model.objects.none()
+
+
 def _sources():
     from accounts.models import AuditEvent, User
     from annotation import privacy as annotation
-    from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
-    from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification
+    from internships.models import (
+        ApplicationDocument,
+        CertificateBatchItem,
+        InternshipApplication,
+        InternshipNotification,
+        InternshipProfile,
+        IssuedCertificate,
+    )
+    from publishing.models import (
+        AuthorProfile,
+        PublishingFeeInvoice,
+        PublishingNotification,
+        ReviewerCertificate,
+        ReviewerCertificateBatchItem,
+    )
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
     from services import privacy as services
@@ -176,6 +194,16 @@ def _sources():
             lambda s: ApplicationDocument.objects.filter(
                 application__in=InternshipApplication.objects.filter(_q_user_or_email(s, 'applicant', 'email'))
             ),
+        ),
+        ('internship_certificates', 'Internship certificates', lambda s: _of(IssuedCertificate, 'enrollment__intern', s)),
+        (
+            'internship_certificate_lists', 'Places on lists for internship certificates',
+            lambda s: _of(CertificateBatchItem, 'enrollment__intern', s),
+        ),
+        ('reviewer_certificates', 'Certificates as a reviewer', lambda s: _of(ReviewerCertificate, 'reviewer', s)),
+        (
+            'reviewer_certificate_lists', 'Places on lists for reviewer certificates',
+            lambda s: _of(ReviewerCertificateBatchItem, 'reviewer', s),
         ),
         ('service_requests', 'Requests for services', lambda s: services.requests_of(s.email, s.user)),
         ('service_messages', 'Messages in client projects', lambda s: services.messages_of(s.user)),
@@ -287,8 +315,14 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     from accounts.models import AuditEvent
     from accounts.role_services import end_all_grants
     from annotation import privacy as annotation
-    from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
-    from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification
+    from internships.models import (
+        ApplicationDocument,
+        InternshipApplication,
+        InternshipNotification,
+        InternshipProfile,
+        IssuedCertificate,
+    )
+    from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification, ReviewerCertificate
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
     from services import privacy as services
@@ -320,6 +354,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     docs = ApplicationDocument.objects.filter(application__in=apps_other)
     reminders = ReminderLog.objects.filter(recipient_email__iexact=subject.email)
     service_requests = services.requests_of(subject.email, user)
+    reviewer_certificates = _of(ReviewerCertificate, 'reviewer', subject).exclude(reviewer_name='')
     notif_qs = []
     if user is not None:
         notif_qs = [
@@ -343,6 +378,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
             (AuthorProfile.objects.filter(user=user).count() + InternshipProfile.objects.filter(user=user).count()) if user else 0
         ),
         'Internship applications (not accepted)': _count(apps_other),
+        'Certificates as a reviewer (the name goes, the number stays valid)': _count(reviewer_certificates),
         'Requests for services of a client organization': _count(service_requests.filter(organization__isnull=False)),
     }
     research_subs = ManuscriptSubmission.objects.filter(_q_user_or_email(subject, 'corresponding_author', 'corresponding_email'))
@@ -357,6 +393,9 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
             LEGAL_BASIS['scholarly'],
         ),
         'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),
+        'Internship certificates': (
+            _count(_of(IssuedCertificate, 'enrollment__intern', subject)), LEGAL_BASIS['employment'],
+        ),
         'Messages in client projects': (_count(services.messages_of(user)), LEGAL_BASIS['contract']),
         'Labels made in annotation projects': (_count(annotation.labels_of(user)), LEGAL_BASIS['contract']),
         'Confirmations of clinicians': (_count(annotation.clinicians_of(user)), LEGAL_BASIS['contract']),
@@ -384,6 +423,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         services.delete_never_opened(service_requests)
         services.anonymize(services.requests_of(subject.email, user), tombstone)
         annotation.clear_notes(user)
+        reviewer_certificates.update(reviewer_name='')
         for q in notif_qs:
             q.delete()
 
@@ -417,6 +457,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
                 orcid='',
                 biography='',
                 reviewer_expertise='',
+                named_on_certificates=False,
                 public_profile_enabled=False,
                 public_slug=None,
             )

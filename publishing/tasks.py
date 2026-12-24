@@ -178,6 +178,16 @@ def dispatch_verification_pipeline(version: ManuscriptVersion) -> dict:
     return execute_verification_pipeline(version)
 
 
+@shared_task(name='publishing.tasks.issue_reviewer_certificate', queue='default')
+def issue_reviewer_certificate(item_id: str) -> str:
+    """The certificate of one reviewer of a batch. Safe to run twice."""
+    from multition.certificates.batches import work_on
+    from publishing.models import ReviewerCertificateBatchItem
+    from publishing.services.reviewer_certificates import issue_line
+
+    return work_on(ReviewerCertificateBatchItem, item_id, issue_line)
+
+
 @shared_task(name='publishing.tasks.check_crossref_deposits_task')
 def check_crossref_deposits_task() -> dict:
     """Record Crossref's verdict on DOI deposits that are still awaiting confirmation."""

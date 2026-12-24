@@ -3,6 +3,16 @@
 from celery import shared_task
 
 
+@shared_task(name='internships.tasks.issue_batch_certificate', queue='default')
+def issue_batch_certificate(item_id: str) -> str:
+    """The certificate of one intern of a batch. Safe to run twice."""
+    from internships.models import CertificateBatchItem
+    from internships.services.certificate_batches import issue_line
+    from multition.certificates.batches import work_on
+
+    return work_on(CertificateBatchItem, item_id, issue_line)
+
+
 @shared_task(name='internships.tasks.tell_applicants_position_cancelled', queue='default')
 def tell_applicants_position_cancelled(application_numbers: list[str], reason: str) -> int:
     """One message per applicant. Safe to run twice."""

@@ -1,0 +1,275 @@
+"""Certificates for many interns at once."""
+
+import io
+import shutil
+import tempfile
+import uuid
+import zipfile
+from datetime import date
+from unittest import mock
+
+from django.core.exceptions import ValidationError
+from django.db import connection
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import AuditEvent
+from internships.models import (
+    CertificateBatch,
+    CertificateBatchItem,
+    CertificateTemplate,
+    InternshipEnrollment,
+    InternshipProfile,
+    IssuedCertificate,
+)
+from internships.services import certificate_batches as service
+from internships.services.workflows import issue_official_certificate, revoke_certificate
+from internships.tasks import issue_batch_certificate
+from multition.certificates import batches
+from multition.testing import make_internship_setup, make_user
+from security_ops.privacy import collect_personal_data, plan_or_execute_erasure
+
+Line = CertificateBatchItem.Status
+LIST = reverse('internships:bulk_certificates')
+
+
+class CertificatesSetUp(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        media = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, media, ignore_errors=True)
+        cls.enterClassContext(override_settings(MEDIA_ROOT=media, SITE_BASE_URL='https://example.test'))
+        super().setUpClass()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.department, cls.program, _ = make_internship_setup()
+        cls.template = CertificateTemplate.objects.create(name='Main', is_default=True)
+        cls.boss = make_user(full_name='Boss')
+        InternshipProfile.objects.create(user=cls.boss, is_coordinator=True)
+        cls.jane, cls.omar = cls.make_intern('Jane Doe'), cls.make_intern('Omar Ali')
+
+    @classmethod
+    def make_intern(cls, name, *, status=InternshipEnrollment.Status.ALUMNI, approved=True, **extra):
+        return InternshipEnrollment.objects.create(
+            intern=make_user(full_name=name), title='Data intern', department=extra.pop('department', cls.department),
+            program=extra.pop('program', cls.program), status=status, start_date=date(2026, 1, 5),
+            actual_end_date=extra.pop('actual_end_date', date(2026, 6, 5)),
+            completion_approved_at=timezone.now() if approved else None, **extra,
+        )
+
+    def start(self, *people, replace_valid=False, batch_id=None, run=True):
+        with self.captureOnCommitCallbacks(execute=run):
+            return service.start_batch(
+                batch_id or uuid.uuid4(), [str(person.pk) for person in people], certificate_type='completion',
+                template=self.template, replace_valid=replace_valid, by=self.boss,
+            )
+
+    def lines(self, batch):
+        return {item.enrollment_id: item for item in batch.items.select_related('certificate')}
+
+
+class WorkTests(CertificatesSetUp):
+    def test_everybody_who_may_gets_one_and_the_others_hear_why(self):
+        had = issue_official_certificate(enrollment=self.omar, issued_by=self.boss)
+        working = self.make_intern('Still Working', status=InternshipEnrollment.Status.ACTIVE, approved=False)
+        nameless = self.make_intern('')
+        batch = self.start(self.jane, self.omar, working, nameless)
+        lines = self.lines(batch)
+        self.assertEqual(lines[self.jane.pk].status, Line.ISSUED)
+        certificate = lines[self.jane.pk].certificate
+        self.assertEqual((certificate.recipient_full_name, certificate.issued_by), ('Jane Doe', self.boss))
+        self.assertTrue(certificate.pdf_file.read().startswith(b'%PDF'))
+        self.assertEqual({lines[person.pk].status for person in (self.omar, working, nameless)}, {Line.LEFT_OUT})
+        self.assertIn('valid certificate already', lines[self.omar.pk].message)
+        self.assertIn('not approved', lines[working.pk].message)
+        self.assertIn('no name', lines[nameless.pk].message)
+        had.refresh_from_db()
+        self.assertEqual(had.status, IssuedCertificate.Status.VALID)
+
+    def test_a_valid_certificate_is_replaced_only_on_purpose(self):
+        old = issue_official_certificate(enrollment=self.jane, issued_by=self.boss)
+        batch = self.start(self.jane, replace_valid=True)
+        old.refresh_from_db()
+        self.assertEqual(old.status, IssuedCertificate.Status.SUPERSEDED)
+        self.assertEqual(self.lines(batch)[self.jane.pk].certificate.version_number, 2)
+        with self.assertRaises(ValidationError):
+            issue_official_certificate(enrollment=self.jane, issued_by=self.boss, replace_valid=False)
+
+    def test_a_certificate_issued_after_the_preview_is_not_doubled(self):
+        batch = self.start(self.jane, run=False)
+        issue_official_certificate(enrollment=self.jane, issued_by=self.boss)
+        line = batch.items.get()
+        self.assertEqual(issue_batch_certificate(str(line.pk)), Line.LEFT_OUT)
+        self.assertEqual(IssuedCertificate.objects.count(), 1)
+
+    def test_a_task_that_runs_twice_and_a_second_click_issue_once(self):
+        batch = self.start(self.jane, replace_valid=True)
+        again = self.start(self.jane, replace_valid=True, batch_id=batch.pk)
+        self.assertEqual(again, batch)
+        self.assertEqual(issue_batch_certificate(str(batch.items.get().pk)), Line.ISSUED)
+        self.assertEqual(IssuedCertificate.objects.count(), 1)
+
+    def test_one_failure_stops_nobody_else_and_can_be_tried_again(self):
+        real = service.issue_official_certificate
+
+        def broken(**how):
+            if how['enrollment'].pk == self.jane.pk:
+                raise RuntimeError('disk full at /srv/secret')
+            return real(**how)
+
+        with mock.patch.object(service, 'issue_official_certificate', broken), self.assertLogs(batches.logger):
+            batch = self.start(self.jane, self.omar)
+        lines = self.lines(batch)
+        self.assertEqual((lines[self.jane.pk].status, lines[self.omar.pk].status), (Line.FAILED, Line.ISSUED))
+        self.assertNotIn('secret', lines[self.jane.pk].message)
+        with self.captureOnCommitCallbacks(execute=True):
+            service.try_again(batch)
+        self.assertEqual({line.status for line in self.lines(batch).values()}, {Line.ISSUED})
+        self.assertEqual(IssuedCertificate.objects.count(), 2)
+
+    def test_nothing_is_left_behind_when_the_line_cannot_be_saved(self):
+        batch = self.start(self.jane, run=False)
+        with (
+            mock.patch.object(CertificateBatchItem, 'save', side_effect=RuntimeError), self.assertLogs(batches.logger),
+        ):
+            issue_batch_certificate(str(batch.items.get().pk))
+        self.assertFalse(IssuedCertificate.objects.exists())
+
+    def test_who_lost_the_right_meanwhile_issues_nothing(self):
+        batch = self.start(self.jane, run=False)
+        InternshipProfile.objects.filter(user=self.boss).update(is_coordinator=False)
+        self.assertEqual(issue_batch_certificate(str(batch.items.get().pk)), Line.LEFT_OUT)
+        self.assertFalse(IssuedCertificate.objects.exists())
+
+    def test_the_size_has_a_limit(self):
+        with self.assertRaises(ValidationError):
+            self.start()
+        with mock.patch.object(batches, 'MAX_IN_ONE_BATCH', 1), self.assertRaises(ValidationError):
+            self.start(self.jane, self.omar)
+        with self.assertRaises(ValidationError):
+            service.chosen_interns([str(uuid.uuid4())])
+        self.assertFalse(CertificateBatch.objects.exists())
+
+
+class PageTests(CertificatesSetUp):
+    def post(self, step, *people, **extra):
+        return self.client.post(LIST, {
+            'step': step, 'chosen': [str(person.pk) for person in people], 'certificate_type': 'completion',
+            'template': str(self.template.pk), **extra,
+        })
+
+    def test_from_the_list_to_the_download(self):
+        issue_official_certificate(enrollment=self.omar, issued_by=self.boss)
+        self.client.force_login(self.boss)
+        page = self.client.get(LIST)
+        self.assertContains(page, 'Jane Doe')
+        self.assertNotContains(page, 'Omar Ali')
+
+        preview = self.post('preview', self.jane, self.omar)
+        self.assertContains(preview, 'Gets a certificate (1)')
+        self.assertContains(preview, 'Has a valid certificate already.')
+        self.assertFalse(CertificateBatch.objects.exists())
+
+        batch_id = dict(preview.context['hidden'])['batch_id']
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                answer = self.post('confirm', self.jane, self.omar, batch_id=batch_id)
+        batch = CertificateBatch.objects.get()
+        self.assertRedirects(answer, reverse('internships:certificate_batch', args=[batch.pk]))
+        page = self.client.get(answer['Location'])
+        self.assertContains(page, '1 issued, 1 left out, 0 failed, 0 waiting.')
+        self.assertNotContains(page, 'http-equiv="refresh"')
+        self.assertEqual(IssuedCertificate.objects.count(), 2)
+
+        answer = self.client.get(reverse('internships:certificate_batch_zip', args=[batch.pk]))
+        archive = zipfile.ZipFile(io.BytesIO(b''.join(answer.streaming_content)))
+        number = batch.items.get(status=Line.ISSUED).certificate.certificate_number
+        self.assertEqual(archive.namelist(), [f'jane-doe_{number}.pdf'])
+        self.assertTrue(archive.read(archive.namelist()[0]).startswith(b'%PDF'))
+        self.assertTrue(AuditEvent.objects.filter(action='internships.certificate_batch.downloaded').exists())
+
+    def test_the_zip_leaves_out_what_was_revoked_and_says_what_is_missing(self):
+        batch = self.start(self.jane, self.omar)
+        lines = self.lines(batch)
+        revoke_certificate(certificate=lines[self.jane.pk].certificate, actor=self.boss, reason='Wrong name')
+        gone = lines[self.omar.pk].certificate
+        gone.pdf_file.storage.delete(gone.pdf_file.name)
+        self.client.force_login(self.boss)
+        answer = self.client.get(reverse('internships:certificate_batch_zip', args=[batch.pk]))
+        archive = zipfile.ZipFile(io.BytesIO(b''.join(answer.streaming_content)))
+        self.assertEqual(archive.namelist(), ['MISSING.txt'])
+        self.assertIn(gone.certificate_number, archive.read('MISSING.txt').decode())
+
+    def test_filters(self):
+        department, program, _ = make_internship_setup()
+        later = self.make_intern('Later Person', department=department, program=program, actual_end_date=date(2026, 9, 1))
+        self.client.force_login(self.boss)
+        for query in (
+            {'program': program.pk}, {'department': department.pk}, {'completed_from': '2026-08-01'},
+            {'division': program.division_id, 'completed_from': '2026-08-01', 'completed_to': '2026-09-01'},
+        ):
+            with self.subTest(query):
+                self.assertEqual([p['pk'] for p in self.client.get(LIST, query).context['people']], [later.pk])
+        for text in ('abc', '9' * 40, '\x00'):
+            page = self.client.get(LIST, {name: text for name in ('program', 'department', 'division', 'completed_from')})
+            self.assertEqual(page.status_code, 200)
+
+    def test_a_damaged_form_starts_nothing(self):
+        self.client.force_login(self.boss)
+        self.assertEqual(self.post('confirm', self.jane, batch_id='abc').status_code, 404)
+        self.assertEqual(self.post('preview').status_code, 200)
+        self.assertContains(self.client.post(LIST, {'step': 'preview', 'chosen': 'abc', 'certificate_type': 'completion', 'template': self.template.pk}), 'class="app-notice')
+        self.assertFalse(CertificateBatch.objects.exists())
+
+    def test_only_people_who_may_issue_get_in(self):
+        batch = self.start(self.jane)
+        supervisor = make_user()
+        InternshipProfile.objects.create(user=supervisor, is_supervisor=True, is_recruitment_officer=True)
+        addresses = (LIST, *(reverse(f'internships:{name}', args=[batch.pk]) for name in ('certificate_batch', 'certificate_batch_zip')))
+        for user in (None, self.jane.intern, self.omar.intern, supervisor):
+            self.client.logout()
+            if user:
+                self.client.force_login(user)
+            for address in addresses:
+                for ask in (self.client.get, self.client.post):
+                    with self.subTest(user=user, address=address, how=ask.__name__):
+                        self.assertEqual(ask(address).status_code, 403 if user else 302)
+
+    def test_the_pages_ask_the_database_the_same_for_one_and_for_many(self):
+        self.client.force_login(self.boss)
+        batch = self.start(self.jane)
+        address = reverse('internships:certificate_batch', args=[batch.pk])
+        self.client.get(address)
+
+        def queries(ask):
+            with CaptureQueriesContext(connection) as counted:
+                ask()
+            return len(counted)
+
+        def preview():
+            self.post('preview', *InternshipEnrollment.objects.all())
+
+        before = [queries(lambda: self.client.get(LIST, {'find': 1})), queries(preview), queries(lambda: self.client.get(address))]
+        more = [self.make_intern(f'Person {number}') for number in range(6)]
+        CertificateBatchItem.objects.bulk_create(CertificateBatchItem(batch=batch, enrollment=person) for person in more)
+        after = [queries(lambda: self.client.get(LIST, {'find': 1})), queries(preview), queries(lambda: self.client.get(address))]
+        self.assertEqual(before, after)
+
+    def test_a_certificate_is_found_by_name_or_number(self):
+        batch = self.start(self.jane, self.omar)
+        jane = self.lines(batch)[self.jane.pk].certificate
+        self.client.force_login(self.boss)
+        for text in ('jane', jane.certificate_number[-6:]):
+            found = self.client.get(reverse('internships:admin_dashboard'), {'certificate': text}).context['certificates']
+            self.assertEqual(list(found), [jane])
+
+    def test_export_and_erasure_know_the_certificates(self):
+        self.start(self.jane)
+        sections = collect_personal_data(self.jane.intern.email)['sections']
+        self.assertEqual(len(sections['internship_certificates']['records']), 1)
+        self.assertEqual(len(sections['internship_certificate_lists']['records']), 1)
+        plan = plan_or_execute_erasure(self.jane.intern.email)
+        self.assertEqual(plan.retain['Internship certificates'][0], 1)

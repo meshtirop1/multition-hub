@@ -4,7 +4,7 @@ from django.utils.html import format_html
 
 from accounts.access import allowed, can
 from accounts.scoped_admin import ScopedRecordAdmin
-from publishing.access_rules import GRANT_EDITORS, GRANT_ROLES, HANDLE_PAPER, MANAGE_FEES, OPEN_PAPER, PRODUCE_PAPER, RESOLVE_APPEAL, VIEW_FEES
+from publishing.access_rules import GRANT_EDITORS, GRANT_ROLES, HANDLE_PAPER, ISSUE_CERTIFICATES, MANAGE_FEES, OPEN_PAPER, PRODUCE_PAPER, RESOLVE_APPEAL, VIEW_FEES
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -25,6 +25,9 @@ from publishing.models import (
     PublishingFeeInvoice,
     PublishingNotification,
     ResearchIntegrityCheck,
+    ReviewerCertificate,
+    ReviewerCertificateBatch,
+    ReviewerCertificateCheck,
     SimilarityReport,
     SupplementaryFile,
     TemplateFormattingRule,
@@ -241,6 +244,40 @@ class ResearchIntegrityCheckAdmin(ScopedRecordAdmin):
     list_display = ('manuscript', 'completed_checks_count', 'updated_by', 'updated_at')
     list_select_related = ('manuscript', 'updated_by')
     raw_id_fields = ('manuscript', 'updated_by')
+
+
+class CertificateRecordAdmin(ScopedRecordAdmin):
+    """To look things up. Certificates are issued and revoked in the portal, where the rules are."""
+
+    view_action = change_action = ISSUE_CERTIFICATES
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReviewerCertificate)
+class ReviewerCertificateAdmin(CertificateRecordAdmin):
+    list_display = ('certificate_number', 'reviewer_name', 'journal_title', 'year', 'status', 'issued_at')
+    list_filter = ('status', 'year')
+    search_fields = ('certificate_number', 'reviewer_name')
+
+
+@admin.register(ReviewerCertificateBatch)
+class ReviewerCertificateBatchAdmin(CertificateRecordAdmin):
+    list_display = ('journal', 'year', 'created_by', 'created_at')
+    list_select_related = ('journal', 'created_by')
+
+
+@admin.register(ReviewerCertificateCheck)
+class ReviewerCertificateCheckAdmin(CertificateRecordAdmin):
+    list_display = ('queried_number', 'result_status', 'checked_at')
+    list_filter = ('result_status',)
 
 
 @admin.register(PeerReview)
