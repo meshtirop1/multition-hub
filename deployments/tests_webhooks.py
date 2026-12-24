@@ -298,7 +298,7 @@ class WebhookDeliveryTests(SimpleTestCase):
         with patch.object(webhooks, 'TOTAL_TIMEOUT_SECONDS', 1), patch_dns(PUBLIC_IP), self.serve(b'HTTP/1.1 2', hang=True):
             with self.assertRaisesMessage(WebhookDeliveryFailed, 'TimeoutError'):
                 post_webhook(URL, b'{}', {})
-        with patch_dns(PUBLIC_IP), self.serve(b'HTTP/1.1 100 Continue\r\n\r\n' * 4000):
+        with patch_dns(PUBLIC_IP), self.serve(b'HTTP/1.1 200 OK\r\n' + (b'X-Pad: ' + b'a' * 40000 + b'\r\n') * 2):
             with self.assertRaisesMessage(WebhookDeliveryFailed, 'oversized'):
                 post_webhook(URL, b'{}', {})
 
