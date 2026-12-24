@@ -156,7 +156,7 @@ flowchart LR
     - The status form moves a paper only between submitted, screening, under review and revision requested. A decision, a payment or a notice sets every other status.
     - A reviewer sees only the assigned papers, without authors in a double-blind review and without the reviews of others.
     - A paper that waits for its submission fee is not on the desk, and no editorial page shows payments.
-  - `python manage.py check_research_move` counts the research papers for their planned move into the journals. It prints only numbers.
+  - `python manage.py check_research_move` counts the research papers for their planned move into the journals. It prints only numbers. The move itself, and the way back, are in [MOVING_RESEARCH_PAPERS.md](MOVING_RESEARCH_PAPERS.md).
 
 ### M13. Publication & Public Approved Papers Library
 - **Public Routes**:

@@ -29,7 +29,10 @@ class PublicUpdatesFeed(Feed):
             ManuscriptSubmission.objects.filter(
                 status=ManuscriptSubmission.Status.PUBLISHED,
                 published_at__isnull=False,
-            ).order_by('-published_at')[:12]
+            )
+            .exclude(moved_to__manuscript__status='retracted')
+            .select_related('moved_to__manuscript__publication_record')
+            .order_by('-published_at')[:12]
         )
         combined = []
         for art in articles:

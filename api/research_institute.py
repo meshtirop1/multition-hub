@@ -4,7 +4,8 @@ REST API Serializers, ViewSets & Paystack Webhook for the Research Institute Pla
 
 from __future__ import annotations
 
-
+from django.http import HttpResponsePermanentRedirect
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -322,6 +323,10 @@ class PublicApprovedPaperSerializer(serializers.ModelSerializer):
     def get_passed_validations_count(self, obj) -> int:
         return obj.passed_validations_count
 
+    def to_representation(self, instance):
+        instance.show_what_the_journal_says()
+        return super().to_representation(instance)
+
 
 class InternalSubmissionSerializer(serializers.ModelSerializer):
     doi = serializers.CharField(source='public_doi', read_only=True)
@@ -482,11 +487,22 @@ class PublicApprovedPaperViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = ManuscriptSubmission.objects.filter(
         status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
         published_at__isnull=False,
-    )
+    ).select_related('moved_to__manuscript__publication_record')
     serializer_class = PublicApprovedPaperSerializer
     lookup_field = 'slug'
     filterset_fields = ['field', 'notice_type']
     search_fields = ['title', 'abstract', 'authors_text', 'keywords', 'doi']
+
+    def retrieve(self, request, *args, **kwargs):
+        paper = self.get_object()
+        if not paper.article:
+            return Response(self.get_serializer(paper).data)
+        # The paper moved to a journal. Kept for an hour only, so that a move can still be undone.
+        response = HttpResponsePermanentRedirect(
+            reverse('api-publishing-publications-detail', kwargs={'pk': paper.article.pk})
+        )
+        response['Cache-Control'] = 'public, max-age=3600'
+        return response
 
 
 class InternalSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
