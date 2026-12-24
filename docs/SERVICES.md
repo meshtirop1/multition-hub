@@ -41,7 +41,7 @@ Each record moves only along these lines. `services/states.py` holds the chart, 
 | --- | --- |
 | Request | new, scoping, quoted, agreed. A quote that ends brings it back to scoping. Until it is agreed it can be declined by us or withdrawn by the client |
 | Quote | draft, review, sent, accepted. Review can go back to draft. A sent quote can be declined, expired, replaced or withdrawn |
-| Project | active, then completed or cancelled |
+| Project | active, then completed or cancelled. Both end the roles of the team; the client can still read deliveries and invoices |
 | Milestone | planned, delivered, accepted. A delivered one can go to changes and is then delivered again. Cancelled with the project |
 | Invoice | issued, then paid, waived or void. A paid one can be refunded |
 
