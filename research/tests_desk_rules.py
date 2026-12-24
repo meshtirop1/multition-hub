@@ -301,7 +301,8 @@ class PublishingTests(DeskCase):
         self.decide(self.manager)
         response = self.desk(self.manager, 'publish_paper')
         self.assertEqual(self.paper.status, Status.APPROVED)
-        self.assertNotContains(response, '151')
+        # Not the bare digits: the random id of an account can contain them.
+        self.assertNotRegex(response.content.decode(), r'(?<![\w-])151(?![\w-])')
 
     def test_a_notice_only_on_a_public_paper_and_only_a_known_one(self):
         self.desk(self.manager, 'post_notice', notice_type='retraction', notice_text='Never published.')
