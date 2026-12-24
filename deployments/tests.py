@@ -23,6 +23,7 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.seed_deployments import seed_deployments_demo
+from deployments.tests_not_for_sale import make_sellable
 from research.models import PartnerOrganization, PartnerStudyAccess, ResearchStudy
 
 
@@ -222,14 +223,16 @@ class ClinicalModelDistributionTests(TestCase):
         self.assertIn(async_resp.status_code, {201, 202})
         self.assertEqual(async_resp.json()['status'], 'completed')
 
-        # Monthly quota enforcement -> 402
+        # Monthly quota enforcement -> 402. Test keys use no quota, so this needs a live key.
+        make_sellable(self, ModelPackage.objects.get(code='PKG-METABOLIC-CGM-01'), self.admin_user)
+        _key, live_key = DeploymentApiKey.issue_key(deployment=self.app_client, name='Live')
         self.app_client.monthly_call_quota = self.app_client.current_month_usage()
         self.app_client.save(update_fields=['monthly_call_quota'])
         quota_resp = self.api.post(
             '/api/v1/deployments/inference/',
             {'package_code': 'PKG-METABOLIC-CGM-01', 'payload': {'fasting_glucose_mmol': 5.5}},
             format='json',
-            HTTP_X_MULTITION_KEY=self.app_raw_key,
+            HTTP_X_MULTITION_KEY=live_key,
         )
         self.assertEqual(quota_resp.status_code, 402)
 

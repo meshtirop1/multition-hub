@@ -362,7 +362,7 @@ def inference_sandbox_view(request):
                 package=selected_package,
                 external_study_ref=external_ref,
                 modality=selected_package.modality,
-                billable_units=1,
+                billable_units=0,
             )
             full_report = execute_inference_job(job, parsed_payload)
             if full_report:

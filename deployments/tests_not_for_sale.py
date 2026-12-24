@@ -14,7 +14,9 @@ from unittest import mock
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -473,6 +475,60 @@ class InvoiceTests(NotForSaleTestCase):
                     self.assertEqual(response.status_code, 302 if allowed else 403)
                     invoice.refresh_from_db()
                     self.assertEqual(invoice.status, status if allowed else 'issued')
+
+    def test_test_keys_and_sandbox_runs_use_no_quota_and_are_not_billed(self):
+        sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
+        metered = self.make_client('CLI-METER', 'rent_pay_per_call', monthly_call_quota=1)
+        metered.licensed_packages.set([sold])
+        keys = {env: DeploymentApiKey.issue_key(deployment=metered, name=env, environment=env)[1] for env in ('test', 'live')}
+
+        def call(env):
+            return APIClient().post(
+                INFERENCE_URL, {'package_code': sold.code, 'payload': {'crp_mg_l': 3}}, format='json',
+                HTTP_X_MULTITION_KEY=keys[env],
+            ).status_code
+
+        self.client.force_login(self.admin_user)
+        self.client.post(
+            reverse('deployments:sandbox'),
+            {'package_id': sold.pk, 'client_id': metered.pk, 'payload_json': '{"crp_mg_l": 3}'},
+        )
+        self.assertEqual([call('test'), call('test')], [201, 201])
+        self.assertEqual(InferenceJob.objects.filter(deployment=metered, status='completed').count(), 3)
+        self.assertEqual(metered.current_month_usage(), 0)
+
+        self.assertEqual([call('live'), call('live')], [201, 402])
+        self.assertEqual(call('test'), 201)  # a used up quota does not stop testing
+        self.assertEqual(metered.current_month_usage(), 1)
+        invoice = generate_deployment_invoice(metered)
+        self.assertEqual(invoice.metered_cloud_calls, 1)
+        self.assertEqual(invoice.line_items.get().quantity, 1)
+
+    def test_an_invoice_for_test_calls_alone_has_no_usage_line(self):
+        sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
+        metered = self.make_client('CLI-METER', 'rent_pay_per_call')
+        metered.licensed_packages.set([sold])
+        self.add_job(metered, sold, units=0)
+        invoice = generate_deployment_invoice(metered)
+        self.assertEqual(invoice.total_usd, Decimal('0.00'))
+        self.assertFalse(invoice.line_items.filter(category='api_usage').exists())
+
+    def test_pay_per_call_usage_is_summed_by_the_database(self):
+        sold = make_sellable(self, self.make_package('PKG-SOLD'), self.admin_user)
+        also_sold = make_sellable(
+            self, self.make_package('PKG-SOLD-2', price_per_1k_calls_usd=Decimal('50.00')), self.admin_user
+        )
+        metered = self.make_client('CLI-METER', 'rent_pay_per_call')
+        metered.licensed_packages.set([sold, also_sold])
+        for package, units in ((sold, 700), (also_sold, 2000), (sold, 300)):
+            self.add_job(metered, package, units=units)
+        with CaptureQueriesContext(connection) as queries:
+            invoice = generate_deployment_invoice(metered)
+        self.assertEqual(
+            list(invoice.line_items.order_by('quantity').values_list('quantity', 'amount_usd')),
+            [(1000, Decimal('20.00')), (2000, Decimal('100.00'))],
+        )
+        self.assertFalse([q for q in queries if 'clinical_report' in q['sql']])
 
     def test_billing_page_explains_the_refusal(self):
         self.client.force_login(self.admin_user)

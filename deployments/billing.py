@@ -121,7 +121,7 @@ def generate_deployment_invoice(
         created_at__gte=start_dt,
         created_at__lte=end_dt,
         status=InferenceJob.Status.COMPLETED,
-    ).select_related('package')
+    )
     if enforce:
         period_jobs = period_jobs.filter(package__in=packages)
 
@@ -190,18 +190,19 @@ def generate_deployment_invoice(
                 'amount_usd': _quantize_money(deployment.monthly_contract_value_usd),
             })
 
-        pkg_usage: dict[str, tuple[object, int]] = {}
-        for job in period_jobs:
-            code = job.package.code
-            prev_pkg, prev_count = pkg_usage.get(code, (job.package, 0))
-            pkg_usage[code] = (prev_pkg, prev_count + int(job.billable_units or 1))
-
-        for code, (pkg, count) in pkg_usage.items():
-            unit_call_price = (pkg.price_per_1k_calls_usd / Decimal('1000')).quantize(Decimal('0.0001'))
-            amt = _quantize_money(max(Decimal('0.01'), (Decimal(count) / Decimal('1000')) * pkg.price_per_1k_calls_usd))
+        usage = (
+            period_jobs.values('package__code', 'package__price_per_1k_calls_usd')
+            .annotate(units=Sum('billable_units'))
+            .filter(units__gt=0)
+            .order_by('package__code')
+            .values_list('package__code', 'package__price_per_1k_calls_usd', 'units')
+        )
+        for code, price_per_1k, count in usage:
+            unit_call_price = (price_per_1k / Decimal('1000')).quantize(Decimal('0.0001'))
+            amt = _quantize_money(max(Decimal('0.01'), (Decimal(count) / Decimal('1000')) * price_per_1k))
             line_specs.append({
                 'category': InvoiceLineItem.Category.API_USAGE,
-                'description': f'Metered API Analyses: {code} ({count:,} calls @ ${pkg.price_per_1k_calls_usd}/1k)',
+                'description': f'Metered API Analyses: {code} ({count:,} calls @ ${price_per_1k}/1k)',
                 'quantity': count,
                 'unit_price_usd': unit_call_price,
                 'amount_usd': amt,

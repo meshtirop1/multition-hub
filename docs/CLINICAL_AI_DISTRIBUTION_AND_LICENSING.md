@@ -301,6 +301,8 @@ flowchart LR
 
 All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `Authorization: Bearer mht_live_<secret>`; sandbox keys start with `mht_test_`), except `/licenses/verify/` which validates the signed certificate directly.
 
+Calls made with a sandbox key and staff sandbox runs use no quota and are never billed.
+
 | Method & Path | Required Scope | Purpose | Key Status Codes |
 | :--- | :--- | :--- | :--- |
 | `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |

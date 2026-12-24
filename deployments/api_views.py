@@ -249,7 +249,8 @@ class InferenceSubmitApiView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if not deployment.has_quota_remaining(1):
+        billable_units = 0 if api_key.is_test_key else 1
+        if billable_units and not deployment.has_quota_remaining(billable_units):
             return Response(
                 {
                     'detail': 'Monthly contracted analysis quota reached. Contact Multition Health Tech to upgrade quota.',
@@ -277,7 +278,7 @@ class InferenceSubmitApiView(APIView):
             external_study_ref=external_study_ref,
             modality=package.modality,
             status=InferenceJob.Status.QUEUED,
-            billable_units=1,
+            billable_units=billable_units,
         )
 
         run_async = bool(body.get('async', False))

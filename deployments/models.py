@@ -711,6 +711,7 @@ class InferenceJob(models.Model):
     error_message = models.TextField(blank=True)
 
     latency_ms = models.PositiveIntegerField(default=0)
+    # 0 for test keys and staff sandbox runs, which use no quota and are never billed.
     billable_units = models.PositiveIntegerField(default=1)
 
     # Clinician-in-the-loop safety feedback
