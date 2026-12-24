@@ -443,6 +443,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(day_of_month='1', hour=4, minute=0),
         'options': {'queue': 'default'},
     },
+    'ai-calls-upkeep': {
+        'task': 'ai_cloud.tasks.look_after_calls',
+        'schedule': crontab(),  # Each minute.
+        'options': {'queue': 'default'},
+    },
     'crossref-doi-deposit-results': {
         'task': 'publishing.tasks.check_crossref_deposits_task',
         'schedule': crontab(minute='*/10'),
@@ -603,6 +608,8 @@ MALWARE_SCAN_REQUIRED = not DEBUG
 AI_RUNTIME = os.environ.get('AI_RUNTIME', '').strip()
 # A developer's computer cannot shut the runtime in. Everywhere else a gate needs one that is.
 AI_RUNTIME_MAY_BE_OPEN = DEBUG
+# Lets clients call approved test releases under /api/v1/ai/ (docs/AI_CLIENT_API.md). Off, the addresses do not exist.
+AI_GATEWAY_ENABLED = os.environ.get('AI_GATEWAY_ENABLED', 'false').lower() in {'1', 'true', 'yes', 'on'}
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2621440  # Stream uploads >2.5 MB to temp disk to keep worker RAM flat
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

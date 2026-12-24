@@ -4,7 +4,10 @@
 {% block page_heading %}AI releases{% endblock %}
 {% block content %}
   <p>Each release is one exact version of a model. Different people register, test and approve it. Nothing here is live or for sale.</p>
-  {% if may_register %}<p><a class="btn btn-primary" href="{% url 'ai_cloud:release_new' %}">Register a release</a></p>{% endif %}
+  {% if may_register or may_open_contracts %}<p class="svc-row">
+    {% if may_register %}<a class="btn btn-primary" href="{% url 'ai_cloud:release_new' %}">Register a release</a>{% endif %}
+    {% if may_open_contracts %}<a class="btn btn-outline" href="{% url 'ai_cloud:contracts' %}">Contracts of clients</a>{% endif %}
+  </p>{% endif %}
   <form method="get" class="svc-filter">
     <p><label for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Package or label"></p>
     <p><label for="stage">Stage</label>

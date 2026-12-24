@@ -18,6 +18,9 @@ APPROVE = 'ai_cloud.approve_release'
 SIGN_CLINICAL = 'ai_cloud.sign_clinical'
 PUT_TO_USE = 'ai_cloud.put_to_use'
 LOOK_AFTER = 'ai_cloud.look_after_release'
+OPEN_CONTRACT = 'ai_cloud.open_contract'
+PROPOSE_CONTRACT = 'ai_cloud.propose_contract'
+APPROVE_CONTRACT = 'ai_cloud.approve_contract'
 GRANT_ROLES = 'ai_cloud.grant_roles'
 # No role holds this one, so only a superuser appoints clinical signers.
 APPOINT = 'ai_cloud.appoint'
@@ -69,6 +72,11 @@ def release_limits(person, action):
     return None
 
 
+def contract_limits(person, action):
+    """Nobody approves an own proposal, not even a superuser or somebody with a second account."""
+    return is_person(person, 'proposed_by') if action == APPROVE_CONTRACT else None
+
+
 def role_of(person, action: str) -> str:
     """The name of the role in which somebody signs, for the record."""
     slugs = roles_with(action)
@@ -79,11 +87,14 @@ def role_of(person, action: str) -> str:
 def register() -> None:
     from accounts.role_catalogue import DIVISION_MANAGER
     from accounts.role_registry import extend_role, register_actions, register_role, register_subject
-    from ai_cloud.models import ModelRelease
+    from ai_cloud.models import ModelRelease, ReleaseContract
     from deployments.models import ModelPackage
 
     register_subject(ModelPackage, path='division', place='division')
     register_subject(ModelRelease, path='package__division', place='division', limits=release_limits)
+    register_subject(
+        ReleaseContract, path='release__package__division', place='division', limits=contract_limits
+    )
     register_actions('ai_cloud', {
         OPEN: 'Open the releases of AI models, with who signed what.',
         REGISTER: 'Register a new release and sign for its file.',
@@ -92,11 +103,15 @@ def register() -> None:
         SIGN_CLINICAL: 'Sign the clinical part of an approval.',
         PUT_TO_USE: 'Put an approved release to use.',
         LOOK_AFTER: 'Stop a release, and have its file checked again.',
+        OPEN_CONTRACT: 'Open the contracts of clients for releases, and their calls. No input or answer is shown.',
+        PROPOSE_CONTRACT: 'Propose a contract for a release, and end one.',
+        APPROVE_CONTRACT: 'Approve a contract that somebody else proposed.',
         GRANT_ROLES: 'Appoint engineers, testers and approvers of AI models.',
         APPOINT: 'Appoint clinical signers.',
     })
     everybody = {OPEN, LOOK_AFTER}
-    extend_role(DIVISION_MANAGER, everybody | {PUT_TO_USE, GRANT_ROLES})
+    with_clients = {OPEN_CONTRACT, PROPOSE_CONTRACT, APPROVE_CONTRACT}
+    extend_role(DIVISION_MANAGER, everybody | with_clients | {PUT_TO_USE, GRANT_ROLES})
     for slug, name, action, description, grant_action in (
         (ENGINEER, 'AI model engineer', REGISTER, 'Registers releases of AI models. Never tests or approves them.', GRANT_ROLES),
         (TESTER, 'AI model tester', TEST, 'Tests releases that somebody else made.', GRANT_ROLES),
@@ -110,3 +125,4 @@ def register() -> None:
             slug, name=name, description=description, places=('division',), actions=everybody | {action},
             grant_action=grant_action,
         )
+    extend_role(APPROVER, with_clients)

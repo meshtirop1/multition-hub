@@ -16,7 +16,7 @@ from django.views.decorators.cache import never_cache
 
 from accounts.access import allowed, can, can_anywhere, role_holders
 from ai_cloud import forms, gates, shapes
-from ai_cloud.access_rules import LOOK_AFTER, OPEN, REGISTER
+from ai_cloud.access_rules import LOOK_AFTER, OPEN, OPEN_CONTRACT, REGISTER
 from ai_cloud.models import GateDecision, ModelRelease
 from ml_pipelines.table_order import FORMULA
 from services.access_rules import find
@@ -65,6 +65,7 @@ def release_list_view(request):
         'stages': [choice for choice in ModelRelease.Stage.choices if choice[0] not in ModelRelease.NOT_YET],
         'filter_query': urlencode({'q': words, 'stage': stage}),
         'may_register': can_anywhere(request.user, REGISTER),
+        'may_open_contracts': can_anywhere(request.user, OPEN_CONTRACT),
     })
 
 

@@ -1,0 +1,13 @@
+{% extends 'base_workspace.html' %}
+{% load services_tags %}
+{% block title %}Propose a contract{% endblock %}
+{% block page_heading %}Propose a contract{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'ai_cloud:contracts' %}">Back to all contracts</a></p>
+  {% include 'services/parts/mistake.html' %}
+  <section class="card svc-block">
+    <h2>A test for one client</h2>
+    <p>The client may call one approved test release with a test key. Another person has to approve this. The terms cannot be changed later. New terms are a new contract.</p>
+    {% step_form 'propose' 'Propose this contract' contract_form %}
+  </section>
+{% endblock %}

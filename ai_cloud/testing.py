@@ -5,16 +5,21 @@ from __future__ import annotations
 import hashlib
 import shutil
 import tempfile
+from contextlib import nullcontext
+from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
 
-from ai_cloud import gates
+from ai_cloud import contracts, gates
 from ai_cloud.access_rules import APPROVER, CLINICAL_SIGNER, ENGINEER, TESTER
-from ai_cloud.models import GateDecision, ModelRelease
-from deployments.models import ModelPackage
+from ai_cloud.models import GateDecision, ModelRelease, ReleaseContract
+from deployments.models import ClientDeployment, DeploymentApiKey, ModelPackage
 from ml_pipelines.table_order import build_table_order
+from model_runtime.caller import from_bytes, to_bytes
 from model_runtime.onnx_file import Refused, look_through
 from multition.testing import grant, health_division, make_user
 from research.models import ModelVersion
@@ -34,10 +39,18 @@ class Runtime:
     """
 
     def __init__(self):
-        self.place, self.questions = dict(SHUT_IN), []
+        self.place, self.questions, self.waits, self.loaded = dict(SHUT_IN), [], [], set()
+        # For a test that needs something to happen, or to go wrong, while the model runs.
+        self.while_running = lambda: None
 
     def __call__(self, address, message, payload=b'', *, seconds, word=''):
         self.questions.append(message)
+        self.waits.append(seconds)
+        if message['do'] == 'load':
+            self.loaded.add(message['sha256'])
+            return {'sha256': message['sha256']}, b''
+        if message['do'] == 'run':
+            return self.order_rows(message, from_bytes(payload))
         sha256 = hashlib.sha256(payload).hexdigest()
         if sha256 != message['sha256']:
             return {'error': 'refused', 'text': 'The checksum is another one.'}, b''
@@ -51,11 +64,27 @@ class Runtime:
         return {'library': 'ONNX Runtime 0.0', 'sha256': sha256, 'found': found, 'place': self.place, 'ms': 1.0}, b''
 
 
-class ReleaseTestCase(TestCase):
+    def order_rows(self, message, numbers):
+        """The formula of the test model."""
+        if message['sha256'] not in self.loaded:
+            return {'error': 'not_loaded'}, b''
+        if changed := self.while_running():
+            return changed
+        scores = [0.7 * first + 0.3 * second for first, second in zip(numbers[::2], numbers[1::2], strict=True)]
+        answer = [number for score in scores for number in (1 + sum(other > score for other in scores), score)]
+        return {'sha256': message['sha256'], 'outputs': [['order', [len(scores), 2]]]}, to_bytes(answer)
+
+    @property
+    def runs(self) -> int:
+        """How often a model gave, or could have given, an answer."""
+        return sum(message['do'] == 'run' and message['sha256'] in self.loaded for message in self.questions)
+
+
+class ReleaseWorld:
     """A regulated division and another one, one person for each role, and one package with a model version."""
 
     @classmethod
-    def setUpTestData(cls):
+    def build(cls):
         from divisions.models import Division
 
         cls.division = health_division()
@@ -89,7 +118,12 @@ class ReleaseTestCase(TestCase):
             'modality': ModelPackage.Modality.CLINICAL_LAB_PANEL, 'description': 'Orders a table.', **extra,
         })
 
+    def commits(self):
+        """What waits for the end of a transaction runs too, also inside the one of a test."""
+        return self.captureOnCommitCallbacks(execute=True) if isinstance(self, TestCase) else nullcontext()
+
     def setUp(self):
+        super().setUp()
         cache.clear()
         self.addCleanup(cache.clear)
         self.media = tempfile.mkdtemp(prefix='ai-cloud-test-')
@@ -110,14 +144,14 @@ class ReleaseTestCase(TestCase):
         }
 
     def received(self, *, by=None, package=None, content=None, version=None, **changes) -> ModelRelease:
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.commits():
             return gates.register(
                 package or self.package, by=by or self.engineer, content=content or self.file,
                 model_version=version or self.version, details=self.details(**changes),
             )
 
     def trial(self, division=None, label: str = 't1') -> ModelRelease:
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.commits():
             return gates.register_test_model(division or self.division, by=self.engineer, label=label)
 
     def sign(self, release, gate: str, by, part: str = 'main') -> GateDecision:
@@ -135,3 +169,70 @@ class ReleaseTestCase(TestCase):
                 break
         release.refresh_from_db()
         return release
+
+
+class ReleaseTestCase(ReleaseWorld, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.build()
+
+
+ROWS = {'rows': [{'first': 10, 'second': 0}, {'first': 100, 'second': 100}, {'first': 50, 'second': 50}]}
+
+
+class ClientWorld(ReleaseWorld):
+    """Also two clients with a test key each. The first one has a contract for an approved test release."""
+
+    def setUp(self):
+        super().setUp()
+        settings = override_settings(AI_GATEWAY_ENABLED=True)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.ours, self.key, self.raw_key = self.make_client('CLI-A')
+        self.others, self.other_key, self.other_raw_key = self.make_client('CLI-B')
+        self.release = self.at('approved', self.trial(label='1.0'))
+        self.contract = self.make_contract(self.ours)
+
+    @staticmethod
+    def make_client(code: str, **key):
+        client = ClientDeployment.objects.create(client_code=code, organization_name=f'Client {code}')
+        return client, *DeploymentApiKey.issue_key(deployment=client, name='Test', **{'environment': 'test', **key})
+
+    def make_contract(self, client, release=None, *, calls: int = 10, status: str = 'approved', **days) -> ReleaseContract:
+        today = timezone.localdate()
+        contract = contracts.propose(
+            release or self.release, by=self.manager, client_code=client.client_code, calls_each_month=calls,
+            **{'first_day': today, 'last_day': today + timedelta(days=60), **days},
+        )
+        return contracts.approve(contract, by=self.approver) if status == 'approved' else contract
+
+    @property
+    def model(self) -> str:
+        return str(self.release)
+
+    def send(self, data=None, *, key=None, number: str | None = 'n-1', model=None, **headers):
+        """One call through the real address."""
+        body = {'model': model or self.model, 'input': ROWS if data is None else data}
+        if number is not None:
+            headers['Idempotency-Key'] = number
+        return self.client.post(
+            reverse('ai-api-run'), body, content_type='application/json',
+            headers={'Authorization': f'Bearer {key or self.raw_key}', **headers},
+        )
+
+    def read(self, call_id, *, key=None):
+        return self.client.get(
+            reverse('ai-api-call', args=[call_id]), headers={'Authorization': f'Bearer {key or self.raw_key}'}
+        )
+
+    def counts(self, contract=None) -> tuple[int, int, int]:
+        """Calls that are running, calls that count, and usage records. The last two must always be the same."""
+        contract = contract or self.contract
+        months = contract.months.all()
+        return (
+            sum(month.held for month in months), sum(month.used for month in months), contract.usage_records.count()
+        )
+
+
+class ClientTestCase(ClientWorld, ReleaseTestCase):
+    """In a transaction that ends with the test."""

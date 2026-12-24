@@ -7,8 +7,8 @@ from django.core.validators import RegexValidator
 
 from accounts.access import allowed
 from ai_cloud import files, shapes
-from ai_cloud.access_rules import REGISTER
-from ai_cloud.models import ModelRelease
+from ai_cloud.access_rules import PROPOSE_CONTRACT, REGISTER
+from ai_cloud.models import ModelRelease, ReleaseContract
 from deployments.models import ModelPackage
 from divisions.models import Division
 from research.models import ModelVersion
@@ -159,3 +159,41 @@ class WhyForm(EvidenceForm):
         super().__init__(*args, **kwargs)
         self.fields['note'].label = 'Why'
         self.fields['note'].help_text = 'This stays on the page. The release cannot be started again.'
+
+
+class ReleaseOfPackage(forms.ModelChoiceField):
+    def label_from_instance(self, release):
+        return f'{release} ({release.package.division.name})'
+
+
+class ContractForm(forms.ModelForm):
+    release = ReleaseOfPackage(
+        queryset=ModelRelease.objects.none(), help_text='Only approved releases of the technical test model.'
+    )
+    client_code = forms.CharField(max_length=40, help_text='Exactly as on the page of the client, for example CLI-LAB-001')
+
+    field_order = ['client_code', 'release', 'first_day', 'last_day', 'calls_each_month']
+
+    class Meta:
+        model = ReleaseContract
+        fields = ['release', 'first_day', 'last_day', 'calls_each_month']
+        help_texts = {
+            'last_day': 'This day is still included.',
+            'calls_each_month': 'Only answered calls count. After the last one, calls are refused until the next month.',
+        }
+        widgets = {name: forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d') for name in ('first_day', 'last_day')}
+
+    def __init__(self, *args, person, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['release'].queryset = allowed(person, PROPOSE_CONTRACT, ModelRelease.objects.filter(
+            is_test=True, stage=ModelRelease.Stage.APPROVED,
+            package__modality=ModelPackage.Modality.TECHNICAL_TEST,
+        ).select_related('package__division'))
+        _look(self)
+
+    def _post_clean(self):
+        """The service function builds the contract."""
+
+
+class ClosingForm(EvidenceForm):
+    note = forms.CharField(label='Why', max_length=500, widget=forms.Textarea(attrs={'rows': 3}))

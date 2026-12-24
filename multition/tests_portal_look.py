@@ -81,7 +81,7 @@ class SignedInPageTests(TestCase):
         'research:lims_eln', 'research:pipelines_hub', 'research:knowledge_hub', 'research:partner_access_manage', 'research:calls_manage',
         'research:payments_ledger', 'deployments:hub', 'deployments:billing_hub', 'deployments:sandbox', 'security_ops:center',
         'security_ops:vulnerabilities', 'security_ops:recovery_vault', 'security_ops:incidents', 'payments:finance_overview',
-        'payments:fee_rules', 'services:requests', 'services:offerings', 'ai_cloud:releases', 'ai_cloud:release_new', 'accounts:security', 'accounts:invite_user',
+        'payments:fee_rules', 'services:requests', 'services:offerings', 'ai_cloud:releases', 'ai_cloud:release_new', 'ai_cloud:contracts', 'ai_cloud:contract_new', 'accounts:security', 'accounts:invite_user',
         'partner_portal:dashboard', 'partner_portal:integrations',
         'publishing:author_dashboard', 'publishing:submit_manuscript', 'publishing:editorial_desk', 'publishing:admin_dashboard',
         'internships:applicant_dashboard', 'internships:admin_dashboard', 'internships:recruitment_dashboard',

@@ -1,0 +1,35 @@
+{% extends 'base_workspace.html' %}
+{% load ai_cloud_tags %}
+{% block title %}Contracts for AI releases{% endblock %}
+{% block page_heading %}Contracts for AI releases{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'ai_cloud:releases' %}">Back to all releases</a></p>
+  <p>A contract lets one client call one release. All of them are tests now, and nothing is charged.</p>
+  {% include 'ai_cloud/parts/gateway_off.html' %}
+  {% if may_propose %}<p><a class="btn btn-primary" href="{% url 'ai_cloud:contract_new' %}">Propose a contract</a></p>{% endif %}
+  <form method="get" class="svc-filter">
+    <p><label for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Client or package"></p>
+    <p><label for="status">Status</label>
+      <select class="form-control" id="status" name="status">
+        <option value="">All</option>
+        {% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></p>
+    <button type="submit" class="btn btn-outline">Show</button>
+  </form>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for contract in page_obj %}
+        <li>
+          <a href="{{ contract.get_absolute_url }}">
+            <strong>{{ contract.deployment.organization_name }}</strong>
+            <span class="svc-meta">{{ contract.deployment.client_code }}, {{ contract.release }}, {{ contract.first_day|date:"j M Y" }} to {{ contract.last_day|date:"j M Y" }}</span>
+          </a>
+          <span class="svc-row"><span class="badge badge-muted">Test only</span>{% contract_badge contract %}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with querystring=filter_query aria_label='Contract pages' %}
+  {% else %}
+    <p class="card">{% if q or status %}Nothing matches.{% else %}There are no contracts yet.{% endif %}</p>
+  {% endif %}
+{% endblock %}

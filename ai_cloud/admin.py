@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from ai_cloud.models import GateDecision, ModelRelease, RuntimeCheck
+from ai_cloud.models import (
+    Call,
+    ContractMonth,
+    GateDecision,
+    ModelRelease,
+    ReleaseContract,
+    RuntimeCheck,
+    UsageRecord,
+)
 from payments.admin import ReadOnlyAdmin
 
 
@@ -36,3 +44,31 @@ class RuntimeCheckAdmin(RecordAdmin):
     list_display = ('checked_at', 'release', 'outcome', 'is_shut_in', 'library')
     list_filter = ('outcome', 'is_shut_in')
     list_select_related = ('release__package',)
+
+
+@admin.register(ReleaseContract)
+class ReleaseContractAdmin(RecordAdmin):
+    list_display = ('deployment', 'release', 'status', 'first_day', 'last_day', 'proposed_by', 'decided_by')
+    list_filter = ('status',)
+    list_select_related = ('deployment', 'release__package', 'proposed_by', 'decided_by')
+    search_fields = ('deployment__client_code',)
+
+
+@admin.register(ContractMonth)
+class ContractMonthAdmin(RecordAdmin):
+    list_display = ('contract', 'month', 'held', 'used')
+    list_select_related = ('contract__deployment', 'contract__release__package')
+
+
+@admin.register(Call)
+class CallAdmin(RecordAdmin):
+    list_display = ('id', 'accepted_at', 'deployment', 'release', 'state', 'failure', 'attempt')
+    list_filter = ('state', 'failure')
+    list_select_related = ('deployment', 'release__package')
+    exclude = ('input_mark',)
+
+
+@admin.register(UsageRecord)
+class UsageRecordAdmin(RecordAdmin):
+    list_display = ('answered_at', 'deployment', 'release', 'month', 'duration_ms', 'is_test')
+    list_select_related = ('deployment', 'release__package')

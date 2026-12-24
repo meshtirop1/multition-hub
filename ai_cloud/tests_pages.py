@@ -29,7 +29,9 @@ class PageTests(ReleaseTestCase):
             return self.client.post(address, data)
 
     def test_who_may_open_each_address(self):
-        self.assertEqual({pattern.name for pattern in urls.urlpatterns}, {'releases', 'release_new', 'release'})
+        self.assertEqual({pattern.name for pattern in urls.urlpatterns}, {
+            'releases', 'release_new', 'release', 'contracts', 'contract_new', 'contract',  # See tests_contracts.py.
+        })
         address = self.trial().get_absolute_url()
         roles = {'engineer': 200, 'tester': 200, 'approver': 200, 'clinician': 200, 'manager': 200, 'superuser': 200}
         only_engineers = {**dict.fromkeys(roles, 403), 'engineer': 200, 'superuser': 200}

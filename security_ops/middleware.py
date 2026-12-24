@@ -33,6 +33,7 @@ SENSITIVE_PATH_PREFIXES = (
     '/api/v1/research/',
     '/api/v1/partner/',
     '/api/v1/deployments/',
+    '/api/v1/ai/',
     '/api/v1/audit/',
     '/api/v1/security/',
 )
@@ -68,6 +69,9 @@ WAF_RULES: tuple[tuple[str, str, re.Pattern], ...] = (
 # Paths where WAF skips body scanning (e.g., Paystack webhook uses HMAC verification)
 WAF_EXEMPT_BODY_PATHS = (
     '/api/v1/research/payments/paystack/webhook/',
+    # Checks the key first and refuses everything that is not declared. Numbers of a harmless table could look like
+    # an identity number here, and a few of those would lock the client out.
+    '/api/v1/ai/run',
 )
 
 # Paths where DLP checks are relaxed for authenticated security staff reviewing findings
