@@ -447,6 +447,15 @@ class AcademicPublishingPlatformTests(TestCase):
         review_obj.refresh_from_db()
         self.assertEqual(review_obj.status, PeerReview.Status.COMPLETED)
 
+        # The journal asks for two reviews, so a second reviewer agrees.
+        PeerReview.objects.create(
+            manuscript=ms,
+            reviewer=User.objects.create_user(email='second.reviewer@university.edu', password='StrongPass!2026x'),
+            status=PeerReview.Status.COMPLETED,
+            recommendation=PeerReview.Recommendation.ACCEPT,
+            completed_at=timezone.now(),
+        )
+
         # Editor records immutable ACCEPT decision
         self.client.force_login(self.editor)
         self.client.post(

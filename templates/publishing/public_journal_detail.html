@@ -40,13 +40,12 @@
             <dd>{{ journal.license_name|default:"CC BY 4.0 International" }} ({{ journal.get_access_model_display }})</dd>
             <dt><strong>Publication Fee / APC Policy</strong></dt>
             <dd>
-              {% if journal.fee_policy_summary %}
-                {{ journal.fee_policy_summary }}
-              {% elif journal.submission_fee_amount or journal.apc_amount %}
-                Submission Fee: {{ journal.submission_fee_amount }} {{ journal.fee_currency }} | APC: {{ journal.apc_amount }} {{ journal.fee_currency }}
+              {% if fees %}
+                Submission fee: {{ fees.submission|default:"none" }}. Publication fee: {{ fees.publication|default:"none" }}{% if fees.publication and not fees.publication.is_free %}, charged only when a paper is accepted{% endif %}.
               {% else %}
-                No submission or article processing charges configured for this journal.
+                No submission or publication fee is set for this journal, and none is charged automatically.
               {% endif %}
+              {{ journal.fee_policy_statement }}
             </dd>
             <dt><strong>Policy Version</strong></dt>
             <dd>{{ journal.policy_version|default:"v1.0" }}{% if journal.policy_effective_date %} (Effective {{ journal.policy_effective_date|date:"Y-m-d" }}){% endif %}</dd>

@@ -65,8 +65,10 @@ class JournalAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('title',)}
 
     def get_readonly_fields(self, request, obj=None):
+        # Fees are set by two people on the fees page of finance. These old fields are kept as a record.
+        fields = ('submission_fee', 'publication_fee_apc', 'fee_currency')
         # Whoever runs a division controls its journals, so a journal must not be moved into reach.
-        return ('division',) if obj is not None and not can(request.user, GRANT_ROLES) else ()
+        return ('division', *fields) if obj is not None and not can(request.user, GRANT_ROLES) else fields
 
     @admin.display(description='Roles')
     def people(self, journal):
@@ -156,6 +158,8 @@ class ManuscriptAdmin(ScopedRecordAdmin):
     search_fields = ('manuscript_number', 'title', 'keywords', 'submitting_author__email')
     list_select_related = ('journal', 'submitting_author')
     raw_id_fields = ('submitting_author', 'assigned_editor', 'template_version')
+    # A status changes only through the portal, where reviews, fees and the history are checked.
+    readonly_fields = ('status', 'submitted_at', 'accepted_at', 'published_at')
     inlines = [ManuscriptAuthorInline]
 
 
@@ -227,6 +231,11 @@ class PeerReviewAdmin(ScopedRecordAdmin):
     list_filter = ('status', 'recommendation', 'round_number')
     list_select_related = ('manuscript', 'reviewer')
     raw_id_fields = ('manuscript', 'manuscript_version', 'reviewer', 'assigned_by')
+    # Only the reviewer finishes a review. Accepting a paper depends on the number of finished reviews.
+    readonly_fields = (
+        'status', 'recommendation', 'completed_at', 'accepted_at', 'coi_confirmed_none', 'coi_declaration_text',
+        'comments_to_author', 'confidential_comments_to_editor',
+    )
 
 
 @admin.register(EditorialDecisionRecord)
@@ -237,6 +246,9 @@ class EditorialDecisionRecordAdmin(ScopedRecordAdmin):
     list_filter = ('decision', 'round_number')
     list_select_related = ('manuscript', 'editor')
     raw_id_fields = ('manuscript', 'manuscript_version', 'editor')
+
+    def has_add_permission(self, request):
+        return False
 
     def has_change_permission(self, request, obj=None):
         return False
@@ -301,7 +313,8 @@ class PublicationRecordAdmin(ScopedRecordAdmin):
     )
     list_filter = ('journal', 'doi_status', 'author_proof_status', 'is_published', 'notice_type')
     search_fields = ('article_number', 'doi', 'manuscript__title')
-    readonly_fields = ('download_count',)
+    # Publishing happens in the production studio, which checks the proof and the hold of the publishing office.
+    readonly_fields = ('download_count', 'is_published', 'published_at')
     list_select_related = ('manuscript', 'journal')
     raw_id_fields = ('manuscript', 'brand_template', 'proof_approved_by')
 
@@ -330,7 +343,16 @@ class PublishingFeeInvoiceAdmin(ScopedRecordAdmin):
     list_filter = ('fee_type', 'status', 'currency')
     search_fields = ('invoice_number', 'manuscript__manuscript_number', 'external_reference', 'webhook_event_id')
     list_select_related = ('manuscript',)
-    raw_id_fields = ('manuscript',)
+
+    # Invoices change only on the publishing overview, which asks for reasons and writes the audit log.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(SupplementaryFile)

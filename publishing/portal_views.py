@@ -31,7 +31,7 @@ from accounts.models import AuditEvent, UserRoleAssignment
 from accounts.permissions import require_action
 from accounts.role_registry import roles_with
 from payments import paystack as paystack_core
-from payments.refunds import refund_payment
+from payments.fees import attach_journal_fees, journal_fees
 from publishing.access_rules import (
     HANDLE_PAPER,
     MANAGE_FEES,
@@ -94,6 +94,7 @@ from publishing.services.lifecycle import (
     transition_manuscript_status,
     verify_and_record_fee_webhook,
 )
+from publishing.services import fees, review_rules
 from publishing.services.notifications import notify_user
 from publishing.services.payments import apply_discount_code as apply_invoice_discount_code
 from publishing.services.payments import discount_key as invoice_discount_key
@@ -276,6 +277,30 @@ def author_profile_view(request):
     )
 
 
+def _paper_sent_before(author, draft: Manuscript | None, form, *, charged: bool) -> Manuscript | None:
+    """
+    The paper that a second click would send again. Call it inside a transaction: the click that comes second
+    waits for the first one. A new paper is only compared when the journal charges for sending it.
+    """
+    if draft is not None:
+        current = Manuscript.objects.select_for_update().get(pk=draft.pk)
+        return current if current.status != Manuscript.Status.DRAFT or current.submission_held else None
+    if not charged:
+        return None
+    type(author)._base_manager.select_for_update().get(pk=author.pk)
+    return (
+        Manuscript.objects.filter(
+            submitting_author=author,
+            journal=form.cleaned_data['journal'],
+            title__iexact=form.cleaned_data['title'],
+            created_at__gte=timezone.now() - timedelta(minutes=10),
+            versions__isnull=False,
+        )
+        .exclude(status=Manuscript.Status.WITHDRAWN)
+        .first()
+    )
+
+
 @login_required(login_url='/publishing/login/')
 def manuscript_submit_view(request, manuscript_number: str | None = None):
     profile = get_or_create_author_profile(request.user)
@@ -284,7 +309,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
         draft_instance = get_object_or_404(Manuscript, manuscript_number=manuscript_number)
         if not can_edit_manuscript_as_author(request.user, draft_instance):
             raise PermissionDenied('Only the submitting or corresponding author may edit this draft.')
-        if draft_instance.status != Manuscript.Status.DRAFT:
+        if draft_instance.status != Manuscript.Status.DRAFT or draft_instance.submission_held:
             messages.info(request, 'This manuscript has already been submitted.')
             return redirect('publishing:manuscript_detail', manuscript_number=draft_instance.manuscript_number)
 
@@ -354,7 +379,13 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             was_draft = bool(draft_instance)
 
             with transaction.atomic():
+                submission_fee = journal_fees(form.cleaned_data['journal']).submission
+                sent_before = _paper_sent_before(request.user, draft_instance, form, charged=submission_fee is not None)
+                if sent_before:
+                    messages.info(request, 'This manuscript has already been submitted.')
+                    return redirect('publishing:manuscript_detail', manuscript_number=sent_before.manuscript_number)
                 ms = form.save(commit=False)
+                ms.submission_held = bool(submission_fee and not submission_fee.is_free)
                 ms.submitting_author = request.user
                 ms.template_version = ms.journal.active_author_template
                 ms.authors_locked = True
@@ -363,15 +394,17 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                 ms.current_version_number = 1
                 if was_draft:
                     ms.save()
-                    transition_manuscript_status(
-                        ms,
-                        Manuscript.Status.SUBMITTED,
-                        actor=request.user,
-                        reason='Draft finalized and submitted for automated verification.',
-                    )
+                    if not ms.submission_held:
+                        transition_manuscript_status(
+                            ms,
+                            Manuscript.Status.SUBMITTED,
+                            actor=request.user,
+                            reason='Draft finalized and submitted for automated verification.',
+                        )
                     ms.authors.all().delete()
                 else:
-                    ms.status = Manuscript.Status.SUBMITTED
+                    # A paper that waits for its fee stays a draft, so no editor can see it.
+                    ms.status = Manuscript.Status.DRAFT if ms.submission_held else Manuscript.Status.SUBMITTED
                     ms.save()
 
                 created_authors = ManuscriptAuthor.objects.bulk_create(
@@ -401,29 +434,32 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                         title=form.cleaned_data.get('supplementary_title') or 'Supplementary Material',
                         file=form.cleaned_data['supplementary_file'],
                     )
+                if submission_fee is not None:
+                    fees.charge_submission(ms, submission_fee, actor=request.user, request=request)
 
-            log_audit_event(
-                action='publishing.manuscript.submitted',
-                resource_type='manuscript',
-                resource_id=ms.manuscript_number,
-                request=request,
-                metadata={
-                    'journal': ms.journal.code,
-                    'format': fmt,
-                    'article_type': ms.article_type,
-                    'policy_version': ms.policy_version_accepted,
-                },
-            )
-            notify_user(
-                recipient=request.user,
-                subject=f'Manuscript Received: {ms.manuscript_number}',
-                body=(
-                    f'Your manuscript "{ms.title}" ({ms.article_type}) has been assigned ID {ms.manuscript_number} '
-                    f'for {ms.journal.title}. Automated template verification and Stage 2 screening have been initiated.'
-                ),
-                event_type='manuscript_submitted',
-                manuscript=ms,
-            )
+            if not ms.submission_held:  # Otherwise ``fees.release_submission`` does all this later.
+                log_audit_event(
+                    action='publishing.manuscript.submitted',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                    metadata={
+                        'journal': ms.journal.code,
+                        'format': fmt,
+                        'article_type': ms.article_type,
+                        'policy_version': ms.policy_version_accepted,
+                    },
+                )
+                notify_user(
+                    recipient=request.user,
+                    subject=f'Manuscript Received: {ms.manuscript_number}',
+                    body=(
+                        f'Your manuscript "{ms.title}" ({ms.article_type}) has been assigned ID {ms.manuscript_number} '
+                        f'for {ms.journal.title}. Automated template verification and Stage 2 screening have been initiated.'
+                    ),
+                    event_type='manuscript_submitted',
+                    manuscript=ms,
+                )
 
             # Notify registered co-authors with their unique confirmation URL
             from accounts.models import User as AccountsUser
@@ -447,6 +483,13 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                         event_type='coauthor_confirmation_requested',
                         manuscript=ms,
                     )
+
+            if ms.submission_held:
+                messages.info(
+                    request,
+                    f'Your paper is saved. Its checks start once the submission fee of {submission_fee} is settled below.',
+                )
+                return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
 
             # Trigger Stage 1 Verification & Stage 2 Screening after atomic commit
             dispatch_verification_pipeline(version)
@@ -487,6 +530,9 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
         {
             'form': form,
             'draft_instance': draft_instance,
+            'journals_with_fees': [
+                journal for journal in attach_journal_fees(Journal.objects.accepting_submissions()) if journal.fees
+            ],
             **_portal_nav_context(request.user),
         },
     )
@@ -1483,29 +1529,40 @@ def editorial_manage_view(request, manuscript_number):
                     EditorialDecisionRecord.Decision.REJECT: Manuscript.Status.REJECTED,
                 }
                 target_status = status_map[rec.decision]
+                exception_reason = (request.POST.get('review_exception_reason') or '').strip()
                 try:
-                    ms.assigned_editor = request.user
-                    extra_flds = ['assigned_editor']
-                    if rec.decision == EditorialDecisionRecord.Decision.ACCEPT:
-                        ms.accepted_at = timezone.now()
-                        extra_flds.append('accepted_at')
-                    transition_manuscript_status(
-                        ms,
-                        target_status,
-                        actor=request.user,
-                        version=latest_version,
-                        reason=f'Editorial decision: {rec.get_decision_display()}',
-                        extra_update_fields=extra_flds,
-                    )
+                    with transaction.atomic():
+                        locked = Manuscript.objects.select_for_update().get(pk=ms.pk)
+                        if locked.status != ms.status or (
+                            locked.status == target_status
+                            and target_status in {Manuscript.Status.ACCEPTED, Manuscript.Status.REJECTED}
+                        ):
+                            raise ValidationError('This paper already has a decision. Nothing was recorded twice.')
+                        exception_used = (
+                            target_status == Manuscript.Status.ACCEPTED
+                            and ms.status in Manuscript.UNDECIDED
+                            and review_rules.missing_reviews(ms, deciding_editor=request.user) > 0
+                        )
+                        ms.assigned_editor = request.user
+                        transition_manuscript_status(
+                            ms,
+                            target_status,
+                            actor=request.user,
+                            version=latest_version,
+                            reason=f'Editorial decision: {rec.get_decision_display()}',
+                            extra_update_fields=['assigned_editor'],
+                            review_exception_reason=exception_reason,
+                        )
+                        rec.manuscript = ms
+                        rec.manuscript_version = latest_version
+                        rec.editor = request.user
+                        rec.round_number = ms.current_version_number
+                        rec.review_exception_reason = exception_reason if exception_used else ''
+                        rec.save()
                 except ValidationError as exc:
-                    messages.error(request, str(exc))
+                    for message in exc.messages:
+                        messages.error(request, message)
                     return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
-
-                rec.manuscript = ms
-                rec.manuscript_version = latest_version
-                rec.editor = request.user
-                rec.round_number = ms.current_version_number
-                rec.save()
 
                 log_audit_event(
                     action='publishing.editorial.decision',
@@ -1554,6 +1611,9 @@ def editorial_manage_view(request, manuscript_number):
                 (ManuscriptAppeal.Status.UPHELD_REJECTION, ManuscriptAppeal.Status.UPHELD_REJECTION.label),
             ],
             'state_transitions': ms.state_transitions.all()[:25],
+            'reviews_done': review_rules.completed_reviews(ms, deciding_editor=request.user),
+            'reviews_missing': review_rules.missing_reviews(ms, deciding_editor=request.user),
+            'can_accept_without_reviews': review_rules.may_accept_without_reviews(request.user, ms),
             'can_resolve_appeal': can_resolve_appeal,
             'can_produce_paper': can(request.user, PRODUCE_PAPER, ms),
             **_portal_nav_context(request.user),
@@ -1815,6 +1875,16 @@ def production_manage_view(request, manuscript_number):
             if pub_record.author_proof_status not in PROOF_CLEARED_STATUSES:
                 messages.error(request, _proof_gate_message(pub_record))
                 return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            if fees.publication_is_held(ms):
+                log_audit_event(
+                    action='publishing.fee.publication_blocked',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    outcome=AuditEvent.Outcome.DENIED,
+                    request=request,
+                )
+                messages.error(request, fees.PUBLICATION_HOLD)
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
             if not pub_record.final_pdf_file:
                 finalize_official_publication_pdf(
                     pub_record,
@@ -1823,18 +1893,19 @@ def production_manage_view(request, manuscript_number):
                 )
             if not pub_record.publication_date:
                 pub_record.publication_date = timezone.now().date()
-            pub_record.is_published = True
-            pub_record.published_at = timezone.now()
-            pub_record.save(update_fields=['publication_date', 'is_published', 'published_at', 'updated_at'])
+            with transaction.atomic():
+                pub_record.is_published = True
+                pub_record.published_at = timezone.now()
+                pub_record.save(update_fields=['publication_date', 'is_published', 'published_at', 'updated_at'])
 
-            ms.published_at = pub_record.published_at
-            transition_manuscript_status(
-                ms,
-                Manuscript.Status.PUBLISHED,
-                actor=request.user,
-                reason=f'Officially published as {pub_record.article_number}.',
-                extra_update_fields=['published_at'],
-            )
+                ms.published_at = pub_record.published_at
+                transition_manuscript_status(
+                    ms,
+                    Manuscript.Status.PUBLISHED,
+                    actor=request.user,
+                    reason=f'Officially published as {pub_record.article_number}.',
+                    extra_update_fields=['published_at'],
+                )
             cache.delete_many(['pub:home_stats:v1', 'pub:repo_years:v1'])
 
             if ms.journal.doi_prefix and crossref_is_connected():
@@ -1876,6 +1947,7 @@ def production_manage_view(request, manuscript_number):
             'manuscript': ms,
             'pub_record': pub_record,
             'version_history': pub_record.version_history.all(),
+            'publication_hold': '' if pub_record.is_published or not fees.publication_is_held(ms) else fees.PUBLICATION_HOLD,
             'form': form,
             **_portal_nav_context(request.user),
         },
@@ -1925,7 +1997,15 @@ def publishing_admin_dashboard_view(request):
         if action == 'create_fee_invoice':
             fee_form = PublishingFeeInvoiceForm(request.POST, manuscripts=billable_papers)
             if fee_form.is_valid():
-                inv: PublishingFeeInvoice = fee_form.save()
+                data = fee_form.cleaned_data
+                try:
+                    inv = fees.issue_by_hand(
+                        data['manuscript'], fee_type=data['fee_type'], amount=data['amount'], currency=data['currency'],
+                        actor=request.user, request=request,
+                    )
+                except ValidationError as exc:
+                    messages.error(request, ' '.join(exc.messages))
+                    return redirect('publishing:admin_dashboard')
                 log_audit_event(
                     action='publishing.fee.invoice_created',
                     resource_type='fee_invoice',
@@ -1954,57 +2034,29 @@ def publishing_admin_dashboard_view(request):
                 return redirect('publishing:admin_dashboard')
         elif action == 'waive_fee_invoice':
             inv = get_object_or_404(invoices, pk=request.POST.get('invoice_id'))
-            reason = (request.POST.get('waiver_reason') or 'Editorial/institutional fee waiver granted.').strip()
-            inv.status = PublishingFeeInvoice.Status.WAIVED
-            inv.amount = Decimal('0.00')
-            inv.waiver_reason = reason
-            inv.save()
-            log_audit_event(
-                action='publishing.fee.waived',
-                resource_type='fee_invoice',
-                resource_id=inv.invoice_number,
-                request=request,
-            )
-            messages.success(request, f'Invoice {inv.invoice_number} marked as Waived.')
+            try:
+                fees.waive(inv, reason=request.POST.get('waiver_reason', ''), actor=request.user, request=request)
+                messages.success(request, f'Invoice {inv.invoice_number} marked as Waived.')
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            return redirect('publishing:admin_dashboard')
+        elif action == 'record_fee_payment':
+            inv = get_object_or_404(invoices, pk=request.POST.get('invoice_id'))
+            try:
+                fees.record_outside_payment(
+                    inv, reference=request.POST.get('payment_reference', ''), actor=request.user, request=request
+                )
+                messages.success(request, f'Invoice {inv.invoice_number} marked as Paid.')
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
             return redirect('publishing:admin_dashboard')
         elif action == 'refund_fee_invoice':
             inv = get_object_or_404(invoices, pk=request.POST.get('invoice_id'))
-            reason = (request.POST.get('refund_reason') or '').strip()
-            if inv.status != PublishingFeeInvoice.Status.PAID:
-                messages.error(request, f'Invoice {inv.invoice_number} is not paid, so it cannot be refunded.')
+            try:
+                outcome = fees.refund(inv, reason=request.POST.get('refund_reason', ''), actor=request.user, request=request)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
                 return redirect('publishing:admin_dashboard')
-            paid_via_paystack = bool(inv.paystack_reference) and inv.external_reference == inv.paystack_reference
-            outcome = refund_payment(
-                reference=inv.paystack_reference if paid_via_paystack else inv.external_reference,
-                paid_via_paystack=paid_via_paystack,
-                reason=reason,
-            )
-            if not outcome.ok:
-                messages.error(request, f'Refund not recorded for {inv.invoice_number}: {outcome.error}')
-                return redirect('publishing:admin_dashboard')
-            inv.status = PublishingFeeInvoice.Status.REFUNDED
-            inv.refund_reason = f'{reason} (refund ref {outcome.refund_reference})'[:500]
-            inv.save(update_fields=['status', 'refund_reason', 'updated_at'])
-            log_audit_event(
-                action='publishing.fee.refunded',
-                resource_type='fee_invoice',
-                resource_id=inv.invoice_number,
-                actor=request.user,
-                request=request,
-                metadata={'refund_reference': outcome.refund_reference, 'mode': outcome.mode, 'reason': reason[:200]},
-            )
-            if inv.manuscript.submitting_author:
-                notify_user(
-                    inv.manuscript.submitting_author,
-                    subject=f'Refund issued for invoice {inv.invoice_number}',
-                    body=(
-                        f'Your {inv.currency} {inv.amount} payment for invoice {inv.invoice_number} has been refunded. '
-                        f'Refund reference: {outcome.refund_reference}. '
-                        'Card and mobile-money refunds usually take a few business days to appear.'
-                    ),
-                    event_type='fee_refund_issued',
-                    manuscript=inv.manuscript,
-                )
             messages.success(request, f'Invoice {inv.invoice_number} refunded ({outcome.refund_reference}). The author was notified.')
             return redirect('publishing:admin_dashboard')
 

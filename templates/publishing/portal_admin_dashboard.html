@@ -94,6 +94,7 @@
         <h2>Optional Submission &amp; APC Fee Ledger (Admin/Finance Only)</h2>
         <p class="text-sm text-muted">
           Fee, waiver, and refund records are strictly isolated from peer reviewers and handling editors so payment status never influences editorial acceptance.
+          What a journal charges is set on the <a href="{% url 'payments:fee_rules' %}">fees page</a>, not here.
           Signed payment webhooks are processed idempotently at <code>/publishing/webhooks/fees/</code>.
         </p>
 
@@ -133,7 +134,15 @@
                         {% csrf_token %}
                         <input type="hidden" name="action" value="waive_fee_invoice">
                         <input type="hidden" name="invoice_id" value="{{ inv.pk }}">
+                        <input type="text" name="waiver_reason" aria-label="Waiver reason for {{ inv.invoice_number }}" required minlength="8" maxlength="300" placeholder="Waiver reason" style="max-width: 11rem;">
                         <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Waive</button>
+                      </form>
+                      <form method="post" style="display: inline; margin: 0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="record_fee_payment">
+                        <input type="hidden" name="invoice_id" value="{{ inv.pk }}">
+                        <input type="text" name="payment_reference" aria-label="Bank reference for {{ inv.invoice_number }}" required minlength="4" maxlength="120" placeholder="Bank reference" style="max-width: 11rem;">
+                        <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm" title="For the full amount received outside Paystack">Record payment</button>
                       </form>
                     {% elif inv.status == 'paid' %}
                       <form method="post" style="display: inline; margin: 0;">
