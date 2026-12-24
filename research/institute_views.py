@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -13,6 +13,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
+from publishing.models import Journal
 from research import desk_rules
 from research.assistant import answer_research_query
 from research.citations import build_literature_bibtex, generate_sample_qr_svg
@@ -75,13 +76,13 @@ from research.paystack import (
 
 @require_workspace_permission('can_access_research', resource_type='lims_eln')
 def lims_eln_view(request):
-    sample_form = BiosampleForm()
-    eln_form = LabNotebookEntryForm()
+    sample_form = BiosampleForm(auto_id='sample_%s')
+    eln_form = LabNotebookEntryForm(auto_id='entry_%s')
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_sample':
-            sample_form = BiosampleForm(request.POST)
+            sample_form = BiosampleForm(request.POST, auto_id='sample_%s')
             if sample_form.is_valid():
                 sample = sample_form.save(commit=False)
                 sample.created_by = request.user
@@ -98,7 +99,7 @@ def lims_eln_view(request):
                 return redirect('research:lims_eln')
 
         elif action == 'create_eln':
-            eln_form = LabNotebookEntryForm(request.POST)
+            eln_form = LabNotebookEntryForm(request.POST, auto_id='entry_%s')
             if eln_form.is_valid():
                 entry = eln_form.save(commit=False)
                 entry.author = request.user
@@ -162,14 +163,14 @@ def lims_eln_view(request):
 
 @require_workspace_permission('can_access_research', resource_type='data_access')
 def access_and_references_view(request):
-    dar_form = DataAccessRequestForm()
-    ref_form = ReferenceDataAssetForm()
+    dar_form = DataAccessRequestForm(auto_id='access_%s')
+    ref_form = ReferenceDataAssetForm(auto_id='reference_%s')
     can_approve = request.user.is_superuser or request.user.has_workspace_permission('can_manage_research')
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'request_access':
-            dar_form = DataAccessRequestForm(request.POST)
+            dar_form = DataAccessRequestForm(request.POST, auto_id='access_%s')
             if dar_form.is_valid():
                 dar = dar_form.save(commit=False)
                 dar.requester = request.user
@@ -234,7 +235,7 @@ def access_and_references_view(request):
             return redirect('research:access_and_references')
 
         elif action == 'create_reference':
-            ref_form = ReferenceDataAssetForm(request.POST)
+            ref_form = ReferenceDataAssetForm(request.POST, auto_id='reference_%s')
             if ref_form.is_valid():
                 ref = ref_form.save()
                 log_audit_event(
@@ -271,14 +272,14 @@ def access_and_references_view(request):
 
 @require_workspace_permission('can_access_research', resource_type='workflow_pipeline')
 def pipelines_hub_view(request):
-    pipeline_form = WorkflowPipelineForm()
-    run_form = WorkflowRunForm()
-    session_form = AnalysisSessionForm()
+    pipeline_form = WorkflowPipelineForm(auto_id='pipeline_%s')
+    run_form = WorkflowRunForm(auto_id='run_%s')
+    session_form = AnalysisSessionForm(auto_id='session_%s')
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_pipeline':
-            pipeline_form = WorkflowPipelineForm(request.POST)
+            pipeline_form = WorkflowPipelineForm(request.POST, auto_id='pipeline_%s')
             if pipeline_form.is_valid():
                 pipe = pipeline_form.save()
                 log_audit_event(
@@ -292,7 +293,7 @@ def pipelines_hub_view(request):
                 return redirect('research:pipelines_hub')
 
         elif action == 'launch_run':
-            run_form = WorkflowRunForm(request.POST)
+            run_form = WorkflowRunForm(request.POST, auto_id='run_%s')
             if run_form.is_valid():
                 wfr = run_form.save(commit=False)
                 wfr.launched_by = request.user
@@ -366,7 +367,7 @@ def pipelines_hub_view(request):
             return redirect('research:pipelines_hub')
 
         elif action == 'launch_session':
-            session_form = AnalysisSessionForm(request.POST)
+            session_form = AnalysisSessionForm(request.POST, auto_id='session_%s')
             if session_form.is_valid():
                 ses = session_form.save(commit=False)
                 ses.user = request.user
@@ -506,8 +507,8 @@ def lineage_and_visuals_view(request):
 
 @require_workspace_permission('can_access_research', resource_type='knowledge_base')
 def knowledge_hub_view(request):
-    article_form = KnowledgeArticleForm()
-    lit_form = LiteratureReferenceForm()
+    article_form = KnowledgeArticleForm(auto_id='article_%s')
+    lit_form = LiteratureReferenceForm(auto_id='literature_%s')
     latest_query = None
 
     if request.method == 'POST':
@@ -538,7 +539,7 @@ def knowledge_hub_view(request):
             messages.warning(request, 'Assistant response flagged as inaccurate for review.')
             return redirect('research:knowledge_hub')
         elif action == 'create_article':
-            article_form = KnowledgeArticleForm(request.POST)
+            article_form = KnowledgeArticleForm(request.POST, auto_id='article_%s')
             if article_form.is_valid():
                 art = article_form.save(commit=False)
                 art.author = request.user
@@ -546,7 +547,7 @@ def knowledge_hub_view(request):
                 messages.success(request, f'Wiki article "{art.title}" published.')
                 return redirect('research:knowledge_hub')
         elif action == 'create_literature':
-            lit_form = LiteratureReferenceForm(request.POST)
+            lit_form = LiteratureReferenceForm(request.POST, auto_id='literature_%s')
             if lit_form.is_valid():
                 ref = lit_form.save(commit=False)
                 ref.added_by = request.user
@@ -642,6 +643,24 @@ def calls_manage_view(request):
                 messages.success(request, f'Call "{call.title}" published.')
                 return redirect('research:calls_manage')
 
+        elif action == 'set_journal' and can_manage:
+            call = get_object_or_404(
+                ResearchCall, pk=request.POST.get('call_pk'), call_type=ResearchCall.CallType.ABSTRACT_CALL
+            )
+            journal = get_object_or_404(Journal.objects.accepting_submissions(), pk=request.POST.get('journal'))
+            before = call.journal.code if call.journal else ''
+            call.journal = journal
+            call.save(update_fields=['journal'])
+            log_audit_event(
+                action='research.call.journal_set',
+                resource_type='research_call',
+                resource_id=str(call.id),
+                request=request,
+                metadata={'slug': call.slug, 'journal_before': before, 'journal': journal.code},
+            )
+            messages.success(request, f'New papers for "{call.title}" go to {journal.title}.')
+            return redirect('research:calls_manage')
+
         elif action == 'update_application' and can_manage:
             app = get_object_or_404(ResearcherApplication, pk=request.POST.get('app_pk'))
             new_stage = request.POST.get('stage', app.stage)
@@ -702,7 +721,7 @@ def calls_manage_view(request):
             )
             return redirect('research:calls_manage')
 
-    calls = ResearchCall.objects.all()
+    calls = ResearchCall.objects.select_related('journal').annotate(paper_count=Count('papers'))
     applications = ResearcherApplication.objects.select_related('call', 'onboarded_user').all()
     research_roles = Role.objects.filter(can_access_research=True)
     return render(
@@ -761,11 +780,11 @@ def submission_detail_view(request, pk):
         return redirect('research:submissions_desk')
 
     can_edit = desk_rules.manages_research(request.user)
-    val_form = SubmissionValidationForm(instance=sub) if can_edit else None
-    decision_form = EditorialDecisionForm()
+    val_form = SubmissionValidationForm(instance=sub, auto_id='checks_%s') if can_edit else None
+    decision_form = EditorialDecisionForm(auto_id='decision_%s')
     my_assignment = sub.peer_reviews.filter(reviewer=request.user).order_by('-round_number').first()
     may_review = my_assignment is not None and sub.status in desk_rules.WORKING_STATUSES
-    review_form = PeerReviewForm(instance=my_assignment) if may_review else None
+    review_form = PeerReviewForm(instance=my_assignment, auto_id='review_%s') if may_review else None
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -776,7 +795,7 @@ def submission_detail_view(request, pk):
             old_status = sub.status
             with transaction.atomic():
                 locked = ManuscriptSubmission.objects.select_for_update().get(pk=sub.pk)
-                val_form = SubmissionValidationForm(request.POST, instance=locked)
+                val_form = SubmissionValidationForm(request.POST, instance=locked, auto_id='checks_%s')
                 if val_form.is_valid():
                     updated = val_form.save()
                     log_audit_event(
@@ -816,7 +835,7 @@ def submission_detail_view(request, pk):
             if not may_review:
                 messages.error(request, 'Only an assigned reviewer can send a review, and only before the decision.')
                 return back
-            review_form = PeerReviewForm(request.POST, instance=my_assignment)
+            review_form = PeerReviewForm(request.POST, instance=my_assignment, auto_id='review_%s')
             if review_form.is_valid():
                 rev = review_form.save(commit=False)
                 rev.completed_at = timezone.now()
@@ -832,7 +851,7 @@ def submission_detail_view(request, pk):
                 return back
 
         elif action == 'record_decision' and can_edit:
-            decision_form = EditorialDecisionForm(request.POST)
+            decision_form = EditorialDecisionForm(request.POST, auto_id='decision_%s')
             if decision_form.is_valid():
                 _record_decision(request, sub, decision_form)
                 return back

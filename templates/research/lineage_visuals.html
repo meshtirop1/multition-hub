@@ -32,7 +32,8 @@
       </section>
       <section style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
         <form method="get" style="display: flex; gap: 0.45rem; margin: 0;">
-          <select name="study" class="form-control" style="min-width: 240px;" onchange="this.form.submit()">
+          <label class="text-xs text-muted" for="lineage-study">Study</label>
+          <select name="study" id="lineage-study" class="form-control" style="min-width: 240px;" onchange="this.form.submit()">
             {% for s in studies %}
               <option value="{{ s.pk }}" {% if selected_study and s.pk == selected_study.pk %}selected{% endif %}>{{ s.study_id }} - {{ s.title|truncatechars:36 }}</option>
             {% endfor %}

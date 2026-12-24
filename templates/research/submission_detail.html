@@ -77,7 +77,8 @@
           <form method="post" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
             {% csrf_token %}
             <input type="hidden" name="action" value="assign_reviewer">
-            <select name="reviewer_pk" class="form-control" style="flex: 1;">
+            <label class="text-xs text-muted" for="reviewer-choice">Reviewer</label>
+            <select name="reviewer_pk" id="reviewer-choice" class="form-control" style="flex: 1;">
               {% for u in reviewers_pool %}
                 <option value="{{ u.pk }}">{{ u.full_name|default:u.email }} ({{ u.email }})</option>
               {% endfor %}
@@ -175,16 +176,16 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="post_notice">
             <section class="form-group">
-              <label>Notice Type</label>
-              <select name="notice_type" class="form-control">
+              <label for="notice-type">Notice Type</label>
+              <select name="notice_type" id="notice-type" class="form-control">
                 <option value="correction">Published Correction / Erratum</option>
                 <option value="retraction">Formal Retraction Notice</option>
                 <option value="withdrawal">Author Withdrawal Notice</option>
               </select>
             </section>
             <section class="form-group">
-              <label>Public Notice Statement</label>
-              <textarea name="notice_text" rows="2" class="form-control" required></textarea>
+              <label for="notice-text">Public Notice Statement</label>
+              <textarea name="notice_text" id="notice-text" rows="2" class="form-control" required></textarea>
             </section>
             <button type="submit" class="btn btn-outline btn-sm">Publish Notice Banner</button>
           </form>

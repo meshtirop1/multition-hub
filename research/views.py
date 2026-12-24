@@ -233,8 +233,8 @@ def datasets_list_view(request):
 def dataset_detail_view(request, pk):
     dataset = get_object_or_404(Dataset.objects.select_related('data_owner'), pk=pk)
     action = request.POST.get('action', '') if request.method == 'POST' else ''
-    form = DatasetChecklistForm(request.POST if (request.method == 'POST' and action != 'add_file') else None, instance=dataset)
-    file_form = DatasetFileForm(request.POST if (request.method == 'POST' and action == 'add_file') else None)
+    form = DatasetChecklistForm(request.POST if (request.method == 'POST' and action != 'add_file') else None, instance=dataset, auto_id='checklist_%s')
+    file_form = DatasetFileForm(request.POST if (request.method == 'POST' and action == 'add_file') else None, auto_id='file_%s')
 
     if request.method == 'POST' and action == 'add_file' and file_form.is_valid():
         df = file_form.save(commit=False)
@@ -420,8 +420,8 @@ def model_detail_view(request, pk):
         pk=pk,
     )
     action = request.POST.get('action', '') if request.method == 'POST' else ''
-    eval_form = EvaluationReportForm(request.POST if (request.method == 'POST' and action in {'', 'add_eval'}) else None)
-    monitor_form = ModelMonitoringSnapshotForm(request.POST if (request.method == 'POST' and action == 'log_monitoring') else None)
+    eval_form = EvaluationReportForm(request.POST if (request.method == 'POST' and action in {'', 'add_eval'}) else None, auto_id='evaluation_%s')
+    monitor_form = ModelMonitoringSnapshotForm(request.POST if (request.method == 'POST' and action == 'log_monitoring') else None, auto_id='monitoring_%s')
 
     if request.method == 'POST':
         if action == 'toggle_leakage':
@@ -549,13 +549,13 @@ def publications_list_view(request):
 
 @require_workspace_permission('can_manage_research', resource_type='partner_access')
 def partner_access_manage_view(request):
-    org_form = PartnerOrganizationForm()
-    grant_form = PartnerStudyAccessForm()
+    org_form = PartnerOrganizationForm(auto_id='organization_%s')
+    grant_form = PartnerStudyAccessForm(auto_id='grant_%s')
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_org':
-            org_form = PartnerOrganizationForm(request.POST)
+            org_form = PartnerOrganizationForm(request.POST, auto_id='organization_%s')
             if org_form.is_valid():
                 org = org_form.save()
                 log_audit_event(
@@ -569,7 +569,7 @@ def partner_access_manage_view(request):
                 return redirect('research:partner_access_manage')
 
         elif action == 'grant_access':
-            grant_form = PartnerStudyAccessForm(request.POST)
+            grant_form = PartnerStudyAccessForm(request.POST, auto_id='grant_%s')
             if grant_form.is_valid():
                 grant = grant_form.save(commit=False)
                 grant.granted_by = request.user

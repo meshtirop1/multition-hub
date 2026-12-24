@@ -19,7 +19,8 @@
     <form method="post" style="display: flex; gap: 0.6rem; margin-top: 0.9rem; flex-wrap: wrap;">
       {% csrf_token %}
       <input type="hidden" name="action" value="ask_assistant">
-      <input type="text" name="query_text" class="form-control" style="flex: 1; min-width: 260px;"
+      <label class="text-xs text-muted" for="assistant-question">Your question</label>
+      <input type="text" name="query_text" id="assistant-question" class="form-control" style="flex: 1; min-width: 260px;"
              placeholder="Ask about SOPs, Nextflow pipelines, ECG protocols, GRCh38 references, or permitted datasets..." required>
       <button type="submit" class="btn btn-primary">Query Grounded Assistant</button>
     </form>
@@ -35,7 +36,8 @@
               {% csrf_token %}
               <input type="hidden" name="action" value="flag_query">
               <input type="hidden" name="query_pk" value="{{ latest_query.pk }}">
-              <input type="text" name="flag_reason" class="form-control" style="width: 190px; padding: 0.25rem 0.5rem; font-size: 0.78rem;" placeholder="Optional reason...">
+              <label class="text-xs text-muted" for="flag-reason">Why the answer is wrong</label>
+              <input type="text" name="flag_reason" id="flag-reason" class="form-control" style="width: 190px; padding: 0.25rem 0.5rem; font-size: 0.78rem;" placeholder="Optional reason...">
               <button type="submit" class="btn btn-outline btn-sm">Flag Inaccurate</button>
             </form>
           {% endif %}

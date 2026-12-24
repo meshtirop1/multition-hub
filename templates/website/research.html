@@ -22,7 +22,7 @@
       <ul class="rows">
         <li><h3><a href="{% url 'research_public:papers_list' %}">Approved papers</a></h3><p>Peer-reviewed papers with citations, reproducibility records and scholarly indexing.</p></li>
         <li><h3><a href="{% url 'research_public:calls_list' %}">Open calls</a></h3><p>Computational, laboratory, clinical AI and peer-review fellowships.</p></li>
-        <li><h3><a href="{% url 'research_public:submit_manuscript' %}">Submit an abstract</a></h3><p>Double-blind review and a six-point reproducibility and ethics check. Fee waivers are available.</p></li>
+        <li><h3><a href="{% url 'research_public:submit_manuscript' %}">Submit a paper</a></h3><p>Send your paper to one of our journals. Each journal page shows its review model and its fees.</p></li>
       </ul>
     </section>
   </section>
@@ -80,7 +80,7 @@
                 <p class="meta-row"><span class="badge badge-navy">{{ pub.get_submission_status_display }}</span>{% if pub.published_date %}<time>{{ pub.published_date|date:"M Y" }}</time>{% endif %}</p>
                 <h3>{{ pub.title }}</h3>
                 <p>{{ pub.authors }}{% if pub.venue %} &middot; <em>{{ pub.venue }}</em>{% endif %}</p>
-                {% if pub.doi %}<p class="text-xs font-mono">DOI: {{ pub.doi }}</p>{% endif %}
+                {% if pub.public_doi %}<p class="text-xs font-mono">DOI: {{ pub.public_doi }}</p>{% endif %}
               </article>
             </li>
           {% endfor %}

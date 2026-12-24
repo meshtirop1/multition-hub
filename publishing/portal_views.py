@@ -124,6 +124,7 @@ from publishing.services.verification_engine import (
     build_verification_report_pdf_bytes_cached,
 )
 from publishing.tasks import dispatch_verification_pipeline
+from research.calls import call_of, journal_of, note_answer, open_call
 
 LOGIN_URL = '/publishing/login/'
 
@@ -358,7 +359,9 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             messages.info(request, 'This manuscript has already been submitted.')
             return redirect('publishing:manuscript_detail', manuscript_number=draft_instance.manuscript_number)
 
-    initial_journal = None
+    # The form is sent to the same address, so the call is still there when the paper arrives.
+    call = call_of(draft_instance) if draft_instance else open_call(request.GET.get('call', '').strip())
+    initial_journal = journal_of(call)
     j_slug = request.GET.get('journal', '').strip()
     if j_slug and not draft_instance:
         initial_journal = Journal.objects.accepting_submissions().filter(slug=j_slug).first()
@@ -412,6 +415,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                     ms.policy_version_accepted = ms.journal.policy_version
                     ms.save()
                     _replace_authors(ms, author_rows)
+                    note_answer(ms, call, sent=False)
                 messages.success(
                     request,
                     f'Draft {ms.manuscript_number} saved. You can resume and upload your manuscript file at any time.',
@@ -453,6 +457,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                     ms.save()
 
                 created_authors = _replace_authors(ms, author_rows)
+                note_answer(ms, call, sent=True)
 
                 anon_file = form.cleaned_data.get('anonymized_review_file')
                 if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
@@ -579,6 +584,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
         {
             'form': form,
             'draft_instance': draft_instance,
+            'research_call': call,
             'journals_with_fees': [
                 journal for journal in attach_journal_fees(Journal.objects.accepting_submissions()) if journal.fees
             ],

@@ -7,28 +7,26 @@ Public Research Institute Views (Modules M11, M12, M13, M14):
 - /papers/<slug>/cite.ris      : RIS export
 - /research/calls/             : Public Call for Researchers & Abstract Calls
 - /research/calls/<slug>/apply/: Public Researcher Application form
-- /research/submit/            : Author Abstract Submission & Paystack USD Fee Checkout Status
+- /research/submit/            : Leads to the form of the journals (papers sent here earlier stay on the research desk)
 """
 
 from __future__ import annotations
 
 import hmac
-import secrets
 from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import messages
-from django.core.mail import send_mail
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from divisions.services import division_frame
+from research.calls import attach_open_journals, journal_of, open_call
 from research.citations import build_paper_bibtex, build_paper_ris
-from research.institute_forms import PublicManuscriptSubmissionForm, ResearcherApplicationForm
+from research.institute_forms import ResearcherApplicationForm
 from research.models import (
     FeeRule,
     ManuscriptSubmission,
@@ -44,7 +42,6 @@ from research.paystack import (
     generate_payment_reference,
     get_applicable_fee_rule,
     get_payable_fee_amount,
-    get_required_fee_amount,
     initialize_paystack_transaction,
     is_fee_satisfied,
 )
@@ -195,7 +192,9 @@ def approved_paper_ris_view(request, slug):
 
 
 def public_calls_list_view(request):
-    calls = ResearchCall.objects.filter(is_open=True).order_by('deadline', '-created_at')
+    calls = attach_open_journals(
+        ResearchCall.objects.filter(is_open=True).select_related('journal__division').order_by('deadline', '-created_at')
+    )
     cms_ctx = get_cms_context('calls')
     page = cms_ctx.get('cms_page')
     seo_ctx = build_page_seo_bundle(
@@ -274,91 +273,16 @@ def public_call_apply_view(request, slug):
 
 
 def public_manuscript_submit_view(request):
-    initial = {}
-    if request.user.is_authenticated:
-        initial['corresponding_email'] = request.user.email
-        initial['authors_text'] = request.user.full_name or request.user.email
-    call_slug = request.GET.get('call', '').strip()
-    if call_slug:
-        call_obj = ResearchCall.objects.filter(slug=call_slug, is_open=True).first()
-        if call_obj:
-            initial['call'] = call_obj
-
-    form = PublicManuscriptSubmissionForm(request.POST or None, initial=initial)
-    if request.method == 'POST' and form.is_valid():
-        sub = form.save(commit=False)
-        sub.submission_code = f'MS-{timezone.now().year}-{secrets.token_hex(2).upper()}'
-        if request.user.is_authenticated:
-            sub.corresponding_author = request.user
-        if sub.call_id:
-            sub.review_mode = sub.call.review_mode
-
-        req_sub_fee = get_required_fee_amount(sub, FeeRule.FeeType.ABSTRACT_SUBMISSION)
-        if req_sub_fee > Decimal('0.00'):
-            sub.status = ManuscriptSubmission.Status.FEE_PENDING
-        else:
-            sub.status = ManuscriptSubmission.Status.SUBMITTED
-        sub.save()
-
-        log_audit_event(
-            action='research.manuscript.submitted',
-            resource_type='manuscript_submission',
-            resource_id=str(sub.id),
-            request=request,
-            metadata={'code': sub.submission_code, 'status': sub.status},
-        )
-        private_link = request.build_absolute_uri(sub.get_checkout_url())
-        send_mail(
-            subject=f'[Multition Research Institute] Submission {sub.submission_code} received',
-            message=(
-                f'Thank you for submitting "{sub.title}".\n\n'
-                f'Submission code: {sub.submission_code}\n'
-                f'Status: {sub.get_status_display()}\n\n'
-                'Track your submission and pay any fees at your private link below. '
-                'Keep it confidential: anyone with this link can see the submission status.\n\n'
-                f'{private_link}\n'
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[sub.corresponding_email],
-            fail_silently=True,
-        )
-        messages.success(
-            request,
-            f'Manuscript {sub.submission_code} submitted! We emailed this private status & payment link to '
-            f'{sub.corresponding_email}. Bookmark it to return later.',
-        )
-        return redirect(sub.get_checkout_url())
-
-    open_abstract_calls = ResearchCall.objects.filter(is_open=True)
-    cms_ctx = get_cms_context('submit-manuscript')
-    page = cms_ctx.get('cms_page')
-    seo_ctx = build_page_seo_bundle(
-        request,
-        title=page.meta_title if page and page.meta_title else 'Submit Research Abstract | Multition Health Tech',
-        description=(
-            page.meta_description
-            if page and page.meta_description
-            else 'Submit biomedical and clinical AI abstracts for independent peer review.'
-        ),
-        breadcrumbs=[
-            ('Research', reverse('website:research')),
-            ('Submit Abstract', reverse('research_public:submit_manuscript')),
-        ],
-        schemas=[
-            build_webpage_schema(
-                request,
-                title='Submit Research Abstract or Manuscript',
-                description='Peer review and six-point validation submission portal.',
-                page_type='WebPage',
-                date_modified=page.updated_at if page else None,
-            )
-        ],
-    )
-    return render(
-        request,
-        'research/public_submit_manuscript.html',
-        {'form': form, 'open_calls': open_abstract_calls, **cms_ctx, **seo_ctx},
-    )
+    """Papers go to a journal now. The old address stays, and keeps the call the visitor came from."""
+    call = open_call(request.GET.get('call', '').strip())
+    if request.method == 'POST':
+        messages.info(request, 'Papers are now sent to one of our journals. Please send yours with this form.')
+    if call and not journal_of(call):
+        messages.info(request, 'This call has no journal that takes papers now. Choose the journal that fits your paper.')
+    if not request.user.is_authenticated:
+        messages.info(request, 'Sign in or create an account to send a paper and to follow its review.')
+    target = reverse('publishing:submit_manuscript')
+    return redirect(f'{target}?call={call.slug}' if call else target)
 
 
 def _can_access_submission_checkout(request, sub: ManuscriptSubmission, token: str | None) -> bool:
