@@ -20,6 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from multition_edge.cloud_sync import sync_with_multition
 from multition_edge.engine import LocalModelRuntime, UnsupportedModalityError, analysis_is_on
 from multition_edge.license_guard import EdgeLicenseGuard
 from multition_edge.readings import ANALYSIS_PAUSED_MESSAGE, ReadingsRefused
@@ -243,13 +244,15 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                     self._send_json({'detail': 'Cloud sync URL/API key not configured (pure air-gapped mode).'}, HTTPStatus.BAD_REQUEST)
                     return
                 try:
-                    sync_res = config.telemetry.sync_to_cloud(
+                    sync_res = sync_with_multition(
+                        config.telemetry,
+                        config.license_guard,
                         cloud_base_url=config.cloud_base_url,
                         api_key=config.cloud_api_key,
                         device_id=config.device_id,
-                        hardware_fingerprint=config.hardware_fingerprint,
                     )
-                    self._send_json(sync_res, HTTPStatus.OK)
+                    refused = 'device_refused' in sync_res
+                    self._send_json(sync_res, HTTPStatus.FORBIDDEN if refused else HTTPStatus.OK)
                 except Exception as exc:
                     self._send_json({'detail': f'Cloud heartbeat sync failed: {exc}'}, HTTPStatus.BAD_GATEWAY)
                 return

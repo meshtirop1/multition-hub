@@ -9,6 +9,7 @@ Turnkey offline clinical AI inference appliance designed for hospital LANs, radi
 - **Fail-Closed Cryptographic Licensing**: Verifies Ed25519-signed `.json` license bundles with Multition's public key, expiry dates, perpetual entitlements, and TPM/CPU hardware fingerprints completely offline.
 - **Artifact SHA-256 Integrity**: Hashes the exact `model_bundle.json` bytes loaded into memory and compares that digest with `artifact_sha256` inside the verified, signed license. The edge runtime does not load or run `.onnx` files.
 - **Offline Usage Queue**: Records runs in local SQLite (`edge_telemetry.sqlite3`) and sends device details and the number of runs to `/api/v1/deployments/devices/heartbeat/` only when configured and online.
+- **Contact Within the Days of the License**: Refuses the analysis after too long without a sync, see [Staying in Contact](#staying-in-contact).
 
 ## What Answers a Request
 
@@ -61,6 +62,19 @@ python -m multition_edge serve --port 8090 --license-dir ./edge_licenses --artif
 ## Turning the Analysis On
 
 The analysis of health readings is off unless `CLINICAL_ANALYSIS_ENABLED=true` is set, in `docker-compose.edge.yml` too. While it is off, `POST /v1/inference` gives `503` with a plain message and nothing is saved or counted. The other endpoints work. Turn it on only when the clinical owner has approved the rules, and restart the program afterwards.
+
+## Staying in Contact
+
+Each license, perpetual ones too, names the days that the appliance may run without contact (`offline_grace_days`). After that `POST /v1/inference` gives `403` and says why. Nothing syncs by itself, so call one of these regularly, for example every day:
+
+```bash
+curl -X POST -H "X-Edge-Token: $MULTITION_EDGE_LOCAL_TOKEN" http://127.0.0.1:8090/v1/sync
+python -m multition_edge sync --cloud-url "$MULTITION_CLOUD_URL" --cloud-api-key "$MULTITION_CLOUD_API_KEY" --license-dir ./edge_licenses
+```
+
+A sync sends the number of runs and asks about each license. `licenses` in the answer has `valid` or the reason for each one. When Multition has revoked a license or quarantined the device, the analysis stays off until a later sync says otherwise, and `POST /v1/sync` gives `403` for a quarantined device. The command ends with code 2 unless every license is valid.
+
+The clock must be right. An appliance refuses a clock that is set back, and a sync does not count when its clock is more than an hour wrong. The appliance keeps this in `edge_license_state.sqlite3`, beside the usage database. If that file is damaged, the analysis is refused until the next sync. A device that can never connect needs a license with enough days, up to 3650.
 
 ## Local Token
 

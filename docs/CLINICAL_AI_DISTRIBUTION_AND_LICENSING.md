@@ -550,7 +550,14 @@ While it is off:
 - The sandbox shows the message instead of a result, and the sample data has no analysed jobs.
 - Earlier results can still be read. The API answer has a `notice` and the report page a warning not to rely on them. The FHIR export has no such warning.
 
-**An edge appliance has its own switch with the same name.** It is off unless `CLINICAL_ANALYSIS_ENABLED=true` is set on the appliance, and gives the same `503` without saving anything. The setting of the site does not reach it: it runs at the client and does not ask Multition before it answers. Revoking its license or quarantining the device in the workspace is reported to online checks and heartbeats, but it does not stop an appliance that is already running, and `offline_grace_days` is not enforced there. An appliance stops answering when its license expires, which it checks at every request. A perpetual license never expires. Otherwise the client has to stop the program, or remove the license file and restart it.
+**An edge appliance has its own switch with the same name.** It is off unless `CLINICAL_ANALYSIS_ENABLED=true` is set on the appliance, and gives the same `503` without saving anything. The setting of the site does not reach it: it runs at the client and does not ask Multition before it answers. It has these limits instead:
+
+- **Days without contact.** An appliance that has not reached Multition for more than the `offline_grace_days` of its license refuses the analysis and says why. This holds for rented and for perpetual licenses. The days run from the last sync in which our server called the license valid, or from the issue date when there was none, so a new appliance with an old license needs a sync first. Nothing syncs by itself: the client calls `POST /v1/sync` or runs `python -m multition_edge sync`, for example every day.
+- **Clock.** The appliance remembers the latest time it ever had and refuses a clock that is more than 5 minutes earlier. A sync counts only when both clocks agree within an hour. It also ends the refusal after a clock that once ran ahead.
+- **Revoked or quarantined.** Once a sync says that the license is not valid or the device is quarantined, the analysis stays off, also after a restart, until a later sync says otherwise. An appliance that does not sync learns of it only when its days are over.
+- **State file.** All this is in `edge_license_state.sqlite3` beside the usage database. When the file is damaged the analysis is refused, and a sync with complete answers creates it again.
+
+These checks run on a machine of the client, and the answers of our server are not signed. They do not stop somebody who changes the program, the clock and the file on purpose. Deleting the file forgets a refusal until the next sync, but then the days run from the issue date again. The SDK function `verify_offline_license` checks only the license file, not these limits.
 
 ### License Keys and Reissuing
 1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.
