@@ -15,6 +15,9 @@ from django.db.models import Q, QuerySet
 from django.db.models.signals import post_delete
 
 
+ONLY_READS = 'You can read this conversation, but you are not part of it, so you cannot write here.'
+
+
 @dataclass(frozen=True)
 class Seat:
     """The place of one person in one conversation, as it is at this moment."""
@@ -31,6 +34,13 @@ class Seat:
     hints: tuple[str, ...] = ()
     # Gets in because of a general right, such as superuser. That is recorded, and nothing is unread for them.
     passing_by: bool = False
+
+    @property
+    def why_silent(self) -> str:
+        """Why this person cannot write here now. Empty when they can."""
+        if not self.is_open:
+            return self.channel.closed_text
+        return ONLY_READS if self.passing_by else ''
 
 
 @dataclass(frozen=True)
