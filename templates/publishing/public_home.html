@@ -94,7 +94,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="mt-muted">No article is published yet.</p>
+        <p class="mt-muted">No article is published yet. <a class="mt-text-link" href="{% url 'publishing:author_guidelines' %}">How to send yours</a></p>
       {% endif %}
     </section>
   </section>

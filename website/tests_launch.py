@@ -111,6 +111,9 @@ class EmptySiteTests(TestCase):
         for address, words in (
             ('/publishing/', 'Ask us when the first one opens'),
             ('/internships/opportunities/', 'No position is open today'),
+            ('/publishing/publications/', 'No article is published yet'),
+            ('/publishing/journals/', 'Ask us when the first one opens'),
+            ('/research/calls/', 'No call is open today'),
             ('/papers/', 'No paper is published yet'),
             ('/careers/', 'No role is open today'),
             ('/insights/', 'There is no news yet'),

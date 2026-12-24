@@ -8,7 +8,7 @@
     <section class="mt-wrap mt-stack">
       <p class="mt-pub-kicker">Open repository</p>
       <h1 class="mt-title">Published articles</h1>
-      <p class="mt-lead">Search peer-reviewed, open-access articles by title, author, affiliation, keyword, journal, year, article number or DOI.</p>
+      <p class="mt-lead">Everything our journals have published. The articles are free to read.</p>
     </section>
   </section>
 
@@ -17,7 +17,7 @@
       <form method="get" class="mt-pub-form mt-pub-search" role="search" aria-label="Search published articles">
         <p>
           <label for="id_q">Search</label>
-          <input id="id_q" type="text" name="q" value="{{ active_q }}" placeholder="Title, author, keyword, DOI or article number">
+          <input id="id_q" type="text" name="q" value="{{ active_q }}" placeholder="Title, author or DOI">
         </p>
         <p>
           <label for="id_journal">Journal</label>
@@ -69,8 +69,13 @@
         </article>
       {% empty %}
         <article class="mt-pub-card mt-stack">
-          <p>No published articles match your search filters.</p>
-          <a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:publications_repository' %}">Clear filters</a>
+          {% if active_q or active_journal or active_year %}
+            <p>No article matches your search.</p>
+            <a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:publications_repository' %}">Show all articles</a>
+          {% else %}
+            <p>No article is published yet. You can send us yours.</p>
+            <a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:author_guidelines' %}">How to send a paper</a>
+          {% endif %}
         </article>
       {% endfor %}
 
