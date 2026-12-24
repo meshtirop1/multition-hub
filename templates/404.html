@@ -1,17 +1,17 @@
 {% extends "base_error.html" %}
-{% block title %}404 Page Not Found | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
+{% block title %}Page not found | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
 {% block meta_robots %}noindex, nofollow{% endblock %}
 
 {% block content %}
   <section class="mt-section">
     <section class="mt-wrap">
       <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
-        <p><span class="mt-acc-code">HTTP 404</span></p>
-        <h1 class="mt-heading">Page Not Found</h1>
-        <p class="mt-muted mt-measure">The page you requested could not be located. It may have been moved, renamed, or removed.</p>
+        <p><span class="mt-acc-code">Error 404</span></p>
+        <h1 class="mt-heading">Page not found</h1>
+        <p class="mt-muted mt-measure">The page has moved, or the address is not right. These pages may help you.</p>
         <menu class="mt-acc-actions">
-          <li><a href="{% url 'website:home' %}" class="mt-button">Return Home</a></li>
-          <li><a href="{% url 'publishing:publications_repository' %}" class="mt-button mt-button--outline">Research Publications</a></li>
+          <li><a href="{% url 'website:home' %}" class="mt-button">Home page</a></li>
+          <li><a href="{% url 'publishing:publications_repository' %}" class="mt-button mt-button--outline">Articles</a></li>
           <li><a href="{% url 'internships:opportunities_list' %}" class="mt-button mt-button--outline">Internships</a></li>
         </menu>
       </article>

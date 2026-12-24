@@ -1,0 +1,6 @@
+{# One labelled field of an account form, with its hint and its mistake. #}
+<p class="mt-acc-field">
+  <label for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>
+  {{ field }}
+  {% if field.errors %}<span class="alert alert-danger mt-acc-error" id="{{ field.id_for_label }}_error" role="alert">{{ field.errors|join:" " }}</span>{% endif %}
+</p>

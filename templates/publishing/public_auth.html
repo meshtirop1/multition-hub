@@ -12,8 +12,8 @@
       {% if auth_mode == 'register' %}
         <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
           <p class="mt-acc-portal-tag">Academic publishing portal</p>
-          <h1 class="mt-heading">Author &amp; Researcher Registration</h1>
-          <p class="mt-muted mt-measure">Create your publishing account to submit manuscripts, view verification reports, and track editorial progress. It is separate from any Multition internship account.</p>
+          <h1 class="mt-heading">Create a publishing account</h1>
+          <p class="mt-muted mt-measure">You need it to submit a paper and to follow it. An internship account is separate.</p>
 
           {% if form.non_field_errors %}
             <aside id="pub-register-error" class="alert alert-danger mt-acc-alert" role="alert">
@@ -191,21 +191,21 @@
             </p>
 
             <menu class="mt-acc-actions">
-              <li><button type="submit" class="mt-button">Create Researcher Account</button></li>
-              <li><a class="mt-button mt-button--outline" href="{% url 'publishing:login' %}" rel="nofollow">Already Registered? Sign In</a></li>
+              <li><button type="submit" class="mt-button">Create my account</button></li>
+              <li><a class="mt-button mt-button--outline" href="{% url 'publishing:login' %}" rel="nofollow">I have an account</a></li>
             </menu>
           </form>
 
           <section class="mt-acc-divider">
-            <p class="mt-muted">Applying for an internship? <a class="mt-text-link" href="{% url 'internships:register' %}" rel="nofollow">Register on the Internship Portal</a>.</p>
+            <p class="mt-muted">Applying for an internship? <a class="mt-text-link" href="{% url 'internships:register' %}" rel="nofollow">Create an internship account</a>.</p>
           </section>
         </article>
       {% else %}
         {% with next_target=next_url %}
         <article class="mt-acc-panel mt-stack">
           <p class="mt-acc-portal-tag">Academic publishing portal</p>
-          <h1 class="mt-heading">Author, Reviewer &amp; Editorial Sign In</h1>
-          <p class="mt-muted mt-measure">Sign in with your registered publishing portal email address to access your publishing dashboard. Internship portal accounts are separate and sign in on the internship portal.</p>
+          <h1 class="mt-heading">Sign in to publishing</h1>
+          <p class="mt-muted mt-measure">For authors, reviewers and editors. Internship accounts are separate.</p>
 
           {% if error_msg %}
             <aside id="pub-login-error" class="alert alert-danger mt-acc-alert" role="alert">
@@ -244,8 +244,8 @@
             </p>
 
             <menu class="mt-acc-actions">
-              <li><button type="submit" class="mt-button">Sign In to Publishing Portal</button></li>
-              <li><a class="mt-button mt-button--outline" href="{% url 'publishing:register' %}" rel="nofollow">New Researcher? Register</a></li>
+              <li><button type="submit" class="mt-button">Sign in</button></li>
+              <li><a class="mt-button mt-button--outline" href="{% url 'publishing:register' %}" rel="nofollow">Create an account</a></li>
             </menu>
 
             <p>

@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Error | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}</title>
+  <meta name="description" content="This page cannot be shown.">
   <meta name="robots" content="{% block meta_robots %}noindex, nofollow{% endblock %}">
   <meta name="theme-color" content="#FFFFFF">
   {% include 'partials/favicons.html' %}
@@ -52,6 +53,7 @@
       </nav>
       <section class="mt-footer__end">
         <p>&copy; {% now "Y" %} {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}.</p>
+        <p>Built by <a href="https://jiranisokotech.co.ke">jiranisokotech.co.ke</a></p>
       </section>
     </section>
   </footer>

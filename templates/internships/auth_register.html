@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Create an account | Multition Internships{% endblock %}
+{% block meta_description %}Create an account to apply for an internship at Multition.{% endblock %}
 {% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'css/internships-public.css' %}">
@@ -15,7 +16,7 @@
     <section class="mt-wrap">
       <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
         <p class="mt-acc-portal-tag">Internship portal</p>
-        <h1 class="mt-heading">Create an Internship Applicant Account</h1>
+        <h1 class="mt-heading">Create an internship account</h1>
         <p class="mt-muted mt-measure">Your internship account carries you from application and interview to offer, internship work and alumni certificates. It is separate from any Multition Publishing account.</p>
 
         {% if form.non_field_errors %}
@@ -146,13 +147,13 @@
           </p>
 
           <menu class="mt-acc-actions">
-            <li><button type="submit" class="mt-button">Register &amp; Continue</button></li>
-            <li><a class="mt-button mt-button--outline" href="{% url 'internships:login' %}" rel="nofollow">Already Have an Account? Sign In</a></li>
+            <li><button type="submit" class="mt-button">Create my account</button></li>
+            <li><a class="mt-button mt-button--outline" href="{% url 'internships:login' %}" rel="nofollow">I have an account</a></li>
           </menu>
         </form>
 
         <section class="mt-acc-divider">
-          <p class="mt-muted">Submitting a paper to a journal? <a class="mt-text-link" href="{% url 'publishing:register' %}" rel="nofollow">Register on the Publishing Portal</a>.</p>
+          <p class="mt-muted">Submitting a paper to a journal? <a class="mt-text-link" href="{% url 'publishing:register' %}" rel="nofollow">Create a publishing account</a>.</p>
         </section>
       </article>
     </section>

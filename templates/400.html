@@ -1,17 +1,17 @@
 {% extends "base_error.html" %}
-{% block title %}400 Bad Request | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
+{% block title %}Something was wrong with the request | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
 {% block meta_robots %}noindex, nofollow{% endblock %}
 
 {% block content %}
   <section class="mt-section">
     <section class="mt-wrap">
       <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
-        <p><span class="mt-acc-code">HTTP 400</span></p>
-        <h1 class="mt-heading">Bad Request</h1>
-        <p class="mt-muted mt-measure">The request could not be processed as sent. Please check the URL or form fields and try again.</p>
+        <p><span class="mt-acc-code">Error 400</span></p>
+        <h1 class="mt-heading">Something was wrong with the request</h1>
+        <p class="mt-muted mt-measure">We could not read what was sent. Check the address or the form and try again.</p>
         <menu class="mt-acc-actions">
-          <li><a href="{% url 'website:home' %}" class="mt-button">Return Home</a></li>
-          <li><a href="{% url 'website:contact' %}" class="mt-button mt-button--outline">Contact Support</a></li>
+          <li><a href="{% url 'website:home' %}" class="mt-button">Home page</a></li>
+          <li><a href="{% url 'website:contact' %}" class="mt-button mt-button--outline">Contact us</a></li>
         </menu>
       </article>
     </section>

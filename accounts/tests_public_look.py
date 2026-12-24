@@ -66,7 +66,7 @@ class AccountPublicLookTests(TestCase):
         self.assertSiteFrame(login_html, login_url)
         self.assertIn('<meta name="robots" content="noindex, nofollow, noarchive">', login_html)
         self.assertIn('Internship portal', login_html)
-        self.assertIn('Sign In to Multition Internship Portal', login_html)
+        self.assertIn('Sign in to internships', login_html)
         self.assertIn('Publishing portal accounts are separate', login_html)
         self.assertIn('name="csrfmiddlewaretoken"', login_html)
         self.assertIn('name="next" value="/internships/portal/applicant/"', login_html)
@@ -98,7 +98,7 @@ class AccountPublicLookTests(TestCase):
         self.assertIn('css/internships-public.css', reg_html)
         self.assertCleanMarkup(reg_html, reg_url)
         self.assertSiteFrame(reg_html, reg_url)
-        self.assertIn('Create an Internship Applicant Account', reg_html)
+        self.assertIn('Create an internship account', reg_html)
         self.assertIn('name="next" value="/internships/portal/applicant/"', reg_html)
         for token in (
             'autocomplete="name"',
@@ -161,7 +161,7 @@ class AccountPublicLookTests(TestCase):
         self.assertSiteFrame(login_html, login_url)
         self.assertIn('<meta name="robots" content="noindex, nofollow, noarchive">', login_html)
         self.assertIn('Academic publishing portal', login_html)
-        self.assertIn('Author, Reviewer &amp; Editorial Sign In', login_html)
+        self.assertIn('Sign in to publishing', login_html)
         self.assertIn('Internship portal accounts are separate', login_html)
         self.assertIn('name="csrfmiddlewaretoken"', login_html)
         self.assertIn('name="next" value="/publishing/portal/author/"', login_html)
@@ -190,7 +190,7 @@ class AccountPublicLookTests(TestCase):
         self.assertNewAccountAssets(reg_html, reverse('publishing:register'))
         self.assertCleanMarkup(reg_html, reverse('publishing:register'))
         self.assertSiteFrame(reg_html, reverse('publishing:register'))
-        self.assertIn('Author &amp; Researcher Registration', reg_html)
+        self.assertIn('Create a publishing account', reg_html)
         for token in (
             'autocomplete="name"',
             'autocomplete="email"',
@@ -329,9 +329,10 @@ class AccountPublicLookTests(TestCase):
 
     def test_error_pages_render_without_request_or_database(self):
         cases = (
-            ('400.html', '400 Bad Request', 'HTTP 400', 'Bad Request', 'Contact Support'),
-            ('403.html', '403 Access Denied', 'HTTP 403', 'Access Restricted', 'Sign In with Another Account'),
-            ('404.html', '404 Page Not Found', 'HTTP 404', 'Page Not Found', 'Research Publications'),
+            ('400.html', 'Something was wrong with the request', 'Error 400', 'Something was wrong with the request', 'Contact us'),
+            ('403.html', 'You cannot open this page', 'Error 403', 'You cannot open this page', 'Sign in with another account'),
+            ('404.html', 'Page not found', 'Error 404', 'Page not found', 'Articles'),
+            ('500.html', 'Something went wrong on our side', 'Error 500', 'Something went wrong on our side', 'Contact us'),
         )
         for template_name, expected_title, expected_code, expected_heading, expected_link in cases:
             with self.subTest(template=template_name):
@@ -343,7 +344,7 @@ class AccountPublicLookTests(TestCase):
                 self.assertIn(f'{expected_title} | Multition Health Tech', html)
                 self.assertIn(expected_code, html)
                 self.assertIn(expected_heading, html)
-                self.assertIn('Return Home', html)
+                self.assertIn('Home page', html)
                 self.assertIn(expected_link, html)
 
         with self.assertNumQueries(0):
@@ -352,7 +353,7 @@ class AccountPublicLookTests(TestCase):
 
         # Even with a RequestContext while the database is completely down, error pages must render cleanly.
         request = RequestFactory().get('/missing-during-outage/')
-        for template_name in ('400.html', '403.html', '404.html'):
+        for template_name in ('400.html', '403.html', '404.html', '500.html'):
             with self.subTest(outage_template=template_name):
                 cache.clear()
                 with mock.patch(

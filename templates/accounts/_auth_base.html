@@ -1,41 +1,26 @@
+{% extends "base_site.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow, noarchive">
-  <title>{% block auth_title %}Account Access{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
-  {% include 'partials/favicons.html' %}
-  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{% static 'css/pt-sans.css' %}">
-  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+{# Sign-in pages of the workspace, and the password pages that all portals share. #}
+
+{% block title %}{% block auth_title %}Your account{% endblock %} | {{ SITE.COMPANY_NAME }}{% endblock %}
+{% block meta_description %}{% block auth_description %}Set a new password for your Multition account.{% endblock %}{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'css/account-public.css' %}">
   <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
-  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
-</head>
-<body class="bg-surface accounts-auth-page" data-app="accounts">
-  <main class="accounts-auth-main">
-    <header class="accounts-auth-brand">
-      <a class="portal-wordmark" href="{% url 'website:home' %}">MULTITION</a>
-      <p class="text-xs text-muted accounts-auth-kicker">
-        {% block auth_kicker %}Multition Account Security &amp; Access{% endblock %}
-      </p>
-    </header>
+{% endblock %}
+{% block page_js %}<script src="{% static 'accounts/js/accounts.js' %}" defer></script>{% endblock %}
+{% block body_attributes %} class="mt-page" data-app="accounts"{% endblock %}
 
-    <section class="card accounts-auth-card">
-      {% block auth_content %}{% endblock %}
+{% block content %}
+  <section class="mt-section">
+    <section class="mt-wrap">
+      <article class="mt-acc-panel mt-stack">
+        {% block auth_content %}{% endblock %}
+        <section class="mt-acc-divider">
+          {% block auth_footer %}<p><a class="mt-acc-link" href="{% url 'accounts:login' %}" rel="nofollow">Back to the workspace sign-in</a></p>{% endblock %}
+        </section>
+      </article>
     </section>
-
-    <footer class="accounts-auth-footer">
-      {% block auth_footer %}
-        <a href="{% url 'accounts:login' %}" class="text-small">&larr; Back to sign in</a>
-        &nbsp;&middot;&nbsp;
-        <a href="{% url 'website:home' %}" class="text-small">Return to website</a>
-      {% endblock %}
-    </footer>
-  </main>
-  <script src="{% static 'js/multition.js' %}" defer></script>
-  <script src="{% static 'accounts/js/accounts.js' %}" defer></script>
-</body>
-</html>
+  </section>
+{% endblock %}

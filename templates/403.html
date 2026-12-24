@@ -1,22 +1,23 @@
 {% extends "base_error.html" %}
-{% block title %}403 Access Denied | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
+{% block title %}You cannot open this page | {{ SITE.COMPANY_NAME|default:"Multition Health Tech" }}{% endblock %}
 {% block meta_robots %}noindex, nofollow{% endblock %}
 
 {% block content %}
   <section class="mt-section">
     <section class="mt-wrap">
       <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
-        <p><span class="mt-acc-code">HTTP 403</span></p>
-        <h1 class="mt-heading">Access Restricted</h1>
+        <p><span class="mt-acc-code">Error 403</span></p>
+        <h1 class="mt-heading">You cannot open this page</h1>
         {% if exception %}
           <p class="mt-measure">{{ exception }}</p>
-          <p class="mt-muted mt-measure">If you think you should have access, contact your Multition administrator.</p>
+          <p class="mt-muted mt-measure">If you think this is a mistake, write to us.</p>
         {% else %}
-          <p class="mt-muted mt-measure">Your account does not have permission to view this resource. If you believe this is an error, contact your Multition administrator.</p>
+          <p class="mt-muted mt-measure">Your account has no access to it. If you think this is a mistake, write to us.</p>
         {% endif %}
         <menu class="mt-acc-actions">
-          <li><a href="{% url 'website:home' %}" class="mt-button">Return Home</a></li>
-          <li><a href="{% url 'accounts:login' %}" class="mt-button mt-button--outline" rel="nofollow">Sign In with Another Account</a></li>
+          <li><a href="{% url 'website:home' %}" class="mt-button">Home page</a></li>
+          <li><a href="{% url 'accounts:login' %}" class="mt-button mt-button--outline" rel="nofollow">Sign in with another account</a></li>
+          <li><a href="{% url 'website:contact' %}" class="mt-button mt-button--outline">Contact us</a></li>
         </menu>
       </article>
     </section>

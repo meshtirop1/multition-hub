@@ -1,50 +1,13 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow, noarchive">
-  <title>Activate Account &middot; Multition Workspace</title>
-  {% include 'partials/favicons.html' %}
-  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{% static 'css/pt-sans.css' %}">
-  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
-  <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
-  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
-</head>
-<body class="bg-surface accounts-auth-page" data-app="accounts">
-  <main class="accounts-auth-main">
-    <section class="accounts-auth-brand">
-      <a class="portal-wordmark" href="{% url 'website:home' %}">MULTITION</a>
-      <section class="text-xs text-muted accounts-auth-kicker">
-        Staff &amp; Partner Account Onboarding
-      </section>
-    </section>
-    <section class="card accounts-auth-card">
-      <h1 class="accounts-auth-heading">Activate Your Workspace Account</h1>
-      <p class="text-small text-muted">
-        Welcome, <strong>{{ invited_user.full_name|default:invited_user.email }}</strong> ({{ invited_user.email }}).
-        Set a strong password (minimum 10 characters) to complete onboarding.
-      </p>
-      {% if form.non_field_errors %}
-        <section class="alert alert-danger">{{ form.non_field_errors }}</section>
-      {% endif %}
-      <form method="post">
-        {% csrf_token %}
-        {% for field in form %}
-          <section class="form-group">
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
-            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
-          </section>
-        {% endfor %}
-        <button type="submit" class="btn btn-primary" style="width: 100%;">Activate Account</button>
-      </form>
-    </section>
-  </main>
-  <script src="{% static 'js/multition.js' %}" defer></script>
-  <script src="{% static 'accounts/js/accounts.js' %}" defer></script>
-</body>
-</html>
+{% extends "accounts/_auth_base.html" %}
+{% block auth_title %}Open your account{% endblock %}
+{% block auth_description %}Choose a password and open your Multition account.{% endblock %}
+{% block auth_content %}
+  <h1 class="mt-heading">Open your account</h1>
+  <p>Welcome, <strong>{{ invited_user.full_name|default:invited_user.email }}</strong>. Your account is {{ invited_user.email }}. Choose a password of at least 10 characters.</p>
+  {% if form.non_field_errors %}<aside class="alert alert-danger mt-acc-alert" role="alert"><p>{{ form.non_field_errors|join:" " }}</p></aside>{% endif %}
+  <form method="post" class="mt-acc-form">
+    {% csrf_token %}
+    {% for field in form %}{% include "accounts/_auth_field.html" %}{% endfor %}
+    <p><button type="submit" class="mt-button">Open my account</button></p>
+  </form>
+{% endblock %}
