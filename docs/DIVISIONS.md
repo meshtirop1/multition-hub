@@ -151,7 +151,7 @@ def journals(request, division):
     )
 ```
 
-The template extends `base_division_list.html` and fills the block `records`, looping over `page_obj`. `intro` and `after_records` are optional. Give `records` a fixed order, and fetch related rows with it so the number of queries does not grow. `partials/site/pagination.html` draws the page links and works on any page of the public design that has `page_obj` and `list_url`.
+The template extends `base_division_list.html` and fills the block `records`, looping over `page_obj`. `intro`, `more` (a link under the page links) and `after_records` are optional. Give `records` a fixed order, and fetch related rows with it so the number of queries does not grow. `partials/site/pagination.html` draws the page links and works on any page of the public design that has `page_obj` and `list_url`.
 
 | Page | What it shows |
 | --- | --- |

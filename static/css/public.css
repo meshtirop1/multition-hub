@@ -306,6 +306,8 @@ img, svg { max-width: 100%; height: auto; }
 .mt-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
 .mt-pagination ul { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0; list-style: none; }
 :is(.mt-menu, .mt-footer__links) a { min-width: 44px; }
+/* Tables an editor writes fit on most phones without scrolling. */
+@media (max-width: 767px) { .mt-prose .table-wrap :is(th, td) { padding-right: 0.5rem; font-size: 0.9375rem; hyphens: auto; } }
 /* End of module list pages. */
 
 @media print {

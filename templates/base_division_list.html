@@ -15,6 +15,7 @@
     {% if page_obj %}
       {% block records %}{% endblock %}
       {% include 'partials/site/pagination.html' %}
+      {% block more %}{% endblock %}
     {% else %}
       <p class="mt-lead">There is nothing to show here today. Please come back later.</p>
     {% endif %}
