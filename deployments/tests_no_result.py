@@ -106,10 +106,15 @@ class NoResultTests(PayloadPrivacyTestCase):
             row = admin_site._registry[InferenceJob]
             self.assertEqual((row.risk(job), row.score(job)), (None, None))
             self.assertNotContains(self.client.get(listing, {'risk': 'low'}), job.reference_code)
-            page = self.client.get(reverse('admin:deployments_inferencejob_change', args=[job.pk]))
-            for name in NO_RESULT:
-                self.assertNotContains(page, f'name="{name}"')
+            address = reverse('admin:deployments_inferencejob_change', args=[job.pk])
+            self.assertNotContains(self.client.get(address), 'field-risk_tier')
+            self.assertNotContains(self.client.get(address), 'name="status"')
+            # Nobody can complete a job by hand, because it would then show the stored "low" as a result.
+            self.client.post(address, {'status': 'completed', 'risk_tier': 'low'})
+            job.refresh_from_db()
+            self.assertFalse(job.has_result)
         job = self.completed()
         self.assertContains(self.client.get(listing, {'risk': 'low'}), job.reference_code)
         self.assertNotContains(self.client.get(listing, {'risk': 'high'}), job.reference_code)
-        self.assertContains(self.client.get(reverse('admin:deployments_inferencejob_change', args=[job.pk])), 'name="risk_tier"')
+        self.assertContains(self.client.get(reverse('admin:deployments_inferencejob_change', args=[job.pk])), 'field-risk_tier')
+        self.assertEqual(self.client.get(reverse('admin:deployments_inferencejob_add')).status_code, 403)

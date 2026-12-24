@@ -109,7 +109,14 @@ class InferenceJobAdmin(admin.ModelAdmin):
     list_display = ('reference_code', 'deployment', 'package', 'status', 'risk', 'score', 'clinician_disposition', 'latency_ms', 'created_at')
     list_filter = ('status', RiskFilter, 'modality', 'clinician_disposition')
     search_fields = ('reference_code', 'external_study_ref', 'deployment__organization_name')
-    readonly_fields = ('reference_code', 'input_fingerprint', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms')
+    # Only the analysis itself completes a job. Completed by hand, it would show the stored "low" as its result.
+    readonly_fields = (
+        'reference_code', 'status', 'risk_tier', 'risk_score', 'confidence_score',
+        'input_fingerprint', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms',
+    )
+
+    def has_add_permission(self, request):
+        return False
 
     @admin.display(ordering='risk_score')
     def risk(self, obj):
@@ -119,8 +126,9 @@ class InferenceJobAdmin(admin.ModelAdmin):
     def score(self, obj):
         return obj.result['risk_score']
 
-    def get_exclude(self, request, obj=None):
-        return () if obj and obj.has_result else ('risk_tier', 'risk_score', 'confidence_score')
+    def get_fields(self, request, obj=None):
+        hidden = () if obj is None or obj.has_result else obj.result
+        return [name for name in super().get_fields(request, obj) if name not in hidden]
 
 
 class InvoiceLineItemInline(admin.TabularInline):
