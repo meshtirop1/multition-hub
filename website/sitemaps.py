@@ -162,6 +162,7 @@ class ApprovedPaperSitemap(Sitemap):
         return ManuscriptSubmission.objects.filter(
             status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
             published_at__isnull=False,
+            moved_to__isnull=True,  # PublishingArticleSitemap lists the ones a journal has now.
         )
 
     def lastmod(self, obj):

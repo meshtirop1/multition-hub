@@ -43,7 +43,7 @@
               <tr>
                 <td><strong>{{ ms.manuscript_number }}</strong><br>{{ ms.title|truncatewords:14 }}</td>
                 <td>{{ ms.journal.code }}</td>
-                <td>{{ ms.submitting_author }}</td>
+                <td>{{ ms.submitting_author|default:"No account" }}</td>
                 <td>
                   {% if ms.latest_verification_report %}
                     <strong>{{ ms.latest_verification_report.compliance_score_pct }}%</strong>

@@ -84,6 +84,7 @@ class JournalAdmin(JournalSettingsAdmin):
         'policy_version',
         'is_featured',
         'is_active',
+        'takes_new_papers',
         'people',
     )
     list_filter = ('division', 'review_model', 'citation_style', 'open_access_model', 'ai_screening_enabled', 'is_active', 'is_featured')

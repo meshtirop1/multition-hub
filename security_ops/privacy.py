@@ -95,10 +95,19 @@ def _q_user_or_email(subject: Subject, user_field: str, email_field: str | None)
     return q
 
 
+def _journal_papers(subject: Subject):
+    """Papers the person sent to a journal, or to the research desk before they moved to one."""
+    from publishing.models import Manuscript
+
+    return Manuscript.objects.filter(
+        _q_user_or_email(subject, 'submitting_author', 'moved_record__submission__corresponding_email')
+    )
+
+
 def _sources():
     from accounts.models import AuditEvent, User
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
-    from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
+    from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
     from services import privacy as services
@@ -118,7 +127,7 @@ def _sources():
             lambda s: ManuscriptSubmission.objects.filter(_q_user_or_email(s, 'corresponding_author', 'corresponding_email')),
         ),
         ('research_payments', 'Research fee payments', lambda s: PaymentTransaction.objects.filter(_q_user_or_email(s, 'payer_user', 'payer_email'))),
-        ('manuscripts', 'Journal manuscripts', lambda s: Manuscript.objects.filter(submitting_author=s.user) if s.user else Manuscript.objects.none()),
+        ('manuscripts', 'Journal manuscripts', _journal_papers),
         (
             'publishing_invoices',
             'Publishing invoices',
@@ -241,7 +250,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     from accounts.models import AuditEvent
     from accounts.role_services import end_all_grants
     from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
-    from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
+    from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
     from services import privacy as services
@@ -306,7 +315,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
             LEGAL_BASIS['financial'],
         ),
         'Manuscripts and research submissions': (
-            (Manuscript.objects.filter(submitting_author=user).count() if user else 0) + research_subs.count(),
+            _journal_papers(subject).count() + research_subs.count(),
             LEGAL_BASIS['scholarly'],
         ),
         'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),

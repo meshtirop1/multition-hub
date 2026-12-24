@@ -764,7 +764,7 @@ def submissions_desk_view(request):
 def submission_detail_view(request, pk):
     sub = get_object_or_404(
         desk_rules.visible_submissions(request.user).select_related(
-            'call', 'corresponding_author', 'related_study', 'linked_workflow_run'
+            'call', 'corresponding_author', 'related_study', 'linked_workflow_run', 'moved_to__manuscript__publication_record'
         ),
         pk=pk,
     )
@@ -786,6 +786,9 @@ def submission_detail_view(request, pk):
     if request.method == 'POST':
         action = request.POST.get('action')
         back = redirect('research:submission_detail', pk=sub.pk)
+        if sub.article:
+            messages.error(request, 'This paper has moved to a journal. Its notices and corrections are made there.')
+            return back
 
         if action == 'update_validations' and can_edit:
             # The form writes only its own fields, so it cannot undo a decision made in the meantime.

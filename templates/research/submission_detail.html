@@ -17,6 +17,12 @@
     </section>
   </section>
 
+  {% if submission.article %}
+    <section class="callout" style="margin-bottom: 1rem;">
+      This paper has moved to a journal as {{ submission.moved_to.manuscript.manuscript_number }}. What you see here is the old record. It can no longer be changed.
+    </section>
+  {% endif %}
+
   <section class="split-2">
     <section class="grid">
       <section class="card">
@@ -39,7 +45,7 @@
             <span class="text-xs">{{ submission.ai_screening_note }}</span>
           </section>
         {% endif %}
-        {% if can_edit %}
+        {% if can_edit and not submission.article %}
           <form method="post" style="margin-top: 0.75rem;">
             {% csrf_token %}
             <input type="hidden" name="action" value="run_ai_prescreen">
@@ -73,7 +79,7 @@
           <p class="text-small text-muted">Assign at least {{ required_reviews }} independent reviewers below.</p>
         {% endfor %}
 
-        {% if can_edit %}
+        {% if can_edit and not submission.article %}
           <form method="post" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
             {% csrf_token %}
             <input type="hidden" name="action" value="assign_reviewer">
@@ -137,7 +143,7 @@
       {% endif %}
     </section>
 
-    {% if can_edit %}
+    {% if can_edit and not submission.article %}
     <section class="grid">
       {% if can_publish %}
       <section class="card">

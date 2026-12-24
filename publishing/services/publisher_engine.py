@@ -182,7 +182,7 @@ def build_source_representation(publication: PublicationRecord) -> dict:
         }
         for a in ms.credited_authors
     ]
-    if not authors_payload:
+    if not authors_payload and ms.submitting_author:
         authors_payload = [
             {
                 'order': 1,
@@ -1581,6 +1581,8 @@ def archive_publication_version_snapshot(
 
 def generate_publication_preview_pdf(publication: PublicationRecord) -> PublicationRecord:
     """Build preserved source representation, generate Publisher Preview PDF, and run Source-vs-Output parity check."""
+    if publication.has_only_old_pdf:
+        return publication
     publication.source_representation_json = build_source_representation(publication)
     pdf_bytes = render_branded_publication_pdf_bytes(publication)
     parity = compute_source_output_parity(publication, pdf_bytes)
@@ -1598,6 +1600,15 @@ def finalize_official_publication_pdf(
     change_summary: str = '',
 ) -> PublicationRecord:
     """Render and lock the approved official branded PDF, compute parity, and archive an immutable version snapshot."""
+    if publication.has_only_old_pdf:
+        # A new PDF would hold the abstract alone and take the place of the real paper. The notice is still recorded.
+        publication.version_history.create(
+            version_number=publication.version_number,
+            notice_type=publication.notice_type,
+            notice_text=change_summary or publication.notice_text,
+            archived_by=approver if getattr(approver, 'is_authenticated', False) else None,
+        )
+        return publication
     publication.source_representation_json = build_source_representation(publication)
     pdf_bytes = render_branded_publication_pdf_bytes(publication)
     parity = compute_source_output_parity(publication, pdf_bytes)
