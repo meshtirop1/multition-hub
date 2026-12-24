@@ -34,6 +34,7 @@ from services.access_rules import (
     find,
     need,
 )
+from services.links import links_for
 from services.models import (
     DataAgreement,
     Milestone,
@@ -263,6 +264,7 @@ def request_view(request, pk):
         'forms': shown_again,
         'team': [],
         'invoices': [],
+        'links': links_for('desk', request.user, engagement),
         **_new_forms(record, existing, engagement),
     }
     if OPEN_WORK in actions:
