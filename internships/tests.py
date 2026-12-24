@@ -1025,7 +1025,7 @@ class InternshipManagementSystemTests(TestCase):
         ver_resp = self.client.get(verify_url)
         self.assertEqual(ver_resp.status_code, 200)
         self.assertNotContains(ver_resp, '<div')
-        self.assertContains(ver_resp, 'AUTHENTIC &amp; VALID CERTIFICATE')
+        self.assertContains(ver_resp, 'This certificate is real and valid')
         self.assertContains(ver_resp, 'Wanjiku Clinical Applicant')
         self.assertTrue(
             CertificateVerificationLog.objects.filter(
@@ -1051,7 +1051,7 @@ class InternshipManagementSystemTests(TestCase):
         self.client.logout()
         revoked_resp = self.client.get(verify_url)
         self.assertEqual(revoked_resp.status_code, 200)
-        self.assertContains(revoked_resp, 'REVOKED CERTIFICATE')
+        self.assertContains(revoked_resp, 'This certificate has been withdrawn')
         self.assertContains(revoked_resp, 'Name spelling correction requested by alumnus.')
 
         # Reissuance creates v2 VALID certificate and retains audit trail

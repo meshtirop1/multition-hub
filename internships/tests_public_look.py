@@ -318,14 +318,14 @@ class PublicInternshipLookTests(TestCase):
             reverse('internships:verify_certificate_detail', kwargs={'certificate_number': self.valid_cert.certificate_number})
         )
         self.assertEqual(valid_resp.status_code, 200)
-        self.assertContains(valid_resp, 'AUTHENTIC &amp; VALID CERTIFICATE')
+        self.assertContains(valid_resp, 'This certificate is real and valid')
         self.assertContains(valid_resp, self.valid_cert.pdf_sha256)
 
         revoked_resp = self.client.get(
             reverse('internships:verify_certificate_detail', kwargs={'certificate_number': self.revoked_cert.certificate_number})
         )
         self.assertEqual(revoked_resp.status_code, 200)
-        self.assertContains(revoked_resp, 'REVOKED CERTIFICATE')
+        self.assertContains(revoked_resp, 'This certificate has been withdrawn')
         self.assertContains(revoked_resp, 'Replaced after name spelling correction.')
         self.assertContains(revoked_resp, self.revoked_cert.pdf_sha256)
 
@@ -333,7 +333,7 @@ class PublicInternshipLookTests(TestCase):
             reverse('internships:verify_certificate_detail', kwargs={'certificate_number': 'MHT-CERT-NONE-0000'})
         )
         self.assertEqual(missing_resp.status_code, 200)
-        self.assertContains(missing_resp, 'Certificate Not Found')
+        self.assertContains(missing_resp, 'We do not know this certificate')
         self.assertContains(missing_resp, 'MHT-CERT-NONE-0000')
 
     def test_signed_in_user_sees_csrf_protected_post_sign_out_in_subnav(self):
