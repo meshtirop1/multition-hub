@@ -85,6 +85,7 @@ class ModelPackage(models.Model):
         TFLITE = 'tflite', 'TensorFlow Lite / Edge MCU (Portable Hardware)'
         DOCKER_OCI = 'docker_oci', 'Signed Docker OCI Appliance (Hospital On-Prem)'
         COREML = 'coreml', 'CoreML / Mobile SDK Bundle (iOS / Android)'
+        JSON_BUNDLE = 'json_bundle', 'JSON Model Bundle (model_bundle.json)'
 
     class RegulatoryStage(models.TextChoices):
         RESEARCH_EVAL = 'research_evaluation', 'Research / Evaluation Only'

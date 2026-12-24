@@ -13,6 +13,7 @@ import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 
@@ -78,7 +79,7 @@ def sign_license_bundle(
         'license_type': license_type,
         'package_code': package_code,
         'model_ref': model_ref,
-        'artifact_format': 'onnx',
+        'artifact_format': 'json_bundle',
         'artifact_sha256': artifact_sha256,
         'hardware_binding': hardware_binding,
         'max_devices': 1,
@@ -241,7 +242,7 @@ class EdgeValidatedModelTests(SimpleTestCase):
                     self.assertFalse(saved_fhir['conclusion'].startswith('DEMONSTRATION ONLY: '))
 
     def test_pilot_licence_gives_a_demonstration(self):
-        _, bundle_sha = self.write_bundle('PKG-CARDIO-ECG-01')
+        _, bundle_sha = self.write_bundle('PKG-CARDIO-ECG-01', data={**SAMPLE_ECG_BUNDLE, 'bias': 9.9})
         future_expiry = (datetime.now(timezone.utc) + timedelta(days=14)).isoformat()
         signed = sign_license_bundle(
             self.private_key,
@@ -253,21 +254,29 @@ class EdgeValidatedModelTests(SimpleTestCase):
         )
         guard = self.make_guard(signed)
         runtime = LocalModelRuntime(artifact_dir=self.artifact_dir)
+        rules_score = LocalModelRuntime().run_inference(
+            package_code='PKG-CARDIO-ECG-01', payload={'heart_rate_bpm': 72}
+        )['risk_score']
 
-        direct = runtime.run_inference(
-            package_code='PKG-CARDIO-ECG-01',
-            payload=SAMPLE_ECG_PAYLOAD,
-            license_status=guard.authorize_package('PKG-CARDIO-ECG-01'),
-        )
-        self.assertEqual(direct['inference_engine'], TRAINED_ENGINE)
+        with mock.patch.object(runtime, 'score_with_trained_model', wraps=runtime.score_with_trained_model) as scorer:
+            direct = runtime.run_inference(
+                package_code='PKG-CARDIO-ECG-01',
+                payload={'heart_rate_bpm': 72},
+                license_status=guard.authorize_package('PKG-CARDIO-ECG-01'),
+            )
+            scorer.assert_not_called()
+        self.assertEqual(direct['inference_engine'], 'clinical_rule_engine')
+        self.assertEqual(direct['risk_score'], rules_score)
         self.assert_demonstration(direct)
 
         with self.serving(guard=guard, runtime=runtime) as (base, _):
             code, body = self.post_raw(
                 f'{base}/v1/inference',
-                json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': SAMPLE_ECG_PAYLOAD}).encode('utf-8'),
+                json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': {'heart_rate_bpm': 72}}).encode('utf-8'),
             )
             self.assertEqual(code, 201)
+            self.assertEqual(body['inference_engine'], 'clinical_rule_engine')
+            self.assertEqual(body['risk_score'], rules_score)
             self.assert_demonstration(body)
             fhir_code, saved_fhir = self.get_json(f"{base}{body['fhir_url']}")
             self.assertEqual(fhir_code, 200)
@@ -298,15 +307,27 @@ class EdgeValidatedModelTests(SimpleTestCase):
         )
         self.assertFalse(still_valid['demonstration'])
 
-        # A runtime that loads the changed bytes hashes those exact bytes and fails safe to demonstration.
+        # A runtime that loads the changed bytes rejects them before scoring and answers with fixed threshold rules.
         loaded_after_change = LocalModelRuntime(artifact_dir=self.artifact_dir)
         self.assertNotEqual(loaded_after_change.bundle_sha256('PKG-CARDIO-ECG-01'), original_sha)
-        with self.serving(guard=guard, runtime=loaded_after_change) as (base, _):
+        low_risk_payload = {'heart_rate_bpm': 72}
+        rules_score = LocalModelRuntime().run_inference(
+            package_code='PKG-CARDIO-ECG-01', payload=low_risk_payload
+        )['risk_score']
+        with (
+            mock.patch.object(
+                loaded_after_change, 'score_with_trained_model', wraps=loaded_after_change.score_with_trained_model
+            ) as scorer,
+            self.serving(guard=guard, runtime=loaded_after_change) as (base, _),
+        ):
             code, body = self.post_raw(
                 f'{base}/v1/inference',
-                json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': SAMPLE_ECG_PAYLOAD}).encode('utf-8'),
+                json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': low_risk_payload}).encode('utf-8'),
             )
+            scorer.assert_not_called()
             self.assertEqual(code, 201)
+            self.assertEqual(body['inference_engine'], 'clinical_rule_engine')
+            self.assertEqual(body['risk_score'], rules_score)
             self.assert_demonstration(body)
 
     def test_no_licence_missing_hash_wrong_package_and_rules_only_give_demonstration(self):
@@ -314,55 +335,59 @@ class EdgeValidatedModelTests(SimpleTestCase):
         _, cxr_sha = self.write_bundle('PKG-VISION-CXR-01')
         runtime = LocalModelRuntime(artifact_dir=self.artifact_dir)
 
-        # 1. No licence passed to LocalModelRuntime
-        no_lic = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload=SAMPLE_ECG_PAYLOAD)
-        self.assertEqual(no_lic['inference_engine'], TRAINED_ENGINE)
-        self.assert_demonstration(no_lic)
+        with mock.patch.object(runtime, 'score_with_trained_model', wraps=runtime.score_with_trained_model) as scorer:
+            # 1. No licence passed to LocalModelRuntime
+            no_lic = runtime.run_inference(package_code='PKG-CARDIO-ECG-01', payload=SAMPLE_ECG_PAYLOAD)
+            self.assertEqual(no_lic['inference_engine'], 'clinical_rule_engine')
+            self.assert_demonstration(no_lic)
 
-        # 2. Paid licence with missing artifact_sha256
-        missing_hash = sign_license_bundle(
-            self.private_key,
-            package_code='PKG-CARDIO-ECG-01',
-            license_type='buy_perpetual',
-            artifact_sha256='',
-        )
-        guard_missing = self.make_guard(missing_hash)
-        res_missing = runtime.run_inference(
-            package_code='PKG-CARDIO-ECG-01',
-            payload=SAMPLE_ECG_PAYLOAD,
-            license_status=guard_missing.authorize_package('PKG-CARDIO-ECG-01'),
-        )
-        self.assert_demonstration(res_missing)
+            # 2. Paid licence with missing artifact_sha256
+            missing_hash = sign_license_bundle(
+                self.private_key,
+                package_code='PKG-CARDIO-ECG-01',
+                license_type='buy_perpetual',
+                artifact_sha256='',
+            )
+            guard_missing = self.make_guard(missing_hash)
+            res_missing = runtime.run_inference(
+                package_code='PKG-CARDIO-ECG-01',
+                payload=SAMPLE_ECG_PAYLOAD,
+                license_status=guard_missing.authorize_package('PKG-CARDIO-ECG-01'),
+            )
+            self.assertEqual(res_missing['inference_engine'], 'clinical_rule_engine')
+            self.assert_demonstration(res_missing)
 
-        # 3. Paid licence for a different package code
-        wrong_pkg = sign_license_bundle(
-            self.private_key,
-            package_code='PKG-METABOLIC-CGM-01',
-            license_type='buy_perpetual',
-            artifact_sha256=ecg_sha,
-        )
-        guard_wrong = self.make_guard(wrong_pkg)
-        res_wrong = runtime.run_inference(
-            package_code='PKG-CARDIO-ECG-01',
-            payload=SAMPLE_ECG_PAYLOAD,
-            license_status=guard_wrong.authorize_package('PKG-METABOLIC-CGM-01'),
-        )
-        self.assert_demonstration(res_wrong)
+            # 3. Paid licence for a different package code
+            wrong_pkg = sign_license_bundle(
+                self.private_key,
+                package_code='PKG-METABOLIC-CGM-01',
+                license_type='buy_perpetual',
+                artifact_sha256=ecg_sha,
+            )
+            guard_wrong = self.make_guard(wrong_pkg)
+            res_wrong = runtime.run_inference(
+                package_code='PKG-CARDIO-ECG-01',
+                payload=SAMPLE_ECG_PAYLOAD,
+                license_status=guard_wrong.authorize_package('PKG-METABOLIC-CGM-01'),
+            )
+            self.assertEqual(res_wrong['inference_engine'], 'clinical_rule_engine')
+            self.assert_demonstration(res_wrong)
 
-        # 4. Paid licence for a rules-only modality (no trained weights produced the score)
-        cxr_lic = sign_license_bundle(
-            self.private_key,
-            package_code='PKG-VISION-CXR-01',
-            license_type='buy_perpetual',
-            artifact_sha256=cxr_sha,
-        )
-        guard_cxr = self.make_guard(cxr_lic)
-        res_cxr = runtime.run_inference(
-            package_code='PKG-VISION-CXR-01',
-            payload={'cardiothoracic_ratio': 0.56},
-            license_status=guard_cxr.authorize_package('PKG-VISION-CXR-01'),
-        )
-        self.assert_demonstration(res_cxr)
+            # 4. Paid licence for a rules-only modality (no trained weights produced the score)
+            cxr_lic = sign_license_bundle(
+                self.private_key,
+                package_code='PKG-VISION-CXR-01',
+                license_type='buy_perpetual',
+                artifact_sha256=cxr_sha,
+            )
+            guard_cxr = self.make_guard(cxr_lic)
+            res_cxr = runtime.run_inference(
+                package_code='PKG-VISION-CXR-01',
+                payload={'cardiothoracic_ratio': 0.56},
+                license_status=guard_cxr.authorize_package('PKG-VISION-CXR-01'),
+            )
+            self.assert_demonstration(res_cxr)
+            scorer.assert_not_called()
 
     def test_verify_package_artifact_refuses_files_the_runtime_does_not_run(self):
         pkg_dir = self.artifact_dir / 'PKG-CARDIO-ECG-01'
@@ -464,13 +489,12 @@ class EdgeValidatedModelTests(SimpleTestCase):
         )
         self.assertEqual(custom['modality'], 'ecg_biosignal')
 
-        # Unknown package without modality, unknown modality, mismatched modality, or non-string modality are refused.
+        # Unknown package without modality, unknown modality, or non-string modality are refused.
         for pkg_code, payload in (
             ('PKG-UNKNOWN-99', {}),
             ('PKG-UNKNOWN-99', {'modality': 'pathology_wsi'}),
+            ('PKG-UNKNOWN-99', {'modality': 'CR'}),
             ('PKG-UNKNOWN-99', {'modality': 123}),
-            ('PKG-CARDIO-ECG-01', {'modality': 'pathology_wsi'}),
-            ('PKG-CARDIO-ECG-01', {'modality': 'clinical_lab_panel'}),
         ):
             with self.subTest(refused=(pkg_code, payload)):
                 with self.assertRaises(UnsupportedModalityError):
@@ -479,13 +503,12 @@ class EdgeValidatedModelTests(SimpleTestCase):
         # HTTP server refuses unknown package/modality with 400 and records no telemetry row.
         guard = self.make_guard(
             sign_license_bundle(self.private_key, package_code='PKG-UNKNOWN-99'),
-            sign_license_bundle(self.private_key, package_code='PKG-CARDIO-ECG-01'),
         )
         with self.serving(guard=guard, runtime=runtime) as (base, telemetry):
             for pkg_code, payload in (
                 ('PKG-UNKNOWN-99', {}),
                 ('PKG-UNKNOWN-99', {'modality': 'pathology_wsi'}),
-                ('PKG-CARDIO-ECG-01', {'modality': 'pathology_wsi'}),
+                ('PKG-UNKNOWN-99', {'modality': 'CR'}),
             ):
                 with self.subTest(http_refused=(pkg_code, payload)):
                     code, body = self.post_raw(
@@ -495,6 +518,60 @@ class EdgeValidatedModelTests(SimpleTestCase):
                     self.assertEqual(code, 400)
                     self.assertIn('detail', body)
             self.assertEqual(telemetry.total_count(), 0)
+
+    def test_known_package_decides_modality_and_multimodal_risk_is_supported(self):
+        runtime = LocalModelRuntime()
+
+        # Known package decides even when the payload carries a DICOM modality such as "CR" or another value.
+        cxr = runtime.run_inference(
+            package_code='PKG-VISION-CXR-01',
+            payload={'modality': 'CR', 'cardiothoracic_ratio': 0.58},
+        )
+        self.assertEqual(cxr['modality'], 'chest_xray_dicom')
+        self.assertEqual(cxr['inference_engine'], 'edge_imaging_triage')
+
+        ecg = runtime.run_inference(
+            package_code='PKG-CARDIO-ECG-01',
+            payload={'modality': 'clinical_lab_panel', 'heart_rate_bpm': 72},
+        )
+        self.assertEqual(ecg['modality'], 'ecg_biosignal')
+
+        # multimodal_risk routes to the multi-factor lab engine, matching the hosted service.
+        multimodal = runtime.run_inference(
+            package_code='PKG-CUSTOM-MM-01',
+            payload={'modality': 'multimodal_risk', 'spo2_pct': 89, 'egfr_ml_min': 45},
+        )
+        self.assertEqual(multimodal['modality'], 'multimodal_risk')
+        self.assertEqual(multimodal['inference_engine'], 'edge_multifactor_lab')
+        self.assertIn(multimodal['risk_tier'], {'high', 'critical'})
+        self.assertEqual(multimodal['fhir_diagnostic_report']['category'][0]['coding'][0]['code'], 'LAB')
+        self.assert_demonstration(multimodal)
+
+        guard = self.make_guard(
+            sign_license_bundle(self.private_key, package_code='PKG-VISION-CXR-01'),
+            sign_license_bundle(self.private_key, package_code='PKG-CUSTOM-MM-01'),
+        )
+        with self.serving(guard=guard, runtime=runtime) as (base, _):
+            cxr_code, cxr_body = self.post_raw(
+                f'{base}/v1/inference',
+                json.dumps({
+                    'package_code': 'PKG-VISION-CXR-01',
+                    'payload': {'modality': 'CR', 'cardiothoracic_ratio': 0.56},
+                }).encode('utf-8'),
+            )
+            self.assertEqual(cxr_code, 201)
+            self.assertEqual(cxr_body['modality'], 'chest_xray_dicom')
+
+            mm_code, mm_body = self.post_raw(
+                f'{base}/v1/inference',
+                json.dumps({
+                    'package_code': 'PKG-CUSTOM-MM-01',
+                    'payload': {'modality': 'multimodal_risk', 'egfr_ml_min': 48},
+                }).encode('utf-8'),
+            )
+            self.assertEqual(mm_code, 201)
+            self.assertEqual(mm_body['modality'], 'multimodal_risk')
+            self.assertEqual(mm_body['inference_engine'], 'edge_multifactor_lab')
 
     def test_telemetry_has_partial_index_for_unsynced_rows(self):
         OfflineTelemetryQueue(self.db_path)

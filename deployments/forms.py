@@ -17,8 +17,9 @@ def package_choice_label(package: ModelPackage) -> str:
 
 class ClientContractForm(forms.ModelForm):
     """
-    The not-for-sale rule for client contracts, shared by the workspace and the admin. An existing contract
-    can still be edited, for example to suspend it, as long as its packages and commercial model stay the same.
+    The not-for-sale rule for client contracts, shared by the workspace and the admin. An existing paying
+    contract can still be edited, including removing packages or adding packages that are for sale; when its
+    commercial model stays the same, only newly added packages are checked.
     """
 
     class Meta:
@@ -33,11 +34,17 @@ class ClientContractForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        commercial_model = cleaned.get('commercial_model')
+        if not commercial_model or commercial_model == ClientDeployment.CommercialModel.PILOT_TRIAL:
+            return cleaned
         if not self.instance._state.adding and not {'commercial_model', 'licensed_packages'} & set(self.changed_data):
             return cleaned
         packages = cleaned.get('licensed_packages') or []
+        if not self.instance._state.adding and 'commercial_model' not in self.changed_data:
+            existing_ids = set(self.instance.licensed_packages.values_list('pk', flat=True))
+            packages = [pkg for pkg in packages if pkg.pk not in existing_ids]
         blocked = [pkg.code for pkg in packages if not pkg.can_be_sold]
-        if blocked and cleaned.get('commercial_model') != ClientDeployment.CommercialModel.PILOT_TRIAL:
+        if blocked:
             self.add_error(
                 'licensed_packages',
                 f'Not for sale: {", ".join(blocked)}. Choose the commercial model '

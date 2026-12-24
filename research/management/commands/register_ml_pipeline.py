@@ -1,9 +1,9 @@
 """
 Run reproducible Multition ML pipelines and automatically register governance records:
-  - research.ExperimentRun
-  - research.ModelVersion (with ONNX SHA-256 checksum & patient-level split leakage verification)
+  - research.ExperimentRun (records the exported ONNX file and both checksums)
+  - research.ModelVersion (records model_bundle.json path & SHA-256 checksum so it matches ModelPackage.sale_blockers)
   - research.EvaluationReport (ROC-AUC, PR-AUC, Sensitivity, Specificity, F1, Brier, ECE, Subgroup Audit)
-  - deployments.ModelPackage (links ModelVersion and updates artifact_sha256 & release_tag)
+  - deployments.ModelPackage (links ModelVersion and updates artifact_format, artifact_sha256, artifact_uri & release_tag)
 """
 
 from __future__ import annotations
@@ -100,6 +100,8 @@ class Command(BaseCommand):
                         'split_counts': manifest['split_counts'],
                         'calibration_temperature': ev['calibration_temperature'],
                         'decision_threshold': ev['decision_threshold'],
+                        'onnx_sha256': art['onnx_sha256'],
+                        'bundle_sha256': art['bundle_sha256'],
                     },
                     'metrics': ov,
                     'artifact_reference': art['onnx_file'],
@@ -115,10 +117,10 @@ class Command(BaseCommand):
                 defaults={
                     'product_line': manifest['product_line'],
                     'model_family': manifest['model_family'],
-                    'architecture': 'Standardized L2-Regularized Logistic Regression + Temperature Scaling (ONNX IR v8)',
+                    'architecture': 'Standardized L2-Regularized Logistic Regression + Temperature Scaling (model_bundle.json / ONNX IR v8)',
                     'training_run': exp_run,
-                    'artifact_reference': art['onnx_file'],
-                    'artifact_checksum': art['onnx_sha256'],
+                    'artifact_reference': art['bundle_file'],
+                    'artifact_checksum': art['bundle_sha256'],
                     'serving_endpoint': '/api/v1/deployments/inference/',
                     'intended_use': manifest['intended_use'],
                     'known_limitations': (
@@ -171,13 +173,23 @@ class Command(BaseCommand):
             if pkg:
                 pkg.model_version = mv
                 pkg.release_tag = manifest['version']
-                pkg.artifact_sha256 = art['onnx_sha256']
-                pkg.artifact_uri = art['onnx_file']
-                pkg.save(update_fields=['model_version', 'release_tag', 'artifact_sha256', 'artifact_uri', 'updated_at'])
+                pkg.artifact_format = ModelPackage.ArtifactFormat.JSON_BUNDLE
+                pkg.artifact_sha256 = art['bundle_sha256']
+                pkg.artifact_uri = art['bundle_file']
+                pkg.save(
+                    update_fields=[
+                        'model_version',
+                        'release_tag',
+                        'artifact_format',
+                        'artifact_sha256',
+                        'artifact_uri',
+                        'updated_at',
+                    ]
+                )
 
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Registered {mv} -> Run {exp_run.run_id} | ROC-AUC={ov['roc_auc']:.4f} | "
-                    f"ECE={ov['ece_calibration']:.4f} | ONNX SHA-256={art['onnx_sha256'][:16]}..."
+                    f"ECE={ov['ece_calibration']:.4f} | Bundle SHA-256={art['bundle_sha256'][:16]}..."
                 )
             )

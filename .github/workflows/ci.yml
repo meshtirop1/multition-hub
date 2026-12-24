@@ -80,6 +80,7 @@ jobs:
           DJANGO_DEBUG: "false"
           DJANGO_ALLOWED_HOSTS: ci.example.com
           DJANGO_SECURE_SSL_REDIRECT: "true"
+          TRUSTED_PROXY_COUNT: "1"
         run: |
           export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
           export MULTITION_DATA_ENCRYPTION_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"

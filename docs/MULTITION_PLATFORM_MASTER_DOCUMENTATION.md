@@ -516,7 +516,7 @@ def verify_offline_hardware_license(
         if datetime.datetime.now(datetime.timezone.utc) >= exp_dt:
             return False, "Time-limited rental license expired."
 
-    # 4. Verify ONNX / TensorRT / TFLite artifact SHA-256 checksum
+    # 4. Verify model artifact SHA-256 checksum (model_bundle.json on the edge appliance)
     expected_sha = claims.get("artifact_sha256", "")
     if expected_sha:
         actual_sha = hashlib.sha256(model_artifact_path.read_bytes()).hexdigest()

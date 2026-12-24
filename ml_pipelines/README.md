@@ -13,7 +13,7 @@ Deterministic, zero-external-dependency ML training, validation temperature cali
 - **Train-Only Standardization**: Feature z-score means and standard deviations are fitted strictly on the training split.
 - **Validation-Only Calibration & Thresholding**: Temperature scaling (`T`) and Youden operating threshold are fitted strictly on the validation split.
 - **Subgroup Fairness Audit**: Evaluates ROC-AUC, sensitivity, specificity, and ECE across `sex`, `age_group`, and `facility_tier`.
-- **ONNX IR v8 / Opset 13 Export**: Produces verifiable `.onnx` binary artifacts + `model_bundle.json` + SHA-256 `manifest.json` consumable directly by `multition_edge`.
+- **ONNX IR v8 / Opset 13 & JSON Bundle Export**: Produces verifiable `.onnx` binary artifacts plus `model_bundle.json` and `manifest.json`. `multition_edge` runs `model_bundle.json` (not `.onnx`), so `register_ml_pipeline` stores `model_bundle.json`'s path and SHA-256 on `ModelVersion` and `ModelPackage` (`artifact_format=json_bundle`).
 
 ## Running & Registering into Django
 

@@ -12,14 +12,16 @@ Turnkey offline clinical AI inference appliance designed for hospital LANs, radi
 
 ## What Answers a Request
 
-The edge runtime loads trained weights from `model_bundle.json` when one is present for a supported package (ECG and glycemic today); it does not run `.onnx` files. The bundled baselines are trained on synthetic data and are not clinically validated.
+The edge runtime decides whether a package's `model_bundle.json` is trusted before scoring; it does not run `.onnx` files. The bundled baselines are trained on synthetic data and are not clinically validated.
 
-A response counts as a real trained result (`"demonstration": false`) only when all three hold:
-- Trained weights from `model_bundle.json` produced the score.
+Weights from `model_bundle.json` are used (and `"demonstration": false` is returned) only when all three hold:
+- The package uses a supported ML modality (ECG or glycemic today) with a valid `model_bundle.json` loaded.
 - The SHA-256 of the exact `model_bundle.json` bytes loaded equals `artifact_sha256` inside a verified, signed license for that package.
 - That license is a paid license (not `pilot_trial`), which Multition only signs for a validated package.
 
-In every other case (fixed threshold rules, no license, a `pilot_trial` license, a missing or mismatched `model_bundle.json` hash, or the bundled synthetic baselines), the response keeps `"demonstration": true` and the report says it must not be used for diagnosis, triage or treatment. Requests with an unknown package code or unsupported modality are refused with HTTP `400` instead of falling back to lab rules.
+In every other case (no license, a `pilot_trial` license, a missing or mismatched `model_bundle.json` hash, the bundled synthetic baselines, or a rules-only package), unvalidated weights are never used to score the request. Fixed threshold rules answer instead, `"demonstration": true` is set, and the report says it is a demonstration from fixed threshold rules and must not be used for diagnosis, triage or treatment.
+
+For a known package, the package decides the modality, so a payload field such as a DICOM `"modality": "CR"` is ignored rather than refused. `multimodal_risk` is supported the same way as on the hosted service. An unknown package code without a supported modality is refused with HTTP `400` instead of falling back to lab rules.
 
 ## What Is Stored
 

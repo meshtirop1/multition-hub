@@ -45,7 +45,7 @@ PACKAGE_MODALITY_MAP = {
     'PKG-VISION-CXR-01': 'chest_xray_dicom',
     'PKG-LAB-RISK-01': 'clinical_lab_panel',
 }
-SUPPORTED_MODALITIES = frozenset(PACKAGE_MODALITY_MAP.values())
+SUPPORTED_MODALITIES = frozenset(PACKAGE_MODALITY_MAP.values()) | {'multimodal_risk'}
 
 
 class UnsupportedModalityError(ValueError):
@@ -79,7 +79,7 @@ def _f(data: dict[str, Any], key: str, default: float) -> float:
 
 
 class LocalModelRuntime:
-    """Loads optional trained `model_bundle.json` weights from disk for calibrated ML inference."""
+    """Loads optional trained `model_bundle.json` weights from disk; uses them only with a verified paid license."""
 
     def __init__(self, artifact_dir: str | Path | None = None):
         self.artifact_dir = Path(artifact_dir) if artifact_dir else None
@@ -116,6 +116,8 @@ class LocalModelRuntime:
             return False
         if (license_status.license_type or '').strip().lower() not in PAID_LICENSE_TYPES:
             return False
+        if package_code not in self._bundles:
+            return False
         loaded_sha = self._bundle_hashes.get(package_code, '').strip().lower()
         licensed_sha = (license_status.artifact_sha256 or '').strip().lower()
         if not loaded_sha or not licensed_sha:
@@ -123,6 +125,10 @@ class LocalModelRuntime:
         return hmac.compare_digest(loaded_sha.encode('utf-8'), licensed_sha.encode('utf-8'))
 
     def _resolve_modality(self, package_code: str, payload: dict[str, Any]) -> str:
+        mapped_modality = PACKAGE_MODALITY_MAP.get(package_code)
+        if mapped_modality is not None:
+            return mapped_modality
+
         raw_modality = payload.get('modality')
         if raw_modality is None:
             requested_modality = ''
@@ -130,14 +136,6 @@ class LocalModelRuntime:
             requested_modality = raw_modality.strip()
         else:
             raise UnsupportedModalityError('Field "modality" must be a string.')
-
-        mapped_modality = PACKAGE_MODALITY_MAP.get(package_code)
-        if mapped_modality is not None:
-            if requested_modality and requested_modality != mapped_modality:
-                raise UnsupportedModalityError(
-                    f'Modality "{requested_modality}" does not match package "{package_code}" ({mapped_modality}).'
-                )
-            return mapped_modality
 
         if not requested_modality:
             raise UnsupportedModalityError(
@@ -187,6 +185,7 @@ class LocalModelRuntime:
         if not pkg_code:
             raise UnsupportedModalityError('package_code is required.')
         modality = self._resolve_modality(pkg_code, payload)
+        use_trained = self._bundle_is_validated(pkg_code, license_status)
         effective_ref = (
             model_ref
             or (license_status.model_ref if isinstance(license_status, LicenseStatus) else '')
@@ -194,20 +193,17 @@ class LocalModelRuntime:
         )
 
         if modality == 'ecg_biosignal':
-            res = self._analyze_ecg(pkg_code, payload, effective_ref)
+            res = self._analyze_ecg(pkg_code, payload, effective_ref, use_trained=use_trained)
         elif modality == 'glycemic_metabolic':
-            res = self._analyze_glycemic(pkg_code, payload, effective_ref)
+            res = self._analyze_glycemic(pkg_code, payload, effective_ref, use_trained=use_trained)
         elif modality == 'chest_xray_dicom':
             res = self._analyze_imaging(payload, effective_ref)
-        elif modality == 'clinical_lab_panel':
+        elif modality in {'clinical_lab_panel', 'multimodal_risk'}:
             res = self._analyze_lab(payload, effective_ref)
         else:
             raise UnsupportedModalityError(f'Unsupported modality "{modality}".')
 
-        validated = (
-            res['inference_engine'] == TRAINED_ENGINE
-            and self._bundle_is_validated(pkg_code, license_status)
-        )
+        validated = use_trained and res['inference_engine'] == TRAINED_ENGINE
         res['demonstration'] = not validated
         if res['demonstration']:
             effective_ref = DEMONSTRATION_REF
@@ -231,7 +227,9 @@ class LocalModelRuntime:
         res['fhir_diagnostic_report'] = fhir
         return res
 
-    def _analyze_ecg(self, package_code: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
+    def _analyze_ecg(
+        self, package_code: str, payload: dict[str, Any], model_ref: str, *, use_trained: bool = False
+    ) -> dict[str, Any]:
         hr = _f(payload, 'heart_rate_bpm', 72.0)
         pr = _f(payload, 'pr_interval_ms', 160.0)
         qrs = _f(payload, 'qrs_duration_ms', 88.0)
@@ -262,16 +260,20 @@ class LocalModelRuntime:
             rule_score += 0.16
             factors.append({'factor': 'QRS Widening', 'measured': f'{qrs:.0f} ms', 'impact': 0.16, 'direction': 'risk_up'})
 
-        ml_prob = self.score_with_trained_model(
-            package_code,
-            {
-                'heart_rate_bpm': hr,
-                'rr_cv_pct': rr_cv,
-                'pr_interval_ms': pr,
-                'qrs_duration_ms': qrs,
-                'qtc_ms': qtc,
-                'abs_st_deviation_mm': abs(st_dev),
-            },
+        ml_prob = (
+            self.score_with_trained_model(
+                package_code,
+                {
+                    'heart_rate_bpm': hr,
+                    'rr_cv_pct': rr_cv,
+                    'pr_interval_ms': pr,
+                    'qrs_duration_ms': qrs,
+                    'qtc_ms': qtc,
+                    'abs_st_deviation_mm': abs(st_dev),
+                },
+            )
+            if use_trained
+            else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.04, 0.98), 4)
         tier = _tier(risk_score)
@@ -289,7 +291,9 @@ class LocalModelRuntime:
             },
         }
 
-    def _analyze_glycemic(self, package_code: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
+    def _analyze_glycemic(
+        self, package_code: str, payload: dict[str, Any], model_ref: str, *, use_trained: bool = False
+    ) -> dict[str, Any]:
         fasting = _f(payload, 'fasting_glucose_mmol', 5.6)
         hba1c = _f(payload, 'hba1c_pct', 5.8)
         resting_hr = _f(payload, 'resting_hr_bpm', 74.0)
@@ -321,16 +325,20 @@ class LocalModelRuntime:
             rule_score += 0.15
             factors.append({'factor': 'Cardiometabolic Load', 'measured': f'HR {resting_hr:.0f}, SBP {sbp:.0f}', 'impact': 0.15, 'direction': 'risk_up'})
 
-        ml_prob = self.score_with_trained_model(
-            package_code,
-            {
-                'fasting_glucose_mmol': fasting,
-                'hba1c_pct': hba1c,
-                'time_in_range_pct': tir,
-                'glycemic_cv_pct': cv_pct,
-                'systolic_bp_mmhg': sbp,
-                'bmi': bmi,
-            },
+        ml_prob = (
+            self.score_with_trained_model(
+                package_code,
+                {
+                    'fasting_glucose_mmol': fasting,
+                    'hba1c_pct': hba1c,
+                    'time_in_range_pct': tir,
+                    'glycemic_cv_pct': cv_pct,
+                    'systolic_bp_mmhg': sbp,
+                    'bmi': bmi,
+                },
+            )
+            if use_trained
+            else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.05, 0.98), 4)
         tier = _tier(risk_score)

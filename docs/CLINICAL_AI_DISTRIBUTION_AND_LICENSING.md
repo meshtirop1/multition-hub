@@ -225,7 +225,7 @@ sequenceDiagram
 
     Ops->>Lic: Issue ModelLicenseCertificate (Rent or Buy Perpetual + Hardware Binding)
     Lic->>Lic: Build canonical JSON claims & sign with the Ed25519 private key
-    Lic-->>OEM: Download signed <LICENSE_KEY>.json + SHA-256 verified ONNX/TensorRT bundle
+    Lic-->>OEM: Download signed <LICENSE_KEY>.json + SHA-256 verified model_bundle.json artifact
 
     rect rgb(247, 250, 240)
         Note over OEM: Offline Clinic Operation (within offline_grace_days)
@@ -278,7 +278,7 @@ flowchart LR
 - **Commercial Setup**: `client_type=hardware_oem`, `delivery_mode=oem_embedded`, `commercial_model=buy_perpetual` (one-time enterprise purchase or per-device OEM royalty, `monthly_call_quota=0` unlimited local runs).
 - **Workflow**:
   1. Multition issues a hardware-bound `ModelLicenseCertificate` (`license_type=buy_perpetual`, `hardware_binding=TPM2-BOARD-SERIAL`, `offline_grace_days=365`).
-  2. Device verifies the Ed25519 certificate with Multition's public key and ONNX/TFLite model SHA-256 locally at boot with zero internet dependency.
+  2. Device verifies the Ed25519 certificate with Multition's public key and `model_bundle.json` SHA-256 locally at boot with zero internet dependency.
   3. Whenever the clinic reconnects to cellular/Wi-Fi, the device calls `POST /api/v1/deployments/devices/heartbeat/` to report cumulative offline inferences, verify it has not been quarantined, and discover newer validated model releases.
 
 ### Use Case 4: Diagnostic Lab Running Multi-Factor Organ Risk Stratification
