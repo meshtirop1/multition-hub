@@ -196,6 +196,7 @@ class ModelVersionForm(forms.ModelForm):
             'model_id',
             'version',
             'product_line',
+            'model_family',
             'architecture',
             'training_run',
             'artifact_reference',
@@ -210,6 +211,7 @@ class ModelVersionForm(forms.ModelForm):
             'model_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'cardioai-ecg-baseline'}),
             'version': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '0.1.0'}),
             'product_line': forms.TextInput(attrs={'class': 'form-control'}),
+            'model_family': forms.Select(attrs={'class': 'form-control'}),
             'architecture': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '1D ResNet / Baseline Logistic Regression'}),
             'training_run': forms.Select(attrs={'class': 'form-control'}),
             'artifact_reference': forms.TextInput(attrs={'class': 'form-control'}),
@@ -220,6 +222,10 @@ class ModelVersionForm(forms.ModelForm):
             'known_limitations': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'evaluation_summary': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['model_family'].required = False  # Left out, it keeps the usual one.
 
 
 class EvaluationReportForm(forms.ModelForm):

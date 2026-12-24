@@ -11,7 +11,7 @@ Nothing can go live yet. The stages "runs beside the live one", "limited use" an
 | Registered | AI model engineer `ai-model-engineer`, who brought the file | |
 | Tested, also for each group | AI model tester `ai-model-tester` | who registered it, and who owns or trained the model version |
 | Approved | AI research lead `ai-research-lead` | the same people, and the tester |
-| Approved, clinical part. Only in a regulated division | AI clinical signer `ai-clinical-signer` | everybody above |
+| Approved, clinical part. Only in a regulated division or for medical data | AI clinical signer `ai-clinical-signer` | everybody above |
 | Beside the live one, limited, live | Division manager | who registered it |
 | Stop, at any time, with a reason | Anybody with one of these roles | |
 
@@ -19,7 +19,36 @@ Nothing can go live yet. The stages "runs beside the live one", "limited use" an
 - The division manager appoints the engineer, the tester and the research lead. A superuser appoints the clinical signer.
 - A refusal or a stop ends the release for good. A correction is a new release with a new label.
 - Releases, signatures and checks are only added. Nobody changes or deletes them, also not in the admin.
-- "Approved" also needs an approved model version in the AI model registry with the checksum of this file.
+- Every signature compares the checksum of the file with that of its model version in the AI model registry. "Approved" also needs that version to be approved there.
+
+## Kinds of data
+
+`deployments/kinds.py` lists every kind of data and says which are medical. Nothing else in the code decides that.
+
+| Division | What its packages may work on |
+| --- | --- |
+| Regulated, such as Health | Medical kinds, or the technical test |
+| Every other one | Any kind that is not medical, or the technical test |
+
+- The rule is asked each time a package is saved, when a release is registered and at each signature. A kind that nobody knows counts as medical.
+- "Regulated" cannot be switched while a division has packages that would not fit any more, or a signed release that is not stopped.
+- A package that is not medical never gets an analysis by the medical rules, a FHIR report or a licence for the edge program. Nothing answers for it until it has a release of its own.
+- All other gates are the same for every kind. The approval in the AI model registry, with its leakage check and signed evaluation, is needed for all of them.
+- Releases take numbers, choices and tables. A model that reads pictures or comments can be listed as a package, but it cannot have a release yet.
+
+To add a kind, add it to `Kind` and to one group in `GROUPS`, and make a migration.
+
+## What stays after the first signature
+
+| Record | What cannot change any more | Way out |
+| --- | --- | --- |
+| Release | Everything but its stage | A new release |
+| Package | Division, code, name, kind of data, file format | A new package |
+| Package | The linked model version and checksum can only become those of a release of this package that passed every gate | |
+| Model version | ID, version, architecture, training run, owner, file, checksum, intended and prohibited use, limits. The leakage check stays open until the version is approved | A new version |
+| Training run of the version | Everything | |
+
+A refusal or a stop counts as a signature here. The rules are in `deployments/package_rules.py` and `research/release_rules.py`, and hold for forms, the admin, the API and code, also for superusers. The audit log records an attempt to change a signed package or model version, and every change of these fields of a package that is still allowed in the admin.
 
 ## The file
 

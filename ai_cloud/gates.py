@@ -4,6 +4,8 @@ The way of a release: registered, tested, approved. Every step on a release is o
 - Each gate is signed by another person (``ai_cloud.access_rules.release_limits``).
 - A gate rests on a check of the file by a runtime that is shut in. A stand-in never counts.
 - A refusal ends the release. A correction is a new release with a new label.
+- What a signature rests on stays: the release never changes, and its package and model version are locked by
+  ``deployments.package_rules`` and ``research.release_rules`` from the first signature on.
 - Nothing goes live yet: ``put_to_use`` refuses every release.
 """
 
@@ -27,6 +29,9 @@ from ai_cloud.access_rules import (
     role_of,
 )
 from ai_cloud.models import GateDecision, ModelRelease, RuntimeCheck
+from deployments import kinds
+from deployments.models import ModelPackage
+from research.models import ModelVersion
 from services.access_rules import need, step
 from services.states import StepRefused
 
@@ -83,6 +88,8 @@ def register(package, *, by, content: bytes, model_version, details: dict, reque
     The gate "Registered" is signed afterwards, when the runtime has looked at the file.
     """
     need(by, REGISTER, package, request=request)
+    if package.modality == kinds.Kind.TECHNICAL_TEST:
+        raise StepRefused('This package is only for the test model, which has a form of its own.')
     if package.artifact_format != package.ArtifactFormat.ONNX:
         raise StepRefused('Only packages with an ONNX file can have a release.')
     if model_version is None or model_version.artifact_checksum.lower() != hashlib.sha256(content).hexdigest():
@@ -99,12 +106,14 @@ def register_test_model(division, *, by, label: str, request=None) -> ModelRelea
         'label': label, 'input_shape': test_model.INPUT, 'output_shape': test_model.OUTPUT,
         'notice': test_model.NOTICE, 'max_rows': test_model.MAX_ROWS, 'is_test': True,
     }
-    return _create(
-        test_model.package_for(division), by=by, content=test_model.content(), details=details, request=request
-    )
+    package = test_model.package_for(division)
+    if package.modality != kinds.Kind.TECHNICAL_TEST:
+        raise StepRefused('Somebody changed the package of the test model, so it cannot be used.')
+    return _create(package, by=by, content=test_model.content(), details=details, request=request)
 
 
 def _create(package, *, by, content: bytes, details: dict, model_version=None, request=None) -> ModelRelease:
+    _check_kind(package)
     release = ModelRelease(
         package=package, model_version=model_version, registered_by=by, size_bytes=len(content),
         sha256=hashlib.sha256(content).hexdigest(), **details,
@@ -134,6 +143,12 @@ def _create(package, *, by, content: bytes, details: dict, model_version=None, r
         raise
     _check_later(release)
     return release
+
+
+def _check_kind(package) -> None:
+    """Asked again at each signature, so that no gate rests on a package that does not fit its division."""
+    if problem := kinds.division_problem(package.division, package.modality):
+        raise StepRefused(problem)
 
 
 # ------------------------------------------------------------------------------ the runtime
@@ -191,18 +206,30 @@ def version_blocker(release) -> str:
     version = release.model_version
     if version.release_state != version.ReleaseState.PILOT_APPROVED or version.approved_by_id is None:
         return 'The model version has to be approved in the AI model registry first.'
-    if version.artifact_checksum.lower() != release.sha256:
-        return 'The checksum of the model version is not that of this file.'
     return ''
+
+
+def blocker(release, gate: str, check: RuntimeCheck | None) -> str:
+    """Why this gate cannot be passed now, whoever signs. The checksum is compared at every gate."""
+    if problem := file_blocker(check):
+        return problem
+    if not release.is_test and release.model_version.artifact_checksum.lower() != release.sha256:
+        return 'The checksum of the model version is not that of this file.'
+    return version_blocker(release) if gate == Gate.APPROVED else ''
 
 
 # ------------------------------------------------------------------------------ the gates
 
 
 def _lock(release) -> ModelRelease:
-    return ModelRelease.objects.select_for_update(of=('self',)).select_related(
-        'package__division', 'model_version'
-    ).get(pk=release.pk)
+    """Also the package and the model version, so that what a signature rests on cannot change meanwhile."""
+    release = ModelRelease.objects.select_for_update().get(pk=release.pk)
+    release.package = ModelPackage.objects.select_for_update(of=('self',)).select_related('division').get(
+        pk=release.package_id
+    )
+    if release.model_version_id:
+        release.model_version = ModelVersion.objects.select_for_update().get(pk=release.model_version_id)
+    return release
 
 
 def passed_gates(release) -> set[tuple[str, str]]:
@@ -210,9 +237,10 @@ def passed_gates(release) -> set[tuple[str, str]]:
 
 
 def gates_of(release) -> tuple[GateRule, ...]:
-    """The gates that this release has to pass. The clinical part is only for regulated divisions."""
-    regulated = release.package.division.is_regulated
-    return tuple(rule for rule in GATES if regulated or rule.part == Part.MAIN)
+    """The gates that this release has to pass. The clinical part is for regulated divisions and medical data."""
+    package = release.package
+    clinical = package.division.is_regulated or kinds.is_medical(package.modality)
+    return tuple(rule for rule in GATES if clinical or rule.part == Part.MAIN)
 
 
 def next_gate(release, passed=None) -> GateRule | None:
@@ -220,6 +248,14 @@ def next_gate(release, passed=None) -> GateRule | None:
         return None
     passed = passed_gates(release) if passed is None else passed
     return next((rule for rule in gates_of(release) if rule.key not in passed), None)
+
+
+def signed_releases_problem(division) -> str:
+    """Why "regulated" cannot be switched for this division: it decides who has to sign."""
+    signed = ModelRelease.objects.filter(package__division=division, decisions__isnull=False)
+    if signed.exclude(stage=Stage.STOPPED).exists():
+        return 'People signed for AI releases of this division. Stop those releases first.'
+    return ''
 
 
 def _open_gate(release, gate: str, part: str) -> GateRule:
@@ -257,11 +293,10 @@ def sign(release, gate: str, part: str = Part.MAIN, *, by, evidence: str, reques
     rule = _open_gate(release, gate, part)
     if not evidence.strip():
         raise StepRefused('Write what your signature rests on.')
+    _check_kind(release.package)
     check = latest_check(release)
-    if blocker := file_blocker(check):
-        raise StepRefused(blocker)
-    if gate == Gate.APPROVED and (blocker := version_blocker(release)):
-        raise StepRefused(blocker)
+    if problem := blocker(release, gate, check):
+        raise StepRefused(problem)
     decision = _decide(
         release, gate, part=part, passed=True, by=by, action=rule.action, evidence=evidence, check=check,
         request=request,

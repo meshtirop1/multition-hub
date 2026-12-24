@@ -3,6 +3,8 @@ Who may sign for a model version, and what stays as it was approved. Superusers 
 
 - A person who did not own, train or evaluate a version approves it.
 - The owner does not sign its evaluation and does not tick its leakage check.
+- What people sign for an AI release (``ai_cloud``) stays too: from the first signature on, the version it was made from
+  keeps its file, owner, training and intended use.
 - What was approved never changes again, also after the version leaves the approved state. A change needs a
   new version.
 """
@@ -12,6 +14,9 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.utils import timezone
+
+from accounts.audit import log_audit_event
+from accounts.models import AuditEvent
 
 APPROVE_ON_ITS_PAGE = (
     'A model cannot be set to approved here. A person who did not own, train or evaluate it approves it '
@@ -37,11 +42,18 @@ FIXED = {
     'leakage_check_passed': 'leakage check',
     'leakage_checked_by': 'person who did the leakage check',
 }
+# What an AI release rests on. The leakage check stays open, because it may come after the first signature on a release.
+RELEASED = {name: words for name, words in FIXED.items() if not name.startswith('leakage_check')}
+RELEASED_STAYS = 'People signed for an AI release of this model version, so this cannot be changed. Register a new version instead.'
 APPROVAL = ('release_state', 'approved_by', 'approved_at')
 
 
 class OwnWork(ValidationError):
     """The person who wants to sign had a part in the model that does not allow it."""
+
+
+class SignedStays(ValidationError):
+    """Somebody tried to change what an AI release rests on."""
 
 
 def same_person(one, other) -> bool:
@@ -125,9 +137,28 @@ def was_approved(version) -> bool:
     return stored is not None and _is_fixed(version, stored)
 
 
-def check_before_saving(version, update_fields=None) -> None:
-    """Every ``save`` of a version passes here, whichever page, API or command calls it."""
-    stored = _stored(version)
+def has_signed_release(version) -> bool:
+    """Whether anybody decided on an AI release that was made from this version."""
+    return version.releases.filter(decisions__isnull=False).exists()
+
+
+def fixed_fields(version) -> tuple[str, ...]:
+    """What cannot change any more, for forms."""
+    if was_approved(version):
+        return tuple(FIXED)
+    return tuple(RELEASED) if has_signed_release(version) else ()
+
+
+def write_down_refusal(version) -> None:
+    log_audit_event(
+        action='research.model.signed_change_refused', resource_type='model_version', resource_id=str(version.pk),
+        outcome=AuditEvent.Outcome.DENIED,
+    )
+
+
+def check_before_saving(version, update_fields=None, *, lock: bool = False) -> None:
+    """Every ``save`` of a version passes here, whichever page, API or command calls it. ``lock`` needs a transaction."""
+    stored = _stored(version, lock=lock)
     changed = [
         name for name in _names(update_fields, version) if stored is None or stored[name] != _value(version, name)
     ]
@@ -140,6 +171,8 @@ def check_before_saving(version, update_fields=None) -> None:
             words.append('approval')
         if words:
             raise ValidationError(f'{APPROVED_STAYS} Changed: {", ".join(words)}.')
+    elif stored and (words := [RELEASED[name] for name in changed if name in RELEASED]) and has_signed_release(version):
+        raise SignedStays(f'{RELEASED_STAYS} Changed: {", ".join(words)}.')
     if version.leakage_checked_by_id and same_person(version.leakage_checked_by, version.owner):
         raise OwnWork('The owner of a model version cannot be the person who did its leakage check.')
     if _is_approved(version):
@@ -162,15 +195,22 @@ def check_evaluation(report) -> None:
 
 
 def check_training_run(run) -> None:
-    """The training run of an approved version is a part of what was approved."""
-    if not run._state.adding and any(was_approved(version) for version in run.model_versions.all()):
+    """The training run of an approved version, or of one with a signed AI release, is a part of what was signed."""
+    if run._state.adding:
+        return
+    versions = run.model_versions.all()
+    if any(was_approved(version) for version in versions):
         raise ValidationError('An approved model version comes from this training run, so it cannot be changed.')
+    if any(has_signed_release(version) for version in versions):
+        raise ValidationError('People signed for an AI release that comes from this training run, so it cannot be changed.')
 
 
 def refuse_update(queryset, names) -> None:
     """``QuerySet.update`` does not call ``save``, so it is refused for everything that has to be checked."""
     if _names(names, queryset.model) and queryset.exclude(approved_at=None, approved_by=None).exists():
         raise ValidationError(APPROVED_STAYS)
+    if set(_names(names, queryset.model)) & set(RELEASED) and queryset.filter(releases__decisions__isnull=False).exists():
+        raise SignedStays(RELEASED_STAYS)
 
 
 # ------------------------------------------------------------------------------ before deleting
@@ -203,7 +243,8 @@ def _value(version, name: str):
     return getattr(version, version._meta.get_field(name).attname)
 
 
-def _stored(version) -> dict | None:
+def _stored(version, *, lock: bool = False) -> dict | None:
     if version._state.adding:
         return None
-    return type(version).objects.filter(pk=version.pk).values(*FIXED, *APPROVAL).first()
+    rows = type(version).objects.filter(pk=version.pk)
+    return (rows.select_for_update() if lock else rows).values(*FIXED, *APPROVAL).first()

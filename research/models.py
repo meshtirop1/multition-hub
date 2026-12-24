@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -275,6 +275,7 @@ class ModelVersion(models.Model):
         IMAGING = 'imaging', 'Medical Imaging & Pathology'
         CLINICAL_OMICS = 'clinical_omics', 'Clinical & Multi-Omics Integration'
         LANGUAGE = 'language', 'Biomedical Language & Literature'
+        OTHER = 'other', 'Not medical, such as fields, roads or travel'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     model_id = models.CharField(max_length=60, help_text='e.g. cardioai-ecg-baseline')
@@ -346,8 +347,13 @@ class ModelVersion(models.Model):
         release_rules.check_before_saving(self)
 
     def save(self, *args, **kwargs):
-        release_rules.check_before_saving(self, kwargs.get('update_fields'))
-        super().save(*args, **kwargs)
+        try:
+            with transaction.atomic():
+                release_rules.check_before_saving(self, kwargs.get('update_fields'), lock=True)
+                super().save(*args, **kwargs)
+        except release_rules.SignedStays:
+            release_rules.write_down_refusal(self)
+            raise
 
     def get_absolute_url(self):
         return reverse('research:model_detail', kwargs={'pk': self.pk})
