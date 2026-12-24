@@ -75,7 +75,8 @@ class JournalSettingsAdmin(admin.ModelAdmin):
 @admin.register(Journal)
 class JournalAdmin(JournalSettingsAdmin):
     # The review model decides who learns the names, so somebody with a paper in the journal must not switch it.
-    journal_path, group_fields = 'pk', ('division', 'review_model')
+    # The own web address is a name of the whole group.
+    journal_path, group_fields = 'pk', ('division', 'review_model', 'subdomain')
     list_display = (
         'code',
         'title',

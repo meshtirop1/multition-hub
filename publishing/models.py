@@ -192,7 +192,8 @@ class Journal(models.Model):
             self.slug = slugify(self.title)[:110]
         if self.code:
             self.code = self.code.strip().upper()
-        self.subdomain = self.subdomain or None  # Two journals without an address must not collide.
+        # Two journals without an address must not collide.
+        self.subdomain = (self.subdomain or '').strip().lower() or None
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):

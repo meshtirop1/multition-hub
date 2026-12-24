@@ -813,6 +813,10 @@ class AdminLimitTests(JournalsSetUp):
         self.assertContains(page, 'name="title"')
         self.assertNotContains(page, 'name="division"')
         self.assertNotContains(page, 'name="review_model"')
+        self.assertNotContains(page, 'name="subdomain"')
+        self.client.force_login(self.person(is_staff=True, is_superuser=True))
+        page = self.client.get(reverse('admin:publishing_journal_change', args=[self.mine.pk]))
+        self.assertContains(page, 'name="subdomain"')
 
 
 class AuthorListTests(JournalsSetUp):
