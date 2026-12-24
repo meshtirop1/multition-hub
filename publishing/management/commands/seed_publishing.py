@@ -12,6 +12,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from accounts.models import User
 from divisions.models import Division
+from publishing.department_journals import open_department_journals
 from publishing.models import (
     AuthorProfile,
     EditorialDecisionRecord,
@@ -579,8 +580,8 @@ class Command(BaseCommand):
             defaults={
                 'title': 'Multition Unified Official Author Manuscript Template (IEEE-Style v1.0)',
                 'description': (
-                    'Single official Microsoft Word (.docx) manuscript template shared across all Multition journals '
-                    '(MJCMAI, MJDEMR, MJBECI). Includes IEEE-style in-manuscript font & type size explanations, '
+                    'Single official Microsoft Word (.docx) manuscript template shared across all Multition journals. '
+                    'Includes IEEE-style in-manuscript font & type size explanations, '
                     'a Type Sizes summary table, and numbered Word Office Math equations (1) and (2).'
                 ),
                 'is_active': True,
@@ -648,6 +649,9 @@ class Command(BaseCommand):
                 'is_active': True,
             },
         )
+
+        # The journals of the other departments, with their own layouts
+        open_department_journals()
 
         # 4. Seed External Screening & DOI Provider Configurations (Honest Not-Connected Defaults)
         ExternalProviderConfig.objects.get_or_create(

@@ -207,7 +207,7 @@ class HomePageTests(CacheCleanTestCase):
         self.assertContains(self.client.get('/contact/?division=transport'), 'value="Question: Transport"')
 
     def test_drawings_are_hidden_or_have_a_text_alternative(self):
-        for slug in ('health', 'agriculture', 'transport'):
+        for slug in ('health', 'agriculture', 'transport', 'tourism'):
             html = self.page(slug).content.decode()
             drawings = [part.split('>')[0] for part in html.split('<svg ')[1:]]
             self.assertTrue(drawings)
@@ -267,12 +267,23 @@ class SeedMigrationTests(TestCase):
         return dict(Division.objects.values_list('slug', 'status'))
 
     def test_untouched_drafts_go_live(self):
-        self.assertEqual(self.statuses(), {'health': 'live', 'agriculture': 'live', 'transport': 'live'})
+        self.assertEqual(self.statuses(), {'health': 'live', 'agriculture': 'live', 'transport': 'live', 'tourism': 'live'})
 
     def test_edited_drafts_stay_drafts(self):
         Division.objects.filter(slug='agriculture').update(intro='Our own sentence.')
         services.set_division_modules(Division.objects.get(slug='transport'), ['news'])
-        self.assertEqual(self.statuses(), {'health': 'live', 'agriculture': 'draft', 'transport': 'draft'})
+        self.assertEqual(self.statuses(), {'health': 'live', 'agriculture': 'draft', 'transport': 'draft', 'tourism': 'live'})
+
+    def test_tourism_is_added_once(self):
+        add = importlib.import_module('divisions.migrations.0006_tourism')
+        tourism = Division.objects.get(slug='tourism')
+        words = tourism.home_blocks.count()
+        Division.objects.filter(slug='tourism').update(slug='travel', intro='Our own sentence.')
+        add.add_tourism(apps, None)
+        add.add_journal_words(apps, None)
+        self.assertEqual(Division.objects.get(name='Tourism').intro, 'Our own sentence.')
+        self.assertFalse(Division.objects.filter(slug='tourism').exists())
+        self.assertEqual(tourism.home_blocks.count(), words)
 
     def test_words_somebody_wrote_are_kept(self):
         health = health_division()

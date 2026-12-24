@@ -4,7 +4,7 @@
 {% block content %}
   <section class="mt-hero mt-section--navy">
     <section class="mt-wrap mt-stack">
-      <h1 class="mt-title mt-title--large">{{ cms_page.headline|default:"Research, software and AI for health, farming and transport" }}</h1>
+      <h1 class="mt-title mt-title--large">{{ cms_page.headline|default:"Research, software and AI for health, farming, transport and tourism" }}</h1>
       {% if cms_page.lead_paragraph %}<section class="mt-lead mt-prose">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
     </section>
     {% include 'website/partials/signature_line.html' %}

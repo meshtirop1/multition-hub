@@ -37,7 +37,7 @@ from publishing.services.template_generator import generate_and_attach_template_
 
 
 def publishing_home_view(request):
-    journals = list(Journal.objects.public().select_related('division').order_by('-is_featured', 'title'))
+    journals = list(Journal.objects.public().by_division())
     recent_publications = (
         PublicationRecord.objects.filter(is_published=True)
         .select_related('manuscript', 'journal', 'brand_template')
@@ -62,7 +62,7 @@ def publishing_home_view(request):
             'page_seo': {
                 'title': 'Multition Publishing | Open-access journals',
                 'description': (
-                    'Open-access journals of Multition for research in health and AI. '
+                    'Open-access journals of Multition for health, farming, transport and tourism. '
                     'Get the Word template, send your paper and follow its review.'
                 ),
             },
@@ -71,7 +71,7 @@ def publishing_home_view(request):
 
 
 def journals_list_view(request):
-    journals = Journal.objects.public().select_related('division')
+    journals = Journal.objects.public().by_division()
     return render(
         request,
         'publishing/public_journals.html',
@@ -196,7 +196,7 @@ def author_templates_view(request):
         .select_related('journal', 'formatting_rules')
         .order_by('-is_universal', 'journal__title', '-created_at')
     )
-    active_journals = Journal.objects.accepting_submissions().order_by('-is_featured', 'title')
+    active_journals = Journal.objects.accepting_submissions().by_division()
     return render(
         request,
         'publishing/public_templates.html',
@@ -283,7 +283,7 @@ def publications_repository_view(request):
     params = request.GET.copy()
     params.pop('page', None)
 
-    journals = Journal.objects.public()
+    journals = Journal.objects.public().by_division()
     years = cache.get('pub:repo_years:v1')
     if years is None:
         years = [
@@ -590,7 +590,7 @@ def article_cite_ris_view(request, slug):
 
 
 def author_guidelines_view(request):
-    journals = Journal.objects.accepting_submissions()
+    journals = Journal.objects.accepting_submissions().by_division()
     return render(
         request,
         'publishing/public_policies.html',
@@ -608,7 +608,7 @@ def author_guidelines_view(request):
 
 
 def editorial_policies_view(request):
-    journals = Journal.objects.public()
+    journals = Journal.objects.public().by_division()
     return render(
         request,
         'publishing/public_policies.html',
@@ -626,7 +626,7 @@ def editorial_policies_view(request):
 
 
 def publication_ethics_view(request):
-    journals = Journal.objects.public()
+    journals = Journal.objects.public().by_division()
     return render(
         request,
         'publishing/public_policies.html',

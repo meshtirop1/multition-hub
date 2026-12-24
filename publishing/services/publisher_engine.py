@@ -3,7 +3,7 @@ Official Publisher Template & Branded PDF Generation Engine (Design #2).
 
 Transforms an editorially approved manuscript into a flagship, publication-grade
 branded academic journal PDF carrying Multition Academic Press's bespoke visual identity:
-- Full-bleed architectural vector masthead with geometric press crest, subtle biomedical
+- Full-bleed architectural vector masthead with geometric press crest, subtle division
   waveform motif, Open Access badge, journal ISSN, and volume/issue/article pills
 - Asymmetric Page-1 editorial front-matter with left metadata rail, structured abstract
   showcase, ORCID badges, and editorial integrity verification strip
@@ -243,7 +243,7 @@ def build_source_representation(publication: PublicationRecord) -> dict:
     }
 
 
-def _draw_vector_press_crest(c: rl_canvas.Canvas, cx: float, cy: float, radius: float, accent: colors.Color, gold: colors.Color) -> None:
+def _draw_vector_press_crest(c: rl_canvas.Canvas, cx: float, cy: float, radius: float, accent: colors.Color, gold: colors.Color, health: bool = True) -> None:
     """Draw a crisp bespoke hexagonal Multition Academic Press vector emblem directly on the PDF canvas."""
     c.saveState()
     # Outer gold hexagon
@@ -278,29 +278,69 @@ def _draw_vector_press_crest(c: rl_canvas.Canvas, cx: float, cy: float, radius: 
     c.setLineWidth(0.95)
     c.drawPath(p_inner, stroke=1, fill=0)
 
-    # Subtle biomedical ECG pulse trace across middle of emblem
+    # A heart trace for the health journals, a plain line for the others
     p_ecg = c.beginPath()
     w = radius * 0.54
     p_ecg.moveTo(cx - w, cy - radius * 0.24)
-    p_ecg.lineTo(cx - w * 0.45, cy - radius * 0.24)
-    p_ecg.lineTo(cx - w * 0.24, cy - radius * 0.05)
-    p_ecg.lineTo(cx - w * 0.08, cy - radius * 0.42)
-    p_ecg.lineTo(cx + w * 0.08, cy + radius * 0.04)
-    p_ecg.lineTo(cx + w * 0.25, cy - radius * 0.28)
-    p_ecg.lineTo(cx + w * 0.44, cy - radius * 0.24)
+    if health:
+        for dx, dy in ((-0.45, -0.24), (-0.24, -0.05), (-0.08, -0.42), (0.08, 0.04), (0.25, -0.28), (0.44, -0.24)):
+            p_ecg.lineTo(cx + w * dx, cy + radius * dy)
     p_ecg.lineTo(cx + w, cy - radius * 0.24)
     c.setStrokeColor(gold)
     c.setLineWidth(1.1)
     c.drawPath(p_ecg, stroke=1, fill=0)
 
-    # Crisp monogram "MHT" above the pulse line
+    # Multition Health Tech, or Multition Academic Press
     c.setFont('Helvetica-Bold', radius * 0.46)
     c.setFillColor(colors.white)
-    c.drawCentredString(cx, cy + radius * 0.14, 'MHT')
+    c.drawCentredString(cx, cy + radius * 0.14, 'MHT' if health else 'MAP')
     c.setFont('Helvetica', radius * 0.20)
     c.setFillColor(colors.HexColor('#CFE8EC'))
     c.drawCentredString(cx, cy - radius * 0.58, 'PRESS')
     c.restoreState()
+
+
+_HEART_TRACE = (
+    (0.0, 0.0), (0.8, 0.0), (1.1, 0.16), (1.4, 0.0), (1.7, 0.0),
+    (1.9, -0.18), (2.15, 0.72), (2.4, -0.34), (2.65, 0.0), (3.0, 0.0),
+    (3.35, 0.24), (3.75, 0.0), (4.5, 0.0), (4.8, 0.14), (5.1, 0.0),
+    (5.35, -0.16), (5.6, 0.62), (5.82, -0.28), (6.05, 0.0), (7.0, 0.0),
+)
+
+
+def _draw_masthead_motif(c: rl_canvas.Canvas, motif: str, x: float, y: float) -> None:
+    """The faint line drawing at the right of the masthead, in the picture language of the journal's division."""
+    if motif not in ('signal', 'field', 'route', 'trail'):
+        return
+    path = c.beginPath()
+
+    def line(*points):
+        path.moveTo(x + points[0][0] * cm, y + points[0][1] * cm)
+        for dx, dy in points[1:]:
+            path.lineTo(x + dx * cm, y + dy * cm)
+
+    def curve(start, *turns):
+        path.moveTo(x + start[0] * cm, y + start[1] * cm)
+        for turn in turns:
+            path.curveTo(*(value for dx, dy in turn for value in (x + dx * cm, y + dy * cm)))
+
+    if motif == 'signal':
+        line(*_HEART_TRACE)
+    elif motif == 'field':
+        for row in range(4):
+            low = -0.35 + row * 0.3
+            curve((0, low), ((2.0, low + 0.55), (4.5, low - 0.45), (7.0, low + 0.25)))
+    elif motif == 'route':
+        line((0, -0.2), (2.0, -0.2), (2.8, 0.6), (4.6, 0.6), (5.4, -0.2), (7.0, -0.2))
+        for dx, dy in ((1.2, -0.2), (3.7, 0.6), (6.2, -0.2)):
+            path.circle(x + dx * cm, y + dy * cm, 0.13 * cm)
+    else:
+        curve((0, -0.3), ((0.9, 0.9), (1.7, 0.9), (2.6, 0.0)), ((3.6, 1.1), (4.5, 1.1), (5.4, 0.1)),
+              ((6.0, 0.6), (6.5, 0.6), (7.0, 0.3)))
+        path.circle(x + 3.0 * cm, y + 1.0 * cm, 0.3 * cm)
+    c.setStrokeColor(colors.Color(1, 1, 1, alpha=0.14))
+    c.setLineWidth(1.1)
+    c.drawPath(path, stroke=1, fill=0)
 
 
 def _draw_open_access_badge(c: rl_canvas.Canvas, x: float, y: float, w: float, h: float, gold: colors.Color) -> None:
@@ -424,26 +464,8 @@ def _make_numbered_canvas_class(chrome_cfg: dict):
             self.setFillColor(colors.Color(accent.red, accent.green, accent.blue, alpha=0.45))
             self.drawPath(p_slash, stroke=0, fill=1)
 
-            # 3. Delicate biomedical ECG / glycemic wave motif in right quadrant
-            wave = self.beginPath()
-            wx0 = page_w * 0.67
-            wy0 = mh_y + 1.05 * cm
-            wave_pts = [
-                (0.0, 0.0), (0.8, 0.0), (1.1, 0.16), (1.4, 0.0), (1.7, 0.0),
-                (1.9, -0.18), (2.15, 0.72), (2.4, -0.34), (2.65, 0.0), (3.0, 0.0),
-                (3.35, 0.24), (3.75, 0.0), (4.5, 0.0), (4.8, 0.14), (5.1, 0.0),
-                (5.35, -0.16), (5.6, 0.62), (5.82, -0.28), (6.05, 0.0), (7.0, 0.0),
-            ]
-            for idx, (dx, dy) in enumerate(wave_pts):
-                px = wx0 + dx * cm
-                py = wy0 + dy * cm
-                if idx == 0:
-                    wave.moveTo(px, py)
-                else:
-                    wave.lineTo(px, py)
-            self.setStrokeColor(colors.Color(1, 1, 1, alpha=0.14))
-            self.setLineWidth(1.1)
-            self.drawPath(wave, stroke=1, fill=0)
+            # 3. The drawing of the division in the right quadrant
+            _draw_masthead_motif(self, chrome_cfg['motif'], page_w * 0.67, mh_y + 1.05 * cm)
 
             # 4. Dual signature bottom edge rules (accent + warm editorial gold)
             self.setFillColor(accent)
@@ -468,9 +490,9 @@ def _make_numbered_canvas_class(chrome_cfg: dict):
                         mask='auto',
                     )
                 except Exception:
-                    _draw_vector_press_crest(self, 2.75 * cm, mh_y + 1.78 * cm, 0.98 * cm, accent, gold)
+                    _draw_vector_press_crest(self, 2.75 * cm, mh_y + 1.78 * cm, 0.98 * cm, accent, gold, health=chrome_cfg['motif'] == 'signal')
             else:
-                _draw_vector_press_crest(self, 2.75 * cm, mh_y + 1.78 * cm, 0.98 * cm, accent, gold)
+                _draw_vector_press_crest(self, 2.75 * cm, mh_y + 1.78 * cm, 0.98 * cm, accent, gold, health=chrome_cfg['motif'] == 'signal')
 
             # 6. Masthead Typography Hierarchy
             self.setFont('Helvetica-Bold', 7.3)
@@ -863,6 +885,7 @@ def render_branded_publication_pdf_bytes(publication: PublicationRecord) -> byte
         'is_two_col': is_two_col,
         'logo_bytes': logo_bytes,
         'publisher_kicker': f'{brand.publisher_name.upper()}  |  OFFICIAL ARCHIVAL PUBLICATION',
+        'motif': journal.division.motif,
         'journal_title': journal.title,
         'journal_tagline': journal.tagline or '',
         'masthead_meta': (

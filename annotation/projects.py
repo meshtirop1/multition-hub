@@ -38,6 +38,7 @@ _BY_DIVISION = {
     'health': Safeguard.DEIDENTIFIED,
     'agriculture': Safeguard.LOCATION_HIDDEN,
     'transport': Safeguard.FACES_BLURRED,
+    'tourism': Safeguard.NOBODY_NAMED,
 }
 
 

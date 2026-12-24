@@ -123,6 +123,18 @@
   max-width: 100%;
 }
 
+/* The journals of one division, under its name and in its colour */
+.mt-pub-department + .mt-pub-department {
+  margin-top: 1.5rem;
+}
+
+.mt-pub-department__name {
+  padding-top: 0.75rem;
+  border-top: 4px solid var(--division);
+  color: var(--division);
+  font-size: 1.5rem;
+}
+
 /* Flat 1px-bordered content cards */
 .mt-pub-card {
   min-width: 0;

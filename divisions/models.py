@@ -30,6 +30,7 @@ class Division(models.Model):
         SIGNAL = 'signal', 'Signal traces'
         FIELD = 'field', 'Field rows and contours'
         ROUTE = 'route', 'Routes and stops'
+        TRAIL = 'trail', 'Hills and a trail'
 
     name = models.CharField(
         max_length=80,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+from itertools import groupby
 
 from django import forms
 from django.contrib.auth.password_validation import validate_password
@@ -144,6 +145,16 @@ class AuthorProfileForm(forms.ModelForm):
             self.fields['orcid'].help_text = 'Verified with ORCID. Use "Disconnect" below to change it.'
 
 
+class JournalsByDivision(forms.models.ModelChoiceIterator):
+    """The journals of a select box, under the names of their divisions."""
+
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield '', self.field.empty_label
+        for division, journals in groupby(self.queryset, key=lambda journal: journal.division):
+            yield division.name, [self.choice(journal) for journal in journals]
+
+
 class ManuscriptSubmissionForm(forms.ModelForm):
     manuscript_file = forms.FileField(
         required=False,
@@ -236,7 +247,8 @@ class ManuscriptSubmissionForm(forms.ModelForm):
         if self.instance.journal_id:
             # A saved draft keeps its journal, so its author can still open and edit it. See clean_journal.
             journals = Journal.objects.filter(Q(pk__in=journals) | Q(pk=self.instance.journal_id))
-        self.fields['journal'].queryset = journals.select_related('division')
+        self.fields['journal'].iterator = JournalsByDivision
+        self.fields['journal'].queryset = journals.by_division()
         if self.is_draft:
             for fld in ('abstract', 'keywords', 'funding_declaration', 'coi_declaration', 'ai_use_disclosure_type'):
                 self.fields[fld].required = False

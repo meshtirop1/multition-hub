@@ -109,7 +109,8 @@ class ProjectTests(AnnotationTestCase):
     def test_the_safeguard_follows_the_division(self):
         self.assertEqual(self.new_project().safeguard, 'location_hidden')
         for slug, regulated, expected in (
-            ('health', True, 'deidentified'), ('transport', False, 'faces_blurred'), ('law', False, 'nobody_named'),
+            ('health', True, 'deidentified'), ('transport', False, 'faces_blurred'),
+            ('tourism', False, 'nobody_named'), ('law', False, 'nobody_named'),
             ('pharmacy', True, 'deidentified'),
         ):
             division = type(self.division)(slug=slug, is_regulated=regulated)

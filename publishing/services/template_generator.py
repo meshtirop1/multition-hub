@@ -434,8 +434,7 @@ def build_author_template_docx_bytes(template: JournalAuthorTemplate) -> bytes:
     _apply_run_font(r_box_lbl, primary_font, body_pt, bold=True, rgb=(16, 45, 67))
     r_box_txt = p_box.add_run(
         f'Scope: {template.scope_title} ({template.version_label}). '
-        'This single standardized manuscript template is shared across all Multition Academic Journals '
-        '(Cardiovascular & Metabolic AI, Diabetes, Endocrinology & Metabolic Research, and Biomedical Engineering & Clinical Informatics). '
+        'This single standardized manuscript template is shared across all Multition Academic Journals. '
         f'Paper: {rules.paper_size} ({page_w_cm:g} x {page_h_cm:g} cm), Margins: {rules.margin_top_cm} cm on all sides, '
         f'Font: {primary_font} {body_pt:g} pt body / {title_pt:g} pt title / {h1_pt:g} pt Heading 1 / {h2_pt:g} pt Heading 2, '
         f'Line Spacing: {line_spacing:g}, Citation Style: {rules.citation_style}. '
@@ -837,8 +836,7 @@ def build_author_guidelines_pdf_bytes(template: JournalAuthorTemplate) -> bytes:
         Paragraph(f'{template.scope_title}', h_title),
         Paragraph(f'Official Unified Author Manuscript Guidelines (IEEE-Style Typography & Equations) | {template.version_label}', h_sub),
         Paragraph(
-            'One unified Microsoft Word (.docx) Author Template applies across all Multition Academic Journals '
-            '(Cardiovascular & Metabolic AI, Diabetes, Endocrinology & Metabolic Research, and Biomedical Engineering & Clinical Informatics). '
+            'One unified Microsoft Word (.docx) Author Template applies across all Multition Academic Journals. '
             'The automated verification engine inspects submitted manuscripts against the exact rules below. '
             'Do not create a custom journal masthead; approved manuscripts are professionally typeset by the '
             'Multition Publisher Engine into each journal official branded layout after editorial acceptance.',

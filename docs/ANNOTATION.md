@@ -73,6 +73,7 @@ The addresses end in `@demo.multition.test`. The client accounts come from a req
 | Health, and every other regulated division | The data was de-identified before it was uploaded |
 | Agriculture | The name and the location of the farm are hidden |
 | Transport | Faces and number plates are blurred |
+| Tourism | No person, address or client can be recognised |
 | Others | No person, address or client can be recognised |
 
 A batch does not open without this, and adding items takes the confirmation back. It also needs an agreed guide, five test items in the project and one hidden check for each 50 items.

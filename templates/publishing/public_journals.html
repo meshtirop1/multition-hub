@@ -15,11 +15,15 @@
   <section class="mt-section">
     <section class="mt-wrap mt-stack mt-stack--loose mt-records">
       {% if journals %}
+        {% regroup journals by division as departments %}
+        {% for department in departments %}
+        <section class="mt-stack mt-pub-department" id="{{ department.grouper.slug }}" style="{{ department.grouper.theme.css_variables }}">
+        <h2 class="mt-pub-department__name">{{ department.grouper.name }}</h2>
         <section class="mt-columns">
-          {% for journal in journals %}
+          {% for journal in department.list %}
             <article class="mt-pub-card mt-stack">
               <p class="mt-pub-kicker">{{ journal.code }}</p>
-              <h2 class="mt-row-title"><a href="{% url 'publishing:journal_detail' slug=journal.slug %}">{{ journal.title }}</a></h2>
+              <h3 class="mt-row-title"><a href="{% url 'publishing:journal_detail' slug=journal.slug %}">{{ journal.title }}</a></h3>
               <p>{{ journal.description }}</p>
               <dl class="mt-pub-dl">
                 <dt>Scope</dt>
@@ -49,6 +53,8 @@
             </article>
           {% endfor %}
         </section>
+        </section>
+        {% endfor %}
       {% else %}
         <p class="mt-muted">No journal is open yet. <a class="mt-text-link" href="{% url 'website:contact' %}">Ask us when the first one opens</a></p>
       {% endif %}

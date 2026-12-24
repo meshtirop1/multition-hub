@@ -50,6 +50,10 @@ class JournalQuerySet(DivisionRecordQuerySet):
     def accepting_submissions(self):
         return self.in_public_division().filter(is_active=True, takes_new_papers=True)
 
+    def by_division(self):
+        """In the order of the menus, for lists with one heading for each division."""
+        return self.select_related('division').order_by('division__order', 'division__name', '-is_featured', 'title')
+
 
 class Journal(models.Model):
     """Independently configurable academic journal managed by the publishing organization."""

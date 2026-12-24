@@ -54,12 +54,13 @@ class CacheCleanTestCase(TestCase):
 
 
 class SeedTests(TestCase):
-    def test_three_divisions_with_the_design_colours(self):
+    def test_four_divisions_with_their_colours(self):
         rows = Division.objects.values_list('slug', 'name', 'nav_label', 'status', 'color_main', 'color_tint', 'motif')
         self.assertEqual(list(rows), [
             ('health', 'Health Tech', 'Health', 'live', '#0B6668', '#EAF7F7', 'signal'),
             ('agriculture', 'Agriculture', 'Agriculture', 'live', '#3D6B1F', '#F0F5E8', 'field'),
             ('transport', 'Transport', 'Transport', 'live', '#A8430A', '#FCF0E8', 'route'),
+            ('tourism', 'Tourism', 'Tourism', 'live', '#8A2F5B', '#FBEFF5', 'trail'),
         ])
         self.assertEqual(health_division().full_name, 'Multition Health Tech')
 
@@ -143,7 +144,7 @@ class AddressRuleTests(TestCase):
             self.assertSlugRefused('energy')
 
     def test_seeded_and_free_words_are_not_reserved(self):
-        self.assertFalse(reserved_slugs() & {'health', 'agriculture', 'transport', 'energy', 'education'})
+        self.assertFalse(reserved_slugs() & {'health', 'agriculture', 'transport', 'tourism', 'energy', 'education'})
 
     def test_format(self):
         for slug in ('Energy', 'my_energy', '9energy', 'energy-', '-energy', 'a--b', 'a b'):
@@ -272,7 +273,7 @@ class CachedReadTests(CacheCleanTestCase):
     def test_live_only_and_in_order(self):
         create_division(order=5)
         create_division(name='Hidden', slug='hidden', status='draft', order=1)
-        self.assertEqual([d.slug for d in services.live_divisions()], ['energy', 'health', 'agriculture', 'transport'])
+        self.assertEqual([d.slug for d in services.live_divisions()], ['energy', 'health', 'agriculture', 'transport', 'tourism'])
         self.assertIsNone(services.live_division('hidden'))
 
     def test_rolled_back_change_is_forgotten(self):
@@ -438,7 +439,7 @@ class AddressTests(CacheCleanTestCase):
         from django.template import RequestContext, Template
 
         page = Template('{% for item in LIVE_DIVISIONS %}{{ item.nav_label }} {{ item.get_absolute_url }}{% endfor %}')
-        self.assertEqual(page.render(RequestContext(RequestFactory().get('/'))), 'Health /health/Agriculture /agriculture/Transport /transport/')
+        self.assertEqual(page.render(RequestContext(RequestFactory().get('/'))), 'Health /health/Agriculture /agriculture/Transport /transport/Tourism /tourism/')
 
     def test_reverse_takes_a_division_or_its_slug(self):
         self.assertEqual(reverse('divisions:home', args=[health_division()]), '/health/')

@@ -1,6 +1,6 @@
 # Divisions
 
-Multition is the group. Health Tech, Agriculture and Transport are divisions: rows in a registry, each with its own address, colours and modules. A division is not a client organization. Do not use it to keep one client's data from another.
+Multition is the group. Health Tech, Agriculture, Transport and Tourism are divisions: rows in a registry, each with its own address, colours and modules. A division is not a client organization. Do not use it to keep one client's data from another.
 
 ## Add a division
 
@@ -14,6 +14,12 @@ No code and no deployment are needed. The form refuses:
 - an address the site already uses, or one kept for later such as `ai` and `cloud`. The list is read from the real URL patterns (`divisions/addresses.py`)
 - a main colour on which white text falls below 4.5:1, or a tint on which the main colour or any other text colour of the site does (`TEXT_ON_TINT` in `divisions/theme.py`)
 - a new address for a division that is live
+
+### Its journals
+
+Every division has its own journals. `python manage.py open_department_journals` opens the first ones of Agriculture, Transport and Tourism (`publishing/department_journals.py`). It never changes a journal that exists. Their editorial boards say "position open" until real people are named in the admin, so name an editor before you invite papers. Switch off "takes new papers" on a journal that is not ready.
+
+Lists and forms show journals under the name of their division: use `Journal.objects.public().by_division()`.
 
 A division that still owns records cannot be deleted. Set it to Draft instead.
 
@@ -124,7 +130,7 @@ Pass `division_context(division)` to `render`. It gives `division`, `division_me
 | `--division-deep` | Dark panel, worked out from the main colour |
 | `--division-on` | Text on `--division` and `--division-deep` (white) |
 
-Never write a division's colour in a template. Without the partial the variables hold the group navy, so the same styles work on group pages. `division.motif` says which drawing to use: `signal`, `field`, `route` or `plain`. A template must handle `plain`, because new divisions use it.
+Never write a division's colour in a template. Without the partial the variables hold the group navy, so the same styles work on group pages. `division.motif` says which drawing to use: `signal`, `field`, `route`, `trail` or `plain`. A template must handle `plain`, because new divisions use it.
 
 The colours are stored on `Division`. `DivisionTheme` is a small read-only object built from them, not a second table, so there is one place to edit them.
 

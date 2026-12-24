@@ -23,8 +23,13 @@
           <label for="id_journal">Journal</label>
           <select id="id_journal" name="journal">
             <option value="">All journals</option>
-            {% for j in journals %}
-              <option value="{{ j.slug }}"{% if active_journal == j.slug %} selected{% endif %}>{{ j.code }} - {{ j.short_title|default:j.title }}</option>
+            {% regroup journals by division as departments %}
+            {% for department in departments %}
+              <optgroup label="{{ department.grouper.name }}">
+                {% for j in department.list %}
+                  <option value="{{ j.slug }}"{% if active_journal == j.slug %} selected{% endif %}>{{ j.code }} - {{ j.short_title|default:j.title }}</option>
+                {% endfor %}
+              </optgroup>
             {% endfor %}
           </select>
         </p>

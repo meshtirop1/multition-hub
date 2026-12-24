@@ -51,7 +51,9 @@ def seed(ctx):
     }
     journals = [j for j in journals if j.pk in template_bytes]
     main = next((j for j in journals if j.code == "MJCMAI"), journals[0])
-    other = [j for j in journals if j.pk != main.pk] or [main]
+    # The clinical sample papers stay in the health journals.
+    other = [j for j in journals if j.pk != main.pk and j.division_id == main.division_id] or [main]
+    by_code = {j.code: j for j in journals}
 
     def submit(
         author_key,
@@ -61,6 +63,7 @@ def seed(ctx):
         compliant=True,
         draft=False,
         article_type="Original Research",
+        abstract=ABSTRACT,
     ):
         client = ctx.as_user(author_key)
         author = ctx.user(author_key)
@@ -75,7 +78,7 @@ def seed(ctx):
             "journal": str(journal.pk),
             "article_type": article_type,
             "title": title,
-            "abstract": ABSTRACT,
+            "abstract": abstract,
             "keywords": "clinical AI, external validation, calibration, Kenya",
             "co_authors_lines": (
                 f"{author.full_name} | {author.publishing_profile.department or 'Medicine'} | "
@@ -244,8 +247,8 @@ def seed(ctx):
         ctx.expect(pub.is_published, f"{ms.manuscript_number} did not publish")
         return pub
 
-    def accepted(author_key, title, journal=main):
-        ms = submit(author_key, title, journal)
+    def accepted(author_key, title, journal=main, abstract=ABSTRACT):
+        ms = submit(author_key, title, journal, abstract=abstract)
         ms = reviewed_and_decided(
             ms,
             EditorialDecisionRecord.Decision.ACCEPT,
@@ -295,6 +298,25 @@ def seed(ctx):
                 days_ago=60 - i * 15,
             )
         )
+    for i, (author_key, title, code, subject) in enumerate(
+        [
+            ("author2", "Counting Maize Plants from Drone Pictures on Small Farms in Western Kenya", "MJSAFS",
+             "counts maize plants in drone pictures of small farms and compares the counts with those made on foot"),
+            ("author3", "Passenger Waiting Times on Minibus Routes: A Field Study in Nairobi", "MJITM",
+             "measures how long passengers wait at minibus stops at different hours of the day"),
+            ("author", "Forecasting Hotel Arrivals on the Kenyan Coast from Bookings and Weather", "MJSTH",
+             "forecasts weekly hotel arrivals from early bookings and the weather of past seasons"),
+        ]
+    ):
+        if code in by_code:
+            abstract = (
+                f"This sample article {subject}. We describe how the data was collected, the method, and the checks "
+                "we made on data that was kept apart. We report where the method works well and where it fails, and we "
+                "discuss what the results mean for people who plan and work in this field. The text is an example for "
+                "a development copy of the site and does not report a real study."
+            )
+            ms = accepted(author_key, title, by_code[code], abstract)
+            published.append(publish(ms, volume="1", issue="1", pages="1-12", days_ago=30 - i * 7))
     ctx.log(f"{len(published)} published articles")
 
     # A correction notice on one article and a retraction on another.

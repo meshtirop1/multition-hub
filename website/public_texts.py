@@ -76,6 +76,9 @@ OLD_TEXTS = {
     'contact/meta_description': '55502e6f34b716a6',
     'contact/notice_body': '64b060c3eb769b30',
     'contact/notice_title': '2d1946180b133083',
+    'home/headline': 'd4070c5918edbaf3',
+    'home/meta_title': 'ba95cdb9b8781c0f',
+    'home/meta_description': 'bfd7949902031309',
     'insights/eyebrow': 'd3cb16b7639ec312',
     'insights/headline': '17c1d7ac11db0f27',
     'insights/lead_paragraph': '465f1ce012cb462a',
@@ -147,6 +150,7 @@ OLD_TEXTS = {
     'research/research_pathway/body': 'ff49b87373de1d64',
     'research/research_pathway/heading': '8d250f2a524d1ea0',
     'settings/legal_status_note': '186c22d3d7076d4c',
+    'settings/masthead_subtitle': 'd4070c5918edbaf3',
     'settings/tagline': '10c76e3e04d88259',
 }
 

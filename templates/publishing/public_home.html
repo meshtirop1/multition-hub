@@ -7,7 +7,7 @@
   <section class="mt-hero mt-section--tint">
     <section class="mt-wrap mt-stack">
       <p class="mt-pub-kicker">Multition Academic Press</p>
-      <h1 class="mt-title">Open-access journals for research in health and AI</h1>
+      <h1 class="mt-title">Open-access journals for health, farming, transport and tourism</h1>
       <p class="mt-lead">Write in our Word template, get an automatic check of your file, and follow your paper through independent review to the finished article.</p>
       <p class="mt-notice">
         {{ stats.journals_count }} journal{{ stats.journals_count|pluralize:" accepts,s accept" }} papers today{% if stats.published_count %}, and {{ stats.published_count }} article{{ stats.published_count|pluralize }} {{ stats.published_count|pluralize:"has,have" }} been published{% endif %}.
@@ -27,11 +27,15 @@
         <a href="{% url 'publishing:journals_list' %}">Journal details and scope</a>
       </header>
       {% if journals %}
+        {% regroup journals by division as departments %}
+        {% for department in departments %}
+        <section class="mt-stack mt-pub-department" style="{{ department.grouper.theme.css_variables }}">
+        <h3 class="mt-pub-department__name">{{ department.grouper.name }}</h3>
         <ul class="mt-rows">
-          {% for journal in journals %}
+          {% for journal in department.list %}
             <li>
               <section class="mt-stack mt-pub-tight">
-                <h3 class="mt-row-title"><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h3>
+                <h4 class="mt-row-title"><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h4>
                 <p class="mt-muted">{{ journal.code }}{% if journal.issn_electronic %} &middot; eISSN {{ journal.issn_electronic }}{% endif %}</p>
               </section>
               <p>{{ journal.description|truncatewords:40 }}</p>
@@ -47,6 +51,8 @@
             </li>
           {% endfor %}
         </ul>
+        </section>
+        {% endfor %}
       {% else %}
         <p class="mt-muted">No journal is open for papers yet. <a class="mt-text-link" href="{% url 'website:contact' %}">Ask us when the first one opens</a></p>
       {% endif %}

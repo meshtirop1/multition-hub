@@ -106,7 +106,7 @@ def home_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Multition | Research, software and AI for health, farming and transport',
+        fallback_title='Multition | Research, software and AI for health, farming, transport and tourism',
     )
     models = models_link()
     context = {

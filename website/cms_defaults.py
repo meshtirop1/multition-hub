@@ -6,8 +6,8 @@ and site-wide setting can be edited directly in Django Admin without overwriting
 
 DEFAULT_SITE_SETTINGS = {
     'company_name': 'Multition Health Tech',
-    'masthead_subtitle': 'Research, software and AI for health, farming and transport',
-    'tagline': 'Journals, internships, software and AI for health, farming and transport, from Nairobi, Kenya.',
+    'masthead_subtitle': 'Research, software and AI for health, farming, transport and tourism',
+    'tagline': 'Journals, internships, software and AI for health, farming, transport and tourism, from Nairobi, Kenya.',
     'domain': 'multition.com',
     'location': 'Nairobi, Kenya',
     'contact_email': 'contact@multition.com',
@@ -23,13 +23,13 @@ DEFAULT_PAGES = [
         'nav_label': 'Home',
         'route_path': '/',
         'display_order': 10,
-        'meta_title': 'Multition | Research, software and AI for health, farming and transport',
+        'meta_title': 'Multition | Research, software and AI for health, farming, transport and tourism',
         'meta_description': (
             'Multition in Nairobi, Kenya publishes journals, trains interns, and researches and builds software '
-            'and AI for health, farming and transport.'
+            'and AI for health, farming, transport and tourism.'
         ),
         'eyebrow': '',
-        'headline': 'Research, software and AI for health, farming and transport',
+        'headline': 'Research, software and AI for health, farming, transport and tourism',
         'lead_paragraph': (
             'Multition publishes journals, trains interns, and researches and builds software and AI models.'
         ),
@@ -117,14 +117,14 @@ DEFAULT_PAGES = [
         'display_order': 20,
         'meta_title': 'About | Multition Health Tech',
         'meta_description': (
-            'Who we are, what we do in health, farming and transport, and the rules we follow when we build '
+            'Who we are, what we do in health, farming, transport and tourism, and the rules we follow when we build '
             'software and AI.'
         ),
         'eyebrow': '',
         'headline': 'We publish research, train people and build careful software',
         'lead_paragraph': (
             'Multition works from Nairobi, Kenya. We publish journals, train interns, and research and build '
-            'software and AI for health, farming and transport.'
+            'software and AI for health, farming, transport and tourism.'
         ),
         'notice_title': 'What we do not say',
         'notice_body': (
@@ -139,8 +139,8 @@ DEFAULT_PAGES = [
                 'eyebrow': '',
                 'heading': 'What we hope for',
                 'body': (
-                    'Technology that people can check and question, and that makes health care, farming and '
-                    'transport work better for more people.'
+                    'Technology that people can check and question, and that makes health care, farming, '
+                    'transport and tourism work better for more people.'
                 ),
             },
             {

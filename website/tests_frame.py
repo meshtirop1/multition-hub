@@ -127,9 +127,9 @@ class GroupMenuTests(TestCase):
 
     def test_only_links_that_work_are_shown(self):
         self.assertFalse(page_exists('/ai/'))
-        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Journals', 'Internships'])
+        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Tourism', 'Journals', 'Internships'])
         with mock.patch('website.navigation.page_exists', return_value=True):
-            self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'AI cloud', 'Journals', 'Internships'])
+            self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Tourism', 'AI cloud', 'Journals', 'Internships'])
 
     def test_each_part_is_made_when_it_is_used(self):
         with mock.patch('website.navigation.group_menu') as menu, mock.patch('website.navigation.sign_in') as sign_in:
@@ -144,11 +144,11 @@ class GroupMenuTests(TestCase):
         division = Division.objects.get(slug='transport')
         division.status = Division.Status.DRAFT
         division.save()
-        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Journals', 'Internships'])
+        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Tourism', 'Journals', 'Internships'])
         division.status = Division.Status.LIVE
         division.save()
-        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Journals', 'Internships'])
+        self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Tourism', 'Journals', 'Internships'])
 
     def test_current_section_is_marked(self):
         current = {item['label']: item['current'] for item in group_menu(RequestFactory().get('/publishing/journals/'))}
-        self.assertEqual(current, {'Health': '', 'Agriculture': '', 'Transport': '', 'Journals': 'true', 'Internships': ''})
+        self.assertEqual(current, {'Health': '', 'Agriculture': '', 'Transport': '', 'Tourism': '', 'Journals': 'true', 'Internships': ''})

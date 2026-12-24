@@ -288,7 +288,7 @@ SPECTACULAR_SETTINGS = {
 # Company configuration (editable via environment until legal facts are confirmed)
 MULTITION_SITE = {
     'COMPANY_NAME': 'Multition Health Tech',
-    'TAGLINE': 'Journals, internships, software and AI for health, farming and transport, from Nairobi, Kenya.',
+    'TAGLINE': 'Journals, internships, software and AI for health, farming, transport and tourism, from Nairobi, Kenya.',
     'DOMAIN': os.environ.get('MULTITION_DOMAIN', 'multition.com'),
     'CONTACT_EMAIL': os.environ.get('MULTITION_PUBLIC_EMAIL', 'contact@multition.com'),
     'PRIVACY_EMAIL': os.environ.get('MULTITION_PRIVACY_EMAIL', 'privacy@multition.com'),
