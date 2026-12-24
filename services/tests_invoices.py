@@ -237,6 +237,14 @@ class PaymentTests(InvoiceTestCase):
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, 'refunded')
 
+    def test_a_refund_that_arrives_before_the_payment(self):
+        invoice = self.invoice()
+        self.checkout(invoice)
+        self.pay(event='refund.processed')
+        self.assertTrue(self.pay()[0])
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'issued')
+
     @override_settings(**LIVE)
     def test_a_price_in_dollars_charged_in_shillings(self):
         invoice = self.invoice()

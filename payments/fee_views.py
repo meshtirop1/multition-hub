@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -29,8 +29,9 @@ def _filter_rules(rules, choice: str):
     if choice == 'in_use':
         return rules.filter(pk__in=in_use)
     if choice == 'closed':
+        waiting = Q(ends_at__isnull=True) | Q(ends_at__gt=F('starts_at'))
         return rules.exclude(status=FeeRule.Status.PROPOSED).exclude(pk__in=in_use).exclude(
-            status=FeeRule.Status.APPROVED, starts_at__gt=timezone.now()
+            waiting, status=FeeRule.Status.APPROVED, starts_at__gt=timezone.now()
         )
     return rules
 
@@ -83,13 +84,12 @@ def fee_rules_view(request):
     choice = request.GET.get('show', '')
     choice = choice if choice in RULE_FILTERS else ''
     page = Paginator(_filter_rules(fee_rules.visible_rules(request.user), choice), 25).get_page(request.GET.get('page'))
-    now = timezone.now()
     for rule in page:
         own = fee_rules.same_person(rule.proposed_by, request.user)
         waiting = rule.status == FeeRule.Status.PROPOSED
         rule.can_approve = waiting and finance and not own
         rule.can_decline = waiting and (finance or own)
-        rule.can_close = finance and rule.status == FeeRule.Status.APPROVED and not (rule.ends_at and rule.ends_at <= now)
+        rule.can_close = finance and rule.status == FeeRule.Status.APPROVED and not rule.is_over
     return render(
         request, 'payments/fee_rules.html',
         {'form': form, 'page_obj': page, 'show': choice, 'rule_filters': RULE_FILTERS, 'is_finance': finance},

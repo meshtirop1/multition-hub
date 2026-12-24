@@ -37,7 +37,7 @@ SUBMISSION, PUBLICATION = FeeRule.Kind.PAPER_SUBMISSION, FeeRule.Kind.PAPER_PUBL
 
 def event(reference, minor, *, name='charge.success', currency='USD', **metadata):
     return ChargeEvent(
-        event=name, reference=reference, amount_minor=minor, currency=currency, event_id=f'evt-{name}-{reference}',
+        event=name, reference=reference, amount_minor=minor, currency=currency, event_id=f'evt-{name}-{reference}-{minor}',
         metadata=metadata,
     )
 
@@ -228,15 +228,37 @@ class PaperPaymentTests(PaperCase):
         self.assertEqual(self.invoice.status, 'waived')
         self.assertEqual(self.issues(), [('late', 'PUB-PAY-1')])
 
+    def test_a_second_payment_stays_open_until_all_of_it_went_back(self):
+        handle_charge_event(event('PUB-PAY-1', 10000))
+        handle_charge_event(event('PUB-PAY-0', 10000, invoice_number=self.invoice.invoice_number))
+        still_open = PaymentIssue.objects.filter(kind='duplicate', resolved_at__isnull=True)
+        for minor, left in ((3000, True), (7000, False)):
+            handle_charge_event(event(
+                'PUB-PAY-0', minor, name='refund.processed', invoice_number=self.invoice.invoice_number,
+            ))
+            self.assertEqual(still_open.exists(), left)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, 'paid')
+
+    def test_a_payment_for_an_invoice_settled_without_a_reference_is_reported(self):
+        PublishingFeeInvoice.objects.filter(pk=self.invoice.pk).update(status='paid')
+        self.assertTrue(handle_charge_event(event('PUB-PAY-1', 10000))[0])
+        self.assertEqual(self.issues(), [('duplicate', 'PUB-PAY-1')])
+
     def test_a_refund_after_publishing_leaves_the_article_public(self):
         handle_charge_event(event('PUB-PAY-1', 10000))
         make_publication(self.paper_)
         handle_charge_event(event('PUB-PAY-1', 5000, name='refund.processed'))
         self.invoice.refresh_from_db()
         self.assertEqual(self.invoice.status, 'paid')  # Only a part came back.
-        handle_charge_event(event('PUB-PAY-1', 10000, name='refund.processed'))
+        handle_charge_event(event('PUB-PAY-1', 5000, name='refund.processed'))  # The same message again.
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, 'paid')
+        handle_charge_event(event('PUB-PAY-1', 4999, name='refund.processed'))
+        handle_charge_event(event('PUB-PAY-1', 1, name='refund.processed'))
         self.invoice.refresh_from_db()
         self.assertEqual(self.invoice.status, 'refunded')
+        self.assertFalse(PaymentIssue.objects.filter(kind='partly_refunded', resolved_at__isnull=True).exists())
         self.assertTrue(PublicationRecord.objects.get(manuscript=self.paper_).is_published)
 
     def test_a_refund_before_publishing_puts_the_paper_on_hold_again(self):

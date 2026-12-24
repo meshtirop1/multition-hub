@@ -164,7 +164,12 @@ class FeeRule(models.Model):
             return self.get_status_display()
         if self.is_in_force:
             return 'In use'
-        return 'Starts later' if self.starts_at > timezone.now() else 'Closed'
+        return 'Closed' if self.is_over else 'Starts later'
+
+    @property
+    def is_over(self) -> bool:
+        """It counts no more, or it was closed before it started and never will."""
+        return bool(self.ends_at and self.ends_at <= max(self.starts_at, timezone.now()))
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
@@ -220,6 +225,21 @@ class PaymentIssue(models.Model):
 
     def __str__(self):
         return f'{self.get_kind_display()}: {self.record}'
+
+
+class PaymentRefund(models.Model):
+    """One refund that Paystack finished. Several parts can add up to the whole payment."""
+
+    event_id = models.CharField(max_length=300, unique=True, help_text='A message that is sent again finds this row.')
+    reference = models.CharField(max_length=140, db_index=True, help_text='The payment that was refunded.')
+    amount_minor = models.PositiveBigIntegerField(null=True, blank=True, help_text='Empty: all of it.')
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-received_at', '-pk']
+
+    def __str__(self):
+        return f'Refund of {self.reference}'
 
 
 class DiscountCode(models.Model):

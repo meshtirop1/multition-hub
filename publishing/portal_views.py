@@ -1183,6 +1183,10 @@ def reviewer_evaluate_view(request, review_id):
             messages.info(request, 'Review invitation declined. Thank you for letting the editorial office know.')
             return redirect('publishing:reviewer_dashboard')
 
+        if review.status == PeerReview.Status.ASSIGNED:
+            messages.error(request, 'Accept the invitation first and say whether you have a conflict of interest.')
+            return redirect('publishing:reviewer_evaluate', review_id=review.pk)
+
         form = PeerReviewSubmissionForm(request.POST, instance=review)
         if form.is_valid():
             rev = form.save(commit=False)
