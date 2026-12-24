@@ -305,6 +305,18 @@ class PaymentTests(InvoiceTestCase):
             self.client.get(address, {'reference': 'SRV-PAY-1'})
             confirm.assert_called_once()
 
+    def test_a_refund_that_did_not_finish_goes_to_finance(self):
+        from payments.models import PaymentIssue
+
+        self.checkout(self.invoice())
+        self.pay()
+        self.pay(event='refund.failed')
+        due = PaymentIssue.objects.get(flow='services', kind='refund_due')
+        self.assertIsNone(due.resolved_at)
+        self.pay(event='refund.processed', event_id='refund:1')
+        due.refresh_from_db()
+        self.assertIsNotNone(due.resolved_at)
+
     def test_reconciliation_asks_about_unpaid_checkouts(self):
         invoice = self.invoice()
         self.checkout(invoice)

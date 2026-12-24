@@ -44,15 +44,32 @@ def record_event_issue(event, *, flow: str, kind: str, record: str, detail: str,
     )
 
 
+def close_returned(event, refunded: int | None, *, flow: str, record: str, kinds) -> list[PaymentIssue]:
+    """
+    Close the open issues of this payment that the refunds cover by now. None means that all of it went back.
+
+    Returns every issue that was open, also those that wait for the rest of the money.
+    """
+    found = list(PaymentIssue.objects.filter(
+        flow=flow, record=record[:48], reference=(event.reference or '')[:140], kind__in=kinds, resolved_at__isnull=True,
+    ))
+    for issue in found:
+        same_currency = not issue.currency or issue.currency.upper() == (event.currency or '').upper()
+        if refunded is None or (same_currency and refunded >= (issue.amount or 0) * 100):
+            issue.resolved_at, issue.resolution = timezone.now(), 'Paystack confirmed the refund.'
+            issue.save(update_fields=['resolved_at', 'resolution'])
+    return found
+
+
 def was_refunded_first(*, flow: str, reference: str) -> bool:
     """Whether a refund for this payment arrived before the payment itself."""
     return PaymentIssue.objects.filter(flow=flow, kind=Kind.REFUND_FIRST, reference=reference).exists()
 
 
-def close_refund_due(*, flow: str, record: str, person=None, resolution: str) -> None:
-    """The money went back, so nobody needs to think about it again."""
+def close_refund_due(*, flow: str, record: str, reference: str, person=None, resolution: str) -> None:
+    """This payment went back, so nobody needs to think about it again. A second payment of the same fee stays listed."""
     PaymentIssue.objects.filter(
-        flow=flow, kind=Kind.REFUND_DUE, record=record, resolved_at__isnull=True
+        flow=flow, kind=Kind.REFUND_DUE, record=record, reference__in={'', (reference or '')[:140]}, resolved_at__isnull=True
     ).update(resolved_at=timezone.now(), resolved_by=person, resolution=resolution)
 
 

@@ -172,6 +172,12 @@ class SecondCheckoutTests(TestCase):
         self.assertTrue(handle_charge_event(message('charge.success', first, 5000))[0])
         self.invoice.refresh_from_db()
         self.assertEqual((self.invoice.status, self.invoice.external_reference), ('paid', first))
+        # The second page can still be paid, and that message can get lost as well.
+        self.assertIn(second, _pending_references(timezone.now()))
+        self.assertTrue(paystack.dispatch(message('charge.success', second, 5000))[0])
+        self.assertEqual(
+            list(PaymentIssue.objects.values_list('kind', 'reference', 'amount')), [('duplicate', second, Decimal('50'))],
+        )
         self.assertNotIn(second, _pending_references(timezone.now()))
 
     def test_a_checkout_belongs_to_one_record_of_one_kind(self):

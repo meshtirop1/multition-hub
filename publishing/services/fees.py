@@ -138,7 +138,10 @@ def charge_publication(manuscript: Manuscript, *, actor=None) -> PublishingFeeIn
         _audit_charge(invoice, actor, None)
         tell_author_what_to_pay(invoice)
     else:
-        close_refund_due(flow='publishing', record=invoice.invoice_number, resolution='The paper was accepted after all.')
+        close_refund_due(
+            flow='publishing', record=invoice.invoice_number, reference=invoice.external_reference,
+            resolution='The paper was accepted after all.',
+        )
     return invoice
 
 
@@ -344,7 +347,8 @@ def refund(invoice: PublishingFeeInvoice, *, reason: str, actor, request=None) -
         invoice.refund_reason = f'{reason} (refund ref {outcome.refund_reference})'[:500]
         invoice.save(update_fields=['status', 'refund_reason', 'updated_at'])
         close_refund_due(
-            flow='publishing', record=invoice.invoice_number, person=actor, resolution=f'Refunded: {reason[:200]}'
+            flow='publishing', record=invoice.invoice_number, reference=invoice.external_reference, person=actor,
+            resolution=f'Refunded: {reason[:200]}',
         )
         log_audit_event(
             action='publishing.fee.refunded',

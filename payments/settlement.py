@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from payments import paystack
-from payments.issues import Kind, record_event_issue, was_refunded_first
+from payments.issues import Kind, close_returned, record_event_issue, record_issue, was_refunded_first
 from payments.models import PaymentIssue
 from payments.refunds import has_refund, refunded_summary, total_refunded, was_refunded
 
@@ -147,38 +147,43 @@ def decide_charge(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decisi
         return Decision(False, False, why)
     extra = paystack.overpaid_by(event, fee.amount, fee.currency)
     if extra > 0:
-        note(Kind.OVERPAID, f'{event.currency} {extra:.2f} more than the fee was paid. Refund the difference.')
+        record_issue(  # The amount is what has to go back, not the whole payment.
+            flow=fee.flow, kind=Kind.OVERPAID, record=fee.record, reference=event.reference, amount=extra,
+            currency=event.currency, request=request,
+            detail=f'{event.currency} {extra:.2f} more than the fee was paid. Refund the difference.',
+        )
     return Decision(True, True, '')
 
 
 def decide_refund(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decision:
     """Whether a refund that Paystack finished closes the fee as refunded."""
     refunded = total_refunded(event)
-    open_issues = PaymentIssue.objects.filter(
-        flow=fee.flow, record=fee.record, reference=event.reference, resolved_at__isnull=True,
-    )
-    others = open_issues.filter(kind__in=(Kind.DUPLICATE, Kind.LATE, Kind.MISMATCH))
-    if fee.paid_reference != event.reference and others:
-        for issue in others:
-            if refunded is None or refunded >= paystack.to_minor(issue.amount or 0):
-                issue.resolved_at, issue.resolution = timezone.now(), 'Paystack confirmed the refund.'
-                issue.save(update_fields=['resolved_at', 'resolution'])
+
+    def close(*kinds):
+        return close_returned(event, refunded, flow=fee.flow, record=fee.record, kinds=kinds)
+
+    if fee.paid_reference != event.reference and close(Kind.DUPLICATE, Kind.LATE, Kind.MISMATCH, Kind.REFUND_DUE):
         return Decision(False, True, f'Refund of payment {event.reference} recorded. {fee.record} did not change.')
     if fee.state == REFUNDED:
+        close(Kind.REFUND_DUE)
         return Decision(False, True, f'Refund for {fee.record} acknowledged; it was refunded already.')
     if fee.state == PAID and fee.paid_reference and fee.paid_reference != event.reference:
         return Decision(False, True, f'Refund acknowledged; {fee.record} was paid with another payment.')
     if fee.state != PAID:
         return refund_before_settlement(event, flow=fee.flow, record=fee.record, request=request)
     if refunded is not None and refunded < _paid_minor(fee, event):
+        close(Kind.OVERPAID, Kind.REFUND_DUE)
+        if refunded <= _extra_minor(fee, event):
+            return Decision(False, True, f'{fee.record} was paid with too much, and money of that went back.')
         record_event_issue(
             event, flow=fee.flow, kind=Kind.PARTLY_REFUNDED, record=fee.record, request=request,
             detail='Only a part was refunded, so the fee still counts as paid.',
         )
         return Decision(False, True, f'Partial refund for {fee.record} recorded; it still counts as paid.')
-    open_issues.filter(kind=Kind.PARTLY_REFUNDED).update(
-        resolved_at=timezone.now(), resolution='Paystack refunded the rest.'
-    )
+    PaymentIssue.objects.filter(
+        flow=fee.flow, record=fee.record, reference=event.reference, resolved_at__isnull=True,
+        kind__in=(Kind.PARTLY_REFUNDED, Kind.OVERPAID),
+    ).update(resolved_at=timezone.now(), resolution='Paystack refunded the rest.')
     return Decision(True, True, '')
 
 
@@ -205,14 +210,26 @@ def _paid_minor(fee: Fee, event: paystack.ChargeEvent) -> int:
     )
 
 
-def note_failed_refund(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decision:
-    """Paystack accepted a refund first and could not finish it, so the money is still here."""
+def _extra_minor(fee: Fee, event: paystack.ChargeEvent) -> int:
+    """How much more than the price came with this payment, in the currency of the refund."""
+    issue = PaymentIssue.objects.filter(
+        flow=fee.flow, record=fee.record, reference=event.reference, kind=Kind.OVERPAID, currency=event.currency,
+    ).first()  # Also when it is closed: Paystack repeats its messages.
+    return paystack.to_minor(issue.amount or 0) if issue else 0
+
+
+def note_failed_refund(event: paystack.ChargeEvent, *, flow: str, record: str, request=None) -> Decision:
+    """
+    Paystack accepted a refund first and could not finish it, so the money is still here.
+
+    This can be the payment of the fee, or a second or late payment that never settled anything.
+    """
     record_event_issue(
-        event, flow=fee.flow, kind=Kind.REFUND_DUE, record=fee.record, request=request,
+        event, flow=flow, kind=Kind.REFUND_DUE, record=record, request=request,
         detail='Paystack could not finish the refund. The payer still has to get the money back.',
     )
     log_audit_event(
-        action='payments.refund.failed', resource_type='payment', resource_id=fee.record, request=request,
-        metadata={'reference': event.reference},
+        action='payments.refund.failed', resource_type='payment', resource_id=record, request=request,
+        metadata={'flow': flow, 'reference': event.reference},
     )
-    return Decision(False, True, f'Failed refund for {fee.record} recorded.')
+    return Decision(False, True, f'Failed refund for {record} recorded.')

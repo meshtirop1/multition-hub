@@ -228,11 +228,16 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 request=request,
                 metadata={'reference': event.reference},
             )
-            close_refund_due(flow='publishing', record=invoice.invoice_number, resolution='Refunded through Paystack.')
+            close_refund_due(
+                flow='publishing', record=invoice.invoice_number, reference=event.reference,
+                resolution='Refunded through Paystack.',
+            )
             return True, f'Refund recorded for invoice {invoice.invoice_number}.'
 
-        if event.event == 'refund.failed' and invoice.external_reference == event.reference:
-            decision = settlement.note_failed_refund(event, _as_fee(invoice), request)
+        if event.event == 'refund.failed':
+            decision = settlement.note_failed_refund(
+                event, flow='publishing', record=invoice.invoice_number, request=request
+            )
             return decision.ok, decision.message
 
         return True, f'Paystack event "{event.event}" acknowledged for {invoice.invoice_number}.'

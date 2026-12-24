@@ -23,10 +23,8 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from payments import discounts, settlement
 from payments import paystack as paystack_core
-from payments.issues import Kind as IssueKind
-from payments.issues import record_event_issue
-from payments.models import DiscountCode, PaymentIssue
-from payments.refunds import total_refunded
+from payments.issues import close_refund_due
+from payments.models import DiscountCode
 from research.models import FeeRule, ManuscriptSubmission, PaymentTransaction
 
 
@@ -102,6 +100,17 @@ def apply_discount_code(
     """Apply a discount code to a research fee. A 100% code records a waiver, which unlocks the fee."""
     if fee_type not in FEE_DISCOUNT_SCOPES:
         return False, 'Unknown fee type.'
+    with transaction.atomic():
+        # Locked, like when a payment arrives, so that one fee is not paid and waived at the same moment.
+        locked = ManuscriptSubmission.objects.select_for_update(of=('self',)).get(pk=submission.pk)
+        ok, message = _apply_discount_code(locked, fee_type, raw_code, payer_user=payer_user, request=request)
+    submission.refresh_from_db(fields=['status', 'updated_at'])
+    return ok, message
+
+
+def _apply_discount_code(
+    submission: ManuscriptSubmission, fee_type: str, raw_code: str, *, payer_user, request
+) -> tuple[bool, str]:
     if is_fee_satisfied(submission, fee_type):
         return False, 'No payment is due for this fee.'
     try:
@@ -123,23 +132,22 @@ def apply_discount_code(
     if redemption.final_amount > 0:
         return True, f'Code {redemption.code.code} applied: you now pay USD {redemption.final_amount}.'
 
-    with transaction.atomic():
-        tx = PaymentTransaction.objects.create(
-            reference=generate_payment_reference('MLT-WVR'),
-            submission=submission,
-            fee_rule=get_applicable_fee_rule(submission, fee_type),
-            fee_type=fee_type,
-            payer_email=submission.corresponding_email,
-            payer_user=redemption.payer_user,
-            amount_usd=redemption.original_amount,
-            currency='USD',
-            status=PaymentTransaction.Status.WAIVED,
-            waiver_reason=discounts.describe(redemption)[:240],
-            paid_at=timezone.now(),
-        )
-        if fee_type == FeeRule.FeeType.ABSTRACT_SUBMISSION and submission.status == ManuscriptSubmission.Status.FEE_PENDING:
-            submission.status = ManuscriptSubmission.Status.SUBMITTED
-            submission.save(update_fields=['status', 'updated_at'])
+    tx = PaymentTransaction.objects.create(
+        reference=generate_payment_reference('MLT-WVR'),
+        submission=submission,
+        fee_rule=get_applicable_fee_rule(submission, fee_type),
+        fee_type=fee_type,
+        payer_email=submission.corresponding_email,
+        payer_user=redemption.payer_user,
+        amount_usd=redemption.original_amount,
+        currency='USD',
+        status=PaymentTransaction.Status.WAIVED,
+        waiver_reason=discounts.describe(redemption)[:240],
+        paid_at=timezone.now(),
+    )
+    if fee_type == FeeRule.FeeType.ABSTRACT_SUBMISSION and submission.status == ManuscriptSubmission.Status.FEE_PENDING:
+        submission.status = ManuscriptSubmission.Status.SUBMITTED
+        submission.save(update_fields=['status', 'updated_at'])
     log_audit_event(
         action='research.payment.waiver_granted',
         resource_type='payment_transaction',
@@ -198,6 +206,31 @@ def send_payment_receipt_email(tx: PaymentTransaction) -> None:
     tx.save(update_fields=['receipt_sent_at'])
 
 
+def _as_fee(tx: PaymentTransaction, reference: str) -> settlement.Fee:
+    """
+    The fee this checkout is for. Every checkout of a paper is a row of its own, so another one may have paid it.
+
+    The caller holds the lock on the paper.
+    """
+    Status = PaymentTransaction.Status
+    state, paid_reference = settlement.OPEN, ''
+    if tx.status in (Status.PAID, Status.REFUNDED):
+        state, paid_reference = tx.status, reference
+    elif tx.status == Status.WAIVED:
+        state = settlement.CLOSED
+    else:
+        others = tx.submission.payments.filter(fee_type=tx.fee_type).exclude(pk=tx.pk)
+        if other := others.filter(status=Status.PAID).first():
+            state, paid_reference = settlement.PAID, other.paystack_reference or other.reference
+        elif others.filter(status=Status.WAIVED).exists():
+            state = settlement.CLOSED
+    return settlement.Fee(
+        flow='research', record=tx.submission.submission_code, state=state, amount=tx.amount_usd,
+        currency=tx.currency or 'USD', paid_reference=paid_reference, paid_amount=tx.paid_amount,
+        paid_currency=tx.paid_currency,
+    )
+
+
 def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple[bool, str]:
     """
     Idempotently apply a normalized Paystack event to a research PaymentTransaction.
@@ -212,7 +245,7 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
     try:
         with transaction.atomic():
             tx = (
-                PaymentTransaction.objects.select_for_update()
+                PaymentTransaction.objects.select_for_update(of=('self', 'submission'))
                 .select_related('submission')
                 .filter(Q(reference=reference) | Q(paystack_reference=reference))
                 .first()
@@ -221,25 +254,17 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 return False, f'Transaction reference {reference} not found.'
 
             if event.event == 'charge.success':
-                if tx.status == PaymentTransaction.Status.PAID:
-                    return True, 'Transaction already marked paid (idempotent).'
-                if tx.status in {PaymentTransaction.Status.REFUNDED, PaymentTransaction.Status.WAIVED}:
-                    return True, f'Transaction {tx.reference} is {tx.status}; charge acknowledged without change.'
-                if held := settlement.refund_before_settlement(
-                    event, flow='research', record=tx.submission.submission_code, request=request
-                ):
-                    return held.ok, held.message
-
-                ok, why = paystack_core.amount_matches(event, tx.amount_usd, tx.currency)
-                if not ok:
-                    log_audit_event(
-                        action='research.payment.amount_mismatch',
-                        resource_type='payment_transaction',
-                        resource_id=str(tx.id),
-                        request=request,
-                        metadata={'reference': tx.reference, 'detail': why},
-                    )
-                    return False, why
+                decision = settlement.decide_charge(event, _as_fee(tx, reference), request)
+                if not decision.apply:
+                    if not decision.ok:
+                        log_audit_event(
+                            action='research.payment.amount_mismatch',
+                            resource_type='payment_transaction',
+                            resource_id=str(tx.id),
+                            request=request,
+                            metadata={'reference': tx.reference, 'detail': decision.message},
+                        )
+                    return decision.ok, decision.message
 
                 tx.status = PaymentTransaction.Status.PAID
                 tx.verified_via_api = event.verified_via_api
@@ -295,38 +320,9 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 return True, f'Payment failure recorded for {tx.reference}.'
 
             if event.event == 'refund.processed':
-                if tx.status == PaymentTransaction.Status.REFUNDED:
-                    return True, f'Refund already recorded for {tx.reference} (idempotent).'
-                if tx.status != PaymentTransaction.Status.PAID:
-                    held = settlement.refund_before_settlement(
-                        event, flow='research', record=tx.submission.submission_code, request=request
-                    )
-                    return held.ok, held.message
-                refunded = total_refunded(event)
-                paid_minor = settlement.paid_minor_for(
-                    event,
-                    amount=tx.amount_usd,
-                    currency=tx.currency or 'USD',
-                    paid_amount=tx.paid_amount,
-                    paid_currency=tx.paid_currency,
-                )
-                if refunded is not None and refunded < paid_minor:
-                    record_event_issue(
-                        event,
-                        flow='research',
-                        kind=IssueKind.PARTLY_REFUNDED,
-                        record=tx.submission.submission_code,
-                        request=request,
-                        detail='Only a part was refunded, so the fee still counts as paid.',
-                    )
-                    return True, f'Partial refund for {tx.reference} noted; it still counts as paid.'
-                PaymentIssue.objects.filter(
-                    flow='research',
-                    record=tx.submission.submission_code,
-                    reference=event.reference,
-                    kind=IssueKind.PARTLY_REFUNDED,
-                    resolved_at__isnull=True,
-                ).update(resolved_at=timezone.now(), resolution='Paystack refunded the rest.')
+                decision = settlement.decide_refund(event, _as_fee(tx, reference), request)
+                if not decision.apply:
+                    return decision.ok, decision.message
                 tx.status = PaymentTransaction.Status.REFUNDED
                 tx.refunded_at = timezone.now()
                 update_fields = ['status', 'refunded_at']
@@ -341,7 +337,17 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                     request=request,
                     metadata={'reference': tx.reference},
                 )
+                close_refund_due(
+                    flow='research', record=tx.submission.submission_code, reference=reference,
+                    resolution='Refunded through Paystack.',
+                )
                 return True, f'Refund confirmed for {tx.reference}.'
+
+            if event.event == 'refund.failed':
+                decision = settlement.note_failed_refund(
+                    event, flow='research', record=tx.submission.submission_code, request=request
+                )
+                return decision.ok, decision.message
 
             return True, f'Unhandled Paystack event "{event.event}" acknowledged.'
     except IntegrityError:

@@ -250,6 +250,9 @@ class PaymentCheckout(models.Model):
     record = models.CharField(max_length=48, help_text='The invoice or application number.')
     reference = models.CharField(max_length=140, unique=True)
     started_at = models.DateTimeField(default=timezone.now, db_index=True)
+    answered_at = models.DateTimeField(
+        null=True, blank=True, help_text='When Paystack said that this was paid. Until then we keep asking for a day.',
+    )
 
     class Meta:
         ordering = ['-started_at', '-pk']

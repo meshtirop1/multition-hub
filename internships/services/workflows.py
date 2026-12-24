@@ -48,6 +48,7 @@ from multition.addresses import main_url
 from multition.certificates.drawing import can_print
 from multition.csv_cells import safe_cell
 from multition.plain_text import without_control_characters
+from payments import discounts
 
 ALLOWED_APPLICATION_EXTENSIONS = {'.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg'}
 ALLOWED_SUBMISSION_EXTENSIONS = {
@@ -83,6 +84,10 @@ def withdraw_application(application: InternshipApplication, *, actor, request=N
             return False
         locked.status = InternshipApplication.Status.WITHDRAWN
         locked.save(update_fields=['status', 'updated_at'])
+        if locked.fee_status == InternshipApplication.FeeStatus.UNPAID:
+            from internships.services.payments import discount_key
+
+            discounts.release(discount_key(locked), actor=actor, request=request)
         log_audit_event(
             action='internships.application.withdrawn',
             resource_type='internship_application',
@@ -637,7 +642,9 @@ def _apply_webhook_refund(app: InternshipApplication) -> dict | None:
     if app.fee_status != InternshipApplication.FeeStatus.PAID:
         return {'ok': False, 'status_code': 409, 'error': f'Application fee is {app.fee_status}; only paid fees can be refunded.'}
     app.fee_status = InternshipApplication.FeeStatus.REFUNDED
-    close_refund_due(flow='internships', record=app.application_number, resolution='Refunded.')
+    close_refund_due(
+        flow='internships', record=app.application_number, reference=app.payment_reference, resolution='Refunded.'
+    )
     return None
 
 

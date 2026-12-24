@@ -37,6 +37,7 @@ from deployments.models import (
 DEFAULT_KES_PER_USD = Decimal('129.0000')
 TWO_DP = Decimal('0.01')
 PAYABLE_STATUSES = {DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE}
+CLOSED_STATUSES = {DeploymentInvoice.Status.PAID, DeploymentInvoice.Status.VOID, DeploymentInvoice.Status.REFUNDED}
 
 
 class BillingRefused(ValueError):
@@ -444,15 +445,14 @@ def initialize_invoice_paystack_checkout(
     invoice.payment_method = 'paystack' if res['mode'] == 'live' else 'sandbox'
     invoice.paystack_access_code = res.get('access_code') or ''
     invoice.paystack_authorization_url = res.get('authorization_url') or ''
-    invoice.save(
-        update_fields=[
-            'payer_email',
-            'payment_reference',
-            'payment_method',
-            'paystack_access_code',
-            'paystack_authorization_url',
-            'updated_at',
-        ]
+    # Not when the invoice was paid while Paystack answered: its reference then says which payment that was.
+    DeploymentInvoice.objects.filter(pk=invoice.pk, status__in=PAYABLE_STATUSES).update(
+        payer_email=invoice.payer_email,
+        payment_reference=invoice.payment_reference,
+        payment_method=invoice.payment_method,
+        paystack_access_code=invoice.paystack_access_code,
+        paystack_authorization_url=invoice.paystack_authorization_url,
+        updated_at=timezone.now(),
     )
     PaymentCheckout.record_attempt(
         flow='deployments', record=invoice.invoice_number, reference=invoice.payment_reference
@@ -519,11 +519,13 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
         invoice.receipt_sha256 = invoice.compute_receipt_hash()
         invoice.save(update_fields=['status', 'receipt_sha256', 'updated_at'])
         _log_payment(invoice, 'deployment_invoice_refunded', event, request, receipt_sha256=invoice.receipt_sha256)
-        close_refund_due(flow='deployments', record=invoice.invoice_number, resolution='Refunded through Paystack.')
+        close_refund_due(flow='deployments', record=invoice.invoice_number, reference=event.reference, resolution='Refunded through Paystack.')
         return True, f'Refund recorded for invoice {invoice.invoice_number}.'
 
-    if event.event == 'refund.failed' and _as_fee(invoice).paid_reference == event.reference:
-        decision = settlement.note_failed_refund(event, _as_fee(invoice), request)
+    if event.event == 'refund.failed':
+        decision = settlement.note_failed_refund(
+            event, flow='deployments', record=invoice.invoice_number, request=request
+        )
         return decision.ok, decision.message
 
     return True, f'Paystack event "{event.event}" acknowledged for {invoice.invoice_number}.'
@@ -571,6 +573,22 @@ def _send_invoice_receipt(invoice: DeploymentInvoice) -> None:
     )
 
 
+@transaction.atomic
+def void_invoice(invoice: DeploymentInvoice, *, actor, request=None) -> bool:
+    """Cancel an invoice nobody has to pay any more, and give back its discount code. False when it was closed already."""
+    locked = DeploymentInvoice.objects.select_for_update().get(pk=invoice.pk)
+    if locked.status in CLOSED_STATUSES:
+        return False
+    locked.status = DeploymentInvoice.Status.VOID
+    locked.save(update_fields=['status', 'updated_at'])
+    discounts.release(discount_key(locked), actor=actor, request=request)
+    log_audit_event(
+        action='deployment_invoice_voided', resource_type='DeploymentInvoice', resource_id=str(locked.pk),
+        actor=actor, request=request, metadata={'invoice_number': locked.invoice_number},
+    )
+    return True
+
+
 def mark_invoice_paid(
     invoice: DeploymentInvoice,
     *,
@@ -582,11 +600,7 @@ def mark_invoice_paid(
     request=None,
 ) -> DeploymentInvoice:
     """Idempotently settle an invoice, compute tamper-evident SHA-256 receipt hash, and write an audit event."""
-    if invoice.status in {
-        DeploymentInvoice.Status.PAID,
-        DeploymentInvoice.Status.VOID,
-        DeploymentInvoice.Status.REFUNDED,
-    }:
+    if invoice.status in CLOSED_STATUSES:
         return invoice
 
     invoice.status = DeploymentInvoice.Status.PAID
@@ -644,6 +658,17 @@ def apply_discount_code(invoice: DeploymentInvoice, raw_code: str, *, payer_user
     Apply a discount code to an unpaid partner invoice. The discount is added as a negative line item and
     the totals are recomputed; a 100% code settles the invoice with payment method ``discount_code``.
     """
+    with transaction.atomic():
+        # Locked, so that a payment that arrives now is not overwritten.
+        locked = (
+            DeploymentInvoice.objects.select_for_update(of=('self',)).select_related('deployment').get(pk=invoice.pk)
+        )
+        ok, message = _apply_discount_code(locked, raw_code, payer_user=payer_user, request=request)
+    invoice.refresh_from_db()
+    return ok, message
+
+
+def _apply_discount_code(invoice: DeploymentInvoice, raw_code: str, *, payer_user, request) -> tuple[bool, str]:
     if invoice.status not in PAYABLE_STATUSES or invoice.total_currency_amount <= 0:
         return False, f'Invoice {invoice.invoice_number} has nothing to pay.'
     try:
@@ -663,32 +688,31 @@ def apply_discount_code(invoice: DeploymentInvoice, raw_code: str, *, payer_user
         return False, str(exc)
 
     pct = Decimal(redemption.percent_off)
-    with transaction.atomic():
-        discount_usd = invoice.subtotal_usd if pct >= 100 else _quantize_money(invoice.subtotal_usd * pct / Decimal('100'))
-        InvoiceLineItem.objects.create(
-            invoice=invoice,
-            category=InvoiceLineItem.Category.DISCOUNT,
-            description=f'Discount code {redemption.code.code} ({redemption.percent_off}% off)',
-            quantity=1,
-            unit_price_usd=-discount_usd,
-            amount_usd=-discount_usd,
-        )
-        invoice.subtotal_usd = _quantize_money(invoice.subtotal_usd - discount_usd)
-        invoice.tax_usd = _quantize_money(invoice.subtotal_usd * (invoice.tax_rate_pct / Decimal('100')))
-        invoice.total_usd = _quantize_money(invoice.subtotal_usd + invoice.tax_usd)
-        if invoice.currency == DeploymentInvoice.Currency.KES:
-            invoice.total_currency_amount = _quantize_money(invoice.total_usd * invoice.fx_rate_kes_per_usd)
-        else:
-            invoice.total_currency_amount = invoice.total_usd
-        invoice.notes = '\n'.join(filter(None, [invoice.notes, discounts.describe(redemption)]))
-        invoice.receipt_sha256 = invoice.compute_receipt_hash()
-        invoice.save(
-            update_fields=['subtotal_usd', 'tax_usd', 'total_usd', 'total_currency_amount', 'notes', 'receipt_sha256', 'updated_at']
-        )
-        # Record what the invoice now actually charges (line-level rounding can differ by a cent).
-        redemption.final_amount = invoice.total_currency_amount
-        redemption.discount_amount = redemption.original_amount - invoice.total_currency_amount
-        redemption.save(update_fields=['final_amount', 'discount_amount'])
+    discount_usd = invoice.subtotal_usd if pct >= 100 else _quantize_money(invoice.subtotal_usd * pct / Decimal('100'))
+    InvoiceLineItem.objects.create(
+        invoice=invoice,
+        category=InvoiceLineItem.Category.DISCOUNT,
+        description=f'Discount code {redemption.code.code} ({redemption.percent_off}% off)',
+        quantity=1,
+        unit_price_usd=-discount_usd,
+        amount_usd=-discount_usd,
+    )
+    invoice.subtotal_usd = _quantize_money(invoice.subtotal_usd - discount_usd)
+    invoice.tax_usd = _quantize_money(invoice.subtotal_usd * (invoice.tax_rate_pct / Decimal('100')))
+    invoice.total_usd = _quantize_money(invoice.subtotal_usd + invoice.tax_usd)
+    if invoice.currency == DeploymentInvoice.Currency.KES:
+        invoice.total_currency_amount = _quantize_money(invoice.total_usd * invoice.fx_rate_kes_per_usd)
+    else:
+        invoice.total_currency_amount = invoice.total_usd
+    invoice.notes = '\n'.join(filter(None, [invoice.notes, discounts.describe(redemption)]))
+    invoice.receipt_sha256 = invoice.compute_receipt_hash()
+    invoice.save(
+        update_fields=['subtotal_usd', 'tax_usd', 'total_usd', 'total_currency_amount', 'notes', 'receipt_sha256', 'updated_at']
+    )
+    # Record what the invoice now actually charges (line-level rounding can differ by a cent).
+    redemption.final_amount = invoice.total_currency_amount
+    redemption.discount_amount = redemption.original_amount - invoice.total_currency_amount
+    redemption.save(update_fields=['final_amount', 'discount_amount'])
 
     if invoice.total_currency_amount <= 0:
         mark_invoice_paid(
