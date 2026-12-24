@@ -36,10 +36,10 @@ A person with separate accounts for the publishing portal and the workspace need
 | Role | Granted for | Allows |
 | --- | --- | --- |
 | Handling editor `publishing-editor` | journal, division, group | `open_paper`, `handle_paper` |
-| Editor-in-chief `publishing-editor-in-chief` | journal, division, group | `open_paper`, `handle_paper`, `resolve_appeal`, `accept_without_reviews`, `grant_editors` |
+| Editor-in-chief `publishing-editor-in-chief` | journal, division, group | `open_paper`, `handle_paper`, `resolve_appeal`, `accept_without_reviews`, `grant_editors`, `issue_certificates` |
 | Production editor `publishing-production-editor` | journal, division, group | `open_paper`, `produce_paper` |
 | Journal reviewer `publishing-reviewer` | journal, division, group | `review_papers` |
-| Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_editors`, `grant_roles` |
+| Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_editors`, `grant_roles`, `issue_certificates` |
 | Division manager `division-manager` | division, group | `accounts.grant_roles`, `payments.propose_fees`, `view_reports`, `grant_editors`, `grant_roles` |
 | Service roles: coordinator, finance officer, project member, client owner, client reviewer | division, project, client | See [SERVICES.md](SERVICES.md). A division manager also has the service actions listed there |
 | AI roles: model engineer, model tester, research lead, clinical signer | division | See [AI_RELEASES.md](AI_RELEASES.md). A division manager also has the actions listed there |
@@ -58,6 +58,7 @@ A person with separate accounts for the publishing portal and the workspace need
 | `publishing.review_papers` | Belong to the reviewers of a journal. Opens no paper |
 | `publishing.grant_editors` | Appoint handling editors and reviewers, and change the settings of a journal |
 | `publishing.grant_roles` | Appoint editors-in-chief, production editors and administrators |
+| `publishing.issue_certificates` | Thank the reviewers of a journal with a certificate, and revoke one, see [CERTIFICATES.md](CERTIFICATES.md) |
 | `accounts.grant_roles` | Appoint the manager of a division |
 | `payments.propose_fees` | Propose the fees of a journal or programme. Another person from finance approves them, see [FEES.md](FEES.md) |
 
@@ -71,6 +72,7 @@ These rules beat every role:
 - A reviewer reads a paper while their review is open. It closes when they finish or decline, and when the decision is made. They do not read the other reviews.
 - Editors do not see drafts, nor papers whose submission fee is still open.
 - An appeal is decided once, and not by the editor who rejected the paper.
+- Nobody issues or revokes their own certificate as a reviewer. Who wrote a paper that a journal decided in a year sees no reviewers and no certificates of that journal and year. Another chief or an administrator does it.
 - The audit log and the finance pages follow these rules too: an author does not see who reviews their paper, and an editor who also has a finance role sees no fees of papers they still work on.
 
 A superuser can do everything else. Opening a paper only because of that is recorded as `superuser.opened`. A refusal is recorded as `permission.denied.<action>`. The staff switch only lets a person sign in to the admin. It opens no papers and no fees.
