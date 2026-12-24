@@ -47,7 +47,8 @@ def events_visible_to(person):
     """Audit events for a page. Being allowed to read the log does not lift a conflict of interest."""
     events = AuditEvent.objects.all()
     for rule in _hidden_events:
-        events = events.exclude(rule(person))
+        # By key, because an event without an actor or a detail would drop out of a plain exclude.
+        events = events.exclude(pk__in=AuditEvent.objects.filter(rule(person)).values('pk'))
     return events
 
 

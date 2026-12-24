@@ -27,6 +27,7 @@ from pypdf import PdfReader
 
 from accounts.models import AuditEvent, User
 from accounts.role_services import grant_role
+from multition.testing import make_user
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -39,6 +40,7 @@ from publishing.models import (
     ManuscriptVersion,
     PeerReview,
     PublicationRecord,
+    PublishingNotification,
     SimilarityReport,
     TemplateFormattingRule,
     VerificationReport,
@@ -543,6 +545,7 @@ class AcademicPublishingPlatformTests(TestCase):
 
     def test_pdf_manuscript_upload_honest_inspection_and_limitation_warnings(self):
         self.client.force_login(self.author1)
+        known, unconfirmed = make_user(), make_user(email_verified_at=None)
         pdf_bytes = build_author_guidelines_pdf_bytes(self.template)
         abstract_ok = ' '.join(['verification'] * 90)
         resp = self.client.post(
@@ -554,7 +557,8 @@ class AcademicPublishingPlatformTests(TestCase):
                 'keywords': 'PDF verification, academic publishing, clinical AI',
                 'co_authors_lines': (
                     'Meshack Tirop | Department of Smart Computing | Kyungdong University | '
-                    'Goseong | South Korea | author1@university.edu | 0000-0002-1825-0097 | yes'
+                    'Goseong | South Korea | author1@university.edu | 0000-0002-1825-0097 | yes\n'
+                    f'A | D | U | C | K | {known.email} | | no\nB | D | U | C | K | {unconfirmed.email} | | no'
                 ),
                 'funding_declaration': 'No external funding received.',
                 'coi_declaration': 'None declared.',
@@ -570,6 +574,9 @@ class AcademicPublishingPlatformTests(TestCase):
         )
         self.assertEqual(resp.status_code, 302)
         ms = Manuscript.objects.get(title='PDF Manuscript Submission Formatting Inspection Test')
+        for co_author in (known, unconfirmed):
+            message = PublishingNotification.objects.get(recipient=co_author, event_type='coauthor_confirmation_requested')
+            self.assertEqual('coauthor-confirm' in message.body, co_author == known, 'Only a confirmed account gets the link.')
         v1 = ms.versions.get(version_number=1)
         self.assertEqual(v1.file_format, ManuscriptVersion.FileFormat.PDF)
         report = ms.latest_verification_report

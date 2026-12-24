@@ -118,6 +118,13 @@ def can_transition_status(from_status: str, to_status: str) -> bool:
     return to_status in ALLOWED_TRANSITIONS.get(from_status, set())
 
 
+class StatusChangedError(ValidationError):
+    """Someone else changed the paper after it was read."""
+
+    def __init__(self):
+        super().__init__('Someone else has just changed this paper, so nothing was saved. Look at it again first.')
+
+
 @transaction.atomic
 def transition_manuscript_status(
     manuscript: Manuscript,
@@ -132,12 +139,15 @@ def transition_manuscript_status(
     """
     Validate and apply a manuscript lifecycle transition, recording an immutable audit row.
 
-    The status in the database counts, not the one the caller read, so of two people who decide at the same
-    moment only the first succeeds.
+    Of two people who decide at the same moment only the first succeeds. The other gets ``StatusChangedError``,
+    because they decided about a paper in another state. Save what belongs to the change in the same
+    transaction. ``None`` means that the paper already had this status and nothing was done.
     """
-    if save:
-        manuscript.status = Manuscript.objects.select_for_update().values_list('status', flat=True).get(pk=manuscript.pk)
     from_status = manuscript.status
+    if save:
+        now = Manuscript.objects.select_for_update().values_list('status', flat=True).get(pk=manuscript.pk)
+        if now != from_status:
+            raise StatusChangedError()
     if from_status == to_status:
         return None
     if not can_transition_status(from_status, to_status):

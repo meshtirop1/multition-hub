@@ -437,21 +437,23 @@ def coauthor_confirm_view(request, token):
         confirmation_token=token,
     )
     confirmed_now = False
-    # The link alone may confirm. Saying "not me" lifts a conflict of interest, so it needs the person themselves.
-    may_deny = bool(
-        request.user.is_authenticated
-        and request.user.is_email_verified
-        and request.user.email.lower() == author_row.email.lower()
-        and author_row.manuscript.submitting_author_id != request.user.pk
-        and not author_row.coauthor_confirmed
+    # The link alone may confirm once. Saying "not me", or taking that back, needs the person themselves.
+    paper, user = author_row.manuscript, request.user
+    is_listed_person = bool(
+        user.is_authenticated and user.is_email_verified and user.email.lower() == author_row.email.lower()
     )
+    may_deny = (
+        is_listed_person
+        and paper.submitting_author_id != user.pk
+        and not paper.versions.filter(uploaded_by=user).exists()
+    )
+    same_person = paper.authors.filter(email__iexact=author_row.email)
     if request.method == 'POST' and request.POST.get('answer') == 'not_me':
         if not may_deny:
             raise PermissionDenied('Sign in with the listed email address, confirmed, to say that you are not an author.')
         if not author_row.denied_at:
-            now = timezone.now()
-            author_row.manuscript.authors.filter(email__iexact=author_row.email, coauthor_confirmed=False).update(denied_at=now)
-            author_row.denied_at = now
+            author_row.denied_at = timezone.now()
+            same_person.update(denied_at=author_row.denied_at)
             log_audit_event(
                 action='publishing.coauthor.denied',
                 resource_type='manuscript',
@@ -460,7 +462,9 @@ def coauthor_confirm_view(request, token):
                 metadata={'coauthor_email': author_row.email},
             )
             tell_about_denied_authorship(author_row)
-    elif request.method == 'POST' and not author_row.coauthor_confirmed and not author_row.denied_at:
+    elif request.method == 'POST' and (is_listed_person if author_row.denied_at else not author_row.coauthor_confirmed):
+        same_person.update(denied_at=None, denial_accepted_at=None, denial_accepted_by=None)
+        author_row.denied_at = None
         author_row.coauthor_confirmed = True
         author_row.confirmed_at = timezone.now()
         author_row.save(update_fields=['coauthor_confirmed', 'confirmed_at'])
@@ -480,6 +484,7 @@ def coauthor_confirm_view(request, token):
             'manuscript': author_row.manuscript,
             'confirmed_now': confirmed_now,
             'may_deny': may_deny,
+            'is_listed_person': is_listed_person,
             'page_seo': {
                 'title': 'Co-Author Authorship Confirmation | Multition Academic Publishing',
                 'description': 'Verify your co-authorship and CRediT contribution on a submitted academic manuscript.',

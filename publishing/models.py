@@ -844,6 +844,12 @@ class ManuscriptAuthor(models.Model):
     denied_at = models.DateTimeField(
         null=True, blank=True, help_text='When the listed person said they are not an author of this paper.'
     )
+    denial_accepted_at = models.DateTimeField(
+        null=True, blank=True, help_text='When an editor-in-chief agreed. Until then it stays a conflict of interest.'
+    )
+    denial_accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
 
     class Meta:
         ordering = ['order', 'full_name']

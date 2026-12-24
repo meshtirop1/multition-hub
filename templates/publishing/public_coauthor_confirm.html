@@ -50,12 +50,26 @@
           </aside>
         {% elif author_row.denied_at %}
           <aside class="pub-callout" role="status">
-            You said that you are not an author of this paper. The editorial office has been told.
+            You said that you are not an author of this paper, so it is closed for you. The editorial office has been told.
+            {% if not author_row.denial_accepted_at %}If you are an editor, you cannot handle this paper until an editor-in-chief agrees.{% endif %}
           </aside>
+          {% if is_listed_person %}
+            <form method="post" style="margin-top: 1rem;">
+              {% csrf_token %}
+              <button type="submit" class="pub-btn pub-btn-outline">I am an author after all</button>
+            </form>
+          {% endif %}
         {% elif author_row.coauthor_confirmed %}
           <aside class="pub-callout">
             Your co-authorship for this manuscript has already been confirmed.
           </aside>
+          {% if may_deny %}
+            <form method="post" style="margin-top: 1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="answer" value="not_me">
+              <button type="submit" class="pub-btn pub-btn-outline">I am not an author of this paper</button>
+            </form>
+          {% endif %}
         {% else %}
           <aside class="pub-callout pub-callout-warn">
             By confirming below, you verify that you contributed to this manuscript, approve its submission to

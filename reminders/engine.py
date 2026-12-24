@@ -97,7 +97,7 @@ def peer_review_rules(today: date) -> Iterable[Reminder]:
     from publishing.services.notifications import notify_user
 
     # 1. Invitations nobody answered: chase on day 3 and day 7.
-    for review in PeerReview.objects.filter(status=PeerReview.Status.ASSIGNED).select_related('reviewer', 'manuscript'):
+    for review in PeerReview.objects.open().filter(status=PeerReview.Status.ASSIGNED).select_related('reviewer', 'manuscript'):
         age = _days_since(review.assigned_at)
         stage = 'd7' if age >= 7 else 'd3' if age >= 3 else ''
         if not stage or not review.reviewer.email:
@@ -119,7 +119,7 @@ def peer_review_rules(today: date) -> Iterable[Reminder]:
         yield Reminder(f'review-invite:{review.pk}:{stage}', 'review_invitation', review.reviewer.email, deliver)
 
     # 2. Accepted reviews: 3 days before the due date, then on days 1, 7 and 14 after it.
-    accepted = PeerReview.objects.filter(status=PeerReview.Status.ACCEPTED, due_date__isnull=False).select_related(
+    accepted = PeerReview.objects.open().filter(status=PeerReview.Status.ACCEPTED, due_date__isnull=False).select_related(
         'reviewer', 'manuscript__assigned_editor'
     )
     for review in accepted:

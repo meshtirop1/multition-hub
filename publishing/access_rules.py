@@ -41,36 +41,37 @@ REVIEWER = 'publishing-reviewer'
 ADMINISTRATOR = 'publishing-administrator'
 
 
-def _names(person) -> Q:
-    """Papers that name the person's address as an author, unless they said that this is wrong."""
+def _names(person, **still) -> Q:
+    """Papers that name the person's address as an author."""
     from publishing.models import ManuscriptAuthor
 
-    return Q(pk__in=ManuscriptAuthor.objects.filter(
-        email__iexact=person.email, denied_at__isnull=True
-    ).values('manuscript'))
+    return Q(pk__in=ManuscriptAuthor.objects.filter(email__iexact=person.email, **still).values('manuscript'))
 
 
 def written_by(person) -> Q:
     """
     Papers the person submitted, or is named on as an author. For conflicts of interest: being named is
-    enough. What an author may open is ``open_to_author``.
+    enough, until an editor-in-chief agrees that it was a mistake. What an author may open is ``open_to_author``.
     """
     papers = Q(submitting_author=person)
-    return papers | _names(person) if person.email else papers
+    return papers | _names(person, denial_accepted_at__isnull=True) if person.email else papers
 
 
 def open_to_author(person) -> Q:
-    """Papers the person may open as an author. A name on a paper counts once the address is confirmed."""
+    """
+    Papers the person may open as an author. A name on a paper counts once the address is confirmed, and no
+    longer when they say it is not them.
+    """
     papers = Q(submitting_author=person)
-    return papers | _names(person) if person.email and person.is_email_verified else papers
+    return papers | _names(person, denied_at__isnull=True) if person.email and person.is_email_verified else papers
 
 
 def on_review_by(person) -> Q:
-    """Papers the person reviews or has reviewed."""
+    """Papers the person agreed to review or has reviewed. An invitation alone shuts nobody out."""
     from publishing.models import PeerReview
 
-    return Q(pk__in=PeerReview.objects.exclude(status=PeerReview.Status.DECLINED).filter(
-        reviewer=person
+    return Q(pk__in=PeerReview.objects.filter(
+        reviewer=person, status__in=(PeerReview.Status.ACCEPTED, PeerReview.Status.COMPLETED)
     ).values('manuscript'))
 
 
@@ -104,10 +105,7 @@ def _paper_limits(person, action: str) -> Q | None:
 
 
 def fees_hidden_from(person) -> Q:
-    """
-    Papers whose invoices stay anonymous in the finance pages: those the person still handles or reviews.
-    The amounts stay, so that the totals are right.
-    """
+    """Papers whose invoices the finance pages leave out: those the person still handles or reviews."""
     from publishing.models import Manuscript
 
     if person.is_superuser:
@@ -121,12 +119,20 @@ def hidden_audit_events(person) -> Q:
 
     papers = Manuscript.objects.filter(written_by(person))
     numbers = list(papers.values_list('manuscript_number', flat=True))
-    reviews = [str(pk) for pk in PeerReview.objects.filter(manuscript__in=papers).values_list('pk', flat=True)]
-    hidden = Q(action__startswith='publishing.review', resource_id__in=numbers + reviews)
-    hidden |= Q(action='publishing.confidential_file.accessed', metadata__manuscript__in=numbers)
-    if can_anywhere(person, HANDLE_PAPER) and not person.is_superuser:
+    reviews = PeerReview.objects.filter(manuscript__in=papers)
+    about = Q(resource_id__in=[*numbers, *map(str, reviews.values_list('pk', flat=True))])
+    about |= Q(metadata__manuscript__in=numbers)
+    # Whatever a reviewer did with the paper gives them away, also a page that refused them.
+    hidden = about & (Q(action__startswith='publishing.review') | Q(actor__in=reviews.values('reviewer')))
+    if never_learns_who_paid(person):
         hidden |= Q(action__startswith='publishing.fee')
+        hidden |= Q(action='payments.discount_code.redeemed', metadata__target__startswith='publishing_invoice:')
     return hidden
+
+
+def never_learns_who_paid(person) -> bool:
+    """Editors decide without knowing who paid or got a waiver."""
+    return can_anywhere(person, HANDLE_PAPER) and not person.is_superuser
 
 
 def _own_papers(person, action: str) -> Q | None:

@@ -58,13 +58,13 @@ These rules beat every role:
 
 - Nobody handles, produces or bills a paper they wrote, not even a superuser. They keep what an author sees.
 - Being listed as an author is a conflict at once, also when the address is not confirmed yet. It opens the paper only for an account with that confirmed address.
-- Someone listed by mistake signs in with that address and says so, from the paper or from the link in the email. This lifts the conflict, and the editors-in-chief get a message, because they must check it.
-- Nobody handles a paper they review or have reviewed. Before the decision their other roles do not count on it either, so names and fees stay hidden.
+- Someone listed by mistake signs in with that address and says so, from the paper or from the link in the email. The paper closes for them. The conflict stays until an editor-in-chief who is not on the paper agrees, on the editorial page of that paper. If every editor-in-chief is listed, give someone else the role. The person who submitted the paper or uploaded a version cannot say this.
+- Nobody handles a paper they agreed to review or have reviewed. An invitation alone changes nothing. Before the decision their other roles do not count on it either, so names and fees stay hidden.
 - Someone who handles a paper as an editor does not see its fees before the decision, whatever other roles they have.
 - A reviewer reads a paper while their review is open. It closes when they finish or decline, and when the decision is made. They do not read the other reviews.
 - Editors do not see drafts.
 - An appeal is decided once, and not by the editor who rejected the paper.
-- The audit log and the finance pages follow these rules too: an author does not see who reviews their paper, and an editor sees amounts there but not whose they are.
+- The audit log and the finance pages follow these rules too: an author does not see who reviews their paper, and an editor who also has a finance role sees no fees of papers they still work on.
 
 A superuser can do everything else. Opening a paper only because of that is recorded as `superuser.opened`. A refusal is recorded as `permission.denied.<action>`. The staff switch only lets a person sign in to the admin. It opens no papers and no fees.
 

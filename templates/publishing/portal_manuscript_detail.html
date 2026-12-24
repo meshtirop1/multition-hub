@@ -240,7 +240,7 @@
             </ul>
           {% endif %}
           {% if own_author_row %}
-            <p class="text-sm"><a href="{% url 'publishing:coauthor_confirm' own_author_row.confirmation_token %}">Confirm that you are an author, or say that you are not</a></p>
+            <p class="text-sm"><a href="{% url 'publishing:coauthor_confirm' own_author_row.confirmation_token %}">{% if own_author_row.coauthor_confirmed %}Not an author of this paper? Say so here{% else %}Confirm that you are an author, or say that you are not{% endif %}</a></p>
           {% endif %}
           <h3>AI Use &amp; Integrity Declarations</h3>
           <p class="text-sm"><strong>AI Disclosure:</strong> {{ manuscript.get_ai_use_disclosure_type_display }} {% if manuscript.ai_use_disclosure_details and not masked_double_blind %}({{ manuscript.ai_use_disclosure_details }}){% endif %}</p>

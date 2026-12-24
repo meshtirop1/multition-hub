@@ -14,6 +14,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from payments import paystack as paystack_core
+from publishing.access_rules import never_learns_who_paid
 from payments.ledger import (
     FLOW_LABELS,
     NEEDS_REVIEW,
@@ -78,6 +79,7 @@ def finance_overview_view(request):
             'payment_mode': paystack_core.payment_mode(),
             'querystring': query.urlencode(),
             'result_count': len(entries),
+            'leaves_papers_out': never_learns_who_paid(request.user),
         },
     )
 

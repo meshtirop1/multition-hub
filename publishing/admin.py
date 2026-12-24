@@ -48,7 +48,9 @@ class ManuscriptAuthorInline(admin.TabularInline):
 class JournalSettingsAdmin(admin.ModelAdmin):
     """Settings of a journal, for the people who run it. What is shared or new needs the role for the whole group."""
 
-    journal_path = place_field = 'journal'
+    journal_path = 'journal'
+    # Changing these would bring a record under someone else, or into every journal.
+    group_fields = ('journal',)
 
     def get_queryset(self, request):
         records = super().get_queryset(request)
@@ -63,14 +65,13 @@ class JournalSettingsAdmin(admin.ModelAdmin):
         return super().has_delete_permission(request, obj) and can(request.user, GRANT_ROLES)
 
     def get_readonly_fields(self, request, obj=None):
-        # Moving a record would bring it under someone else.
         fields = tuple(super().get_readonly_fields(request, obj))
-        return fields if can(request.user, GRANT_ROLES) else (*fields, self.place_field)
+        return fields if can(request.user, GRANT_ROLES) else (*fields, *self.group_fields)
 
 
 @admin.register(Journal)
 class JournalAdmin(JournalSettingsAdmin):
-    journal_path, place_field = 'pk', 'division'
+    journal_path, group_fields = 'pk', ('division',)
     list_display = (
         'code',
         'title',
@@ -96,6 +97,7 @@ class JournalAdmin(JournalSettingsAdmin):
 
 @admin.register(JournalAuthorTemplate)
 class JournalAuthorTemplateAdmin(JournalSettingsAdmin):
+    group_fields = ('journal', 'is_universal')
     list_display = (
         'scope_code',
         'journal',

@@ -74,7 +74,8 @@ def tell_about_denied_authorship(author_row) -> None:
             body=(
                 f'{author_row.full_name} ({author_row.email}) is listed as an author of '
                 f'{paper.manuscript_number} and says that this is wrong. Ask the submitting author about it. '
-                'If this person is an editor, check that they really have no part in the paper before they handle it.'
+                + ('This person had confirmed the authorship before. ' if author_row.coauthor_confirmed else '')
+                + 'It stays a conflict of interest until an editor-in-chief agrees on the page of the paper.'
             ),
             event_type='authorship_denied',
             manuscript=paper,
