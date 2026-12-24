@@ -20,7 +20,7 @@
         <form method="get" action="{% url 'internships:verify_certificate' %}" class="mt-ims-form mt-stack">
           <p>
             <label for="id_verify_num">Certificate number</label>
-            <input id="id_verify_num" type="text" name="certificate_number" value="{{ queried_number }}" placeholder="e.g. MHT-CERT-2026-A1B2C3" required>
+            <input id="id_verify_num" type="text" name="certificate_number" value="{{ queried_number }}" placeholder="e.g. MHT-CERT-7K2QM-4TB9X-W0H6R-PD3VN" required>
           </p>
           <button type="submit" class="mt-button">Check</button>
         </form>
@@ -31,7 +31,7 @@
           <article class="mt-ims-panel mt-ims-narrow mt-stack {% if certificate.status == 'valid' %}mt-ims-cert--valid{% elif certificate.status == 'revoked' %}mt-ims-cert--revoked{% else %}mt-ims-cert--superseded{% endif %}">
             <aside class="mt-notice {% if certificate.status == 'valid' %}mt-ims-notice--valid{% elif certificate.status == 'revoked' %}mt-ims-notice--danger{% else %}mt-ims-notice--warn{% endif %}">
               <p>
-                <strong>{% if certificate.status == 'valid' %}This certificate is real and valid{% elif certificate.status == 'revoked' %}This certificate has been withdrawn{% else %}A newer version replaces this certificate{% endif %}</strong>
+                <strong>{% if certificate.status == 'valid' %}This certificate is real and valid{% elif certificate.status == 'revoked' %}This certificate was revoked. It is no longer valid{% else %}A newer version replaces this certificate{% endif %}</strong>
                 &middot;
                 <span class="mt-ims-mono">{{ certificate.certificate_number }} (Version {{ certificate.version_number }})</span>
               </p>
@@ -44,16 +44,12 @@
               <dt>Issued by</dt><dd>{{ certificate.template.organization_name }}</dd>
               <dt>Period</dt><dd>{{ certificate.start_date|date:"j F Y" }} to {{ certificate.completion_date|date:"j F Y" }}</dd>
               <dt>Issued on</dt><dd>{{ certificate.issued_at|date:"j F Y" }}</dd>
+              {% if certificate.status == 'revoked' %}<dt>Revoked on</dt><dd>{{ certificate.revoked_at|date:"j F Y" }}</dd>{% endif %}
               <dt>Signed by</dt><dd>{{ certificate.supervisor_name }} ({{ certificate.supervisor_title }}) and {{ certificate.director_name }} ({{ certificate.director_title }})</dd>
               {% if certificate.pdf_sha256 %}
                 <dt>Fingerprint of the PDF (SHA-256)</dt><dd><code class="mt-ims-mono">{{ certificate.pdf_sha256 }}</code></dd>
               {% endif %}
             </dl>
-            {% if certificate.status == 'revoked' %}
-              <aside class="mt-notice mt-ims-notice--danger">
-                <p><strong>Withdrawn ({{ certificate.revoked_at|date:"j F Y" }}):</strong> {{ certificate.revocation_reason }}</p>
-              </aside>
-            {% endif %}
           </article>
         {% else %}
           <article class="mt-notice mt-ims-notice--danger mt-ims-narrow mt-stack">

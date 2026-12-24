@@ -1035,7 +1035,7 @@ class InternshipManagementSystemTests(TestCase):
             ).exists()
         )
 
-        # 21. Director revokes certificate -> public verification immediately reflects REVOKED + reason
+        # 21. Director revokes certificate -> public verification immediately reflects REVOKED, without the reason
         self.client.force_login(self.director)
         self.client.post(
             reverse('internships:admin_dashboard'),
@@ -1051,8 +1051,8 @@ class InternshipManagementSystemTests(TestCase):
         self.client.logout()
         revoked_resp = self.client.get(verify_url)
         self.assertEqual(revoked_resp.status_code, 200)
-        self.assertContains(revoked_resp, 'This certificate has been withdrawn')
-        self.assertContains(revoked_resp, 'Name spelling correction requested by alumnus.')
+        self.assertContains(revoked_resp, 'This certificate was revoked')
+        self.assertNotContains(revoked_resp, 'Name spelling correction requested by alumnus.')
 
         # Reissuance creates v2 VALID certificate and retains audit trail
         cert_v2 = issue_official_certificate(

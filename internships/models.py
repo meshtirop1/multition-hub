@@ -9,13 +9,15 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
 from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
 from multition.certificates.batches import CertificateBatchBase, CertificateBatchItemBase
+from multition.certificates.numbers import new_intern_number
+from multition.plain_text import refuse_control_characters
 from workspace.models import Department
 
 
@@ -1812,9 +1814,12 @@ class CertificateTemplate(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=160)
-    organization_name = models.CharField(max_length=180, default='Multition Health Tech')
+    organization_name = models.CharField(
+        max_length=180, default='Multition Health Tech', validators=[refuse_control_characters]
+    )
     organization_subtitle = models.CharField(
         max_length=200,
+        validators=[refuse_control_characters],
         default='Clinical AI Research, Digital Health & Engineering Fellowship Program',
     )
     logo_file = models.FileField(upload_to='internships/certificates/logos/', blank=True)
@@ -1830,8 +1835,10 @@ class CertificateTemplate(models.Model):
             'all required technical deliverables, supervision reviews, and formal evaluation standards.'
         )
     )
-    director_name = models.CharField(max_length=160, default='Tirop Meshack')
-    director_title = models.CharField(max_length=160, default='Director, Multition Health Tech')
+    director_name = models.CharField(max_length=160, default='Tirop Meshack', validators=[refuse_control_characters])
+    director_title = models.CharField(
+        max_length=160, default='Director, Multition Health Tech', validators=[refuse_control_characters]
+    )
     director_signature_file = models.FileField(upload_to='internships/certificates/signatures/', blank=True)
     default_supervisor_title = models.CharField(max_length=160, default='Internship Supervisor')
     is_default = models.BooleanField(default=False)
@@ -1915,9 +1922,23 @@ class IssuedCertificate(models.Model):
         ordering = ['-issued_at']
 
     def save(self, *args, **kwargs):
-        if not self.certificate_number:
-            self.certificate_number = _gen_ref('MHT-CERT', 6)
-        super().save(*args, **kwargs)
+        if self.certificate_number:
+            return super().save(*args, **kwargs)
+        for tries_left in (2, 1, 0):
+            self.certificate_number = new_intern_number()
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError:
+                taken = IssuedCertificate.objects.filter(certificate_number=self.certificate_number).exists()
+                self.certificate_number = ''
+                if not (taken and tries_left):
+                    raise
+
+    @property
+    def can_be_downloaded(self) -> bool:
+        """The file of a revoked or replaced certificate looks valid, so nobody gets it any more."""
+        return self.status == self.Status.VALID and bool(self.pdf_file)
 
     def get_verification_url(self) -> str:
         return reverse('internships:verify_certificate_detail', kwargs={'certificate_number': self.certificate_number})

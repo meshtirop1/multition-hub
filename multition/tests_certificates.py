@@ -6,7 +6,7 @@ from dataclasses import replace
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
-from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from pypdf import PdfReader
 
 from accounts.models import User
@@ -149,6 +149,34 @@ class LimitTests(SimpleTestCase):
             self.assertIsNone(self.ask('::ffff:192.0.2.20'))
         self.assertEqual(self.ask('192.0.2.20').status_code, 429)
         self.assertIsNone(self.ask('::ffff:192.0.2.21'))
+
+
+class NamesTests(TestCase):
+    def test_a_name_with_control_characters_is_refused_where_it_is_typed(self):
+        from accounts.forms import InviteUserForm
+        from internships.forms import ApplicantRegistrationForm, InternshipProfileForm
+        from publishing.forms import AuthorProfileForm, AuthorRegistrationForm
+        from services.forms import ColleagueForm
+
+        for form in (
+            InviteUserForm, ApplicantRegistrationForm, InternshipProfileForm, AuthorProfileForm, AuthorRegistrationForm, ColleagueForm,
+        ):
+            with self.subTest(form.__name__):
+                self.assertIn('cannot be seen', str(form({'full_name': 'Ada\x07Reviewer'}).errors.get('full_name')))
+                self.assertNotIn('full_name', form({'full_name': GIKUYU}).errors)
+
+    def test_the_admin_refuses_them_in_names_and_titles(self):
+        from internships.models import CertificateTemplate
+        from publishing.models import Journal
+
+        for record, field in (
+            (User(full_name='Ada\x07'), 'full_name'), (Journal(title='Tests\x0b'), 'title'),
+            (CertificateTemplate(organization_name='Org\x07'), 'organization_name'),
+            (CertificateTemplate(director_name='Dr.\x07'), 'director_name'),
+        ):
+            with self.subTest(field), self.assertRaises(ValidationError) as refused:
+                record.clean_fields()
+            self.assertIn('cannot be seen', str(refused.exception.message_dict[field]))
 
 
 class PlainTextTests(SimpleTestCase):

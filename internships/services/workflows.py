@@ -44,6 +44,8 @@ from internships.models import (
 )
 from internships.permissions import get_or_create_ims_profile
 from internships.services.documents_pdf import build_certificate_pdf_bytes, build_offer_letter_pdf_bytes
+from multition.certificates.drawing import can_print
+from multition.plain_text import without_control_characters
 
 ALLOWED_APPLICATION_EXTENSIONS = {'.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg'}
 ALLOWED_SUBMISSION_EXTENSIONS = {
@@ -393,11 +395,21 @@ def issue_official_certificate(
     With ``replace_valid`` a valid certificate is superseded by the new one. Without it, the second one is refused.
     """
     # Two people who issue at the same moment take turns, so nobody ends up with two valid certificates.
-    InternshipEnrollment.objects.select_for_update().filter(pk=enrollment.pk).first()
+    enrollment = InternshipEnrollment.objects.select_for_update().get(pk=enrollment.pk)
     if enrollment.status not in {InternshipEnrollment.Status.COMPLETED, InternshipEnrollment.Status.ALUMNI} or not enrollment.completion_approved_at:
         raise ValidationError(
             'Certificates may only be issued after formal internship evaluation and completion approval.'
         )
+    if certificate_type not in IssuedCertificate.CertificateType.values:
+        raise ValidationError('Choose a type of certificate from the list.')
+    if template and not template.is_active:
+        raise ValidationError(f'The template "{template.name}" is not in use any more. Choose another one.')
+    recipient = enrollment.intern.full_name or enrollment.intern.email
+    if not can_print(recipient):
+        raise ValidationError('The name has letters that we cannot print.')
+    title = custom_title.strip() or without_control_characters(enrollment.title)
+    if not can_print(title):
+        raise ValidationError('The title has letters that we cannot print.')
 
     tpl = template or CertificateTemplate.objects.filter(is_active=True, is_default=True).first()
     if not tpl:
@@ -424,8 +436,8 @@ def issue_official_certificate(
         template=tpl,
         certificate_type=certificate_type,
         version_number=next_version,
-        recipient_full_name=enrollment.intern.full_name or enrollment.intern.email,
-        internship_or_project_title=custom_title.strip() or enrollment.title,
+        recipient_full_name=recipient,
+        internship_or_project_title=title,
         department_name=enrollment.department.name,
         start_date=enrollment.start_date,
         completion_date=enrollment.actual_end_date or timezone.localdate(),
@@ -460,7 +472,8 @@ def issue_official_certificate(
             'sha256': sha256_hex[:16],
         },
     )
-    notify_ims_user(
+    # Once it is saved, so nobody reads about a certificate that was not issued after all.
+    transaction.on_commit(lambda: notify_ims_user(
         recipient=enrollment.intern,
         event_type='certificate_issued',
         subject=f'Official Certificate Issued: {cert.certificate_number}',
@@ -470,7 +483,7 @@ def issue_official_certificate(
         ),
         target_url=verify_path,
         dedup_key=f'cert_issued:{cert.certificate_number}',
-    )
+    ), robust=True)
     return cert
 
 
