@@ -347,13 +347,17 @@ class PublicInternshipLookTests(TestCase):
         self.assertNotIn('<div', html.lower())
         self.assertNotIn('style="', html)
 
-    def test_out_of_scope_auth_pages_stay_on_base_public(self):
+    def test_auth_pages_use_new_public_frame(self):
         for name in ('internships:login', 'internships:register'):
             with self.subTest(url_name=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
-                self.assertIn('base_public.html', [t.name for t in response.templates])
-                self.assertContains(response, 'css/multition.css')
+                template_names = [t.name for t in response.templates]
+                self.assertIn('base_site.html', template_names)
+                self.assertNotIn('base_public.html', template_names)
+                self.assertContains(response, 'css/public.css')
+                self.assertContains(response, 'css/account-public.css')
+                self.assertNotContains(response, 'css/multition.css')
 
 
 class InternshipsPublicStylesheetTests(SimpleTestCase):

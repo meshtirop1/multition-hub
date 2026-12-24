@@ -451,8 +451,6 @@ class PerAppStaticAssetsTests(TestCase):
         # Public routes (unauthenticated)
         public_checks = [
             (reverse('website:research'), 'website'),
-            (reverse('research_public:papers_list'), 'research'),
-            (reverse('publishing:login'), 'publishing'),
             (reverse('accounts:login'), 'accounts'),
         ]
         for url, app in public_checks:

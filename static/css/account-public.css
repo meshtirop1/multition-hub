@@ -1,0 +1,322 @@
+/* ==========================================================================
+   Public sign-in, registration, verification, co-author and error pages on
+   the Multition public frame (base_site.html / base_error.html). Loaded
+   after static/css/public.css via page_css.
+
+   Rules:
+   - Every new class starts with .mt-acc-.
+   - Colours come only from variables defined in static/css/public.css (and
+     public.css .alert-* modifiers for semantic status).
+   - Nearly square corners, 1px lines, no shadows, PT Sans type.
+   ========================================================================== */
+
+:where(.mt-section, .mt-section--tint) a:not(.mt-button) {
+  color: var(--division);
+}
+
+/* Secondary publishing navigation strip inside <main> --------------------- */
+.mt-acc-subnav {
+  border-bottom: 1px solid var(--mt-line);
+  background: var(--mt-white);
+}
+
+.mt-acc-subnav__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-acc-subnav__list a,
+.mt-acc-subnav__form button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--mt-text);
+  text-decoration: none;
+}
+
+.mt-acc-subnav__list a {
+  border-bottom: 2px solid transparent;
+}
+
+.mt-acc-subnav__form {
+  margin: 0;
+}
+
+.mt-acc-subnav__form button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mt-acc-subnav__list a:hover,
+.mt-acc-subnav__form button:hover {
+  color: var(--division);
+  text-decoration: underline;
+}
+
+.mt-acc-subnav__list a[aria-current="page"] {
+  border-bottom-color: var(--division);
+  font-weight: 700;
+  color: var(--division);
+}
+
+/* Kickers, portal markers and status codes -------------------------------- */
+.mt-acc-kicker {
+  color: var(--division);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.mt-acc-portal-tag {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--mt-navy);
+  border-radius: var(--mt-radius);
+  background: var(--mt-soft);
+  color: var(--mt-navy);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.mt-acc-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  background: var(--mt-soft);
+  color: var(--mt-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+/* Panels and dividers ----------------------------------------------------- */
+.mt-acc-panel {
+  width: 100%;
+  max-width: 36rem;
+  min-width: 0;
+  padding: clamp(1.25rem, 1rem + 1.2vw, 2rem);
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+}
+
+.mt-acc-panel--wide {
+  max-width: 46rem;
+}
+
+.mt-acc-panel .mt-notice {
+  max-width: none;
+}
+
+.mt-acc-divider {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--mt-rule);
+}
+
+/* Accessible forms and fields --------------------------------------------- */
+.mt-acc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.mt-acc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mt-acc-field label {
+  display: block;
+  font-weight: 700;
+  color: var(--mt-heading);
+}
+
+.mt-acc-optional {
+  font-weight: 400;
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+}
+
+.mt-acc-form :is(input, select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+  color: var(--mt-heading);
+  font: inherit;
+  line-height: 1.45;
+}
+
+.mt-acc-form textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.mt-acc-form :is(input, textarea)::placeholder {
+  color: var(--mt-muted);
+  opacity: 1;
+}
+
+.mt-acc-form :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--mt-navy);
+}
+
+.mt-acc-hint {
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.mt-acc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.125rem;
+}
+
+@media (min-width: 600px) {
+  .mt-acc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Semantic alert sizing on top of public.css .alert-* colours ------------- */
+.mt-page .alert.mt-acc-alert {
+  display: block;
+  margin: 0;
+  padding: 0.875rem 1rem;
+}
+
+.mt-page .alert.mt-acc-alert > * + * {
+  margin-top: 0.5rem;
+}
+
+.mt-page .alert.mt-acc-alert a {
+  color: inherit;
+}
+
+.mt-page .alert.mt-acc-error {
+  display: block;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.mt-page .alert.mt-acc-status {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* Action rows and standalone links ---------------------------------------- */
+.mt-acc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-acc-actions > li {
+  max-width: 100%;
+}
+
+.mt-acc-actions form {
+  margin: 0;
+}
+
+.mt-acc-actions .mt-button {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.mt-acc-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--division);
+  font-weight: 700;
+}
+
+/* Definition list for co-author record details ---------------------------- */
+.mt-acc-dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0;
+}
+
+.mt-acc-dl dt {
+  margin-top: 0.75rem;
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.mt-acc-dl dt:first-child {
+  margin-top: 0;
+}
+
+.mt-acc-dl dd {
+  min-width: 0;
+  color: var(--mt-heading);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (min-width: 640px) {
+  .mt-acc-dl {
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+    gap: 0.65rem 1.5rem;
+    align-items: baseline;
+  }
+
+  .mt-acc-dl dt {
+    margin-top: 0;
+  }
+}
+
+/* Compact navigation for the plain error page frame ----------------------- */
+.mt-acc-error-nav ul {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-acc-error-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@media print {
+  .mt-acc-subnav {
+    display: none;
+  }
+}

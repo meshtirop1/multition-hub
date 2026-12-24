@@ -236,7 +236,10 @@ class CarryOverTests(TransactionTestCase):
         moved = {app for app, _ in self.BEFORE}
         before = self.BEFORE + [node for node in self.latest if node[0] not in moved]
         old = self.migrate(before)
-        health = old.get_model('divisions', 'Division').objects.get(slug='health')
+        # An earlier test that empties the tables also removes the divisions that a migration made.
+        health, _ = old.get_model('divisions', 'Division').objects.get_or_create(
+            slug='health', defaults={'name': 'Health Tech', 'nav_label': 'Health'}
+        )
         person = old.get_model('accounts', 'User').objects.create(email='someone@example.org', full_name='Someone')
         dept = old.get_model('workspace', 'Department').objects.create(code='DX', name='DX', division=health)
         programme = old.get_model('internships', 'InternshipProgram').objects.create(
