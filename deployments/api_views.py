@@ -9,9 +9,11 @@ offline/online license verification, and hardware edge device fleet heartbeats.
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 
 from django.core.cache import cache
+from django.db import DataError, IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -403,6 +405,9 @@ class LicenseVerifyApiView(APIView):
     POST /api/v1/deployments/licenses/verify/
     Online verification endpoint for on-premise hospital Docker appliances & OEM medical hardware.
     Validates cryptographic signature, contract status, expiry, revocation, and hardware binding.
+
+    Anyone can call this, and a license number can be guessed. Without the signature from the license file
+    the answer is only whether the license is valid.
     """
 
     authentication_classes = []
@@ -426,13 +431,20 @@ class LicenseVerifyApiView(APIView):
         if not cert:
             return Response({'valid': False, 'detail': 'License certificate not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        if provided_sig and provided_sig != cert.signature_hex.lower():
+        if provided_sig and not hmac.compare_digest(provided_sig.encode(), cert.signature_hex.lower().encode()):
             return Response(
                 {'valid': False, 'detail': 'Provided signature does not match authoritative Multition certificate.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
         is_valid, reason = cert.check_entitlement(hardware_fingerprint=hardware_fp)
+        http_status = status.HTTP_200_OK if is_valid else status.HTTP_403_FORBIDDEN
+        if not provided_sig:
+            verdict = 'License is valid.' if is_valid else 'License is not valid.'
+            return Response(
+                {'valid': is_valid, 'detail': f'{verdict} Send signature_hex from the license file for details.'},
+                status=http_status,
+            )
         return Response(
             {
                 'valid': is_valid,
@@ -446,7 +458,7 @@ class LicenseVerifyApiView(APIView):
                 'expires_at': cert.expires_at.isoformat() if cert.expires_at else 'PERPETUAL',
                 'checked_at': timezone.now().isoformat(),
             },
-            status=status.HTTP_200_OK if is_valid else status.HTTP_403_FORBIDDEN,
+            status=http_status,
         )
 
 
@@ -483,18 +495,38 @@ class DeviceHeartbeatApiView(APIView):
                     {'detail': f'Maximum registered hardware device limit ({deployment.max_registered_devices}) reached.'},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            device = RegisteredEdgeDevice.objects.create(
-                device_id=device_id,
-                deployment=deployment,
-                device_name=str(body.get('device_name') or device_id)[:160],
-                device_category=str(body.get('device_category') or RegisteredEdgeDevice.DeviceCategory.HOSPITAL_EDGE_BOX),
-                hardware_fingerprint=hardware_fp[:128],
-                runtime_target=str(body.get('runtime_target') or 'onnx_edge')[:40],
-                firmware_version=str(body.get('firmware_version') or '1.0.0')[:48],
-                installed_model_version=str(body.get('installed_model_version') or '')[:64],
-                status=RegisteredEdgeDevice.Status.ACTIVE,
-                last_heartbeat_at=timezone.now(),
-            )
+            try:
+                with transaction.atomic():
+                    device = RegisteredEdgeDevice.objects.create(
+                        device_id=device_id,
+                        deployment=deployment,
+                        device_name=str(body.get('device_name') or device_id)[:160],
+                        device_category=str(
+                            body.get('device_category') or RegisteredEdgeDevice.DeviceCategory.HOSPITAL_EDGE_BOX
+                        ),
+                        hardware_fingerprint=hardware_fp[:128],
+                        runtime_target=str(body.get('runtime_target') or 'onnx_edge')[:40],
+                        firmware_version=str(body.get('firmware_version') or '1.0.0')[:48],
+                        installed_model_version=str(body.get('installed_model_version') or '')[:64],
+                        status=RegisteredEdgeDevice.Status.ACTIVE,
+                        last_heartbeat_at=timezone.now(),
+                    )
+            except (IntegrityError, DataError):
+                # Another client may own this device_id. The caller gets the same answer as for a value that is
+                # too long, and only our audit log says more.
+                log_audit_event(
+                    action='edge_device_registration_refused',
+                    resource_type='ClientDeployment',
+                    resource_id=str(deployment.id),
+                    actor_email=f'apikey:{api_key.key_prefix}',
+                    outcome=AuditEvent.Outcome.DENIED,
+                    request=request,
+                    metadata={'client_code': deployment.client_code, 'device_id': device_id[:48]},
+                )
+                return Response(
+                    {'detail': 'This device could not be registered. Check the values sent, or contact Multition support.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         else:
             if device.status == RegisteredEdgeDevice.Status.QUARANTINED:
                 return Response(

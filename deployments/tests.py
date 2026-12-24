@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import Role, User, UserRoleAssignment
+from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from deployments.licensing import verify_license_payload
 from deployments.models import (
     ClientDeployment,
@@ -281,6 +281,8 @@ class ClinicalModelDistributionTests(TestCase):
         self.assertEqual(ok_resp.status_code, 200)
         self.assertTrue(ok_resp.json()['valid'])
 
+        self.assertEqual(ok_resp.json()['package_code'], 'PKG-CARDIO-ECG-01')
+
         # Wrong hardware fingerprint rejected (403)
         bad_hw = self.api.post(
             '/api/v1/deployments/licenses/verify/',
@@ -323,6 +325,24 @@ class ClinicalModelDistributionTests(TestCase):
         )
         self.assertEqual(hb_resp.status_code, 200)
         self.assertEqual(hb_resp.json()['cumulative_local_inferences'], before_count + 35)
+
+    def test_heartbeat_does_not_reveal_another_clients_device(self):
+        owned = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
+        response = self.api.post(
+            '/api/v1/deployments/devices/heartbeat/',
+            {'device_id': owned.device_id, 'hardware_fingerprint': 'OTHER-HOST', 'offline_inferences_since_last_sync': 5},
+            format='json',
+            HTTP_X_MULTITION_KEY=self.hosp_raw_key,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'This device could not be registered. Check the values sent, or contact Multition support.'},
+        )
+        before = owned.local_inference_count
+        owned.refresh_from_db()
+        self.assertEqual((owned.deployment, owned.local_inference_count), (self.oem_client, before))
+        self.assertTrue(AuditEvent.objects.filter(action='edge_device_registration_refused').exists())
 
     def test_workspace_and_private_partner_integration_views(self):
         # Staff workspace hub & live sandbox

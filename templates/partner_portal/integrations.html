@@ -124,7 +124,8 @@ curl -X POST "{{ base_url }}/api/v1/deployments/licenses/verify/" \
   -H "Content-Type: application/json" \
   -d '{
     "license_key": "MHT-LIC-2026-OEMECG01",
-    "hardware_fingerprint": "TPM2-EASTMED-ECG-BOARD-8841A"
+    "hardware_fingerprint": "TPM2-EASTMED-ECG-BOARD-8841A",
+    "signature_hex": "SIGNATURE_HEX_FROM_YOUR_LICENSE_FILE"
   }'
 
 # Sync offline edge device inference counts

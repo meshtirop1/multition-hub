@@ -310,8 +310,8 @@ Calls made with a sandbox key and staff sandbox runs use no quota and are never 
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
 | `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
 | `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
-| `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
-| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400`, `401`, `403` (limit/quarantined/mismatch) |
+| `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding. Send `signature_hex` from the license file to get the license details and the reason for a refusal; without it the answer is only `valid` | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
+| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400` (missing field or device cannot be registered), `401`, `403` (limit/quarantined/mismatch) |
 
 ### What we store
 

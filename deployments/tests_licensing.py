@@ -109,6 +109,26 @@ class GenuineLicenseTests(LicensingTestCase):
         self.assertTrue(self.sdk_result(bundle)[0])
         self.assertEqual(self.client.post(VERIFY_URL, {'license_key': cert.license_key}).status_code, 200)
 
+    def test_online_check_gives_details_only_with_the_signature(self):
+        cert = self.issue()
+        bare = {'license_key': cert.license_key}
+        signed = {**bare, 'signature_hex': cert.signature_hex}
+        self.assertEqual(self.client.post(VERIFY_URL, signed).json()['package_code'], self.package.code)
+        for signature in ('00' * 64, 'x', '\u00e9'):
+            with self.subTest(signature=signature):
+                response = self.client.post(VERIFY_URL, {**bare, 'signature_hex': signature})
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(set(response.json()), {'valid', 'detail'})
+
+        ok = self.client.post(VERIFY_URL, bare)
+        self.assertEqual((ok.status_code, ok.json()['valid']), (200, True))
+        self.assertEqual(set(ok.json()), {'valid', 'detail'})
+        ModelLicenseCertificate.objects.update(revoked_at=timezone.now(), revocation_reason='Unpaid bill')
+        refused = self.client.post(VERIFY_URL, bare)
+        self.assertEqual((refused.status_code, refused.json()['valid']), (403, False))
+        self.assertNotIn('Unpaid bill', refused.content.decode())
+        self.assertIn('Unpaid bill', self.client.post(VERIFY_URL, signed).json()['detail'])
+
     def test_bundle_carries_no_private_or_public_key(self):
         text = json.dumps(self.issue().export_portable_bundle())
         self.assertNotIn(settings.MULTITION_LICENSE_PRIVATE_KEY, text)
@@ -208,7 +228,9 @@ class OldFormatAndReissueTests(LicensingTestCase):
         self.make_old_format(cert)
         self.assertTrue(cert.needs_reissue)
         self.assertEqual(cert.export_portable_bundle()['status'], 'reissue_required')
-        response = self.client.post(VERIFY_URL, {'license_key': cert.license_key})
+        response = self.client.post(
+            VERIFY_URL, {'license_key': cert.license_key, 'signature_hex': cert.signature_hex}
+        )
         self.assertEqual(response.status_code, 403)
         self.assertIn('reissued', response.json()['detail'])
         self.assertIn('reissue', self.edge_result(cert.export_portable_bundle())[1])
