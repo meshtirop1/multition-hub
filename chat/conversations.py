@@ -206,8 +206,8 @@ def send(seat: Seat, text: str, key: UUID) -> Message:
     body = clean_body(text)
     if sent := _sent_before(seat, body, key):
         return sent
-    if not seat.is_open:
-        raise Ended(seat.channel.closed_text)
+    if seat.why_silent:
+        raise Ended(seat.why_silent)
     try:
         with transaction.atomic():
             conversation, _ = Conversation.objects.get_or_create(portal=seat.channel.portal, record_id=seat.record.pk)

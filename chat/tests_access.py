@@ -14,6 +14,7 @@ from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import PARTNER_ROLE, AuditEvent, Role, User, UserRoleAssignment
 from accounts.portals import INTERNSHIPS, PORTAL_LOGIN_URLS, PUBLISHING
 from chat import urls
+from chat.channels import ONLY_READS
 from chat.conversations import conversations_of, unread_total
 from chat.models import Conversation, Message, ReadMark
 from chat.testing import AUTHOR_NAMES, JSON, ChatSetUp
@@ -224,6 +225,21 @@ class ConflictTests(ChatSetUp):
         self.assertEqual(seen.count(), 2)
         self.assertFalse(ReadMark.objects.filter(person=boss).exists())
         self.assertEqual(unread_total(PUBLISHING, boss), 0)
+
+
+    def test_who_has_no_part_in_it_reads_and_does_not_write(self):
+        boss = make_user(is_superuser=True, is_staff=True)
+        for person, record in ((self.reviewer, self.review), (self.intern, self.enrollment)):
+            with self.subTest(record):
+                before = AuditEvent.objects.filter(action__endswith='.opened_by_other').count()
+                page = self.as_person(boss).get(self.address(record))  # Also when nobody wrote anything yet.
+                self.assertContains(page, ONLY_READS)
+                self.assertNotContains(page, 'name="body"')
+                self.assertEqual(AuditEvent.objects.filter(action__endswith='.opened_by_other').count(), before + 1)
+                self.assertEqual(self.write(boss, record, 'From above').status_code, 409)
+                self.assertEqual(self.news(boss, record).json()['closed'], ONLY_READS)
+                self.assertEqual(self.write(person, record, 'From inside').status_code, 200)
+        self.assertFalse(Message.objects.filter(author=boss).exists())
 
 
 class BlindingTests(ChatSetUp):

@@ -90,7 +90,7 @@ def _news(request, seat: Seat, after: int) -> JsonResponse:
         'conversation_url': _address(request, 'conversation', seat.record.pk),
     }) if lines else ''
     return JsonResponse({
-        'html': html, 'last': last, 'more': more, 'closed': '' if seat.is_open else seat.channel.closed_text,
+        'html': html, 'last': last, 'more': more, 'closed': seat.why_silent,
     })
 
 
@@ -114,8 +114,7 @@ def conversation_view(request, record_id):
 
 def _conversation(request, seat: Seat, *, before: int = 0, text: str = '', error: str = '', status: int = 200):
     lines, older = chat.latest(seat, before=before)
-    if lines:
-        chat.record_visit(seat, request)
+    chat.record_visit(seat, request)
     return _page(
         request, 'conversation', status=status, seat=seat, lines=lines, older=older, before=before, error=error, text=text,
         client_key=uuid.uuid4(), longest=chat.LONGEST, last=lines[-1].number if lines else 0,

@@ -19,11 +19,11 @@
       <p><a class="app-btn app-btn-outline" href="{{ conversation_url }}">Newest messages</a></p>
     {% else %}
       <p class="chat-status" id="latest" role="status" data-status></p>
-      <p class="app-panel" data-closed{% if seat.is_open %} hidden{% endif %}>{% if not seat.is_open %}{{ seat.channel.closed_text }}{% endif %}</p>
-      {% if text and not seat.is_open %}
+      <p class="app-panel" data-closed{% if not seat.why_silent %} hidden{% endif %}>{{ seat.why_silent }}</p>
+      {% if text and seat.why_silent %}
         <p class="app-panel chat-body">{{ error }} Your text was: {{ text }}</p>
       {% endif %}
-      {% if seat.is_open %}
+      {% if not seat.why_silent %}
         <form method="post" action="{{ conversation_url }}" class="app-panel chat-write" data-write>
           {% csrf_token %}
           <input type="hidden" name="client_key" value="{{ client_key }}">

@@ -20,7 +20,7 @@ The `chat` app stores messages and knows no rule about people. Each portal has o
 
 The answer is worked out for every request. No list of members is stored, so none can be out of date.
 
-Somebody who may not open a conversation gets "not found", the same as for an address that does not exist. A refused visit is in the audit log, in the same words for both cases. Coordinators and superusers who open a conversation they have no part in are recorded too.
+Somebody who may not open a conversation gets "not found", the same as for an address that does not exist. A refused visit is in the audit log, in the same words for both cases. Coordinators and superusers who open a conversation they have no part in are recorded too. They can read it and cannot write, so nobody without a part in it speaks as "Editor".
 
 ## What keeps a review blind
 
