@@ -31,7 +31,7 @@ from internships.models import (
     InternshipProfile,
     IssuedCertificate,
 )
-from website.seo import absolute_url, safe_jsonld
+from website.seo import absolute_url, list_page_seo, safe_jsonld
 
 
 def public_intern_profiles():
@@ -62,7 +62,7 @@ def interns_directory_view(request):
             'page_obj': page,
             'profiles': page.object_list,
             'page_seo': {
-                'title': 'Our interns | Multition Internship Programme',
+                **list_page_seo(request, page, 'Our interns | Multition Internship Programme'),
                 'description': 'Students and graduates accepted into Multition Health Tech internships, with their skills and verified certificates.',
                 'jsonld_blocks': [
                     safe_jsonld(

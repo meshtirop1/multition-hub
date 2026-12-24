@@ -12,7 +12,9 @@
   <meta name="geo.region" content="KE-110">
   <meta name="geo.placename" content="{{ SITE.LOCATION }}">
   <link rel="canonical" href="{% block canonical_url %}{{ page_seo.canonical_url|default:SEO.canonical_url }}{% endblock %}">
-  <link rel="alternate" type="application/rss+xml" title="{{ SITE.COMPANY_NAME }} News &amp; Approved Papers" href="{% url 'website:rss_feed' %}">
+  {% if page_seo.feed %}<link rel="alternate" type="application/rss+xml" title="{{ page_seo.feed.title }}" href="{{ page_seo.feed.url }}">{% endif %}
+  {% for name, code in SEO.verification.items %}<meta name="{{ name }}" content="{{ code }}">
+  {% endfor %}<link rel="alternate" type="application/rss+xml" title="{{ SITE.COMPANY_NAME }} News &amp; Approved Papers" href="{% url 'website:rss_feed' %}">
 
   <!-- Open Graph / Social Rich Preview -->
   <meta property="og:site_name" content="{{ SITE.COMPANY_NAME }}">

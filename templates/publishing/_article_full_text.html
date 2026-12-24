@@ -1,0 +1,37 @@
+{# Needs full_text, see publishing/full_text.py. All of it is text from the author, so it stays escaped. #}
+<article class="mt-pub-card mt-stack" id="full-text">
+  <h2 class="mt-heading">Full text</h2>
+  <nav aria-label="Sections of this article">
+    <ul class="mt-pub-contents">
+      {% for section in full_text %}<li><a href="#{{ section.anchor }}">{{ section.heading }}</a></li>{% endfor %}
+      {% if references %}<li><a href="#references">References</a></li>{% endif %}
+    </ul>
+  </nav>
+  {% for section in full_text %}
+    <section class="mt-prose mt-pub-text" id="{{ section.anchor }}">
+      <h3>{{ section.heading }}</h3>
+      {% for block in section.blocks %}
+        {% if block.kind == 'subheading' %}
+          <h4>{{ block.text }}</h4>
+        {% elif block.kind == 'equation' %}
+          <p class="mt-pub-equation"><span>{{ block.text }}</span>{% if block.number %} <span>{{ block.number }}</span>{% endif %}</p>
+        {% elif block.kind == 'caption' %}
+          <p class="mt-muted">{{ block.text }}</p>
+        {% elif block.kind == 'figure' %}
+          <p class="mt-muted">{{ block.caption }} The picture is in the <a href="{{ scholar_meta.pdf_url }}">PDF</a>.</p>
+        {% elif block.kind == 'table' %}
+          <section class="table-wrap" tabindex="0" role="region" aria-label="{{ block.caption|default:'Table' }}">
+            <table>
+              {% if block.caption %}<caption>{{ block.caption }}</caption>{% endif %}
+              <thead><tr>{% for cell in block.head %}<th scope="col">{{ cell }}</th>{% endfor %}</tr></thead>
+              <tbody>{% for row in block.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table>
+          </section>
+          {% if block.footnote %}<p class="mt-muted">{{ block.footnote }}</p>{% endif %}
+        {% else %}
+          <p>{{ block.text }}</p>
+        {% endif %}
+      {% endfor %}
+    </section>
+  {% endfor %}
+</article>

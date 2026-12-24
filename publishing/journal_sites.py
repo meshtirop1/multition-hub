@@ -16,6 +16,7 @@ from django.contrib.sitemaps.views import sitemap
 from django.core.checks import Error, Tags, register
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
+from django.db.models import Max
 from django.http import HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 from django.http.request import validate_host
 from django.urls import include, path, reverse
@@ -57,6 +58,7 @@ class _SiteUrls:
     def __init__(self, slug: str):
         from multition.urls import urlpatterns as main_pages
         from publishing import public_views as views
+        from publishing.feeds import JournalFeed
         from publishing.urls import urlpatterns as publishing
 
         this = {'slug': slug}
@@ -65,6 +67,7 @@ class _SiteUrls:
             path('publishing/', include(publishing)),
             path('', views.journal_detail_view, this, name='journal_detail'),
             path('archive/', views.journal_archive_view, this, name='journal_archive'),
+            path('feed.xml', JournalFeed(), this, name='journal_feed'),
             path('volume/<str:volume>/issue/<str:issue>/', views.journal_issue_view, this, name='journal_issue'),
             path('articles/<slug:slug>/', views.article_detail_view, name='article_detail'),
             path('articles/<slug:slug>/official.pdf', views.article_download_pdf_view, name='article_download_pdf'),
@@ -78,6 +81,7 @@ class _SiteUrls:
         ]
         self.urlpatterns = [
             path('robots.txt', _robots),
+            path('feed.xml', JournalFeed(), this),
             path('sitemap.xml', sitemap, {'sitemaps': {'journal': _JournalSitemap(slug)}}),
             path('', include((pages, 'publishing'))),
             *main_pages,
@@ -87,7 +91,7 @@ class _SiteUrls:
 site_urls = lru_cache(maxsize=None)(_SiteUrls)
 
 # First words of the addresses above. Everything else belongs to the main site.
-OWN_PAGES = frozenset({'', 'archive', 'volume', 'articles', 'robots.txt', 'sitemap.xml', 'favicon.ico'})
+OWN_PAGES = frozenset({'', 'feed.xml', 'archive', 'volume', 'articles', 'robots.txt', 'sitemap.xml', 'favicon.ico'})
 
 
 def _robots(request):
@@ -104,20 +108,30 @@ class _JournalSitemap(Sitemap):
         self.slug = slug
 
     def items(self):
-        from publishing.models import PublicationRecord
+        from publishing.models import Journal, PublicationRecord
 
         articles = PublicationRecord.objects.filter(journal__slug=self.slug, is_published=True)
-        issues = articles.order_by('volume', 'issue').values_list('volume', 'issue').distinct()
+        issues = articles.order_by('volume', 'issue').values_list('volume', 'issue').annotate(Max('updated_at'))
+        changed = max([Journal.objects.get(slug=self.slug).updated_at, *(moment for *_, moment in issues)])
         return [
-            ('journal_detail', {'slug': self.slug}),
-            ('journal_archive', {'slug': self.slug}),
-            *(('journal_issue', {'slug': self.slug, 'volume': volume, 'issue': issue}) for volume, issue in issues),
-            *(('article_detail', {'slug': slug}) for slug in articles.values_list('manuscript__slug', flat=True)),
+            ('journal_detail', {'slug': self.slug}, changed),
+            *([('journal_archive', {'slug': self.slug}, changed)] if issues else []),
+            *(
+                ('journal_issue', {'slug': self.slug, 'volume': volume, 'issue': issue}, moment)
+                for volume, issue, moment in issues
+            ),
+            *(
+                ('article_detail', {'slug': slug}, moment)
+                for slug, moment in articles.values_list('manuscript__slug', 'updated_at')
+            ),
         ]
 
     def location(self, item):
-        name, values = item
+        name, values, _ = item
         return reverse(f'publishing:{name}', kwargs=values)
+
+    def lastmod(self, item):
+        return item[2]
 
 
 def main_site(request) -> str:
@@ -131,6 +145,13 @@ def own_host(journal) -> str:
     """The host of the journal, or nothing while it has no address of its own."""
     domain = settings.JOURNAL_SITES_DOMAIN
     return f'{journal.subdomain}.{domain}' if domain and journal.subdomain else ''
+
+
+def public_address(journal, page: str, **values) -> str:
+    """The full address of a page of this journal, for work that has no request."""
+    host = own_host(journal)
+    path_ = reverse(f'publishing:{page}', kwargs=values, urlconf=site_urls(journal.slug) if host else settings.ROOT_URLCONF)
+    return f'https://{host}{path_}' if host else f'{settings.SITE_BASE_URL.rstrip("/")}{path_}'
 
 
 def without_own_address(journals, prefix: str = ''):
@@ -174,7 +195,8 @@ class JournalSiteMiddleware:
         from publishing.models import Journal
 
         slug = Journal.objects.public().filter(subdomain=name).values_list('slug', flat=True).first()
-        if slug and request.path_info.split('/')[1] in OWN_PAGES:
+        first = request.path_info.split('/')[1]
+        if slug and (first in OWN_PAGES or first == f'{settings.INDEXNOW_KEY}.txt'):
             request.journal_site = slug
             request.urlconf = site_urls(slug)
             return None

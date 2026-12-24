@@ -3,6 +3,7 @@ from django.urls import path
 from accounts import verification_views
 
 from publishing import certificate_views, oai, orcid_views, portal_views, profiles, public_views
+from publishing.feeds import JournalFeed
 
 app_name = 'publishing'
 
@@ -14,6 +15,7 @@ urlpatterns = [
     path('journals/', public_views.journals_list_view, name='journals_list'),
     path('journals/<slug:slug>/', public_views.journal_detail_view, name='journal_detail'),
     path('journals/<slug:slug>/archive/', public_views.journal_archive_view, name='journal_archive'),
+    path('journals/<slug:slug>/feed.xml', JournalFeed(), name='journal_feed'),
     path(
         'journals/<slug:slug>/volume/<str:volume>/issue/<str:issue>/',
         public_views.journal_issue_view,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from django.urls import reverse
 
-from website.seo import absolute_url
+from website.seo import absolute_url, summary
 
 LICENSE_URLS = {
     'cc by 4.0': 'https://creativecommons.org/licenses/by/4.0/',
@@ -30,6 +30,24 @@ def license_url(name: str) -> str:
         if key.startswith(prefix):
             return url
     return ''
+
+
+def shown_title(publication) -> str:
+    """The title for lists outside our pages. A withdrawn article says so wherever it is found."""
+    title = publication.manuscript.title
+    return f'Retracted: {title}' if publication.notice_type == publication.NoticeType.RETRACTION else title
+
+
+def article_description(publication, authors) -> str:
+    """Who wrote it and when, then the abstract, so that two articles never look the same in a list of results."""
+    names = [author.full_name for author in authors]
+    by = f'{names[0]} and others' if len(names) > 2 else ' and '.join(names)
+    year = f' ({publication.publication_date.year})' if publication.publication_date else ''
+    return summary(f'{by}{year}. {publication.manuscript.abstract}' if by else publication.manuscript.abstract)
+
+
+def journal_feed(journal) -> dict:
+    return {'title': f'{journal.title}: new articles', 'url': reverse('publishing:journal_feed', kwargs={'slug': journal.slug})}
 
 
 def article_license_name(publication) -> str:
@@ -71,7 +89,7 @@ def journal_jsonld(request, journal) -> dict:
     return {'@context': 'https://schema.org', **periodical_schema(request, journal)}
 
 
-def article_jsonld(request, publication, authors, author_pages: dict) -> dict:
+def article_jsonld(request, publication, authors, author_pages: dict, *, words: int = 0) -> dict:
     """``author_pages`` maps a lower-cased author email to the absolute URL of their public page."""
     manuscript = publication.manuscript
     journal = publication.journal
@@ -122,6 +140,8 @@ def article_jsonld(request, publication, authors, author_pages: dict) -> dict:
         'encoding': {'@type': 'MediaObject', 'contentUrl': pdf_url, 'encodingFormat': 'application/pdf'},
         'genre': manuscript.article_type,
     }
+    if words:
+        schema['wordCount'] = words
     if publication.publication_date:
         schema['datePublished'] = publication.publication_date.isoformat()
     if publication.updated_at:
@@ -151,20 +171,8 @@ def article_jsonld(request, publication, authors, author_pages: dict) -> dict:
     return schema
 
 
-def article_breadcrumbs(request, publication) -> dict:
-    journal = publication.journal
-    items = [
-        ('Publishing', reverse('publishing:home')),
-        (journal.title, journal.get_absolute_url()),
-        (
-            f'Volume {publication.volume}, Issue {publication.issue}',
-            reverse(
-                'publishing:journal_issue',
-                kwargs={'slug': journal.slug, 'volume': publication.volume, 'issue': publication.issue},
-            ),
-        ),
-        (publication.manuscript.title[:80], publication.get_absolute_url()),
-    ]
+def journal_breadcrumbs(request, journal, *pages: tuple[str, str]) -> dict:
+    items = [('Journals', reverse('publishing:journals_list')), (journal.title, journal.get_absolute_url()), *pages]
     return {
         '@context': 'https://schema.org',
         '@type': 'BreadcrumbList',
@@ -173,3 +181,19 @@ def article_breadcrumbs(request, publication) -> dict:
             for i, (name, url) in enumerate(items, start=1)
         ],
     }
+
+
+def article_breadcrumbs(request, publication) -> dict:
+    journal = publication.journal
+    return journal_breadcrumbs(
+        request,
+        journal,
+        (
+            f'Volume {publication.volume}, Issue {publication.issue}',
+            reverse(
+                'publishing:journal_issue',
+                kwargs={'slug': journal.slug, 'volume': publication.volume, 'issue': publication.issue},
+            ),
+        ),
+        (publication.manuscript.title[:80], publication.get_absolute_url()),
+    )

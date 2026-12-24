@@ -10,7 +10,7 @@ from django.shortcuts import render
 
 from divisions.registry import Module
 from divisions.services import division_context, module_url
-from website.seo import INDEXABLE, build_item_list_schema, build_page_seo_bundle
+from website.seo import build_item_list_schema, build_page_seo_bundle, list_page_seo, summary
 
 PER_PAGE = 20
 
@@ -39,12 +39,9 @@ def render_module_list(
     if prepare:
         page.object_list = prepare(page.object_list)
     address = module_url(division, module)
-    title = f'{module.label} | {division.full_name}'
-    canonical = request.build_absolute_uri(address)
-    if page.number > 1:
-        title = f'{module.label}, page {page.number} | {division.full_name}'
-        canonical = f'{canonical}?page={page.number}'
-
+    of_page = list_page_seo(request, page, f'{module.label} | {division.full_name}', address)
+    if not page:
+        of_page['robots'] = 'noindex, follow'
     schemas = []
     if link and page:
         schemas.append(
@@ -54,22 +51,15 @@ def render_module_list(
         )
     seo = build_page_seo_bundle(
         request,
-        title=title,
-        description=description,
+        title=of_page['title'],
+        # The names make the description of each list different from every other one.
+        description=summary(' '.join([description, ', '.join(link(record)[0] for record in page) if link else ''])),
         breadcrumbs=[(division.name, division.get_absolute_url()), (module.label, address)],
         schemas=schemas,
     )
-    # Each page of a long list is a page of its own for search engines, at one address. A page number that does
-    # not exist, "?page=1" and other parameters show the same records again, so they are not indexed.
-    if not page:
-        robots = 'noindex, follow'
-    elif request.GET.urlencode() == (f'page={page.number}' if page.number > 1 else ''):
-        robots = INDEXABLE
-    else:
-        robots = ''
-    seo['page_seo'].update(canonical_url=canonical, robots=robots)
+    seo['page_seo'].update(of_page)
 
-    response = render(
+    return render(
         request,
         template,
         {
@@ -82,7 +72,3 @@ def render_module_list(
             **seo,
         },
     )
-    if robots:
-        # The header wins over the rule in SeoHeadersMiddleware for addresses with parameters.
-        response['X-Robots-Tag'] = robots
-    return response

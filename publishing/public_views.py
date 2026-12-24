@@ -10,6 +10,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, F, Max, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
@@ -19,7 +20,9 @@ from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
 from divisions.services import division_frame
 from multition.query_values import year_or_none
 from payments.fees import journal_fees
+from publishing import seo as article_seo
 from publishing.forms import AuthorRegistrationForm
+from publishing.full_text import article_sections, word_count
 from publishing.journal_sites import to_its_address
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
@@ -34,6 +37,7 @@ from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.notifications import notify_user
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 from publishing.services.template_generator import generate_and_attach_template_files
+from website.seo import list_page_seo, page_title, safe_jsonld, summary
 
 
 def publishing_home_view(request):
@@ -106,19 +110,20 @@ def journal_detail_view(request, slug):
             'active_brand': journal.active_brand_template,
             'publications': publications,
             'page_seo': {
-                'title': f'{journal.title} | Multition Publishing',
-                'description': journal.description[:158],
-                'jsonld_blocks': [_journal_jsonld(request, journal)],
+                'title': page_title(journal.title, 'Multition Publishing', 'Multition'),
+                'description': summary(journal.description),
+                'jsonld_blocks': [
+                    _journal_jsonld(request, journal),
+                    safe_jsonld(article_seo.journal_breadcrumbs(request, journal)),
+                ],
+                'feed': article_seo.journal_feed(journal),
             },
         },
     )
 
 
 def _journal_jsonld(request, journal):
-    from publishing.seo import journal_jsonld
-    from website.seo import safe_jsonld
-
-    return safe_jsonld(journal_jsonld(request, journal))
+    return safe_jsonld(article_seo.journal_jsonld(request, journal))
 
 
 def _natural_key(value: str):
@@ -151,8 +156,16 @@ def journal_archive_view(request, slug):
             'journal': journal,
             'archive': archive,
             'page_seo': {
-                'title': f'All issues: {journal.title} | Multition Publishing',
-                'description': f'Every volume and issue of {journal.title}.',
+                'title': page_title('All issues', journal.title, journal.short_title, always=True),
+                'robots': '' if archive else 'noindex, follow',  # An empty page helps nobody who searches.
+                'description': summary(
+                    f'Every volume and issue of {journal.title}, free to read. '
+                    f'{sum(row["articles"] for row in rows)} articles so far. {journal.tagline}'
+                ),
+                'jsonld_blocks': [safe_jsonld(article_seo.journal_breadcrumbs(
+                    request, journal, ('All issues', reverse('publishing:journal_archive', kwargs={'slug': journal.slug}))
+                ))],
+                'feed': article_seo.journal_feed(journal),
             },
         },
     )
@@ -183,8 +196,18 @@ def journal_issue_view(request, slug, volume, issue):
             'year': year,
             'publications': publications,
             'page_seo': {
-                'title': f'{journal.title}, Volume {volume}, Issue {issue} | Multition Publishing',
-                'description': f'Articles in {journal.title}, volume {volume}, issue {issue}.',
+                'title': page_title(
+                    f'Volume {volume}, Issue {issue}' + (f' ({year})' if year else ''),
+                    journal.title, journal.short_title, always=True,
+                ),
+                'description': summary(
+                    f'{journal.title}, volume {volume}, issue {issue}: '
+                    + '; '.join(article.manuscript.title for article in publications)
+                ),
+                'jsonld_blocks': [safe_jsonld(article_seo.journal_breadcrumbs(
+                    request, journal, (f'Volume {volume}, Issue {issue}', request.path)
+                ))],
+                'feed': article_seo.journal_feed(journal),
             },
         },
     )
@@ -308,8 +331,8 @@ def publications_repository_view(request):
             'active_journal': journal_slug,
             'active_year': year_str,
             'page_seo': {
-                'title': 'Articles | Multition Publishing',
                 'description': 'Search the articles of the Multition journals by title, author, keyword, journal, year or DOI.',
+                **list_page_seo(request, page_obj, 'Articles | Multition Publishing'),
             },
         },
     )
@@ -327,7 +350,7 @@ def article_detail_view(request, slug):
     if elsewhere := to_its_address(request, publication.journal):
         return elsewhere
     source = publication.source_representation_json or {}
-    from django.urls import reverse
+    full_text = article_sections(publication)
 
     pdf_path = reverse('publishing:article_download_pdf', kwargs={'slug': publication.manuscript.slug})
     abs_path = reverse('publishing:article_detail', kwargs={'slug': publication.manuscript.slug})
@@ -340,9 +363,7 @@ def article_detail_view(request, slug):
     else:
         first_page, last_page = page_range, ''
 
-    from publishing import seo as article_seo
     from publishing.profiles import author_profile_public_url, public_profiles_by_email
-    from website.seo import safe_jsonld
 
     authors = publication.manuscript.credited_authors
     public_profiles = public_profiles_by_email(a.email for a in authors)
@@ -361,6 +382,7 @@ def article_detail_view(request, slug):
             'authors': authors,
             'keywords': keywords,
             'references': source.get('references') or [],
+            'full_text': full_text,
             'version_history': publication.version_history.all(),
             'citation_text': publication.citation_text(),
             'scholar_meta': {
@@ -382,13 +404,17 @@ def article_detail_view(request, slug):
                 'references': [r for r in (source.get('references') or []) if isinstance(r, str)][:300],
             },
             'page_seo': {
-                'title': f'{publication.manuscript.title} | {publication.journal.title}',
-                'description': publication.manuscript.abstract[:158],
+                'title': page_title(
+                    article_seo.shown_title(publication), publication.journal.title, publication.journal.short_title,
+                    publication.journal.code,
+                ),
+                'description': article_seo.article_description(publication, authors),
+                'feed': article_seo.journal_feed(publication.journal),
                 'og_type': 'article',
                 'jsonld_blocks': [
                     safe_jsonld(article_seo.article_jsonld(request, publication, authors, {
                         e: request.build_absolute_uri(u) for e, u in author_pages.items()
-                    })),
+                    }, words=word_count(full_text))),
                     safe_jsonld(article_seo.article_breadcrumbs(request, publication)),
                 ],
             },

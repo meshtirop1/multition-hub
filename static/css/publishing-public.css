@@ -654,3 +654,13 @@
     display: none;
   }
 }
+
+/* Full text of an article */
+.mt-pub-contents { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: 0; list-style: none; }
+.mt-pub-contents a { display: inline-flex; align-items: center; min-height: 44px; }
+.mt-pub-text { max-width: 46rem; overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.mt-pub-text caption { padding-bottom: 0.5rem; text-align: left; color: var(--mt-heading); font-weight: 700; }
+.mt-pub-text .table-wrap { max-width: 100%; overflow-x: auto; }
+.mt-pub-text table { overflow-wrap: normal; }
+.mt-pub-text td, .mt-pub-text th { min-width: 5.5rem; }
+.mt-pub-equation { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; background: var(--mt-soft); }
