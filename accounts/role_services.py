@@ -18,6 +18,7 @@ from collections.abc import Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from accounts.access import can, forget_grants
@@ -95,14 +96,7 @@ def role_row(spec: RoleSpec) -> Role:
     return role
 
 
-def _spec(slug: str) -> RoleSpec:
-    try:
-        return roles[slug]
-    except KeyError:
-        raise ValidationError('This role is a workspace role. It cannot be granted for a place.') from None
-
-
-def _check_change(by, person, spec: RoleSpec, place) -> None:
+def _check_may_grant(by, person, spec: RoleSpec, place) -> None:
     if by is None:
         return
     if by.pk == person.pk:
@@ -131,37 +125,54 @@ def _audit(action: str, grant: UserRoleAssignment, *, by, request, **metadata) -
     )
 
 
+def _check_dates(starts_at, ends_at) -> None:
+    now = timezone.now()
+    if ends_at is not None and ends_at <= max(now, starts_at or now):
+        raise ValidationError('The end must be in the future and after the start. To stop a role now, end it.')
+
+
+def check_grant(*, person, role: str, place, by, starts_at=None, ends_at=None) -> None:
+    """Raise a ``ValidationError`` that says why this role cannot be granted. Forms call it first."""
+    scope_type, scope_id = place_key(place)
+    spec = roles.get(role)
+    if spec is None:
+        # A workspace role: its switches know no place, and user managers hand it out.
+        if place is not None:
+            raise ValidationError('A workspace role is always for the whole group.')
+        if by is not None and (by.pk == person.pk or not by.has_workspace_permission('can_manage_users')):
+            raise ValidationError('You cannot grant this workspace role to this person.')
+        if not Role.objects.filter(slug=role).exists():
+            raise ValidationError('This role does not exist.')
+    elif scope_type not in spec.places:
+        raise ValidationError(f'The role "{spec.name}" cannot be granted for {place_name(place)}.')
+    else:
+        _check_may_grant(by, person, spec, place)
+    if not person.is_active:
+        raise ValidationError('This account is switched off.')
+    _check_dates(starts_at, ends_at)
+    if UserRoleAssignment.objects.not_ended().filter(
+        user=person, role__slug=role, scope_type=scope_type, scope_id=scope_id
+    ).exists():
+        raise ValidationError(f'{person} already has this role for {place_name(place)}.')
+
+
 @transaction.atomic
 def grant_role(
     person, role: str, place=None, *, by=None, starts_at=None, ends_at=None, note: str = '', request=None
 ) -> UserRoleAssignment:
     """Give ``person`` the role with this slug for ``place``, or for the whole group when it is ``None``."""
-    spec = _spec(role)
+    check_grant(person=person, role=role, place=place, by=by, starts_at=starts_at, ends_at=ends_at)
     scope_type, scope_id = place_key(place)
-    if scope_type not in spec.places:
-        raise ValidationError(f'The role "{spec.name}" cannot be granted for {place_name(place)}.')
-    if not person.is_active:
-        raise ValidationError('This account is switched off.')
-    _check_change(by, person, spec, place)
-    now = timezone.now()
-    if ends_at is not None and ends_at <= max(now, starts_at or now):
-        raise ValidationError('The end must be in the future and after the start.')
-
-    same = UserRoleAssignment.objects.select_for_update().filter(
-        user=person, role__slug=spec.slug, scope_type=scope_type, scope_id=scope_id, revoked_at__isnull=True
-    )
-    for old in same:
-        if old.ends_at is None or old.ends_at > now:
-            raise ValidationError(f'{person} already has the role "{spec.name}" for {place_name(place)}.')
-        # It ran out by itself. Close it, so the new grant is the only open one.
-        old.revoked_at = old.ends_at
-        old.save(update_fields=['revoked_at'])
-
+    # Earlier grants that ran out by themselves are closed, so the new one is the only open one.
+    UserRoleAssignment.objects.filter(
+        user=person, role__slug=role, scope_type=scope_type, scope_id=scope_id,
+        revoked_at__isnull=True, ends_at__lte=timezone.now(),
+    ).update(revoked_at=F('ends_at'))
     try:
         with transaction.atomic():
             grant = UserRoleAssignment.objects.create(
                 user=person,
-                role=role_row(spec),
+                role=role_row(roles[role]) if role in roles else Role.objects.get(slug=role),
                 scope_type=scope_type,
                 scope_id=scope_id,
                 scope=place_name(place)[:120],
@@ -184,9 +195,8 @@ def _lock_open(grant: UserRoleAssignment) -> UserRoleAssignment:
     return fresh
 
 
-def _may_end(by, grant: UserRoleAssignment) -> bool:
-    if by is None or by.pk == grant.user_id:
-        return True
+def may_change(by, grant: UserRoleAssignment) -> bool:
+    """Whether ``by`` controls the place of this grant, or may hand out this workspace role."""
     spec = roles.get(grant.role.slug)
     if spec is None:
         return by.has_workspace_permission('can_manage_users')
@@ -200,7 +210,7 @@ def _may_end(by, grant: UserRoleAssignment) -> bool:
 def end_grant(grant: UserRoleAssignment, *, by=None, note: str = '', request=None) -> UserRoleAssignment:
     """End a role now. People may always give up their own."""
     grant = _lock_open(grant)
-    if not _may_end(by, grant):
+    if by is not None and by.pk != grant.user_id and not may_change(by, grant):
         raise ValidationError('You cannot end this role, because you do not control its place.')
     grant.revoked_at = timezone.now()
     grant.revoked_by = by
@@ -212,12 +222,20 @@ def end_grant(grant: UserRoleAssignment, *, by=None, note: str = '', request=Non
     return grant
 
 
+def check_change(grant: UserRoleAssignment, *, by, starts_at, ends_at) -> None:
+    if by is not None:
+        if by.pk == grant.user_id:
+            raise ValidationError('You cannot change your own roles. You can only end them.')
+        if not may_change(by, grant):
+            raise ValidationError('You cannot change this role, because you do not control its place.')
+    if (starts_at, ends_at) != (grant.starts_at, grant.ends_at):
+        _check_dates(starts_at, ends_at)
+
+
 @transaction.atomic
 def change_dates(grant: UserRoleAssignment, *, starts_at, ends_at, by=None, request=None) -> UserRoleAssignment:
     grant = _lock_open(grant)
-    _check_change(by, grant.user, _spec(grant.role.slug), find_place(grant.scope_type, grant.scope_id))
-    if ends_at is not None and ends_at <= max(timezone.now(), starts_at or timezone.now()):
-        raise ValidationError('The end must be in the future and after the start. To stop a role now, end it.')
+    check_change(grant, by=by, starts_at=starts_at, ends_at=ends_at)
     grant.starts_at, grant.ends_at = starts_at, ends_at
     grant.save(update_fields=['starts_at', 'ends_at'])
     forget_grants(grant.user)
@@ -225,10 +243,28 @@ def change_dates(grant: UserRoleAssignment, *, starts_at, ends_at, by=None, requ
     return grant
 
 
+def smaller_places(grant: UserRoleAssignment) -> dict[str, object]:
+    """``{'journal:<id>': record}`` for every place inside the place of a grant where its role can be granted."""
+    outer = find_place(grant.scope_type, grant.scope_id)
+    found = {}
+    for kind in roles[grant.role.slug].places:
+        path, key = '', kind
+        while key != GROUP and key != grant.scope_type:
+            path, key = '__'.join(part for part in (path, places[key].parent_path) if part), places[key].parent or GROUP
+        if kind == grant.scope_type or key != grant.scope_type:
+            continue
+        records = places[kind].model._default_manager.all()
+        if outer is not None:
+            records = records.filter(**{path: outer.pk})
+        found.update({f'{kind}:{record.pk}': record for record in records})
+    return found
+
+
 @transaction.atomic
 def narrow_grant(grant: UserRoleAssignment, new_places: Iterable, *, by=None, request=None) -> list[UserRoleAssignment]:
     """Replace a grant by grants for smaller places inside it, with the same dates."""
     grant = _lock_open(grant)
+    check_change(grant, by=by, starts_at=grant.starts_at, ends_at=grant.ends_at)
     outer = find_place(grant.scope_type, grant.scope_id)
     new_places = list(new_places)
     if not new_places:
