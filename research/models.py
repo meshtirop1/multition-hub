@@ -1627,6 +1627,8 @@ class ManuscriptSubmission(models.Model):
 class PeerReviewAssignment(models.Model):
     """M12: Structured peer review assigned to independent reviewers (2+ required)."""
 
+    SHOWN_IN_EXPORT = frozenset({'confidential_to_editor'})
+
     class Recommendation(models.TextChoices):
         PENDING = 'pending', 'Review Pending'
         ACCEPT = 'accept', 'Accept'

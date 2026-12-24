@@ -202,6 +202,20 @@ def public_page_status(user) -> dict:
 
 
 @login_required(login_url='/internships/login/')
+def my_data_view(request):
+    from accounts.my_data import handle_my_data
+    from internships.portal_views import _ims_nav_context
+
+    return handle_my_data(
+        request,
+        portal_label='Internship portal',
+        base_template='internships/base_portal.html',
+        cancel_url=reverse('internships:profile'),
+        menu=_ims_nav_context(request.user),
+    )
+
+
+@login_required(login_url='/internships/login/')
 def account_delete_view(request):
     from accounts.self_delete import handle_account_deletion
     from internships.portal_views import _ims_nav_context

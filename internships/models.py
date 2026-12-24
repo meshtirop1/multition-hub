@@ -648,6 +648,12 @@ class ApplicationReview(models.Model):
 class InterviewSchedule(models.Model):
     """Online or physical interview scheduling, applicant response, panel scoring, and private notes."""
 
+    WITHHELD_FROM_EXPORT = frozenset({'questions_text', 'score', 'follow_up_actions'})
+    WHY_WITHHELD = (
+        'The questions, the score and the plans of the panel are left out, because they are part of an assessment and '
+        'other people are asked the same questions.'
+    )
+
     class InterviewType(models.TextChoices):
         ONLINE = 'online', 'Online Video Interview'
         PHYSICAL = 'physical', 'Physical / Onsite Interview'
@@ -789,6 +795,9 @@ class InternshipEnrollmentQuerySet(DivisionRecordQuerySet):
 
 class InternshipEnrollment(models.Model):
     """Active/completed/alumni internship record linked to existing accounts.User (no duplicate user account)."""
+
+    WITHHELD_FROM_EXPORT = frozenset({'supervisor_recommendation_notes', 'completion_approval_notes'})
+    WHY_WITHHELD = 'What staff wrote to each other about finishing the internship is left out, because it is part of an assessment.'
 
     class Status(models.TextChoices):
         ONBOARDING = 'onboarding', 'Onboarding in Progress'
@@ -1230,6 +1239,9 @@ class ProjectMilestone(models.Model):
 
 class InternTask(models.Model):
     """Assigned task inside a project with subtasks, dependencies, recurrence, and full status workflow."""
+
+    WITHHELD_FROM_EXPORT = frozenset({'supporting_file'})
+    WHY_WITHHELD = 'Files that staff added to explain a task are left out, because they are material of the organization.'
 
     class Status(models.TextChoices):
         ASSIGNED = 'assigned', 'Assigned'

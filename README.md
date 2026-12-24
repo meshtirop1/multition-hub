@@ -89,6 +89,9 @@ Safety:
   Journal archives, issues, author pages and intern pages are in `/sitemap.xml`.
 - **Delete account.** Authors and internship users can delete their own account from their profile. It runs the
   same erasure engine as the privacy team's data subject requests and files a completed erasure request.
+- **Download my data.** On the same profile page people get a copy of the personal data held about them: a readable page,
+  JSON and their files. It needs a confirmed email address and the password. A model that names people must be in
+  `security_ops.privacy._sources()` or in `NOT_IN_THE_COPY` with a reason, or a test fails.
 
 ## Running Automated Tests
 

@@ -1,0 +1,46 @@
+{% extends base_template %}
+{% block title %}Download my data{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+      <p class="app-kicker">{{ portal_label }}</p>
+      <h1>Download my data</h1>
+    <p class="app-lead">A copy of the personal data we hold about you, from every part of Multition, in one file.</p>
+  </header>
+
+  <section class="app-page">
+    {% if not user.is_email_verified %}
+      <article class="app-panel">
+        <h2>Confirm your email address first</h2>
+        <p>We find your records by your email address, so we must know that it is yours. Open the link in the email we sent you, then come back.</p>
+        <p><a class="app-btn app-btn-outline" href="{{ cancel_url }}">Back to my profile</a></p>
+      </article>
+    {% else %}
+      <section class="app-grid-2">
+        <article class="app-panel">
+          <h2>What is in the copy</h2>
+          <ul>
+            {% for label, count in inventory %}<li>{{ label }} ({{ count }})</li>{% endfor %}
+          </ul>
+          <p>Your own files, such as papers and certificates, are in it too. Passwords, notes of staff and the names of the people who handled your records are left out. The copy says what is left out and why.</p>
+        </article>
+
+        <article class="app-panel">
+          <h2>Get the copy</h2>
+          <form method="post" class="app-form">
+            {% csrf_token %}
+            <p>
+              <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+              {{ form.password }}
+              {{ form.password.errors }}
+            </p>
+            <menu class="app-actions">
+              <li><button type="submit" class="app-btn">Download my data</button></li>
+              <li><a class="app-btn app-btn-outline" href="{{ cancel_url }}">Back to my profile</a></li>
+            </menu>
+          </form>
+          <p>You can do this {{ copy_limit }} times a day. Keep the file private: it holds personal details.</p>
+        </article>
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

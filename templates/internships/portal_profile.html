@@ -28,6 +28,7 @@
         {% url 'internships:profile_photo_update' as photo_update_url %}{% url 'internships:own_photo' as own_photo_url %}{% url 'internships:account_delete' as delete_url %}
         {% include "accounts/_profile_photo.html" with update_url=photo_update_url photo_url=own_photo_url card_class="ims-card" btn_prefix="ims" %}
         {% include "accounts/_public_page_state.html" with card_class="ims-card" rule_text="Your intern page goes live, and is offered to Google and other search engines, only once you are accepted as an intern. It shows your name, picture, institution, course, skills, bio, portfolio links and verified certificates, never your phone, emergency contacts or application. Untick the setting on the left to keep it private." %}
+        {% url 'internships:my_data' as data_url %}{% include "accounts/_my_data.html" with data_url=data_url card_class="ims-card" btn_prefix="ims" %}
         {% include "accounts/_danger_zone.html" with delete_url=delete_url card_class="ims-card" btn_prefix="ims" portal_label="internship" %}
       </section>
     </section>

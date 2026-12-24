@@ -77,7 +77,7 @@ CERTIFICATE = {'certificate_pdf', 'certificate_manage', 'certificate_batch', 'ce
 FOR_A_ROLE = {'editorial_desk', 'production_studio', 'admin_dashboard', 'issue_certificates'}
 # Pages about the signed-in person, their own papers and their own reviews.
 OWN = {
-    'resend_verification', 'author_dashboard', 'author_profile', 'profile_photo_update', 'own_photo', 'account_delete',
+    'resend_verification', 'author_dashboard', 'author_profile', 'profile_photo_update', 'own_photo', 'account_delete', 'my_data',
     'submit_manuscript', 'reviewer_dashboard', 'my_certificates', 'orcid_start', 'orcid_callback', 'orcid_disconnect',
 }
 # What visitors may see is another rule: Model.objects.public(), and secrets in the address or signature.

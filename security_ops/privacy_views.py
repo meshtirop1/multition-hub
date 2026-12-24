@@ -10,7 +10,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from security_ops.models import DataSubjectRequest
-from security_ops.privacy import build_export_archive, collect_personal_data, plan_or_execute_erasure, store_export
+from security_ops.privacy import collect_personal_data, plan_or_execute_erasure, store_export
 
 PERMISSION = 'can_manage_users'
 
@@ -78,8 +78,7 @@ def dsr_detail_view(request, pk):
             if dsr.status != DataSubjectRequest.Status.IDENTITY_VERIFIED:
                 messages.error(request, 'Verify the requester identity before releasing any personal data.')
                 return redirect('security_ops:dsr_detail', pk=dsr.pk)
-            archive, data = build_export_archive(dsr.subject_email)
-            store_export(dsr, archive)
+            data = store_export(dsr)
             log_audit_event(
                 action='privacy.dsr.export_generated',
                 resource_type='data_subject_request',

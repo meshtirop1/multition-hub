@@ -1002,6 +1002,12 @@ class ManuscriptAuthor(models.Model):
 class ManuscriptVersion(models.Model):
     """Immutable uploaded manuscript file version linked to all verification and screening reports."""
 
+    WITHHELD_FROM_EXPORT = frozenset({'extracted_text', 'extracted_structure', 'security_warnings_json'})
+    WHY_WITHHELD = (
+        'The text that the computer read from the file is left out, because the file itself is in the copy. Notes of '
+        'the safety check of files are left out, because they would show how the check works.'
+    )
+
     class FileFormat(models.TextChoices):
         DOCX = 'docx', 'Microsoft Word (.docx)'
         PDF = 'pdf', 'Portable Document Format (.pdf)'
@@ -1388,6 +1394,9 @@ class PeerReviewQuerySet(models.QuerySet):
 
 class PeerReview(models.Model):
     """Structured peer review assignment supporting single-blind, double-blind, and open review."""
+
+    # The reviewer wrote these words, so the reviewer's own copy has them.
+    SHOWN_IN_EXPORT = frozenset({'confidential_comments_to_editor'})
 
     class Status(models.TextChoices):
         ASSIGNED = 'assigned', 'Invited / Assigned'

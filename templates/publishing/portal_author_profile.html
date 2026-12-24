@@ -43,6 +43,7 @@
         {% url 'publishing:profile_photo_update' as photo_update_url %}{% url 'publishing:own_photo' as own_photo_url %}{% url 'publishing:account_delete' as delete_url %}
         {% include "accounts/_profile_photo.html" with update_url=photo_update_url photo_url=own_photo_url card_class="pub-card" btn_prefix="pub" %}
         {% include "accounts/_public_page_state.html" with card_class="pub-card" rule_text="Your author page goes live, and is offered to Google and other search engines, only once one of your articles has been accepted and published. It lists your published articles, affiliation, ORCID iD and picture. Untick the setting on the left to keep it private." %}
+        {% url 'publishing:my_data' as data_url %}{% include "accounts/_my_data.html" with data_url=data_url card_class="pub-card" btn_prefix="pub" %}
         {% include "accounts/_danger_zone.html" with delete_url=delete_url card_class="pub-card" btn_prefix="pub" portal_label="publishing" %}
       </section>
     </section>

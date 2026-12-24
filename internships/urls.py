@@ -30,6 +30,7 @@ urlpatterns = [
     path('portal/profile/', portal_views.ims_profile_view, name='profile'),
     path('portal/profile/photo/', profiles.update_photo_view, name='profile_photo_update'),
     path('portal/profile/photo.jpg', profiles.own_photo_view, name='own_photo'),
+    path('portal/account/my-data/', profiles.my_data_view, name='my_data'),
     path('portal/account/delete/', profiles.account_delete_view, name='account_delete'),
     path('portal/applicant/', portal_views.applicant_dashboard_view, name='applicant_dashboard'),
     path('portal/applicant/apply/<slug:slug>/', portal_views.opportunity_apply_view, name='opportunity_apply'),

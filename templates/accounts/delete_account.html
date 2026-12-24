@@ -27,7 +27,7 @@
               {% for label, count in plan.anonymize.items %}<li>{{ label }} ({{ count }})</li>{% endfor %}
             </ul>
             {% if plan.retain %}
-              <h3>Kept, without your contact details</h3>
+              <h3>Kept, and why</h3>
               <ul class="danger-list">
                 {% for label, item in plan.retain.items %}<li><strong>{{ label }} ({{ item.0 }}).</strong> {{ item.1 }}</li>{% endfor %}
               </ul>

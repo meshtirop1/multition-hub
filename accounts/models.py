@@ -225,6 +225,9 @@ class UserRoleAssignment(models.Model):
     the record. Grant, change and end grants through ``accounts.role_services``, which records who did it.
     """
 
+    WITHHELD_FROM_EXPORT = frozenset({'note'})
+    WHY_WITHHELD = 'Notes of the staff member who gave the role are left out, because they can name other people.'
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='role_assignments')
     role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name='assignments')
     scope_type = models.CharField(
@@ -314,6 +317,9 @@ class UserRoleAssignment(models.Model):
 
 class AuditEvent(models.Model):
     """Security and operational audit log (Section 10.1 & 11.1)."""
+
+    WITHHELD_FROM_EXPORT = frozenset({'metadata'})
+    WHY_WITHHELD = 'The technical details of each act are left out, because they can name other people.'
 
     class Outcome(models.TextChoices):
         SUCCESS = 'success', 'Success'

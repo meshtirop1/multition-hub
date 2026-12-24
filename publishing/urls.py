@@ -58,6 +58,7 @@ urlpatterns = [
     path('portal/author/profile/', portal_views.author_profile_view, name='author_profile'),
     path('portal/author/profile/photo/', profiles.update_photo_view, name='profile_photo_update'),
     path('portal/author/profile/photo.jpg', profiles.own_photo_view, name='own_photo'),
+    path('portal/account/my-data/', profiles.my_data_view, name='my_data'),
     path('portal/account/delete/', profiles.account_delete_view, name='account_delete'),
     path('portal/author/submit/', portal_views.manuscript_submit_view, name='submit_manuscript'),
     path('portal/author/draft/<str:manuscript_number>/', portal_views.manuscript_submit_view, name='resume_draft'),

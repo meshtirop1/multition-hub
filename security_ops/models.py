@@ -335,6 +335,9 @@ def _dsr_due_default():
 class DataSubjectRequest(models.Model):
     """A data subject rights request (access/export, erasure, rectification) and how it was handled."""
 
+    WITHHELD_FROM_EXPORT = frozenset({'identity_check_notes', 'notes', 'export_file', 'export_sha256'})
+    WHY_WITHHELD = 'Notes of the privacy team and earlier copies are left out. The person received those copies already.'
+
     class RequestType(models.TextChoices):
         ACCESS = 'access', 'Access / data export'
         ERASURE = 'erasure', 'Erasure ("right to be forgotten")'

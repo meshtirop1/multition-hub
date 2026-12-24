@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>Your data at Multition</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #1b2430; }
+    dl { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: .25rem 1rem; padding: 1rem; border: 1px solid #ccd3db; border-radius: .5rem; }
+    dt { font-weight: 600; }
+    dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+    @media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Your data at Multition</h1>
+  <p>The personal data we hold about {{ email }}, made on {{ made_at|date:"j F Y, H:i" }}. Your files are in the folder "files".</p>
+  {% if missing %}<p>These files could not be read and are not in the copy: {{ missing|join:", " }}. Please tell us.</p>{% endif %}
+  {% for section in sections %}
+    <section>
+      <h2>{{ section.label }}</h2>
+      <p>{{ section.held_back }}</p>
+      {% for record in section.records %}
+        <dl>{% for name, value in record %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+      {% endfor %}
+    </section>
+  {% empty %}
+    <p>We hold nothing about this email address.</p>
+  {% endfor %}
+</body>
+</html>

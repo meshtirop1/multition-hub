@@ -52,10 +52,14 @@ class DeleteAccountForm(forms.Form):
 def handle_account_deletion(request, *, portal_label: str, base_template: str, cancel_url: str, done_url: str, menu: dict | None = None):
     from accounts.audit import log_audit_event
     from accounts.email import _deliver_email
+    from accounts.my_data import PASSWORD_WINDOW, TOO_MANY_PASSWORDS, too_many_passwords
+    from publishing.services.rate_limit import rate_limit_exceeded_response
     from security_ops.models import DataSubjectRequest
     from security_ops.privacy import plan_or_execute_erasure
 
     user = request.user
+    if request.method == 'POST' and too_many_passwords(request):
+        return rate_limit_exceeded_response(TOO_MANY_PASSWORDS, PASSWORD_WINDOW)
     plan = plan_or_execute_erasure(user.email, execute=False)
     form = DeleteAccountForm(user, request.POST or None)
 
@@ -91,8 +95,8 @@ def handle_account_deletion(request, *, portal_label: str, base_template: str, c
                 f'Your Multition {portal_label} account was deleted at your request on '
                 f'{timezone.localtime(now):%d %B %Y at %H:%M}.\n\n'
                 'Your personal details and sign-in have been removed. Records we must keep by law or as part of '
-                'the scholarly record (for example published articles, payments and issued certificates) are kept '
-                'without your contact details.\n\n'
+                'the scholarly record (for example published articles, payments, internship work and issued certificates) are kept. A '
+                'published article keeps the author details printed on it.\n\n'
                 'If you did not do this, reply to this email straight away.\n\n'
                 '- Multition Health Tech'
             ),
