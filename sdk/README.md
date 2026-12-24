@@ -8,7 +8,7 @@ Python client library for hospitals, digital health applications, diagnostic lab
 - **Clinician-in-the-Loop Feedback**: Submit clinician disposition (`agreed`, `modified`, `overridden`) back to Multition safety governance.
 - **Webhook Verification**: Constant-time HMAC-SHA256 verification of `X-Multition-Signature` headers with replay-window protection. Your webhook address must be a public `https://` address on port 443 or 8443 (for example `https://emr.hospital.example/multition/webhook/`). Redirects are not followed.
 - **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates with Multition's Ed25519 public key, and local model artifact SHA-256 checksums (`model_bundle.json` for the edge appliance), without internet connectivity.
-- **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`.
+- **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`. A count that cannot be right, such as a negative one, raises `MultitionApiError`.
 
 ## Quickstart
 
