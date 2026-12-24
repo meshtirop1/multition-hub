@@ -289,7 +289,11 @@ class OldLinksTests(TestCase):
         if response.status_code == 301:
             response = self.client.get(response['Location'])
         self.assertEqual(response.status_code, 200)
-        response.close()
+        if response.streaming:
+            # Reading a download to its end closes the file. response.close() would also end the request, and
+            # Django would then drop the PostgreSQL connection that the test's transaction needs.
+            for _ in response.streaming_content:
+                pass
 
     def test_every_old_page_pattern(self):
         for pattern, kind in OLD_PAGE_PATTERNS.items():
