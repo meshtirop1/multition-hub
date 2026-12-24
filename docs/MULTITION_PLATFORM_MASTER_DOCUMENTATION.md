@@ -442,6 +442,8 @@ requests.post(
 
 ### 9.2 Webhook Receiver: Verifying `X-Multition-Signature` (HMAC-SHA256)
 
+Webhook addresses must start with `https://`, use port 443 or 8443, and resolve only to public internet addresses. Private networks are refused and redirects are not followed, so register the final address. Example: `https://emr.hospital.example/multition/webhook/`.
+
 ```python
 import hashlib
 import hmac
