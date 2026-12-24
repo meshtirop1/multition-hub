@@ -69,7 +69,7 @@ from publishing.services.lifecycle import StatusChangedError, transition_manuscr
 # Addresses that name one paper, or something that belongs to one. Every one must refuse outsiders.
 PAPER = {
     'resume_draft', 'manuscript_detail', 'author_proof_pdf', 'download_verification_report',
-    'download_manuscript_version', 'reviewer_evaluate', 'editorial_manage', 'production_manage', 'production_preview_pdf',
+    'download_manuscript_version', 'reviewer_evaluate', 'reading_help', 'editorial_manage', 'production_manage', 'production_preview_pdf',
 }
 # Certificates of reviewers and lists of them. Who gets in is tested in tests_certificates.py.
 CERTIFICATE = {'certificate_pdf', 'certificate_manage', 'certificate_batch', 'certificate_batch_zip'}
@@ -166,6 +166,7 @@ class JournalsSetUp(TestCase):
             'download_verification_report': {'report_id': paper.report.pk},
             'download_manuscript_version': {'version_id': paper.version.pk},
             'reviewer_evaluate': {'review_id': paper.review.pk},
+            'reading_help': {'review_id': paper.review.pk},
         }.get(name, {'manuscript_number': paper.manuscript_number})
         return reverse(f'publishing:{name}', kwargs=kwargs)
 
@@ -220,7 +221,7 @@ class AddressTests(JournalsSetUp):
                 for method in (self.client.get, self.client.post):
                     with self.subTest(who=who, name=name, method=method.__name__):
                         answer = method(address, {'action': 'record_decision', 'decision': 'accept'} if method == self.client.post else {})
-                        expected = 404 if name == 'reviewer_evaluate' else 403
+                        expected = 404 if name in ('reviewer_evaluate', 'reading_help') else 403
                         self.assertEqual(answer.status_code, expected)
                         self.assertNotIn(self.paper.title, '' if answer.streaming else answer.content.decode())
         self.assertFalse(EditorialDecisionRecord.objects.exists())
@@ -253,7 +254,7 @@ class AddressTests(JournalsSetUp):
         for role, open_names in by_role.items():
             for place in (self.mine, self.health, None):
                 self.client.force_login(self.person(role, place))
-                for name in PAPER - {'reviewer_evaluate'}:
+                for name in PAPER - {'reviewer_evaluate', 'reading_help'}:
                     with self.subTest(role=role, place=place, name=name):
                         status = self.client.get(self.paper_address(name, self.paper)).status_code
                         self.assertEqual(status == 403, name not in open_names, status)
