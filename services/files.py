@@ -91,13 +91,20 @@ def check_upload(upload) -> Checked:
     return Checked(f'{stem[:150]}.{extension}', content, TYPES[extension][0])
 
 
+def lacks_agreement(engagement: Engagement) -> bool:
+    """Whether the project holds personal data and no signed data agreement is valid today."""
+    return engagement.personal_data and not any(
+        agreement.is_valid for agreement in engagement.data_agreements.all()
+    )
+
+
 def why_closed(engagement: Engagement | None) -> str:
     """Why no file can be uploaded now, in words for both sides. Empty when uploads are open."""
     if engagement is None:
         return 'Files can be uploaded after the quote is accepted.'
     if engagement.status != Engagement.Status.ACTIVE:
         return 'This project is closed, so no more files can be uploaded.'
-    if engagement.personal_data and not any(agreement.is_valid for agreement in engagement.data_agreements.all()):
+    if lacks_agreement(engagement):
         return 'This project holds personal data. Files can be uploaded once the signed data agreement is recorded.'
     if not malware.uploads_possible():
         return 'Uploads are closed, because the malware scanner is not available. Please use messages for now.'
@@ -222,6 +229,19 @@ def read_file(row: ProjectFile, *, by, request=None) -> bytes:
         raise StepRefused('This file cannot be opened.')
     content = _content(row)
     record('file_downloaded', service_request, by=by, request=request, file=str(row.pk))
+    return content
+
+
+def read_for_task(row: ProjectFile, *, purpose: str) -> bytes:
+    """
+    The content for a background step that somebody with the right to it has started. Each one is recorded.
+
+    ``purpose`` is a short word for the audit log. A page must use ``read_file``, which asks who is reading.
+    """
+    if not row.can_be_opened:
+        raise StepRefused('This file cannot be opened.')
+    content = _content(row)
+    record('file_processed', row.engagement.request, file=str(row.pk), purpose=purpose)
     return content
 
 
