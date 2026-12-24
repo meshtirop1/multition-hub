@@ -6,7 +6,7 @@
 {% block content %}
   <header class="page-hero">
     <section class="container">
-      <ol class="breadcrumbs"><li><a href="{% url 'website:technologies' %}">Solutions</a></li><li>{{ product.name }}</li></ol>
+      <ol class="breadcrumbs">{% if products_url %}<li><a href="{{ products_url }}">{{ product.division.name }} products</a></li>{% endif %}<li>{{ product.name }}</li></ol>
       <p class="cluster" style="margin-bottom: 0.75rem;"><span class="eyebrow" style="margin: 0;">{{ product.technology_area }}</span><span class="badge badge-warning">{{ product.get_maturity_stage_display }}</span></p>
       <h1>{{ product.name }}</h1>
       <p class="lead">{{ product.tagline }}</p>

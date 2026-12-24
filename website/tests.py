@@ -15,7 +15,7 @@ class PublicWebsiteTests(TestCase):
         urls = [
             reverse('website:home'),
             reverse('website:about'),
-            reverse('website:technologies'),
+            '/health/products/',
             reverse('website:research'),
             reverse('website:partnerships'),
             reverse('website:careers'),
@@ -343,7 +343,8 @@ class SuperClassSeoTests(TestCase):
         sitemap = self.client.get('/sitemap.xml')
         self.assertEqual(sitemap.status_code, 200)
         sitemap_xml = sitemap.content.decode('utf-8')
-        self.assertIn('/technologies/', sitemap_xml)
+        self.assertIn('/health/products/</loc>', sitemap_xml)
+        self.assertNotIn('/technologies/</loc>', sitemap_xml)
         self.assertIn('/papers/', sitemap_xml)
         self.assertIn(self.published_paper.get_absolute_url(), sitemap_xml)
         self.assertIn('/legal/privacy/', sitemap_xml)

@@ -185,6 +185,10 @@ class ModelPackage(models.Model):
         return blockers
 
     @property
+    def has_trained_model(self) -> bool:
+        return has_trained_runtime(self.code)
+
+    @property
     def can_be_sold(self) -> bool:
         """The check every sale must use. The flag alone is not enough: it can be set without clean()."""
         return self.is_for_sale and not self.sale_blockers()

@@ -11,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 
 from divisions.models import Division
 from website.cms import get_cms_context
-from website.models import NewsArticle, PageSection, SitePage, SiteSettings
+from website.models import NewsArticle, PageSection, Product, SitePage, SiteSettings
 
 
 def add_division(number: int, **changes) -> Division:
@@ -69,7 +69,11 @@ class HomePageTests(TestCase):
     def test_no_model_is_offered_before_one_can_be_sold(self):
         response = self.client.get('/')
         self.assertContains(response, 'No model is for sale yet.')
-        self.assertContains(response, 'href="/technologies/">See what we are building</a>')
+        self.assertContains(response, 'href="/contact/">Ask us about our models</a>')
+        Product.objects.create(division=Division.objects.get(slug='health'), slug='cardioai', name='CardioAI', tagline='x')
+        response = self.client.get('/')
+        self.assertContains(response, 'href="/health/products/">See what we are building</a>')
+        self.assertNotContains(response, 'href="/technologies/"')
         self.assertNotContains(response, 'href="/ai/"')
         with mock.patch('website.views.any_package_for_sale', return_value=True), \
                 mock.patch('website.home.page_exists', return_value=True):

@@ -13,9 +13,12 @@ from django.conf import settings
 from django.urls import Resolver404, resolve, reverse
 
 from accounts.portals import INTERNSHIPS, PORTAL_LOGIN_URLS, PUBLISHING, WORKSPACE, portal_for_path
-from divisions.services import live_divisions
+from divisions.registry import Module
+from divisions.services import live_divisions, published_module_url
 
 AI_CLOUD_ADDRESS = '/ai/'
+# The first products of the group belong to this division, and /technologies/ moved to its products page.
+PRODUCTS_DIVISION = 'health'
 
 SIGN_IN_CHOICES = [
     (PUBLISHING, 'Publishing', 'Authors, reviewers and editors'),
@@ -42,6 +45,11 @@ def _answers(address: str, _urlconf: str) -> bool:
 def page_exists(address: str) -> bool:
     """Whether some app answers at this fixed address. Do not ask about divisions: they come and go."""
     return _answers(address, settings.ROOT_URLCONF)
+
+
+def products_url() -> str:
+    """The page that replaced /technologies/, or an empty string while it has nothing to show."""
+    return published_module_url(PRODUCTS_DIVISION, Module.PRODUCTS)
 
 
 def group_menu(request) -> list[dict]:
@@ -79,8 +87,8 @@ def sign_in(request) -> dict:
 def group_footer_links() -> list[dict]:
     # The first six are the design's footer. The rest were in the old header and footer and have no
     # other link from the new pages.
-    return [
-        {'label': label, 'url': reverse(name)}
+    links = [
+        (label, reverse(name))
         for label, name in [
             ('Verify a certificate', 'internships:verify_certificate'),
             ('For authors', 'publishing:author_guidelines'),
@@ -89,7 +97,6 @@ def group_footer_links() -> list[dict]:
             ('Privacy', 'website:legal_privacy'),
             ('Terms', 'website:legal_terms'),
             ('About', 'website:about'),
-            ('Products', 'website:technologies'),
             ('Research', 'website:research'),
             ('Papers', 'research_public:papers_list'),
             ('Partnerships', 'website:partnerships'),
@@ -97,6 +104,9 @@ def group_footer_links() -> list[dict]:
             ('Accessibility', 'website:legal_accessibility'),
         ]
     ]
+    if products_url():
+        links.append(('Products', products_url()))
+    return [{'label': label, 'url': url} for label, url in links]
 
 
 def site_frame(request) -> dict:

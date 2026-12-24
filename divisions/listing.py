@@ -1,0 +1,83 @@
+"""One way to draw the list page behind an entry of a division's menu. How to use it: docs/DIVISIONS.md."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from django.core.paginator import Paginator
+from django.db.models import QuerySet
+from django.shortcuts import render
+
+from divisions.registry import Module
+from divisions.services import division_context, module_url
+from website.seo import INDEXABLE, build_item_list_schema, build_page_seo_bundle
+
+PER_PAGE = 20
+
+
+def render_module_list(
+    request,
+    division,
+    module: Module,
+    template: str,
+    *,
+    records: QuerySet,
+    heading: str,
+    description: str,
+    link: Callable[[object], tuple[str, str]] | None = None,
+    context: dict | None = None,
+):
+    """
+    Draw one page of ``records`` with a template that extends ``base_division_list.html``.
+
+    ``records`` needs a fixed order. ``link`` returns the name and the permanent address of a record. Leave
+    it out when the records have no public page of their own.
+    """
+    page = Paginator(records, PER_PAGE).get_page(request.GET.get('page'))
+    address = module_url(division, module)
+    title = f'{module.label} | {division.full_name}'
+    canonical = request.build_absolute_uri(address)
+    if page.number > 1:
+        title = f'{module.label}, page {page.number} | {division.full_name}'
+        canonical = f'{canonical}?page={page.number}'
+
+    schemas = []
+    if link and page:
+        schemas.append(
+            build_item_list_schema(
+                request, f'{division.full_name}: {module.label}', [link(record) for record in page], start=page.start_index()
+            )
+        )
+    seo = build_page_seo_bundle(
+        request,
+        title=title,
+        description=description,
+        breadcrumbs=[(division.name, division.get_absolute_url()), (module.label, address)],
+        schemas=schemas,
+    )
+    # Each page of a long list is a page of its own for search engines. Other parameters change nothing here.
+    if not page:
+        robots = 'noindex, follow'
+    elif set(request.GET) <= {'page'}:
+        robots = INDEXABLE
+    else:
+        robots = ''
+    seo['page_seo'].update(canonical_url=canonical, robots=robots)
+
+    response = render(
+        request,
+        template,
+        {
+            **division_context(division),
+            'heading': heading,
+            'description': description,
+            'page_obj': page,
+            'list_url': address,
+            **(context or {}),
+            **seo,
+        },
+    )
+    if robots:
+        # The header wins over the rule in SeoHeadersMiddleware for addresses with parameters.
+        response['X-Robots-Tag'] = robots
+    return response

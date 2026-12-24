@@ -19,4 +19,5 @@ def register():
         published_division_ids=divisions_with_journals,
         watches=[Journal],
         highlights=journal_highlights,
+        view='publishing.division_views.journals',
     )

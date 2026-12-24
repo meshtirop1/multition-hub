@@ -549,7 +549,7 @@ curl -X POST "https://platform.multitionhealth.com/api/v1/deployments/devices/he
 
 | Route Prefix | Access Level | Description |
 | :--- | :--- | :--- |
-| `/`, `/technologies/`, `/research/`, `/about/`, `/insights/`, `/careers/`, `/partnerships/`, `/contact/` | Public (Zero-`<div>` HTML) | Huinno-inspired clinical frontend, live anatomical beating heart & ECG, 24h diabetes glycemic explorer, product specs, inquiry forms |
+| `/`, `/health/products/`, `/research/`, `/about/`, `/insights/`, `/careers/`, `/partnerships/`, `/contact/` | Public (Zero-`<div>` HTML) | Huinno-inspired clinical frontend, live anatomical beating heart & ECG, 24h diabetes glycemic explorer, product specs, inquiry forms |
 | `/papers/`, `/calls/`, `/submit-research/` | Public (Strictly Filtered) | Approved Published Papers Library (BibTeX/RIS export), Open Calls for Researchers, Abstract/Manuscript Submission |
 | `/workspace/` | Authenticated Staff (RBAC) | Company ERP: Dashboard, Directory, Projects, Tasks, Controlled Documents, Meetings, Recruitment, Finance, Audit Logs |
 | `/workspace/research/` | Authenticated Research Staff | Research Institute M1-M14: Studies, Datasets, LIMS/ELN, Pipelines, Lineage Visuals, Grounded Assistant, Grants, Peer Review, Paystack Ledger |

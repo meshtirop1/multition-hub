@@ -1274,7 +1274,7 @@ document.addEventListener('DOMContentLoaded', () => {
         title: 'Concept Modules & Technical Specifications',
         copy: 'Inspect the architectural scope, intended research boundaries, and current development stages of Multition CardioAI, MetabolicAI, VisionAI, and GenoAI.',
         ctaLabel: 'Explore Technology Specs',
-        ctaHref: '/technologies/',
+        ctaHref: '/health/products/',
       },
       careers: {
         title: 'Engineering, Science & Clinical Advisors',

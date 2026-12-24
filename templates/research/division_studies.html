@@ -1,0 +1,34 @@
+{% extends 'base_division_list.html' %}
+
+{% block records %}
+  <ul class="mt-rows">
+    {% for study in page_obj %}
+      <li>
+        <h2 class="mt-row-title">{{ study.title }}</h2>
+        <section class="mt-stack">
+          <p>{{ study.objective }}</p>
+          {% for publication in study.public_publications %}
+            <p><strong>{{ publication.get_submission_status_display }}:</strong> {{ publication.title }}. {{ publication.authors }}{% if publication.venue %}, {{ publication.venue }}{% endif %}{% if publication.doi %}. DOI {{ publication.doi }}{% endif %}</p>
+          {% endfor %}
+        </section>
+        <ul class="mt-facts">
+          <li><strong>{{ study.get_status_display }}</strong></li>
+          {% if study.product_line %}<li>{{ study.product_line }}</li>{% endif %}
+          <li>Study {{ study.study_id }}</li>
+        </ul>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}
+
+{% block after_records %}
+  <section class="mt-section mt-section--soft">
+    <section class="mt-wrap mt-stack">
+      <h2 class="mt-heading">Papers and open calls of all Multition</h2>
+      <ul class="mt-paths">
+        <li><a href="{% url 'research_public:papers_list' %}"><strong>Read approved papers</strong>Peer-reviewed papers with their citations.</a></li>
+        <li><a href="{% url 'research_public:calls_list' %}"><strong>See open calls</strong>Calls for researchers and for abstracts.</a></li>
+      </ul>
+    </section>
+  </section>
+{% endblock %}

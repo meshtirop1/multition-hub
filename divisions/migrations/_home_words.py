@@ -22,7 +22,7 @@ HOME_WORDS = {
         ('products', 'Products, at their real stage',
          'None of these is a cleared medical device. Each must pass every safety gate before patient use.', ''),
         ('journals', 'Open-access journals',
-         'Double-blind review by at least two people, and a named editor behind every decision.', ''),
+         'Peer review by at least two people, and a named editor behind every decision.', ''),
         ('internships', 'Learn clinical AI on real projects',
          'Interns work with de-identified data only, under a named supervisor.', ''),
     ],

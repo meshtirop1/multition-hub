@@ -1,0 +1,32 @@
+{% extends 'base_division_list.html' %}
+{% load cms_tags %}
+
+{% block intro %}
+  {% if none_authorized and page_obj %}<p class="mt-notice"><strong>None of these is authorized for use yet.</strong> Each must pass every stage below first.</p>{% endif %}
+{% endblock %}
+
+{% block records %}
+  <table class="mt-table">
+    <thead><tr><th scope="col">Product</th><th scope="col">What it studies</th><th scope="col">Stage</th></tr></thead>
+    <tbody>
+      {% for product in page_obj %}
+        <tr>
+          <th scope="row"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></th>
+          <td data-label="What it studies">{{ product.tagline }}</td>
+          <td data-label="Stage"><strong>{{ product.get_maturity_stage_display }}</strong><br>{{ product.claim_boundary }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}
+
+{% block after_records %}
+  {% for section in stage_sections %}
+    <section class="mt-section mt-section--soft" id="{{ section.anchor_id }}">
+      <section class="mt-wrap mt-stack">
+        <h2 class="mt-heading">{{ section.heading }}</h2>
+        <section class="mt-prose">{{ section.body|render_cms_body:SITE }}</section>
+      </section>
+    </section>
+  {% endfor %}
+{% endblock %}

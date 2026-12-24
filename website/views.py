@@ -10,12 +10,14 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from deployments.billing import any_package_for_sale
-from divisions.services import live_division, live_divisions
+from divisions.registry import Module
+from divisions.services import live_division, live_divisions, published_module_url
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
 from website.home import home_paths, models_link
 from website.models import CareerRole, Inquiry, NewsArticle, Product, SitePage
+from website.navigation import products_url
 from website.seo import (
     build_item_list_schema,
     build_job_posting_schema,
@@ -137,39 +139,27 @@ def about_view(request):
     return render(request, 'website/about.html', {**cms_ctx, **seo_ctx})
 
 
-def technologies_list_view(request):
-    products = Product.objects.filter(is_published=True)
-    cms_ctx = get_cms_context('technologies')
-    seo_ctx = _cms_page_seo(
-        request,
-        cms_ctx,
-        fallback_title='Technologies & Products | Multition Health Tech',
-        page_type='CollectionPage',
-        breadcrumbs=[('Solutions', reverse('website:technologies'))],
-        extra_schemas=[
-            build_item_list_schema(
-                request,
-                'Proposed Medical AI Product Family',
-                [(p.name, p.get_absolute_url()) for p in products],
-            )
-        ],
-    )
-    return render(
-        request,
-        'website/technologies.html',
-        {'products': products, **cms_ctx, **seo_ctx},
-    )
+def technologies_moved_view(request):
+    """/technologies/ moved to the products of the Health division."""
+    target = products_url()
+    if not target:
+        # Nothing to show there today. Temporary, so browsers do not remember it.
+        return redirect('website:home')
+    if request.META.get('QUERY_STRING'):
+        target = f"{target}?{request.META['QUERY_STRING']}"
+    return redirect(target, permanent=True)
 
 
 def product_detail_view(request, slug):
-    product = get_object_or_404(Product, slug=slug, is_published=True)
+    product = get_object_or_404(Product.objects.select_related('division'), slug=slug, is_published=True)
+    division_products_url = published_module_url(product.division.slug, Module.PRODUCTS)
     other_products = Product.objects.filter(is_published=True).exclude(pk=product.pk)
     seo_ctx = build_page_seo_bundle(
         request,
         title=f'{product.name} | Multition Health Tech',
         description=product.tagline,
         breadcrumbs=[
-            ('Solutions', reverse('website:technologies')),
+            *([(f'{product.division.name} products', division_products_url)] if division_products_url else []),
             (product.name, product.get_absolute_url()),
         ],
         schemas=[build_product_schema(request, product)],
@@ -177,7 +167,7 @@ def product_detail_view(request, slug):
     return render(
         request,
         'website/product_detail.html',
-        {'product': product, 'other_products': other_products, **seo_ctx},
+        {'product': product, 'products_url': division_products_url, 'other_products': other_products, **seo_ctx},
     )
 
 

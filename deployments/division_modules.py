@@ -9,4 +9,9 @@ def divisions_with_models():
 
 
 def register():
-    register_module('ai_models', published_division_ids=divisions_with_models, watches=[ModelPackage])
+    register_module(
+        'ai_models',
+        published_division_ids=divisions_with_models,
+        watches=[ModelPackage],
+        view='deployments.division_views.models',
+    )

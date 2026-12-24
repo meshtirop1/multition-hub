@@ -1,0 +1,21 @@
+{% extends 'base_division_list.html' %}
+
+{% block intro %}
+  {% if any_demonstration %}<p class="mt-notice"><strong>Models marked "demonstration" have no trained model behind them.</strong> {{ demonstration_notice }}</p>{% endif %}
+{% endblock %}
+
+{% block records %}
+  <table class="mt-table">
+    <thead><tr><th scope="col">Model</th><th scope="col">Kind of data</th><th scope="col">What answers today</th><th scope="col">Rent or buy</th></tr></thead>
+    <tbody>
+      {% for package in page_obj %}
+        <tr>
+          <th scope="row">{{ package.name }}</th>
+          <td data-label="Kind of data">{{ package.get_modality_display }}</td>
+          <td data-label="What answers today">{% if package.has_trained_model %}A trained model{% else %}{{ demonstration_ref }}{% endif %}</td>
+          <td data-label="Rent or buy">{% if package.can_be_sold %}Available{% else %}<strong>Not for sale</strong>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

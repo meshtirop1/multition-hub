@@ -7,6 +7,8 @@ drafts, and under-review manuscripts.
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 
+from divisions.registry import providers
+from divisions.services import live_divisions, module_url, visible_modules
 from research.models import ManuscriptSubmission, ResearchCall
 from website.models import CareerRole, NewsArticle, Product, SitePage
 
@@ -16,7 +18,6 @@ class StaticWebsiteSitemap(Sitemap):
 
     PAGE_SPECS = [
         ('website:home', 'home', 1.0, 'daily'),
-        ('website:technologies', 'technologies', 0.9, 'weekly'),
         ('website:research', 'research', 0.9, 'weekly'),
         ('research_public:papers_list', 'papers', 0.9, 'daily'),
         ('research_public:calls_list', 'calls', 0.85, 'weekly'),
@@ -46,6 +47,24 @@ class StaticWebsiteSitemap(Sitemap):
     def lastmod(self, item):
         page = SitePage.objects.filter(slug=item[1]).only('updated_at').first()
         return page.updated_at if page else None
+
+
+class DivisionModuleSitemap(Sitemap):
+    """The list pages of live divisions. A module with nothing published has no page, so it is left out."""
+
+    changefreq = 'weekly'
+    priority = 0.9
+
+    def items(self):
+        return [
+            module_url(division, module)
+            for division in live_divisions()
+            for module in visible_modules(division)
+            if providers[module].view
+        ]
+
+    def location(self, item):
+        return item
 
 
 class PortalLandingSitemap(Sitemap):

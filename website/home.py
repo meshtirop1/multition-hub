@@ -4,21 +4,23 @@ from __future__ import annotations
 
 from django.urls import reverse
 
-from website.navigation import AI_CLOUD_ADDRESS, page_exists
+from website.navigation import AI_CLOUD_ADDRESS, page_exists, products_url
 
 PATH_PAGES = {
     'path-paper': 'publishing:journals_list',
     'path-internship': 'internships:opportunities_list',
     'path-data': 'website:partnerships',
-    'path-model': 'website:technologies',
 }
 
 
 def models_link() -> dict:
-    """The AI cloud once it has a page. Until then the product pages, which state each real stage."""
+    """The AI cloud once it has a page. Until then the products page, which states each real stage."""
     if page_exists(AI_CLOUD_ADDRESS):
         return {'label': 'See the AI cloud', 'url': AI_CLOUD_ADDRESS}
-    return {'label': 'See what we are building', 'url': reverse('website:technologies')}
+    if products_url():
+        return {'label': 'See what we are building', 'url': products_url()}
+    # The products page is switched off or empty, but the question can still be asked.
+    return {'label': 'Ask us about our models', 'url': reverse('website:contact')}
 
 
 def home_paths(sections) -> list[dict]:

@@ -1,0 +1,26 @@
+{% extends 'base_division_list.html' %}
+
+{% block records %}
+  <ul class="mt-rows">
+    {% for position in page_obj %}
+      <li>
+        <h2 class="mt-row-title"><a href="{{ position.get_absolute_url }}">{{ position.title }}</a></h2>
+        <section class="mt-stack">
+          <p>{{ position.description|truncatewords:36 }}</p>
+          <p class="mt-muted">{{ position.program.name }}</p>
+        </section>
+        <ul class="mt-facts">
+          <li><strong>{% if position.close_date %}Apply by {{ position.close_date|date:'j F Y' }}{% else %}No closing date{% endif %}</strong></li>
+          <li>{{ position.available_positions }} place{{ position.available_positions|pluralize }}, {{ position.duration_label }}</li>
+          <li>{{ position.get_work_arrangement_display }}, {{ position.location }}</li>
+          <li>{{ position.get_compensation_type_display }}</li>
+          <li>{% if position.application_fee_amount %}Application fee: {{ position.application_fee_currency }} {{ position.application_fee_amount }}{% else %}No application fee{% endif %}</li>
+        </ul>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}
+
+{% block more %}
+  <p><a class="mt-text-link" href="{% url 'internships:opportunities_list' %}">Search the internships of all divisions</a></p>
+{% endblock %}

@@ -26,5 +26,11 @@ def register():
         published_division_ids=divisions_with_products,
         watches=[Product],
         highlights=product_highlights,
+        view='website.division_views.products',
     )
-    register_module('news', published_division_ids=divisions_with_news, watches=[NewsArticle])
+    register_module(
+        'news',
+        published_division_ids=divisions_with_news,
+        watches=[NewsArticle],
+        view='website.division_views.news',
+    )
