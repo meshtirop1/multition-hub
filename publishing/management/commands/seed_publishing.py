@@ -689,8 +689,6 @@ class Command(BaseCommand):
                 'city': 'Nairobi',
                 'country': 'Kenya',
                 'orcid': '0000-0002-1825-0097',
-                'is_editor': True,
-                'is_publisher': True,
             },
         )
 

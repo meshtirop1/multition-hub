@@ -86,7 +86,7 @@ def _safe_reverse(name: str, **kwargs) -> str:
         return ''
 
 
-def _research_entries() -> list[LedgerEntry]:
+def _research_entries(viewer) -> list[LedgerEntry]:
     from research.models import PaymentTransaction
 
     status_map = {
@@ -116,8 +116,11 @@ def _research_entries() -> list[LedgerEntry]:
     return rows
 
 
-def _publishing_entries() -> list[LedgerEntry]:
-    from publishing.models import PublishingFeeInvoice
+def _publishing_entries(viewer) -> list[LedgerEntry]:
+    from publishing.access_rules import fees_hidden_from
+    from publishing.models import Manuscript, PublishingFeeInvoice
+
+    left_out = Manuscript.objects.filter(fees_hidden_from(viewer))
 
     status_map = {
         PublishingFeeInvoice.Status.PAID: PAID,
@@ -126,7 +129,7 @@ def _publishing_entries() -> list[LedgerEntry]:
         PublishingFeeInvoice.Status.REFUNDED: REFUNDED,
     }
     rows = []
-    for inv in PublishingFeeInvoice.objects.select_related('manuscript__submitting_author'):
+    for inv in PublishingFeeInvoice.objects.exclude(manuscript__in=left_out).select_related('manuscript__submitting_author'):
         author = inv.manuscript.submitting_author
         rows.append(
             LedgerEntry(
@@ -145,7 +148,7 @@ def _publishing_entries() -> list[LedgerEntry]:
     return rows
 
 
-def _internship_entries() -> list[LedgerEntry]:
+def _internship_entries(viewer) -> list[LedgerEntry]:
     from internships.models import InternshipApplication
 
     status_map = {
@@ -179,7 +182,7 @@ def _internship_entries() -> list[LedgerEntry]:
     return rows
 
 
-def _deployment_entries() -> list[LedgerEntry]:
+def _deployment_entries(viewer) -> list[LedgerEntry]:
     from deployments.models import DeploymentInvoice
 
     status_map = {
@@ -216,11 +219,12 @@ SOURCES = {
 }
 
 
-def build_ledger(filters: LedgerFilters) -> list[LedgerEntry]:
+def build_ledger(filters: LedgerFilters, viewer) -> list[LedgerEntry]:
+    """``viewer`` is the person who reads it: invoices of papers they still handle or review are left out."""
     flows = [filters.flow] if filters.flow in SOURCES else list(SOURCES)
     entries: list[LedgerEntry] = []
     for flow in flows:
-        entries.extend(SOURCES[flow]())
+        entries.extend(SOURCES[flow](viewer))
 
     q = filters.q.strip().lower()
     result = []

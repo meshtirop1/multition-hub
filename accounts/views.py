@@ -11,6 +11,7 @@ from accounts.email import send_invitation_email, send_mfa_alert_email
 from accounts.forms import AcceptInvitationForm, InviteUserForm, WorkspaceLoginForm
 from accounts.models import AuditEvent, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
+from accounts.role_registry import roles
 from accounts.totp import (
     build_otpauth_uri,
     consume_recovery_code,
@@ -354,7 +355,9 @@ def invite_user_view(request):
         messages.success(request, f'Invitation created and emailed to {user.email}.')
         form = InviteUserForm()
 
-    recent_assignments = UserRoleAssignment.objects.select_related('user', 'role', 'assigned_by')[:25]
+    recent_assignments = UserRoleAssignment.objects.exclude(role__slug__in=roles).select_related(
+        'user', 'role', 'assigned_by'
+    )[:25]
     return render(
         request,
         'accounts/invite.html',

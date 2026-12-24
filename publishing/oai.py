@@ -101,7 +101,7 @@ def _dc(parent: ET.Element, pub: PublicationRecord, request) -> None:
             ET.SubElement(dc, f'{{{DC_NS}}}{tag}').text = value
 
     add('title', ms.title)
-    for author in sorted(ms.authors.all(), key=lambda a: a.order):
+    for author in sorted(ms.credited_authors, key=lambda a: a.order):
         add('creator', author.full_name)
     for kw in (ms.keywords or '').replace(';', ',').split(','):
         add('subject', kw)

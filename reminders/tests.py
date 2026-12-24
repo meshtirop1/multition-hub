@@ -10,9 +10,11 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from accounts.role_services import end_grant
 from internships.models import InternshipOffer
-from multition.testing import make_application, make_internship_setup, make_journal, make_manuscript, make_user
-from publishing.models import PeerReview, PublishingFeeInvoice
+from multition.testing import grant, make_application, make_internship_setup, make_journal, make_manuscript, make_user
+from publishing.models import Manuscript, PeerReview, PublishingFeeInvoice
+from publishing.permissions import editors_to_tell
 from reminders import engine
 from reminders.engine import run_reminders
 from reminders.models import ReminderLog
@@ -26,7 +28,7 @@ class ReminderEngineTests(TestCase):
     def setUp(self):
         self.author = make_user('author@uni.ac.ke')
         self.reviewer = make_user('reviewer@hospital.org')
-        self.ms = make_manuscript(make_journal('REM'), self.author)
+        self.ms = make_manuscript(make_journal('REM'), self.author, status=Manuscript.Status.UNDER_REVIEW)
 
     def _age(self, model, pk, field, days):
         model.objects.filter(pk=pk).update(**{field: timezone.now() - timedelta(days=days)})
@@ -45,8 +47,20 @@ class ReminderEngineTests(TestCase):
         self._age(PeerReview, review.pk, 'assigned_at', 8)  # next stage
         self.assertEqual(run_reminders().by_kind.get('review_invitation'), 1)
 
+    def test_nobody_is_chased_about_a_paper_that_is_decided(self):
+        PeerReview.objects.create(manuscript=self.ms, reviewer=self.reviewer)
+        PeerReview.objects.create(
+            manuscript=self.ms, reviewer=make_user(), status=PeerReview.Status.ACCEPTED,
+            due_date=timezone.localdate() - timedelta(days=8),
+        )
+        PeerReview.objects.update(assigned_at=timezone.now() - timedelta(days=9))
+        Manuscript.objects.update(status=Manuscript.Status.REJECTED)
+        kinds = run_reminders().by_kind
+        self.assertFalse([kind for kind in kinds if kind.startswith('review')], kinds)
+
     def test_overdue_review_alerts_editor_at_one_week(self):
         editor = make_user('editor@multitionhealth.com')
+        role = grant(editor, 'publishing-editor', self.ms.journal)
         self.ms.assigned_editor = editor
         self.ms.save(update_fields=['assigned_editor'])
         review = PeerReview.objects.create(
@@ -59,6 +73,9 @@ class ReminderEngineTests(TestCase):
         review.refresh_from_db()
         self.assertIsNotNone(review.reminder_sent_at)
         self.assertTrue(any('Overdue review' in m.subject and editor.email in m.to for m in mail.outbox))
+        self.assertEqual(editors_to_tell(self.ms), [editor])
+        end_grant(role)
+        self.assertEqual(editors_to_tell(type(self.ms).objects.get(pk=self.ms.pk)), [])
 
     def test_unpaid_invoice_reminder_and_dry_run(self):
         inv = PublishingFeeInvoice.objects.create(manuscript=self.ms, amount=Decimal('250.00'))

@@ -19,9 +19,9 @@
   <section class="pub-section">
     <section class="container">
       <menu class="pub-actions" style="margin-bottom: 1rem;">
-        <li><a class="pub-btn pub-btn-sm {% if not status_filter %}pub-btn-navy{% else %}pub-btn-outline{% endif %}" href="{% url 'publishing:editorial_desk' %}">All</a></li>
+        <li><a class="pub-btn pub-btn-sm {% if not status_filter %}pub-btn-navy{% else %}pub-btn-outline{% endif %}" href="{% url 'publishing:editorial_desk' %}{% if journal_filter %}?journal={{ journal_filter|urlencode }}{% endif %}">All</a></li>
         {% for val, label in status_choices %}
-          <li><a class="pub-btn pub-btn-sm {% if status_filter == val %}pub-btn-navy{% else %}pub-btn-outline{% endif %}" href="?status={{ val }}">{{ label }}</a></li>
+          <li><a class="pub-btn pub-btn-sm {% if status_filter == val %}pub-btn-navy{% else %}pub-btn-outline{% endif %}" href="?status={{ val }}{% if journal_filter %}&amp;journal={{ journal_filter|urlencode }}{% endif %}">{{ label }}</a></li>
         {% endfor %}
       </menu>
 

@@ -13,9 +13,9 @@
       {% if request.user.is_authenticated %}
         <li class="pub-subnav-portal"><a href="{% url 'publishing:author_dashboard' %}" {% if 'author' in un or un == 'submit_manuscript' or un == 'manuscript_detail' %}class="is-active" aria-current="page"{% endif %}>My manuscripts</a></li>
         <li class="pub-subnav-portal"><a href="{% url 'publishing:reviewer_dashboard' %}" {% if 'reviewer' in un %}class="is-active" aria-current="page"{% endif %}>Reviews</a></li>
-        {% if is_pub_editor or request.user.is_staff %}<li class="pub-subnav-portal"><a href="{% url 'publishing:editorial_desk' %}" {% if 'editorial' in un %}class="is-active" aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
-        {% if is_pub_publisher or request.user.is_staff %}<li class="pub-subnav-portal"><a href="{% url 'publishing:production_studio' %}" {% if 'production' in un %}class="is-active" aria-current="page"{% endif %}>Production</a></li>{% endif %}
-        {% if is_pub_admin or request.user.is_staff %}<li class="pub-subnav-portal"><a href="{% url 'publishing:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Admin</a></li>{% endif %}
+        {% if is_pub_editor %}<li class="pub-subnav-portal"><a href="{% url 'publishing:editorial_desk' %}" {% if 'editorial' in un %}class="is-active" aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
+        {% if is_pub_publisher %}<li class="pub-subnav-portal"><a href="{% url 'publishing:production_studio' %}" {% if 'production' in un %}class="is-active" aria-current="page"{% endif %}>Production</a></li>{% endif %}
+        {% if is_pub_admin %}<li class="pub-subnav-portal"><a href="{% url 'publishing:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Admin</a></li>{% endif %}
       {% else %}
         <li class="pub-subnav-portal"><a href="{% url 'publishing:login' %}" {% if un == 'login' %}class="is-active" aria-current="page"{% endif %}>Author sign in</a></li>
         <li class="pub-subnav-portal"><a href="{% url 'publishing:register' %}" {% if un == 'register' %}class="is-active" aria-current="page"{% endif %}>Register</a></li>

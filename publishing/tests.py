@@ -26,6 +26,8 @@ from PIL import Image
 from pypdf import PdfReader
 
 from accounts.models import AuditEvent, User
+from accounts.role_services import grant_role
+from multition.testing import make_user
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -38,6 +40,7 @@ from publishing.models import (
     ManuscriptVersion,
     PeerReview,
     PublicationRecord,
+    PublishingNotification,
     SimilarityReport,
     TemplateFormattingRule,
     VerificationReport,
@@ -147,7 +150,8 @@ class AcademicPublishingPlatformTests(TestCase):
             password='StrongReviewerPassword2026!',
             full_name='Dr. Blind Reviewer',
         )
-        AuthorProfile.objects.create(user=cls.reviewer, affiliation='Kenyatta National Hospital', is_reviewer=True)
+        AuthorProfile.objects.create(user=cls.reviewer, affiliation='Kenyatta National Hospital')
+        grant_role(cls.reviewer, 'publishing-reviewer')
 
         cls.editor = User.objects.create_user(
             email='editor@multitionhealth.com',
@@ -157,9 +161,9 @@ class AcademicPublishingPlatformTests(TestCase):
         AuthorProfile.objects.create(
             user=cls.editor,
             affiliation='Multition Academic Press',
-            is_editor=True,
-            is_publisher=True,
         )
+        grant_role(cls.editor, 'publishing-editor')
+        grant_role(cls.editor, 'publishing-production-editor')
 
         cls.admin = User.objects.create_superuser(
             email='pub-admin@multitionhealth.com',
@@ -451,6 +455,7 @@ class AcademicPublishingPlatformTests(TestCase):
             reverse('publishing:editorial_manage', kwargs={'manuscript_number': ms.manuscript_number}),
             {
                 'action': 'record_decision',
+                'seen_status': Manuscript.objects.get(pk=ms.pk).status,
                 'decision': EditorialDecisionRecord.Decision.ACCEPT,
                 'decision_letter': 'Congratulations, your manuscript is accepted for branded publication.',
                 'internal_notes': 'All integrity checks satisfied.',
@@ -541,6 +546,7 @@ class AcademicPublishingPlatformTests(TestCase):
 
     def test_pdf_manuscript_upload_honest_inspection_and_limitation_warnings(self):
         self.client.force_login(self.author1)
+        known, unconfirmed = make_user(), make_user(email_verified_at=None)
         pdf_bytes = build_author_guidelines_pdf_bytes(self.template)
         abstract_ok = ' '.join(['verification'] * 90)
         resp = self.client.post(
@@ -552,7 +558,8 @@ class AcademicPublishingPlatformTests(TestCase):
                 'keywords': 'PDF verification, academic publishing, clinical AI',
                 'co_authors_lines': (
                     'Meshack Tirop | Department of Smart Computing | Kyungdong University | '
-                    'Goseong | South Korea | author1@university.edu | 0000-0002-1825-0097 | yes'
+                    'Goseong | South Korea | author1@university.edu | 0000-0002-1825-0097 | yes\n'
+                    f'A | D | U | C | K | {known.email} | | no\nB | D | U | C | K | {unconfirmed.email} | | no'
                 ),
                 'funding_declaration': 'No external funding received.',
                 'coi_declaration': 'None declared.',
@@ -568,6 +575,9 @@ class AcademicPublishingPlatformTests(TestCase):
         )
         self.assertEqual(resp.status_code, 302)
         ms = Manuscript.objects.get(title='PDF Manuscript Submission Formatting Inspection Test')
+        for co_author in (known, unconfirmed):
+            message = PublishingNotification.objects.get(recipient=co_author, event_type='coauthor_confirmation_requested')
+            self.assertEqual('coauthor-confirm' in message.body, co_author == known, 'Only a confirmed account gets the link.')
         v1 = ms.versions.get(version_number=1)
         self.assertEqual(v1.file_format, ManuscriptVersion.FileFormat.PDF)
         report = ms.latest_verification_report
@@ -1069,28 +1079,32 @@ class SpecV2PublishingGovernanceTests(TestCase):
             password='V2StrongPassword!2026',
             full_name='Prof. Handling Editor',
         )
-        AuthorProfile.objects.create(user=self.editor, is_editor=True, affiliation='Multition Editorial Board')
+        AuthorProfile.objects.create(user=self.editor, affiliation='Multition Editorial Board')
+        grant_role(self.editor, 'publishing-editor')
 
         self.eic = User.objects.create_user(
             email='v2eic@multition.org',
             password='V2StrongPassword!2026',
             full_name='Prof. Editor In Chief',
         )
-        AuthorProfile.objects.create(user=self.eic, is_editor=True, is_editor_in_chief=True, affiliation='Multition Board')
+        AuthorProfile.objects.create(user=self.eic, affiliation='Multition Board')
+        grant_role(self.eic, 'publishing-editor-in-chief')
 
         self.reviewer = User.objects.create_user(
             email='v2reviewer@hospital.org',
             password='V2StrongPassword!2026',
             full_name='Dr. Independent Reviewer',
         )
-        AuthorProfile.objects.create(user=self.reviewer, is_reviewer=True, affiliation='Cardiology Center')
+        AuthorProfile.objects.create(user=self.reviewer, affiliation='Cardiology Center')
+        grant_role(self.reviewer, 'publishing-reviewer')
 
         self.publisher = User.objects.create_user(
             email='v2publisher@multition.org',
             password='V2StrongPassword!2026',
             full_name='Multition Production Lead',
         )
-        AuthorProfile.objects.create(user=self.publisher, is_publisher=True, affiliation='Multition Academic Press')
+        AuthorProfile.objects.create(user=self.publisher, affiliation='Multition Academic Press')
+        grant_role(self.publisher, 'publishing-production-editor')
 
         self.admin_user = User.objects.create_superuser(
             email='v2admin@multition.org',
@@ -1562,6 +1576,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
             reverse('publishing:editorial_manage', kwargs={'manuscript_number': ms.manuscript_number}),
             {
                 'action': 'record_decision',
+                'seen_status': Manuscript.objects.get(pk=ms.pk).status,
                 'decision': EditorialDecisionRecord.Decision.DESK_REJECT,
                 'decision_letter': 'Outside scope for this journal issue.',
             },

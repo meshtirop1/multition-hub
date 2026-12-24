@@ -4,6 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 
 from accounts.portals import WORKSPACE, can_sign_in
 from accounts.models import Role, User
+from accounts.role_registry import roles
 
 
 class WorkspaceLoginForm(forms.Form):
@@ -58,7 +59,7 @@ class InviteUserForm(forms.Form):
     email = forms.EmailField(widget=forms.EmailInput(attrs={'class': 'form-control'}))
     full_name = forms.CharField(max_length=150, widget=forms.TextInput(attrs={'class': 'form-control'}))
     role = forms.ModelChoiceField(
-        queryset=Role.objects.all(),
+        queryset=Role.objects.none(),
         widget=forms.Select(attrs={'class': 'form-control'}),
     )
     scope = forms.CharField(
@@ -66,6 +67,11 @@ class InviteUserForm(forms.Form):
         initial='organization',
         widget=forms.TextInput(attrs={'class': 'form-control'}),
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Roles for a journal or division are granted in the admin, by someone who controls that place.
+        self.fields['role'].queryset = Role.objects.exclude(slug__in=roles)
 
     def clean_email(self):
         email = self.cleaned_data['email'].strip().lower()
