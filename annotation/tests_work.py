@@ -615,7 +615,7 @@ class UpkeepTests(AnnotationTestCase):
     def test_every_part_runs(self):
         done = tasks.upkeep()
         self.assertEqual(set(done.values()), {0})
-        self.assertEqual(len(done), 5)
+        self.assertEqual(len(done), 8)
 
     def test_one_broken_part_does_not_stop_the_others(self):
         with mock.patch('annotation.quality.check_annotators', side_effect=ValueError), self.assertLogs('annotation.tasks'):

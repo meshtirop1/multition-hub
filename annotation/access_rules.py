@@ -122,6 +122,10 @@ def _own(model_name: str, path: str):
         if rule is NOTHING:
             return None
         rule &= Q(**{f'{path}engagement__status': 'active'}) & ~conflict(person, f'{path}engagement__request__')
+        if action == CHECK_CLINICAL:
+            # Wherever the role was granted: it decides about health data only after somebody confirmed the person.
+            confirmed = apps.get_model('annotation', 'ClinicianConfirmation').objects.filter(clinician=person)
+            rule &= Q(**{f'{path}pk__in': confirmed.values('project')})
         if action == LABEL:
             if person.is_superuser or intern_state(person) == 'away':
                 return None
@@ -153,6 +157,17 @@ def guide_own(person, action):
     """The client sees a guide once it has been sent, and never a draft."""
     rule = _guide_own(person, action)
     return rule & Q(sent_at__isnull=False) if rule is not None and action in CLIENT_ACTIONS else rule
+
+
+_result_own = _own('Result', 'project__')
+
+
+def result_own(person, action):
+    """The client sees a result once it was delivered. For annotators and checkers there is nothing here."""
+    if action not in CLIENT_ACTIONS:
+        return None
+    rule = _result_own(person, action)
+    return rule & Q(delivery__isnull=False) if rule is not None else None
 
 
 def nothing_by_role(person, action):
@@ -209,6 +224,9 @@ def register() -> None:
         register_subject(model, path='project', same_as=models.AnnotationProject)
     register_subject(
         models.LabelGuide, path='project', place='annotation', limits=_limits('project__'), own=guide_own
+    )
+    register_subject(
+        models.Result, path='project', place='annotation', limits=_limits('project__'), own=result_own
     )
     register_subject(
         models.Item, path='project', place='annotation', limits=_limits('project__'), own=item_own

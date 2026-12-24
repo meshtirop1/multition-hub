@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from itertools import groupby
 
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Avg, Count, F, Q
 from django.utils import timezone
@@ -80,7 +81,15 @@ def for_staff(project: AnnotationProject):
         asked=Count('labels', filter=Q(labels__status=Label.Status.ASKED)),
         known_count=Count('labels', filter=known), known_score=Avg('labels__score', filter=known),
         decided_count=Count('labels', filter=decided), decided_score=Avg('labels__score', filter=decided),
-    )
+    ).order_by('person__full_name', 'pk')  # A query with counts ignores the order of the model.
+
+
+def page_for_staff(project: AnnotationProject, number, size: int):
+    """One page of ``for_staff``, with the scores in percent."""
+    page = Paginator(for_staff(project), size).get_page(number)
+    for row in page:
+        row.known_percent, row.decided_percent = percent(row.known_score), percent(row.decided_score)
+    return page
 
 
 def refresh_shown_numbers() -> int:
@@ -120,15 +129,21 @@ def _pairs(**which):
             yield tuple(answers)
 
 
-def _store(project, batch) -> Agreement:
+def agreement_of(project, **which) -> dict:
+    """The agreement over some of the labels, as the fields of an ``Agreement``."""
     boxes = project.kind == AnnotationProject.Kind.BOXES
     calculate = comparison.box_agreement if boxes else comparison.class_agreement
-    result = calculate(_pairs(item__batch=batch) if batch else _pairs(item__project=project))
+    result = calculate(_pairs(**which))
+    return {
+        'method': Agreement.Method.BOX_F1 if boxes else Agreement.Method.KAPPA, 'items': result.items,
+        'same': result.same, 'score': result.score,
+    }
+
+
+def _store(project, batch) -> Agreement:
+    numbers = agreement_of(project, **({'item__batch': batch} if batch else {'item__project': project}))
     agreement, _ = Agreement.objects.update_or_create(
-        project=project, batch=batch, defaults={
-            'method': Agreement.Method.BOX_F1 if boxes else Agreement.Method.KAPPA, 'items': result.items,
-            'same': result.same, 'score': result.score, 'calculated_at': timezone.now(),
-        },
+        project=project, batch=batch, defaults={**numbers, 'calculated_at': timezone.now()}
     )
     return agreement
 

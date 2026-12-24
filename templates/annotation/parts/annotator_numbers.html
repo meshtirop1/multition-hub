@@ -1,0 +1,9 @@
+{# What staff see about one annotator. Needs row, from quality.page_for_staff. #}
+<h3>{{ row.person }} <span class="badge badge-{% if row.status == 'working' %}success{% elif row.status in 'failed paused' %}warning{% else %}muted{% endif %}">{{ row.get_status_display }}</span></h3>
+{% if row.status == 'paused' %}<p class="callout">{{ row.pause_note|default:'No reason was written.' }}</p>{% endif %}
+<dl class="svc-facts">
+  <dt>Test</dt><dd>{% if row.test_score is None %}Not finished{% else %}{{ row.test_score }} percent, try {{ row.attempt }}{% endif %}</dd>
+  <dt>Labelled</dt><dd>{{ row.saved }}, and {{ row.asked }} sent to a checker</dd>
+  <dt>Hidden checks</dt><dd>{% if row.known_count %}{{ row.known_percent }} percent in {{ row.known_count }}{% else %}None yet{% endif %}</dd>
+  <dt>Decided by a checker</dt><dd>{% if row.decided_count %}{{ row.decided_percent }} percent in {{ row.decided_count }}{% else %}None yet{% endif %}</dd>
+</dl>

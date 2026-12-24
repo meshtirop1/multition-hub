@@ -1,0 +1,103 @@
+{% extends 'annotation/desk/base.html' %}
+{% load services_tags %}
+{% block title %}Batch {{ batch.number }}{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'annotation:project' project.pk %}">Back to {{ project.name }}</a></p>
+  <header class="svc-head">
+    <h2>Batch {{ batch.number }} {% status_badge batch %}</h2>
+    {% if batch.opened_at %}<p class="svc-meta">Opened on {{ batch.opened_at|date:"j M Y, H:i" }}{% if batch.done_at %}, finished on {{ batch.done_at|date:"j M Y, H:i" }}{% endif %}.</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+  <section class="card svc-block" id="numbers">
+    <h2>Numbers</h2>
+    <dl class="svc-facts">
+      <dt>To be labelled</dt><dd>{{ counts.work }}</dd>
+      {% if batch.status != 'preparing' %}<dt>Final</dt><dd>{{ counts.work_done }}</dd><dt>With a checker</dt><dd>{{ counts.in_review }}</dd>{% endif %}
+      <dt>Known answers</dt><dd>{{ counts.tests }} for the test, {{ counts.hidden }} hidden checks</dd>
+      {% if counts.preparing %}<dt>Being prepared</dt><dd>{{ counts.preparing }}</dd>{% endif %}
+      {% if counts.refused %}<dt>Cannot be used</dt><dd>{{ counts.refused }}</dd>{% endif %}
+      {% if counts.withdrawn %}<dt>Taken out</dt><dd>{{ counts.withdrawn }}</dd>{% endif %}
+      {% if batch.status == 'done' %}<dt>Agreement</dt><dd>{% include 'annotation/parts/agreement.html' with agreement=batch.agreement %}</dd>{% endif %}
+      {% if batch.safeguard_at %}<dt>Safeguard</dt><dd>{{ project.get_safeguard_display }} Confirmed by {{ batch.safeguard_name }} on {{ batch.safeguard_at|date:"j M Y, H:i" }}.</dd>{% endif %}
+    </dl>
+  </section>
+
+  {% if batch.status == 'preparing' and is_active %}
+    <section class="card svc-block" id="files">
+      <h2>1. Add files</h2>
+      {% if uploads_closed %}<p class="alert alert-info"><span>{{ uploads_closed }}</span></p>
+      {% else %}
+        <p>The client uploads files in the client space, and you can upload here. A file can be chosen when its malware check is done.</p>
+        {% step_form 'upload' 'Upload' upload_form summary='Upload files' look='outline' %}
+        {% if files %}
+          <form method="post" class="ann-choose">
+            {% csrf_token %}
+            <input type="hidden" name="step" value="add-files">
+            <fieldset>
+              <legend>Files that are not in this project yet: {{ files.paginator.count }}</legend>
+              <ul class="svc-plain">
+                {% for file in files %}<li><label class="form-check"><input type="checkbox" name="files" value="{{ file.pk }}"> <span>{{ file.name }}</span></label></li>{% endfor %}
+              </ul>
+            </fieldset>
+            <p class="svc-row">
+              <button type="submit" class="btn btn-primary">Add the chosen files</button>
+              <button type="submit" class="btn btn-outline" name="all" value="1">Add {% if files.paginator.count > most_at_once %}the first {{ most_at_once }}{% else %}all {{ files.paginator.count }}{% endif %}</button>
+            </p>
+          </form>
+          {% include 'partials/pagination.html' with page_obj=files page_param='files' aria_label='Pages of files' %}
+        {% else %}<p>There is no checked file of the right type that is not in this project yet.</p>{% endif %}
+      {% endif %}
+    </section>
+    <section class="card svc-block" id="known">
+      <h2>2. Known answers</h2>
+      <p>{% if project.needs_clinician %}A clinician{% else %}A checker{% endif %} of this project gives some items the right answer, on the page "Label Checks". They become the test and the hidden checks.</p>
+    </section>
+    <section class="card svc-block" id="confirm">
+      <h2>3. Confirm the safeguard</h2>
+      <p>Look through the items below first. Adding files takes the confirmation back.</p>
+      {% if batch.safeguard_at %}<p>Confirmed by {{ batch.safeguard_name }} on {{ batch.safeguard_at|date:"j M Y, H:i" }}.</p>
+      {% else %}{% step_form 'safeguard' 'Confirm with my name' safeguard_form %}{% endif %}
+    </section>
+    <section class="card svc-block" id="open-batch">
+      <h2>4. Open the batch</h2>
+      {% if missing %}
+        <p>This is still missing:</p>
+        <ul>{% for words in missing %}<li>{{ words }}</li>{% endfor %}</ul>
+      {% else %}
+        <p>Annotators get the items from then on. After that no file can be added and no known answer can be changed.</p>
+        {% step_form 'open' 'Open for labelling' %}
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="card svc-block" id="items">
+    <h2>Items</h2>
+    <form method="get" class="svc-filter">
+      <p><label for="status">Show</label>
+        <select id="status" name="status" class="form-control">
+          <option value="">All items</option>
+          {% for value, words in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ words }}</option>{% endfor %}
+        </select></p>
+      <button type="submit" class="btn btn-outline">Show</button>
+    </form>
+    {% if items %}
+      <ul class="svc-list">
+        {% for item in items %}
+          <li>
+            <a href="{% url 'annotation:item' item.pk %}"><strong>{{ item.source.name }}</strong><span class="svc-meta">{% if item.use != 'work' %}{{ item.get_use_display }}. {% endif %}{{ item.problem }}</span></a>
+            {% status_badge item %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% if status %}{% include 'partials/pagination.html' with page_obj=items page_param='items' aria_label='Pages of items' querystring='status='|add:status %}{% else %}{% include 'partials/pagination.html' with page_obj=items page_param='items' aria_label='Pages of items' %}{% endif %}
+    {% else %}<p>There are no items here.</p>{% endif %}
+  </section>
+
+  {% if batch.status == 'open' and is_active %}
+    <section class="card svc-block" id="close-batch">
+      <h2>Close early</h2>
+      <p>The batch closes by itself when its last item is final. If you close it now, every item without a final answer is taken out for good, and our copy of it is deleted.</p>
+      {% step_form 'close' 'Take out the rest and close' close_form summary='Close this batch now' look='danger' %}
+    </section>
+  {% endif %}
+{% endblock %}

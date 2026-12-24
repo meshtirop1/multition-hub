@@ -181,6 +181,7 @@ def _sources():
         ('service_messages', 'Messages in client projects', lambda s: services.messages_of(s.user)),
         ('annotation_places', 'Work as an annotator', lambda s: annotation.places_of(s.user)),
         ('annotation_labels', 'Labels made in annotation projects', lambda s: annotation.labels_of(s.user)),
+        ('annotation_clinicians', 'Confirmations of clinicians', lambda s: annotation.clinicians_of(s.user)),
         ('publishing_notifications', 'Publishing notifications', lambda s: PublishingNotification.objects.filter(recipient=s.user) if s.user else PublishingNotification.objects.none()),
         ('internship_notifications', 'Internship notifications', lambda s: InternshipNotification.objects.filter(recipient=s.user) if s.user else InternshipNotification.objects.none()),
         ('workspace_notifications', 'Workspace notifications', lambda s: Notification.objects.filter(recipient=s.user) if s.user else Notification.objects.none()),
@@ -358,6 +359,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),
         'Messages in client projects': (_count(services.messages_of(user)), LEGAL_BASIS['contract']),
         'Labels made in annotation projects': (_count(annotation.labels_of(user)), LEGAL_BASIS['contract']),
+        'Confirmations of clinicians': (_count(annotation.clinicians_of(user)), LEGAL_BASIS['contract']),
         'Security audit events': (AuditEvent.objects.filter(actor=user).count() if user else 0, LEGAL_BASIS['security']),
     }
     plan.delete = {k: v for k, v in plan.delete.items() if v}

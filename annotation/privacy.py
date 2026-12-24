@@ -7,7 +7,9 @@ items two people shared.
 
 from __future__ import annotations
 
-from annotation.models import Annotator, Label
+from django.db.models import Q
+
+from annotation.models import Annotator, ClinicianConfirmation, Label
 
 
 def places_of(user):
@@ -16,6 +18,13 @@ def places_of(user):
 
 def labels_of(user):
     return Label.objects.filter(annotator__person=user) if user is not None else Label.objects.none()
+
+
+def clinicians_of(user):
+    """Where the person was confirmed as a clinician, or confirmed somebody."""
+    if user is None:
+        return ClinicianConfirmation.objects.none()
+    return ClinicianConfirmation.objects.filter(Q(clinician=user) | Q(confirmed_by=user))
 
 
 def clear_notes(user) -> None:

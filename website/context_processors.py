@@ -20,6 +20,7 @@ APP_NAMESPACE_TO_ASSET_APP = {
     'service_pages': 'services',
     'labelling': 'annotation',
     'checking': 'annotation',
+    'annotation': 'annotation',
 }
 
 KNOWN_ASSET_APPS = frozenset(APP_NAMESPACE_TO_ASSET_APP.values())

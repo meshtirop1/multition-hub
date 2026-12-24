@@ -12,4 +12,7 @@ urlpatterns = [
     path('items/<uuid:pk>/', views.item_view, name='item'),
     path('items/<uuid:pk>/content/', views.content_view, name='content'),
     path('items/<uuid:pk>/settle/', views.settle_view, name='settle'),
+    path('batches/<uuid:pk>/', views.batch_view, name='batch'),
+    path('items/<uuid:pk>/known/', views.known_view, name='known'),
+    path('items/<uuid:pk>/known/save/', views.save_known_view, name='save_known'),
 ]

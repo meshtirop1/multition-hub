@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.db.models import Max
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -140,6 +141,7 @@ def send(guide: LabelGuide, *, by, request=None) -> LabelGuide:
     tell_client(
         project.engagement.request, 'Please read the label guide',
         'A label guide is ready. The work follows it once you agree.', action=AGREE_GUIDE,
+        path=reverse('partner_portal:service_labels', args=[project.pk]),
     )
     return guide
 

@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
+from multition.csv_cells import safe_cell
 from payments import paystack as paystack_core
 from payments.issues import issues_for
 from publishing.access_rules import never_learns_who_paid
@@ -109,8 +110,8 @@ def finance_ledger_csv_view(request):
                 timezone.localtime(e.occurred_at).strftime('%Y-%m-%d %H:%M'),
                 e.flow_label,
                 e.reference,
-                _csv_safe(e.party),
-                _csv_safe(e.description),
+                safe_cell(e.party),
+                safe_cell(e.description),
                 e.currency,
                 f'{e.amount:.2f}',
                 e.status_label,
@@ -118,9 +119,3 @@ def finance_ledger_csv_view(request):
             ]
         )
     return response
-
-
-def _csv_safe(value: str) -> str:
-    """Neutralize spreadsheet formula injection from user-supplied text."""
-    value = value or ''
-    return f"'{value}" if value[:1] in {'=', '+', '-', '@'} else value

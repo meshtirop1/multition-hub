@@ -99,7 +99,10 @@ class AnnotationWorld(World):
 
     def join(self, project, *people, role: str = ANNOTATOR) -> None:
         for person in people:
-            projects.add_member(project, person.email, role, by=self.manager)
+            projects.add_member(
+                project, person.email, role, by=self.manager,
+                confirmed_name='Mary Manager' if role == CLINICIAN else '',
+            )
             person._live_grants = None  # The people are the same objects for the whole test.
 
     def open(self, batch) -> Batch:

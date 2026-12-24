@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from annotation.models import Batch, LabelGuide
+from annotation.models import Batch, LabelGuide, Result
 from services.states import STEPS, StepRefused, move
 
 __all__ = ['StepRefused', 'move']
 
-_G, _B = LabelGuide.Status, Batch.Status
+_G, _B, _R = LabelGuide.Status, Batch.Status, Result.Status
 
 # Items and labels are not here: ``annotation.work`` and ``annotation.checking`` change them under a row lock.
 STEPS.update({
@@ -20,5 +20,11 @@ STEPS.update({
     Batch: {
         _B.OPEN: (_B.PREPARING,),
         _B.DONE: (_B.OPEN,),
+    },
+    Result: {
+        _R.READY: (_R.MAKING,),
+        _R.FAILED: (_R.MAKING,),
+        _R.REMOVED: (_R.READY,),
+        _R.MAKING: (_R.FAILED, _R.REMOVED),
     },
 })

@@ -1,0 +1,11 @@
+{# Work that other apps do for this project. Needs links. #}
+{% if links %}
+  <section class="card svc-block" id="work">
+    <h2>Work in this project</h2>
+    <ul class="svc-list">
+      {% for link in links %}
+        <li><a href="{{ link.url }}"><strong>{{ link.title }}</strong>{% if link.text %}<span class="svc-meta">{{ link.text }}</span>{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}

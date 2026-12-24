@@ -29,6 +29,18 @@
       <p>Nothing waits for you. Items you labelled yourself are not shown here.</p>
     {% endif %}
   </section>
+  {% if preparing %}
+    <section class="card svc-block" id="known">
+      <h2>Known answers</h2>
+      <p>These batches are being prepared. Give some of their items the right answer. They become the test, or hidden checks during the work.</p>
+      <ul class="svc-list">
+        {% for batch in preparing %}
+          <li><a href="{% url 'checking:batch' batch.pk %}"><strong>Batch {{ batch.number }}</strong><span class="svc-meta">{{ batch.usable }} items. Test: {{ batch.tests }}. Hidden checks: {{ batch.hidden }}</span></a></li>
+        {% endfor %}
+      </ul>
+      {% include 'partials/pagination.html' with page_obj=preparing page_param='batches' aria_label='Pages of batches' %}
+    </section>
+  {% endif %}
   <section class="card svc-block" id="people">
     <h2>Annotators</h2>
     {% if people %}
@@ -36,14 +48,7 @@
         {% for row in people %}
           <li>
             <section>
-              <h3>{{ row.person }} <span class="badge badge-{% if row.status == 'working' %}success{% elif row.status in 'failed paused' %}warning{% else %}muted{% endif %}">{{ row.get_status_display }}</span></h3>
-              {% if row.status == 'paused' %}<p class="callout">{{ row.pause_note|default:'No reason was written.' }}</p>{% endif %}
-              <dl class="svc-facts">
-                <dt>Test</dt><dd>{% if row.test_score is None %}Not finished{% else %}{{ row.test_score }} percent, try {{ row.attempt }}{% endif %}</dd>
-                <dt>Labelled</dt><dd>{{ row.saved }}, and {{ row.asked }} sent to a checker</dd>
-                <dt>Hidden checks</dt><dd>{% if row.known_count %}{{ row.known_percent }} percent in {{ row.known_count }}{% else %}None yet{% endif %}</dd>
-                <dt>Decided by a checker</dt><dd>{% if row.decided_count %}{{ row.decided_percent }} percent in {{ row.decided_count }}{% else %}None yet{% endif %}</dd>
-              </dl>
+              {% include 'annotation/parts/annotator_numbers.html' %}
             </section>
             {% if row.person_id == request.user.pk %}<p class="svc-meta">This is you.</p>
             {% elif row.status == 'working' %}{% step_form 'pause' 'Pause' pause_form target=row.pk summary='Pause the work' look='outline' %}

@@ -76,6 +76,9 @@ class AnnotationProject(models.Model):
         help_text='Percent an annotator needs in the test, and on known answers during the work.',
     )
     open_to_interns = models.BooleanField(default=False, help_text='A checker looks at every label of an intern.')
+    stopped_at = models.DateTimeField(null=True, blank=True, help_text='While it is set nobody labels or decides.')
+    stopped_by = _person()
+    stop_reason = models.CharField(max_length=300, blank=True, help_text='For staff only.')
     created_by = _person()
     created_at = models.DateTimeField(default=timezone.now, editable=False)
 
@@ -324,6 +327,30 @@ class Item(models.Model):
 # ------------------------------------------------------------------------------ people and their labels
 
 
+class ClinicianConfirmation(models.Model):
+    """
+    Somebody put their name under it that a person is a clinician. The system cannot check a licence.
+
+    Without one the role of a clinician decides nothing, see ``annotation.access_rules``. It is never changed.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        AnnotationProject, on_delete=models.PROTECT, related_name='clinician_confirmations'
+    )
+    clinician = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    statement = models.TextField(help_text='The exact words that were confirmed.')
+    confirmed_name = models.CharField(max_length=150, help_text='The full name that was typed.')
+    confirmed_by = _person()
+    confirmed_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering = ['-confirmed_at', 'pk']
+
+    def __str__(self):
+        return f'Confirmation {self.pk}'
+
+
 class Annotator(models.Model):
     """How one person stands in one project. The right to label is a role, see ``annotation.access_rules``."""
 
@@ -467,3 +494,72 @@ class Agreement(models.Model):
 
     def __str__(self):
         return f'Agreement of {self.batch or self.project}'
+
+
+# ------------------------------------------------------------------------------ the result
+
+
+def result_path(_instance, _filename) -> str:
+    return f'annotation_results/{secrets.token_hex(1)}/{secrets.token_hex(16)}.enc'
+
+
+class Result(models.Model):
+    """
+    The final answers as one file for the client, made in the background and stored encrypted.
+
+    The client can open it once it belongs to a delivery, until its last day. Then the file is deleted. The answers
+    themselves stay, so it can be made again.
+    """
+
+    class Format(models.TextChoices):
+        COCO = 'coco', 'COCO (JSON)'
+        YOLO = 'yolo', 'YOLO (text files)'
+        CSV = 'csv', 'CSV (table)'
+
+    class Status(models.TextChoices):
+        MAKING = 'making', 'Being made'
+        READY = 'ready', 'Ready'
+        FAILED = 'failed', 'Could not be made'
+        REMOVED = 'removed', 'Deleted after its last day'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(AnnotationProject, on_delete=models.PROTECT, db_index=False, related_name='results')
+    number = models.PositiveSmallIntegerField()
+    batch = models.ForeignKey(
+        Batch, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+        help_text='Empty for all finished batches.',
+    )
+    format = models.CharField(max_length=4, choices=Format.choices)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.MAKING)
+    problem = models.CharField(max_length=200, blank=True)
+    ends_on = models.DateField('last day', help_text='After this day the file is deleted.')
+    requested_by = _person()
+    requested_at = models.DateTimeField(default=timezone.now)
+    ready_at = models.DateTimeField(null=True, blank=True)
+    stored = models.FileField(upload_to=result_path, max_length=120, blank=True)
+    size = models.PositiveBigIntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True)
+    items = models.PositiveIntegerField(default=0)
+    delivery = models.ForeignKey(
+        'services.Deliverable', on_delete=models.PROTECT, null=True, blank=True, related_name='+'
+    )
+
+    class Meta:
+        verbose_name = 'result file'
+        ordering = ['-number']
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'number'], name='annotation_result_number_once'),
+            models.CheckConstraint(
+                condition=~Q(status='ready') | ~Q(stored=''), name='annotation_result_ready_with_file'
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['ends_on'], condition=Q(status='ready'), name='annotation_result_end_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.project}, result {self.number}'
+
+    @property
+    def can_be_opened(self) -> bool:
+        return self.status == self.Status.READY and bool(self.stored) and self.ends_on >= timezone.localdate()
