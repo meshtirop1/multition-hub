@@ -47,7 +47,7 @@ def packages_for_sale(deployment: ClientDeployment) -> list[ModelPackage]:
 
 def any_package_for_sale() -> bool:
     """Whether the public pages may say that a model can be bought or rented."""
-    flagged = ModelPackage.objects.filter(is_active=True, is_for_sale=True).select_related('model_version')
+    flagged = ModelPackage.objects.public().filter(is_for_sale=True).select_related('model_version')
     return any(package.can_be_sold for package in flagged)
 
 

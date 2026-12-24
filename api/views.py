@@ -109,7 +109,7 @@ def health_check_view(request):
 
 class PublicProductViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.AllowAny]
-    queryset = Product.objects.filter(is_published=True)
+    queryset = Product.objects.public()
     serializer_class = PublicProductSerializer
     lookup_field = 'slug'
     filterset_fields = ['maturity_stage', 'is_featured']
@@ -118,7 +118,7 @@ class PublicProductViewSet(viewsets.ReadOnlyModelViewSet):
 
 class PublicNewsViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.AllowAny]
-    queryset = NewsArticle.objects.filter(is_published=True)
+    queryset = NewsArticle.objects.public()
     serializer_class = PublicNewsArticleSerializer
     lookup_field = 'slug'
     filterset_fields = ['category']

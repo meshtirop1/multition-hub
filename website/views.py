@@ -11,13 +11,12 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from deployments.billing import any_package_for_sale
 from divisions.registry import Module
-from divisions.services import live_division, live_divisions, published_module_url
+from divisions.services import live_division, live_divisions, module_is_on, published_module_url, service_request_url
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
 from website.home import home_paths, models_link
 from website.models import CareerRole, Inquiry, NewsArticle, Product, SitePage
-from website.navigation import products_url
 from website.seo import (
     build_item_list_schema,
     build_job_posting_schema,
@@ -100,27 +99,23 @@ def _check_session_rate_limit(request, key: str, cooldown_seconds: int = 30) -> 
 
 
 def home_view(request):
-    products = Product.objects.filter(is_published=True).only('name', 'slug', 'display_order')
     cms_ctx = get_cms_context('home')
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
         fallback_title='Multition | Research, software and AI for health, farming and transport',
-        page_type='WebPage',
-        extra_schemas=[
-            build_item_list_schema(
-                request,
-                'Multition Proposed AI Product Portfolio',
-                [(p.name, p.get_absolute_url()) for p in products],
-            )
-        ],
     )
+    models = models_link()
     context = {
         'divisions': live_divisions(),
-        'paths': home_paths(cms_ctx['cms_groups'].get('paths', [])),
-        'models_link': models_link(),
+        'paths': home_paths(cms_ctx['cms_groups'].get('paths', []), models['url']),
+        'models_link': models,
         'models_for_sale': any_package_for_sale(),
-        'latest_insights': NewsArticle.objects.filter(is_published=True)[:3],
+        # A medical product counts even when it has no public page: the sentence is about all of our work.
+        'cleared_device_exists': Product.objects.filter(
+            division__is_regulated=True, maturity_stage=Product.MaturityStage.AUTHORIZED
+        ).exists(),
+        'latest_insights': NewsArticle.objects.public()[:3],
         **cms_ctx,
         **seo_ctx,
     }
@@ -140,8 +135,8 @@ def about_view(request):
 
 
 def technologies_moved_view(request):
-    """/technologies/ moved to the products of the Health division."""
-    target = products_url()
+    """/technologies/ listed the products of Health before divisions existed, so it leads to them for good."""
+    target = published_module_url('health', Module.PRODUCTS)
     if not target:
         # Nothing to show there today. Temporary, so browsers do not remember it.
         return redirect('website:home')
@@ -151,15 +146,21 @@ def technologies_moved_view(request):
 
 
 def product_detail_view(request, slug):
-    product = get_object_or_404(Product.objects.select_related('division'), slug=slug, is_published=True)
-    division_products_url = published_module_url(product.division.slug, Module.PRODUCTS)
-    other_products = Product.objects.filter(is_published=True).exclude(pk=product.pk)
+    product = get_object_or_404(Product.objects.public().select_related('division'), slug=slug)
+    division = product.division
+    division_products_url = published_module_url(division.slug, Module.PRODUCTS)
+    other_products = Product.objects.public().filter(division=division).exclude(pk=product.pk)
+    # The partnerships page speaks about hospitals and clinical data. Other divisions use the contact form.
+    if division.is_regulated:
+        discuss_url = f"{reverse('website:partnerships')}?product={product.slug}"
+    else:
+        discuss_url = service_request_url(division).replace('#', f'&product={product.slug}#')
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{product.name} | Multition Health Tech',
+        title=f'{product.name} | {division.full_name}',
         description=product.tagline,
         breadcrumbs=[
-            *([(f'{product.division.name} products', division_products_url)] if division_products_url else []),
+            *([(f'{division.name} products', division_products_url)] if division_products_url else []),
             (product.name, product.get_absolute_url()),
         ],
         schemas=[build_product_schema(request, product)],
@@ -167,13 +168,19 @@ def product_detail_view(request, slug):
     return render(
         request,
         'website/product_detail.html',
-        {'product': product, 'products_url': division_products_url, 'other_products': other_products, **seo_ctx},
+        {
+            'product': product,
+            'products_url': division_products_url,
+            'discuss_url': discuss_url,
+            'other_products': other_products,
+            **seo_ctx,
+        },
     )
 
 
 def research_public_view(request):
-    public_studies = ResearchStudy.objects.filter(is_public=True)
-    public_publications = Publication.objects.filter(is_public=True)
+    public_studies = ResearchStudy.objects.public()
+    public_publications = Publication.objects.public()
     cms_ctx = get_cms_context('research')
     seo_ctx = _cms_page_seo(
         request,
@@ -198,7 +205,7 @@ def partnerships_view(request):
     initial = {}
     product_slug = request.GET.get('product')
     if product_slug:
-        prod = Product.objects.filter(slug=product_slug, is_published=True).first()
+        prod = Product.objects.public().filter(slug=product_slug).first()
         if prod:
             initial['related_product'] = prod
 
@@ -302,7 +309,7 @@ def career_detail_view(request, slug):
 
 def insights_list_view(request):
     category = request.GET.get('category', '').strip()
-    articles = NewsArticle.objects.filter(is_published=True)
+    articles = NewsArticle.objects.public()
     if category:
         articles = articles.filter(category=category)
     cms_ctx = get_cms_context('insights')
@@ -334,8 +341,8 @@ def insights_list_view(request):
 
 
 def insight_detail_view(request, slug):
-    article = get_object_or_404(NewsArticle, slug=slug, is_published=True)
-    recent_articles = NewsArticle.objects.filter(is_published=True).exclude(pk=article.pk)[:3]
+    article = get_object_or_404(NewsArticle.objects.public(), slug=slug)
+    recent_articles = NewsArticle.objects.public().exclude(pk=article.pk)[:3]
     seo_ctx = build_page_seo_bundle(
         request,
         title=f'{article.title} | Multition Health Tech',
@@ -354,27 +361,46 @@ def insight_detail_view(request, slug):
     )
 
 
-def contact_view(request):
-    initial = {}
-    product_slug = request.GET.get('product')
-    if product_slug:
-        prod = Product.objects.filter(slug=product_slug, is_published=True).first()
-        if prod:
-            initial['related_product'] = prod
-            initial['inquiry_type'] = Inquiry.InquiryType.PILOT
-    # "Request a service" buttons add the division. The form posts back to the same address and keeps it.
-    division = live_division(request.GET.get('division', ''))
-    if division and not product_slug:
-        topic = 'Editorial board' if request.GET.get('topic') == 'editorial-board' else 'Service request'
-        initial.update(inquiry_type=Inquiry.InquiryType.PARTNERSHIP, subject=f'{topic}: {division.name}')
+# Subjects a link to the contact form can ask for with ?topic=
+CONTACT_TOPICS = {'editorial-board': 'Editorial board', 'data-labelling': 'Data labelling'}
 
-    form = ContactInquiryForm(request.POST or None, initial=initial)
+
+def _contact_initial(request, division, products) -> dict:
+    """What the address says about the message: ``product``, ``division`` and ``topic``, all optional."""
+    product = products.filter(slug=request.GET.get('product', '')).first()
+    if product:
+        return {'related_product': product, 'inquiry_type': Inquiry.InquiryType.PILOT}
+    topic = CONTACT_TOPICS.get(request.GET.get('topic', ''), '')
+    if division is None:
+        return {'subject': topic}
+    if not topic and not module_is_on(division, Module.SERVICES):
+        return {'subject': f'Question: {division.name}'}
+    return {
+        'subject': f"{topic or 'Service request'}: {division.name}",
+        'inquiry_type': Inquiry.InquiryType.PARTNERSHIP,
+    }
+
+
+def contact_view(request):
+    # "Request a service" buttons add the division. The form posts back to the same address and keeps it. The
+    # page says where the message goes, so the form then offers only the products of that division.
+    division = live_division(request.GET.get('division', ''))
+    products = Product.objects.public()
+    if division:
+        products = products.filter(division=division)
+
+    form = ContactInquiryForm(
+        request.POST or None,
+        initial=_contact_initial(request, division, products),
+        products=products,
+        division=division,
+    )
     if request.method == 'POST' and form.is_valid():
         if not _check_session_rate_limit(request, 'last_contact_submit', cooldown_seconds=20):
             messages.warning(request, 'Please wait a moment before sending another message.')
         else:
             inquiry = form.save(commit=False)
-            if division and not inquiry.related_product_id:
+            if division:
                 inquiry.division = division
             inquiry.save()
             _notify_inquiry(inquiry, request)

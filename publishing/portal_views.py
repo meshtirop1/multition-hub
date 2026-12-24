@@ -281,7 +281,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
     initial_journal = None
     j_slug = request.GET.get('journal', '').strip()
     if j_slug and not draft_instance:
-        initial_journal = Journal.objects.filter(slug=j_slug, is_active=True).first()
+        initial_journal = Journal.objects.accepting_submissions().filter(slug=j_slug).first()
 
     if request.method == 'POST':
         is_draft_save = (request.POST.get('submission_mode') or request.POST.get('save_mode')) == 'draft'
@@ -477,7 +477,6 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
         {
             'form': form,
             'draft_instance': draft_instance,
-            'journals': Journal.objects.filter(is_active=True).prefetch_related('author_templates'),
             **_portal_nav_context(request.user),
         },
     )

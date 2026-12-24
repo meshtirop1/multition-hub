@@ -11,10 +11,11 @@ def studies(request, division):
     # Only the fields the public research page already shows. ``get_absolute_url`` of a study leads into the
     # staff workspace, so the page has no link to a study.
     records = (
-        ResearchStudy.objects.filter(division=division, is_public=True)
+        ResearchStudy.objects.public()
+        .filter(division=division)
         .only('study_id', 'title', 'product_line', 'objective', 'status', 'updated_at')
         .prefetch_related(
-            Prefetch('publications', Publication.objects.filter(is_public=True), to_attr='public_publications')
+            Prefetch('publications', Publication.objects.public(), to_attr='public_publications')
         )
         .order_by('-updated_at', 'pk')
     )

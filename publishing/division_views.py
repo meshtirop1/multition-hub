@@ -8,10 +8,10 @@ from publishing.models import Journal
 
 
 def journals(request, division):
-    # Every active journal takes submissions, and only active journals are public. The Journal record has no
-    # "in preparation" state, so the page never claims one.
+    # The Journal record has no "in preparation" state, so the page never claims one.
     records = (
-        Journal.objects.filter(division=division, is_active=True)
+        Journal.objects.accepting_submissions()
+        .filter(division=division)
         .annotate(article_count=Count('publications', filter=Q(publications__is_published=True)))
         .order_by('-is_featured', 'title', 'pk')
     )

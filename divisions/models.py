@@ -6,9 +6,8 @@ from django.urls import reverse
 from divisions.addresses import validate_slug_format, validate_slug_not_reserved
 from divisions.registry import Module
 from divisions.theme import (
-    MIN_CONTRAST,
     DivisionTheme,
-    contrast_ratio,
+    tint_is_readable,
     validate_hex_color,
     validate_white_text_contrast,
 )
@@ -115,8 +114,8 @@ class Division(models.Model):
         except ValidationError:
             pass  # Already reported on the field itself.
         else:
-            if contrast_ratio(self.color_main, self.color_tint) < MIN_CONTRAST:
-                errors['color_tint'] = 'Text in the main colour is too hard to read on this tint. Choose a lighter tint.'
+            if not tint_is_readable(self.color_main, self.color_tint):
+                errors['color_tint'] = 'Text is too hard to read on this tint. Choose a lighter tint.'
         if errors:
             raise ValidationError(errors)
 

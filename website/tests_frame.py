@@ -9,7 +9,7 @@ from deployments.models import ModelPackage
 from divisions.models import Division
 from multition.testing import health_division, make_journal, make_user
 from website.models import Inquiry, Product
-from website.navigation import group_menu, page_exists
+from website.navigation import SiteFrame, group_menu, page_exists
 
 
 class DivisionFrameTests(TestCase):
@@ -95,6 +95,31 @@ class DivisionFrameTests(TestCase):
         self.assertEqual(Inquiry.objects.get().division, health_division())
         self.assertNotContains(self.client.get('/contact/?division=energy'), 'Your message goes to')
 
+    def test_a_message_is_never_filed_under_another_division(self):
+        health = Product.objects.create(division=health_division(), slug='cardioai', name='CardioAI', tagline='x')
+        transport = Division.objects.get(slug='transport')
+        # Transport has no products, so there is nothing to choose.
+        response = self.client.get('/contact/?division=transport&product=cardioai')
+        self.assertNotContains(response, 'CardioAI')
+        self.assertNotContains(response, 'related_product')
+        self.assertContains(response, 'value="Service request: Transport"')
+        self.assertNotContains(response, 'health data')
+        message = {
+            'inquiry_type': 'partnership', 'full_name': 'Ada', 'email': 'ada@example.org', 'subject': 'Labels',
+            'message': 'We need labels.', 'consent_given': 'on', 'related_product': health.pk,
+        }
+        self.client.post('/contact/?division=transport', message)
+        inquiry = Inquiry.objects.get()
+        self.assertEqual((inquiry.division, inquiry.related_product), (transport, None))
+        # With products of its own, one of another division is refused.
+        Product.objects.create(division=transport, slug='routeai', name='RouteAI', tagline='x')
+        self.assertContains(self.client.get('/contact/?division=transport&product=routeai'), 'RouteAI')
+        response = self.client.post('/contact/?division=transport', message)
+        self.assertIn('related_product', response.context['form'].errors)
+        # A new visitor, because one visitor has to wait between two messages.
+        self.client_class().post('/contact/', message)
+        self.assertEqual(Inquiry.objects.filter(division=health.division, related_product=health).count(), 1)
+
 
 class GroupMenuTests(TestCase):
     def labels(self, path='/'):
@@ -105,6 +130,15 @@ class GroupMenuTests(TestCase):
         self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Journals', 'Internships'])
         with mock.patch('website.navigation.page_exists', return_value=True):
             self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'AI cloud', 'Journals', 'Internships'])
+
+    def test_each_part_is_made_when_it_is_used(self):
+        with mock.patch('website.navigation.group_menu') as menu, mock.patch('website.navigation.sign_in') as sign_in:
+            frame = SiteFrame(RequestFactory().get('/'))
+            self.assertTrue(frame.footer_links)
+            menu.assert_not_called()
+            self.assertIs(frame.menu, frame.menu)
+            menu.assert_called_once()
+            sign_in.assert_not_called()
 
     def test_only_live_divisions_are_listed(self):
         division = Division.objects.get(slug='transport')

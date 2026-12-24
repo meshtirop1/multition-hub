@@ -45,6 +45,7 @@ class ModuleProvider:
     published_division_ids: Callable[[], Iterable[int | None]]
     view: str = ''
     highlights: Callable[[int, int], list[Highlight]] | None = None
+    action: str = ''
 
 
 providers: dict[Module, ModuleProvider] = {}
@@ -63,6 +64,7 @@ def register_module(
     watches: Iterable[type[models.Model]],
     view: str = '',
     highlights: Callable[[int, int], list[Highlight]] | None = None,
+    action: str = '',
 ) -> None:
     """
     Say which divisions have something published in one module.
@@ -70,13 +72,14 @@ def register_module(
     ``published_division_ids`` returns the ids of every division with at least one public item, in one
     query. ``watches`` lists the models whose changes can alter that answer. ``view`` is the dotted path
     of a ``view(request, division)`` that draws ``/<division>/<module>/``. ``highlights(division_id, limit)``
-    returns the first public records for the division home page, in one query.
+    returns the first public records for the division home page, in one query. ``action`` is the URL name of
+    the page where a visitor starts, such as the form for a new paper.
     """
     from divisions.services import invalidate_divisions
 
     module = Module(key)
     if module in providers:
         raise ImproperlyConfigured(f'The division module "{key}" is already registered.')
-    providers[module] = ModuleProvider(published_division_ids, view, highlights)
+    providers[module] = ModuleProvider(published_division_ids, view, highlights, action)
     for model in watches:
         watch(model, invalidate_divisions)

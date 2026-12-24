@@ -115,7 +115,7 @@ class ProductSitemap(Sitemap):
     priority = 0.85
 
     def items(self):
-        return Product.objects.filter(is_published=True)
+        return Product.objects.public()
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -126,7 +126,7 @@ class NewsArticleSitemap(Sitemap):
     priority = 0.75
 
     def items(self):
-        return NewsArticle.objects.filter(is_published=True)
+        return NewsArticle.objects.public()
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -178,7 +178,7 @@ class PublishingJournalSitemap(Sitemap):
     def items(self):
         from publishing.models import Journal
 
-        return Journal.objects.filter(is_active=True)
+        return Journal.objects.public()
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -204,10 +204,7 @@ class InternshipOpportunitySitemap(Sitemap):
     def items(self):
         from internships.models import InternshipOpportunity
 
-        return InternshipOpportunity.objects.filter(
-            status=InternshipOpportunity.Status.PUBLISHED,
-            visibility=InternshipOpportunity.Visibility.PUBLIC,
-        )
+        return InternshipOpportunity.objects.public()
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -226,7 +223,7 @@ class PublishingIssueSitemap(Sitemap):
 
         from publishing.models import Journal, PublicationRecord
 
-        entries = [('archive', j.slug, '', '', j.updated_at) for j in Journal.objects.filter(is_active=True)]
+        entries = [('archive', j.slug, '', '', j.updated_at) for j in Journal.objects.public()]
         issues = (
             PublicationRecord.objects.filter(is_published=True, journal__is_active=True)
             .values('journal__slug', 'volume', 'issue')

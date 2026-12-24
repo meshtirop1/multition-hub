@@ -29,7 +29,7 @@
             <menu class="pub-actions">
               <li><a class="pub-btn pub-btn-navy pub-btn-sm" href="{% url 'publishing:journal_detail' journal.slug %}">Journal profile</a></li>
               <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:journal_archive' journal.slug %}">Issues</a></li>
-              <li><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit a paper</a></li>
+              {% if journal.accepts_submissions %}<li><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit a paper</a></li>{% endif %}
             </menu>
           </article>
         {% empty %}

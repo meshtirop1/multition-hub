@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
+from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
+
 
 def default_required_sections() -> list[str]:
     return [
@@ -33,6 +35,19 @@ def default_optional_sections() -> list[str]:
         'Data Availability',
         'Ethical Approval',
     ]
+
+
+class JournalQuerySet(DivisionRecordQuerySet):
+    def public(self):
+        """
+        Journals with a public page. A journal that has published an article keeps its page when its division
+        goes back to draft, because papers and DOIs are permanent.
+        """
+        published = PublicationRecord.objects.filter(journal=models.OuterRef('pk'), is_published=True)
+        return self.filter(in_public_division() | models.Q(models.Exists(published)), is_active=True)
+
+    def accepting_submissions(self):
+        return self.in_public_division().filter(is_active=True)
 
 
 class Journal(models.Model):
@@ -134,6 +149,8 @@ class Journal(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = JournalQuerySet.as_manager()
+
     DEFAULT_ARTICLE_TYPES = [
         'Original Research',
         'Methodology & Validation',
@@ -162,6 +179,11 @@ class Journal(models.Model):
         return reverse('publishing:journal_detail', kwargs={'slug': self.slug})
 
     @property
+    def accepts_submissions(self) -> bool:
+        """The same rule as ``accepting_submissions``. Fetch ``division`` with lists."""
+        return self.is_active and is_public_division(self.division)
+
+    @property
     def active_author_template(self):
         specific = self.author_templates.filter(is_active=True).order_by('-created_at').first()
         if specific is not None:
@@ -177,6 +199,13 @@ class Journal(models.Model):
 
     def __str__(self):
         return f'{self.code} - {self.title}'
+
+
+class JournalAuthorTemplateQuerySet(models.QuerySet):
+    def public(self):
+        """Templates of journals that take new papers, and the shared ones."""
+        own = models.Q(journal__in=Journal.objects.accepting_submissions())
+        return self.filter(models.Q(is_universal=True) | own, is_active=True)
 
 
 class JournalAuthorTemplate(models.Model):
@@ -231,6 +260,8 @@ class JournalAuthorTemplate(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = JournalAuthorTemplateQuerySet.as_manager()
 
     class Meta:
         ordering = ['-is_universal', 'journal__title', '-created_at']

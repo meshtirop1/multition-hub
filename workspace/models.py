@@ -6,6 +6,13 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from divisions.visibility import DivisionRecordQuerySet
+
+
+class DepartmentQuerySet(DivisionRecordQuerySet):
+    def public(self):
+        return self.in_public_division()
+
 
 class Department(models.Model):
     division = models.ForeignKey(
@@ -28,6 +35,8 @@ class Department(models.Model):
     description = models.TextField(blank=True)
     cost_center = models.CharField(max_length=40, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = DepartmentQuerySet.as_manager()
 
     class Meta:
         ordering = ['name']
