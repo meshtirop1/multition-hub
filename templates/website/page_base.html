@@ -1,0 +1,10 @@
+{% extends "base_site.html" %}
+{% load static %}
+{# The website's older pages: the new frame around content that still uses the components of multition.css. #}
+
+{% block base_css %}
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
+{% endblock %}
+{% block body_attributes %} class="mt-page public-site" data-app="{{ APP_ASSETS.app }}"{% endblock %}
+{% block page_js %}<script src="{% static APP_ASSETS.js %}" defer></script>{% endblock %}

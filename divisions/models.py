@@ -76,6 +76,16 @@ class Division(models.Model):
         default=Motif.PLAIN,
         help_text='The kind of line drawing the division pages use.',
     )
+    intro = models.CharField(
+        'introduction',
+        max_length=200,
+        blank=True,
+        help_text='One sentence for the division\'s panel on the group home page.',
+    )
+    highlights = models.TextField(
+        blank=True,
+        help_text='Short points under the introduction, one on each line. List only what the division really offers.',
+    )
     manager = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -116,6 +126,10 @@ class Division(models.Model):
     @property
     def full_name(self) -> str:
         return f'Multition {self.name}'
+
+    @property
+    def highlight_list(self) -> list[str]:
+        return [line.strip() for line in self.highlights.splitlines() if line.strip()]
 
     @property
     def theme(self) -> DivisionTheme:

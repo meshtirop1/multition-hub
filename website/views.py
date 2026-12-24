@@ -9,10 +9,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from divisions.services import live_division
+from deployments.billing import any_package_for_sale
+from divisions.services import live_division, live_divisions
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
+from website.home import home_paths, models_link
 from website.models import CareerRole, Inquiry, NewsArticle, Product, SitePage
 from website.seo import (
     build_item_list_schema,
@@ -96,34 +98,27 @@ def _check_session_rate_limit(request, key: str, cooldown_seconds: int = 30) -> 
 
 
 def home_view(request):
-    products = Product.objects.filter(is_published=True)
-    featured_product = products.filter(is_featured=True).first() or products.first()
-    latest_insights = NewsArticle.objects.filter(is_published=True)[:3]
-    public_studies_count = ResearchStudy.objects.filter(is_public=True).count()
-    public_publications = Publication.objects.filter(is_public=True)[:3]
-    public_publications_count = Publication.objects.filter(is_public=True).count()
+    products = Product.objects.filter(is_published=True).only('name', 'slug', 'display_order')
     cms_ctx = get_cms_context('home')
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Multition Health Tech | Cardiovascular Research, Diabetes Care & Clinical Software',
+        fallback_title='Multition | Research, software and AI for health, farming and transport',
         page_type='WebPage',
         extra_schemas=[
             build_item_list_schema(
                 request,
-                'Multition Health Tech Proposed AI Product Portfolio',
+                'Multition Proposed AI Product Portfolio',
                 [(p.name, p.get_absolute_url()) for p in products],
             )
         ],
     )
     context = {
-        'products': products,
-        'featured_product': featured_product,
-        'latest_insights': latest_insights,
-        'public_studies_count': public_studies_count,
-        'public_publications': public_publications,
-        'public_publications_count': public_publications_count,
-        'public_products_count': products.count(),
+        'divisions': live_divisions(),
+        'paths': home_paths(cms_ctx['cms_groups'].get('paths', [])),
+        'models_link': models_link(),
+        'models_for_sale': any_package_for_sale(),
+        'latest_insights': NewsArticle.objects.filter(is_published=True)[:3],
         **cms_ctx,
         **seo_ctx,
     }

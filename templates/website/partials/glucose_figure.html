@@ -1,0 +1,234 @@
+{% load cms_tags %}{# Interactive glucose figure. Needs website.css and website.js. #}
+  <section class="section" id="diabetes-focus">
+    <section class="container">
+      <section class="split" style="align-items: start; margin-bottom: 2rem;">
+        <h2>{% if cms_sections.diabetes %}{{ cms_sections.diabetes.heading }}{% else %}Diabetes and cardiometabolic health{% endif %}</h2>
+        <section class="prose">
+          {% if cms_sections.diabetes and cms_sections.diabetes.body %}
+            {{ cms_sections.diabetes.body|render_cms_body:SITE }}
+          {% else %}
+        <p>
+          Diabetes mellitus is one of the fastest-growing chronic health conditions across Kenya, sub-Saharan Africa,
+          and globally. Through <a href="{% url 'website:product_detail' slug='multition-metabolicai' %}">Multition MetabolicAI</a>
+          and <a href="{% url 'website:product_detail' slug='multition-cardioai' %}">Multition CardioAI</a>,
+          we work with clinicians to study longitudinal glucose trajectories alongside cardiovascular signals.
+        </p>
+
+        <ul class="checklist">
+          <li><strong>Longitudinal glycemic &amp; HbA1c patterns:</strong> Studying post-meal spikes, overnight dips, and long-term HbA1c trajectories beyond single fasting snapshots.</li>
+          <li><strong>The diabetes-cardiovascular link:</strong> Chronic hyperglycemia shapes autonomic heart regulation and vascular health, making joint research essential.</li>
+          <li><strong>Regional relevance &amp; bias audits:</strong> Requiring local subgroup parity reporting and institutional ethics approval before any clinical pilot.</li>
+        </ul>
+
+
+          {% endif %}
+        </section>
+      </section>
+      <figure>
+      <aside class="glucose-panel trad-figure glucose-modern-console" data-glucose-theme="dark" aria-label="Interactive Modern 24-hour blood glucose trajectory and cardiometabolic research explorer">
+        <header class="glucose-panel-header glucose-modern-header">
+          <hgroup class="glucose-modern-title">
+            <p class="glucose-sheet-kicker">Figure 2 &middot; Multition MetabolicAI</p>
+            <h3>24-Hour Glycemic Profile Explorer</h3>
+          </hgroup>
+          <menu class="glucose-header-controls" role="group" aria-label="Glycemic chart display controls">
+            <li><button type="button" class="glucose-tab is-active" data-glucose-unit="mmol">mmol/L</button></li>
+            <li><button type="button" class="glucose-tab" data-glucose-unit="mgdl">mg/dL</button></li>
+            <li><button type="button" class="glucose-tab" data-glucose-sweep-toggle aria-pressed="false">Pause Sweep</button></li>
+            <li><button type="button" class="glucose-tab" data-glucose-theme-toggle aria-pressed="false">Light Sheet</button></li>
+          </menu>
+        </header>
+
+        <section class="glucose-panel-body glucose-modern-body">
+          <menu class="glucose-scenario-bar" role="group" aria-label="Switch illustrative glycemic scenario">
+            <li><button type="button" class="scenario-pill is-active" data-glucose-mode="balanced">Target Range</button></li>
+            <li><button type="button" class="scenario-pill" data-glucose-mode="postmeal">Post-Meal Spike</button></li>
+            <li><button type="button" class="scenario-pill" data-glucose-mode="variable">High Variability</button></li>
+            <li><button type="button" class="scenario-pill" data-glucose-mode="hypo">Nocturnal Dip</button></li>
+          </menu>
+
+          <figure class="glucose-chart-wrap glucose-modern-chart" data-glucose-chart-wrap>
+            <header class="glucose-chart-bar">
+              <span class="glucose-live-pill">
+                <span class="glucose-live-dot" data-glucose-live-dot aria-hidden="true"></span>
+                <span data-glucose-probe-readout>08:00 &middot; 6.9 mmol/L</span>
+                <span class="glucose-zone-chip" data-glucose-zone-chip>IN RANGE</span>
+              </span>
+              <span class="glucose-chart-hint">Hover or drag across curve to inspect any 24h timepoint</span>
+            </header>
+
+            <svg class="glucose-svg" viewBox="0 0 600 224" role="img" aria-label="Illustrative 24-hour glucose curve compared against target range 3.9 to 10.0 mmol/L">
+              <defs>
+                <linearGradient id="glucoseAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.34" data-glucose-area-stop/>
+                  <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.01" data-glucose-area-stop-end/>
+                </linearGradient>
+                <linearGradient id="targetBandGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.14"/>
+                  <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.05"/>
+                </linearGradient>
+                <filter id="glucoseGlow" x="-10%" y="-30%" width="120%" height="160%">
+                  <feGaussianBlur stdDeviation="2.8" result="blur"/>
+                  <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <!-- Physiological Glucose Zones -->
+              <rect class="glucose-zone-high" x="48" y="34" width="532" height="42" rx="0"/>
+              <rect class="glucose-zone-target" x="48" y="76" width="532" height="74" fill="url(#targetBandGrad)" rx="0"/>
+              <rect class="glucose-zone-low" x="48" y="150" width="532" height="34" rx="0"/>
+
+              <!-- Horizontal Reference Gridlines -->
+              <line class="glucose-grid-major" x1="48" y1="36" x2="580" y2="36" stroke-width="1"/>
+              <line class="glucose-grid-target" x1="48" y1="76" x2="580" y2="76" stroke-dasharray="4 4" stroke-width="1.15"/>
+              <line class="glucose-grid-mid" x1="48" y1="113" x2="580" y2="113" stroke-width="0.9"/>
+              <line class="glucose-grid-target" x1="48" y1="150" x2="580" y2="150" stroke-dasharray="4 4" stroke-width="1.15"/>
+              <line class="glucose-grid-major" x1="48" y1="184" x2="580" y2="184" stroke-width="1"/>
+
+              <!-- Vertical Meal Time Guides -->
+              <line class="glucose-meal-guide" x1="160" y1="30" x2="160" y2="184" stroke-dasharray="2 4" stroke-width="1"/>
+              <line class="glucose-meal-guide" x1="274" y1="30" x2="274" y2="184" stroke-dasharray="2 4" stroke-width="1"/>
+              <line class="glucose-meal-guide" x1="392" y1="30" x2="392" y2="184" stroke-dasharray="2 4" stroke-width="1"/>
+
+              <!-- Y-Axis Scale -->
+              <text class="glucose-axis-text" x="40" y="40" text-anchor="end" data-yaxis-high>14.0</text>
+              <text class="glucose-axis-target" x="40" y="80" text-anchor="end" data-yaxis-upper>10.0</text>
+              <text class="glucose-axis-target" x="40" y="154" text-anchor="end" data-yaxis-lower>3.9</text>
+              <text class="glucose-axis-text" x="40" y="188" text-anchor="end" data-yaxis-low>2.5</text>
+
+              <text class="glucose-band-caption" x="572" y="92" text-anchor="end" data-target-band-label>Target Band (3.9 to 10.0 mmol/L)</text>
+
+              <!-- X-Axis Time Labels -->
+              <text class="glucose-axis-text" x="48" y="206">00:00</text>
+              <text class="glucose-axis-text" x="155" y="206">06:00</text>
+              <text class="glucose-axis-text" x="272" y="206">12:00</text>
+              <text class="glucose-axis-text" x="390" y="206">18:00</text>
+              <text class="glucose-axis-text" x="580" y="206" text-anchor="end">24:00</text>
+
+              <!-- Meal Markers -->
+              <text class="glucose-meal-label" x="160" y="22" text-anchor="middle">Breakfast</text>
+              <text class="glucose-meal-label" x="274" y="22" text-anchor="middle">Lunch</text>
+              <text class="glucose-meal-label" x="392" y="22" text-anchor="middle">Dinner</text>
+
+              <!-- Gradient Area Fill + Glowing Glycemic Trajectory -->
+              <path id="glucose-curve-area"
+                    class="glucose-curve-area"
+                    d="M 48 132 C 92 128, 120 112, 160 96 C 198 82, 228 114, 272 120 C 316 124, 346 92, 392 88 C 436 84, 466 118, 510 122 C 540 125, 560 128, 580 126 L 580 184 L 48 184 Z"
+                    fill="url(#glucoseAreaGrad)"/>
+
+              <path id="glucose-curve-path"
+                    class="glucose-curve-path"
+                    filter="url(#glucoseGlow)"
+                    d="M 48 132 C 92 128, 120 112, 160 96 C 198 82, 228 114, 272 120 C 316 124, 346 92, 392 88 C 436 84, 466 118, 510 122 C 540 125, 560 128, 580 126"
+                    fill="none"
+                    stroke="#2DD4BF"
+                    stroke-width="2.8"
+                    stroke-linecap="round"/>
+
+              <!-- Live Scanning Probe & Floating Tooltip -->
+              <line id="glucose-probe-line" x1="220" y1="34" x2="220" y2="184" stroke="#2DD4BF" stroke-opacity="0.45" stroke-dasharray="3 3" stroke-width="1.3"/>
+              <circle id="glucose-probe-halo" cx="220" cy="110" r="10" fill="#2DD4BF" fill-opacity="0.22"/>
+              <circle id="glucose-probe-dot" cx="220" cy="110" r="4.5" fill="#2DD4BF" stroke="#071421" stroke-width="1.8"/>
+
+              <g id="glucose-tooltip-group" transform="translate(220, 74)">
+                <rect class="glucose-tooltip-bg" x="-66" y="-26" width="132" height="22" rx="6"/>
+                <text id="glucose-tooltip-text" class="glucose-tooltip-text" x="0" y="-11" text-anchor="middle">08:00 · 6.9 mmol/L</text>
+              </g>
+            </svg>
+          </figure>
+
+          <!-- Modern KPI Cards -->
+          <ul class="glucose-metrics-row glucose-metrics-4">
+            <li class="glucose-metric-card">
+              <span>Time in Range</span>
+              <strong data-glucose-tir>88%</strong>
+            </li>
+            <li class="glucose-metric-card">
+              <span>Mean Glucose</span>
+              <strong data-glucose-avg>6.4 mmol/L</strong>
+            </li>
+            <li class="glucose-metric-card">
+              <span>Est. GMI / HbA1c</span>
+              <strong data-glucose-hba1c>~5.8%</strong>
+            </li>
+            <li class="glucose-metric-card">
+              <span>Variability (CV)</span>
+              <strong data-glucose-cv>21%</strong>
+            </li>
+          </ul>
+
+          <!-- Stacked Time-in-Range Distribution Bar -->
+          <figure class="tir-dist-wrap" aria-label="24-hour glycemic distribution across low, target, and elevated bands">
+            <figcaption class="tir-dist-legend">
+              <span><strong>24h Band Distribution</strong></span>
+              <span class="tir-legend-items">
+                <span class="tir-leg-low">Below &lt;3.9: <strong data-tir-below>2%</strong></span>
+                <span class="tir-leg-in">Target 3.9 to 10.0: <strong data-tir-in>88%</strong></span>
+                <span class="tir-leg-high">Above &gt;10.0: <strong data-tir-above>10%</strong></span>
+              </span>
+            </figcaption>
+            <p class="tir-stacked-bar" aria-hidden="true">
+              <span class="tir-seg tir-seg-low" data-tir-bar-below style="width: 2%;"></span>
+              <span class="tir-seg tir-seg-in" data-tir-bar-in style="width: 88%;"></span>
+              <span class="tir-seg tir-seg-high" data-tir-bar-above style="width: 10%;"></span>
+            </p>
+          </figure>
+
+          <p class="glucose-narrative" data-glucose-note>
+            Illustrative stable glycemic trajectory staying largely within the 3.9 to 10.0 mmol/L target band.
+          </p>
+
+          <!-- Modern Interactive Cardiometabolic Sliders Sandbox -->
+          <section class="metabolic-sandbox glucose-modern-sandbox" aria-label="Educational cardiometabolic interaction explorer">
+            <header class="metabolic-sandbox-header">
+              <strong>Cardiometabolic Signal Interaction</strong>
+              <span class="badge badge-info" data-cm-band-badge>Normoglycemic Reference</span>
+            </header>
+
+            <p class="cm-meter" aria-hidden="true">
+              <span class="cm-meter-fill" data-cm-meter-fill style="width: 28%;"></span>
+            </p>
+
+            <fieldset class="sandbox-sliders">
+              <label class="sandbox-slider-row">
+                <span class="sandbox-slider-meta">
+                  <span>Fasting Glucose</span>
+                  <strong class="font-mono" data-cm-fasting-out>5.4 mmol/L</strong>
+                </span>
+                <input type="range" min="4.0" max="12.0" step="0.1" value="5.4" data-cm-fasting aria-label="Illustrative fasting glucose">
+              </label>
+
+              <label class="sandbox-slider-row">
+                <span class="sandbox-slider-meta">
+                  <span>Longitudinal HbA1c</span>
+                  <strong class="font-mono" data-cm-hba1c-out>5.6%</strong>
+                </span>
+                <input type="range" min="4.8" max="10.5" step="0.1" value="5.6" data-cm-hba1c aria-label="Illustrative HbA1c percentage">
+              </label>
+
+              <label class="sandbox-slider-row">
+                <span class="sandbox-slider-meta">
+                  <span>Resting Heart Rate (Autonomic Load)</span>
+                  <strong class="font-mono" data-cm-hr-out>72 BPM</strong>
+                </span>
+                <input type="range" min="52" max="116" step="1" value="72" data-cm-hr aria-label="Illustrative resting heart rate">
+              </label>
+            </fieldset>
+
+            <p class="cm-insight-copy" data-cm-insight>
+              <strong>Research context:</strong> Reference fasting glucose and resting heart rate align with balanced cardiometabolic coupling. Adjust sliders to explore how sustained hyperglycemia and resting heart rate interact in longitudinal modeling.
+            </p>
+          </section>
+        </section>
+
+        <footer class="glucose-modern-footer">
+          <span><em>Note:</em> Synthetic educational figure only. Multition MetabolicAI is at the <strong>Concept / Research Direction</strong> stage and does not provide medical advice, risk scoring, or dosing recommendations.</span>
+        </footer>
+      </aside>
+        <figcaption class="figure-caption"><strong>Figure 2.</strong> A synthetic 24-hour glucose profile. Switch scenarios and units to see how meals, variability and overnight dips change time in range.</figcaption>
+      </figure>
+    </section>
+  </section>
