@@ -640,5 +640,6 @@ uv run python manage.py test --verbosity=2
 - [ ] `MULTITION_ENABLE_API_DOCS=false` verified (`/api/v1/docs/` returns `404`)
 - [ ] All four cryptographic keys (`DJANGO_SECRET_KEY`, `MULTITION_DATA_ENCRYPTION_KEY`, `MULTITION_BACKUP_ENCRYPTION_KEY`, `MULTITION_LICENSE_PRIVATE_KEY`) rotated from defaults
 - [ ] `SECURITY_WAF_ENABLED=true`, `SECURITY_DLP_ENABLED=true`, `SECURITY_DLP_MODE=block`, `SECURITY_ENFORCE_PRIVILEGED_MFA=true`
+- [ ] `CLINICAL_ANALYSIS_ENABLED` is not set, or `false`, until the clinical owner has approved the rules
 - [ ] Off-site encrypted backup replication enabled for `multition_backups` volume
 - [ ] All `35+` automated tests passing (`accounts`, `website`, `workspace`, `research`, `deployments`, `security_ops`, `api`) and `0` `<div>` tags across all `21` public templates

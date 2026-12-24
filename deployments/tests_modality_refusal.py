@@ -69,6 +69,7 @@ class _MemoryLogHandler(logging.Handler):
         self.messages.append(self.format(record))
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class HostedEngineModalityValidationTests(SimpleTestCase):
     def test_supported_modalities_all_run(self):
         for modality in sorted(SUPPORTED_MODALITIES):
@@ -86,6 +87,7 @@ class HostedEngineModalityValidationTests(SimpleTestCase):
                 self.assertIn('Supported modalities', str(ctx.exception))
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class HostedCallersModalityRefusalTests(TestCase):
     @classmethod
     def setUpTestData(cls):

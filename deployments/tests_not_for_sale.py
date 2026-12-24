@@ -83,6 +83,7 @@ def make_sellable(testcase, package: ModelPackage, approver: User) -> ModelPacka
     return package
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class NotForSaleTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -705,6 +706,7 @@ class PagesTests(NotForSaleTestCase):
 ONE_OF_EACH = {'heart_rate_bpm': 72, 'hba1c_pct': 5.4, 'cardiothoracic_ratio': 0.45, 'spo2_pct': 98}
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class DemonstrationOutputTests(TestCase):
     def test_every_hosted_modality_is_labelled(self):
         for modality in ModelPackage.Modality.values:

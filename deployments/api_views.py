@@ -12,6 +12,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 
+from django.conf import settings
 from django.db import DataError, IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
@@ -23,7 +24,12 @@ from rest_framework.views import APIView
 
 from accounts.audit import get_client_ip, log_audit_event
 from accounts.models import AuditEvent
-from deployments.engine import UnsupportedModalityError, validate_modality
+from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
+    OLD_RESULT_NOTICE,
+    UnsupportedModalityError,
+    validate_modality,
+)
 from deployments.licensing import hash_api_key
 from deployments.limits import (
     LimitBackendUnavailable,
@@ -168,6 +174,8 @@ def _serialize_job(
     }
     if include_fhir:
         data['fhir_diagnostic_report'] = fhir_report
+    if job.has_result and not settings.CLINICAL_ANALYSIS_ENABLED:
+        data['notice'] = OLD_RESULT_NOTICE
     return data
 
 
@@ -239,6 +247,9 @@ class InferenceSubmitApiView(APIView):
         api_key, err = authenticate_tenant_key(request, 'inference:run')
         if err:
             return err
+
+        if not settings.CLINICAL_ANALYSIS_ENABLED:
+            return Response({'detail': ANALYSIS_PAUSED_MESSAGE}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         deployment = api_key.deployment
         body = request.data if isinstance(request.data, dict) else {}

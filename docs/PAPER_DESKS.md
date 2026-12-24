@@ -32,6 +32,9 @@ Put the new code in place first. Then, on the server:
 7. Later, and only if the owner wants it: `python manage.py move_research_papers`, see
    [MOVING_RESEARCH_PAPERS.md](MOVING_RESEARCH_PAPERS.md). It changes nothing without `--apply`.
 
+The analysis of health readings stays off after a release unless `CLINICAL_ANALYSIS_ENABLED=true` is set, see
+[Pausing the analysis](CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md#pausing-the-analysis).
+
 The three checks only read. They work before `migrate` on a database that has the separate portals (`accounts 0006`).
 
 ## Rules that differ

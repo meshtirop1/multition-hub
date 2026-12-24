@@ -18,6 +18,7 @@
     {% include "deployments/_risk_badge.html" %}
     {% if job.is_demonstration %}<span class="badge badge-warning">Demonstration</span>{% endif %}
   </section>
+  {% if notice %}<p class="card" role="alert"><strong>{{ notice }}</strong></p>{% endif %}
 
   <section class="split-2">
     <section class="card">

@@ -29,6 +29,7 @@ from multition.testing import health_division
 from research.models import PartnerOrganization, PartnerStudyAccess, ResearchStudy
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class ClinicalModelDistributionTests(TestCase):
     @classmethod
     def setUpTestData(cls):

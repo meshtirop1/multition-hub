@@ -15,6 +15,8 @@
     </section>
   </section>
 
+  {% if paused %}<p class="card" role="alert"><strong>{{ paused }}</strong></p>{% endif %}
+
   <!-- Modality Quick Presets -->
   <section style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem;">
     {% for mod_key, preset in presets.items %}

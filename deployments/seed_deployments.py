@@ -8,6 +8,7 @@ import hashlib
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.utils import timezone
 
 from deployments.licensing import LicenseSigningUnavailable
@@ -289,7 +290,7 @@ def seed_deployments_demo() -> dict[str, int]:
     )
 
     # Seed illustrative completed inference jobs across ECG, Blood Sugar, and Chest X-Ray
-    if not InferenceJob.objects.exists():
+    if settings.CLINICAL_ANALYSIS_ENABLED and not InferenceJob.objects.exists():
         sample_jobs = [
             (
                 hosp_dep,

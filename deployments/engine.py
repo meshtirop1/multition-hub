@@ -18,6 +18,7 @@ import math
 import statistics
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
 
 from deployments.readings import (
@@ -41,6 +42,11 @@ CLINICAL_SAFETY_NOTICE = (
 )
 DEMONSTRATION_REF = 'Fixed threshold rules (demonstration, no trained model)'
 DEMONSTRATION_PREFIX = 'DEMONSTRATION ONLY: '
+
+ANALYSIS_PAUSED_MESSAGE = (
+    'The analysis of health readings is paused, so there is no result. Please have a clinician judge the readings.'
+)
+OLD_RESULT_NOTICE = 'The analysis of health readings is paused. Do not rely on this earlier result, also when it says low risk.'
 
 # What answered a request, stored in the report under "engine".
 ENGINE_THRESHOLD_RULES = 'threshold_rules'
@@ -533,14 +539,21 @@ def validate_modality(modality: Any) -> str:
     return modality
 
 
+class AnalysisPaused(RuntimeError):
+    """CLINICAL_ANALYSIS_ENABLED is off."""
+
+
 def run_model_analysis(modality: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """
     Answer from the threshold rules for this modality. Raises ReadingsRefused when a reading that was sent
-    cannot be used, or when there is no main reading.
+    cannot be used, or when there is no main reading, and AnalysisPaused while the analysis is switched off.
+    Every hosted result comes from here, so nothing can go around the switch.
 
     ``model_ref`` names the package's registered model. That model did not produce the answer, so the
     report says "demonstration" instead of repeating the name.
     """
+    if not settings.CLINICAL_ANALYSIS_ENABLED:
+        raise AnalysisPaused(ANALYSIS_PAUSED_MESSAGE)
     validated = validate_modality(modality)
     if validated == 'ecg_biosignal':
         result = analyze_ecg_payload(payload, model_ref)

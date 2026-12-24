@@ -24,7 +24,12 @@ from django.views.decorators.http import require_POST
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import enforce_workspace_permission, require_workspace_permission
-from deployments.engine import UnsupportedModalityError, validate_modality
+from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
+    OLD_RESULT_NOTICE,
+    UnsupportedModalityError,
+    validate_modality,
+)
 from deployments.forms import (
     ClientDeploymentForm,
     IssueApiKeyForm,
@@ -408,7 +413,10 @@ def inference_sandbox_view(request):
     selected_client = clients.first()
 
     response_status = 200
-    if request.method == 'POST':
+    paused = '' if settings.CLINICAL_ANALYSIS_ENABLED else ANALYSIS_PAUSED_MESSAGE
+    if request.method == 'POST' and paused:
+        response_status = 503
+    elif request.method == 'POST':
         package_id = request.POST.get('package_id')
         client_id = request.POST.get('client_id')
         external_ref = (request.POST.get('external_study_ref') or 'SANDBOX-DEMO-001').strip()[:120]
@@ -478,6 +486,7 @@ def inference_sandbox_view(request):
             'payload_text': payload_text,
             'job': job if report else None,
             'report': report,
+            'paused': paused,
             'fhir_pretty': json.dumps(fhir, indent=2) if fhir else '',
         },
         status=response_status,
@@ -525,6 +534,7 @@ def inference_report_detail_view(request, pk):
             'fhir_pretty': json.dumps(job.labelled_fhir, indent=2),
             'input_pretty': input_pretty,
             'input_note': input_note,
+            'notice': OLD_RESULT_NOTICE if job.has_result and not settings.CLINICAL_ANALYSIS_ENABLED else '',
         },
     )
 

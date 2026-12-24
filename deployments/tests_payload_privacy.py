@@ -80,6 +80,7 @@ def database_text() -> str:
     return without_times('\n'.join(parts))
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class PayloadPrivacyTestCase(TestCase):
     def setUp(self):
         cache.clear()
@@ -431,6 +432,7 @@ class RetentionOptInTests(PayloadPrivacyTestCase):
         self.assertNotContains(page, 'enc:v1:')
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class NoStoredPayloadsMigrationTests(TransactionTestCase):
     """Runs the real migration over rows as they looked before it."""
 

@@ -306,7 +306,7 @@ Calls made with a sandbox key and staff sandbox runs use no quota and are never 
 | Method & Path | Required Scope | Purpose | Key Status Codes |
 | :--- | :--- | :--- | :--- |
 | `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |
-| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400` (also for [readings that cannot be used](#readings-what-is-accepted)), `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429` |
+| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400` (also for [readings that cannot be used](#readings-what-is-accepted)), `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429`, `503` (also while the [analysis is paused](#pausing-the-analysis)) |
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
 | `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404`, `409` (no result) |
 | `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404`, `409` (no result) |
@@ -511,7 +511,19 @@ uv run python manage.py spectacular --validate --fail-on-warn --file NUL
 MULTITION_ENABLE_API_DOCS=false
 MULTITION_LICENSE_PRIVATE_KEY=<private key from generate_license_keys>
 CELERY_WEBHOOK_QUEUE=webhooks
+CLINICAL_ANALYSIS_ENABLED=false
 ```
+
+### Pausing the Analysis
+`CLINICAL_ANALYSIS_ENABLED` switches the hosted analysis of health readings. Without the setting it is on with `DJANGO_DEBUG=true` and off otherwise. Set it for the site and for the Celery workers, then restart both. Turn it on in production only when the clinical owner has approved the rules (HAZ-08 and HAZ-09 in the [PPB annex](regulatory/PPB_SAMD_READINESS_ANNEX.md)).
+
+While it is off:
+- A new request gets `503` with a plain message after the key check. No job is stored, and no quota or invoice changes.
+- A job that was already waiting fails without a result when a worker picks it up. It costs nothing, and its quota is given back.
+- The sandbox shows the message instead of a result, and the sample data has no analysed jobs.
+- Earlier results can still be read. The API answer has a `notice` and the report page a warning not to rely on them. The FHIR export has no such warning.
+
+**An edge appliance is not switched by this setting.** It runs at the client and does not ask Multition before it answers. Revoking its license or quarantining the device in the workspace is reported to online checks and heartbeats, but it does not stop an appliance that is already running, and `offline_grace_days` is not enforced there. An appliance stops answering when its license expires, which it checks at every request. A perpetual license never expires. Otherwise the client has to stop the program, or remove the license file and restart it.
 
 ### License Keys and Reissuing
 1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.

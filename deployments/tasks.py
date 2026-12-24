@@ -19,6 +19,7 @@ from kombu.exceptions import OperationalError
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from deployments.engine import (
+    ANALYSIS_PAUSED_MESSAGE,
     UnsupportedModalityError,
     build_fhir_diagnostic_report,
     run_model_analysis,
@@ -64,6 +65,15 @@ def _fail_job(job, message: str) -> None:
         release_monthly_quota(job.deployment_id, prior_units, at=job.created_at)
 
 
+def _refuse_while_paused(job) -> bool:
+    """Fail a job while the analysis is switched off, before anything is kept. It costs nothing."""
+    if settings.CLINICAL_ANALYSIS_ENABLED:
+        return False
+    logger.warning('Inference job %s refused: the analysis is paused', job.reference_code)
+    _fail_job(job, ANALYSIS_PAUSED_MESSAGE)
+    return True
+
+
 def _refuse_unusable_readings(job, payload: dict) -> bool:
     """Fail a job whose readings cannot be used, before anything is kept. Only their names are recorded."""
     try:
@@ -84,6 +94,8 @@ def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
     """
     from deployments.models import InferenceJob
 
+    if _refuse_while_paused(job):
+        return None
     started = time.perf_counter()
     try:
         validate_modality(job.modality)
@@ -168,6 +180,8 @@ def queue_inference_job(job, payload: dict) -> None:
     The queue message is therefore the only copy. If it cannot be sent the job is marked failed and any
     reserved quota unit is returned, so the client knows to submit again instead of waiting.
     """
+    if _refuse_while_paused(job):
+        return
     try:
         validate_modality(job.modality)
     except UnsupportedModalityError as exc:
@@ -307,7 +321,8 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
     from deployments.models import InferenceJob
 
     job = InferenceJob.objects.select_related('deployment', 'package', 'package__model_version').get(pk=job_id)
-    if job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}:
+    unfinished = job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}
+    if unfinished and not _refuse_while_paused(job):
         try:
             validate_modality(job.modality)
         except UnsupportedModalityError as exc:

@@ -18,6 +18,7 @@ import secrets
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.utils import timezone
 
 
@@ -521,6 +522,8 @@ def seed(ctx):
                 "irregular_rhythm": False,
             },
         ]
+        if not settings.CLINICAL_ANALYSIS_ENABLED:
+            ecg_inputs = []  # the analysis is paused, so no job can complete
         for i, payload in enumerate(ecg_inputs):
             job = InferenceJob.objects.create(
                 deployment=pilot,
@@ -548,7 +551,7 @@ def seed(ctx):
         )
         ctx.expect(
             InferenceJob.objects.filter(deployment=pilot, status="completed").count()
-            == 3,
+            == len(ecg_inputs),
             "Pilot inference jobs did not complete",
         )
         reviewed = InferenceJob.objects.filter(

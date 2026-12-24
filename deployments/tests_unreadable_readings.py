@@ -95,6 +95,7 @@ def everything_said(result: dict) -> str:
     return json.dumps([result['clinical_report'], result['fhir_diagnostic_report']])
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class EngineReadingsTestCase(SimpleTestCase):
     def on_both(self):
         return list(ENGINES.values())

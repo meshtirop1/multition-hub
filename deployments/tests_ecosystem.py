@@ -78,6 +78,7 @@ from scripts.ci_guards import run_all_guards  # noqa: E402
 from scripts.generate_prod_env import render_prod_env  # noqa: E402
 
 
+@override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class CommercialBillingAndPaystackTests(TestCase):
     """Tests Track 4: Automated hospital, app, and OEM metered billing + Paystack checkout."""
 
@@ -596,6 +597,7 @@ class ProductionCiGuardsAndRegulatoryPackTests(TestCase):
         self.assertIn('MULTITION_ENABLE_API_DOCS=false', env_text)
         self.assertIn('SECURITY_DLP_MODE=block', env_text)
         self.assertIn('SECURITY_ENFORCE_PRIVILEGED_MFA=true', env_text)
+        self.assertIn('CLINICAL_ANALYSIS_ENABLED=false', env_text)
         self.assertRegex(env_text, r'(?m)^MULTITION_LICENSE_PRIVATE_KEY=[0-9a-f]{64}$')
         self.assertRegex(env_text, r'(?m)^TRUSTED_PROXY_COUNT=1$')
         self.assertIn('Warning:', env_text)
