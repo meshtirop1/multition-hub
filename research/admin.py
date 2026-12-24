@@ -34,6 +34,7 @@ from research.models import (
     WorkflowPipeline,
     WorkflowRun,
 )
+from research.release_rules import FIXED, was_approved
 
 
 @admin.register(ResearchStudy)
@@ -83,6 +84,13 @@ class ExperimentRunAdmin(admin.ModelAdmin):
 class EvaluationReportInline(admin.TabularInline):
     model = EvaluationReport
     extra = 0
+    readonly_fields = ('reviewer', 'signed_off_at')  # Signed on the page of the model.
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and not (obj and was_approved(obj))
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and not (obj and was_approved(obj))
 
 
 class MonitoringSnapshotInline(admin.TabularInline):
@@ -103,8 +111,22 @@ class ModelVersionAdmin(admin.ModelAdmin):
     )
     list_filter = ('release_state', 'model_family', 'leakage_check_passed')
     search_fields = ('model_id', 'architecture', 'artifact_checksum')
-    readonly_fields = ('approved_by', 'approved_at')  # Written by the approval on the page of the model.
+    # Written by the approval and the leakage check on the page of the model.
+    readonly_fields = (
+        'approved_by', 'approved_at', 'leakage_check_passed', 'leakage_checked_by', 'leakage_checked_at',
+    )
     inlines = [EvaluationReportInline, MonitoringSnapshotInline]
+
+    def get_readonly_fields(self, request, obj=None):
+        fixed = FIXED if obj and was_approved(obj) else ()
+        return [*self.readonly_fields, *(name for name in fixed if name not in self.readonly_fields)]
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and not (obj and was_approved(obj))
+
+    def get_deleted_objects(self, objs, request):
+        shown, counts, missing, protected = super().get_deleted_objects(objs, request)
+        return shown, counts, missing, [*protected, *(str(version) for version in objs if was_approved(version))]
 
 
 @admin.register(Publication)

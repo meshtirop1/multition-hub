@@ -518,7 +518,8 @@ class ReproducibleMlPipelineAndGovernanceTests(TestCase):
 
             art = manifests[0]['artifacts']
             mv = ModelVersion.objects.get(model_id='metabolicai-glycemic-baseline')
-            self.assertTrue(mv.leakage_check_passed)
+            # The command signs for nobody.
+            self.assertEqual((mv.leakage_check_passed, mv.leakage_checked_by), (False, None))
             self.assertEqual(len(mv.artifact_checksum), 64)
             self.assertEqual(mv.artifact_checksum, art['bundle_sha256'])
             self.assertEqual(mv.artifact_reference, art['bundle_file'])
@@ -528,6 +529,7 @@ class ReproducibleMlPipelineAndGovernanceTests(TestCase):
             self.assertEqual(exp_run.configuration['onnx_sha256'], art['onnx_sha256'])
 
             ev = EvaluationReport.objects.get(model_version=mv)
+            self.assertEqual((ev.reviewer, ev.signed_off_at), (None, None))
             self.assertGreater(float(ev.roc_auc), 0.70)
             self.assertLess(float(ev.ece_calibration), 0.20)
             self.assertTrue(ev.subgroup_audit_passed)

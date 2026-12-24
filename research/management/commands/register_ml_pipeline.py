@@ -3,6 +3,7 @@ Run reproducible Multition ML pipelines and automatically register governance re
   - research.ExperimentRun (records the exported ONNX file and both checksums)
   - research.ModelVersion (records model_bundle.json path & SHA-256 checksum so it matches ModelPackage.sale_blockers)
   - research.EvaluationReport (ROC-AUC, PR-AUC, Sensitivity, Specificity, F1, Brier, ECE, Subgroup Audit)
+  - The leakage check and the signature under the evaluation stay open: a person has to give them, not this command.
   - deployments.ModelPackage (links ModelVersion and updates artifact_format, artifact_sha256, artifact_uri & release_tag)
 """
 
@@ -14,11 +15,11 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
-from django.utils import timezone
 
 from deployments.models import ModelPackage
 from divisions.models import Division
 from ml_pipelines.run_pipeline import PIPELINE_REGISTRY, run_single_pipeline
+from research import release_rules
 from research.models import Dataset, EvaluationReport, ExperimentRun, ModelVersion, ResearchStudy
 
 
@@ -85,6 +86,16 @@ class Command(BaseCommand):
             art = manifest['artifacts']
             run_id = f"EXP-ML-{manifest['package_code']}-{manifest['version']}".replace('.', '_')[:48]
 
+            known = ModelVersion.objects.filter(model_id=manifest['model_id'], version=manifest['version']).first()
+            is_signed = known is not None and known.evaluation_reports.exclude(signed_off_at=None).exists()
+            is_same = known is not None and known.artifact_checksum == art['bundle_sha256']
+            if known and (release_rules.was_approved(known) or (is_signed and not is_same)):
+                self.stdout.write(self.style.WARNING(
+                    f'{known} is approved or its evaluation is signed, so nothing was changed. '
+                    'Raise the version of the pipeline to register a new model.'
+                ))
+                continue
+
             exp_run, _ = ExperimentRun.objects.update_or_create(
                 run_id=run_id,
                 defaults={
@@ -133,41 +144,44 @@ class Command(BaseCommand):
                         f"PR-AUC {ov['pr_auc']:.4f}, ECE {ov['ece_calibration']:.4f}, "
                         f"max subgroup AUROC gap {ev['max_subgroup_auroc_gap']:.4f}."
                     ),
-                    'leakage_check_passed': bool(manifest['split_counts']['leakage_check_passed']),
-                    'owner': owner,
+                    **({} if is_same else {
+                        'leakage_check_passed': False, 'leakage_checked_by': None, 'leakage_checked_at': None,
+                    }),
+                    'owner': known.owner if known else owner,
                     'release_state': ModelVersion.ReleaseState.INTERNAL_EVAL,
                 },
             )
 
-            EvaluationReport.objects.update_or_create(
-                model_version=mv,
-                test_protocol='Patient-Level Stratified Held-Out Evaluation + Subgroup Parity Audit',
-                defaults={
-                    'cohort_description': (
-                        f"Held-out synthetic cohort: {ev['test_samples']} encounters across "
-                        f"{ev['unique_test_patients']} unique patients (zero overlap with train/val)."
-                    ),
-                    'roc_auc': _dec4(ov['roc_auc']),
-                    'pr_auc': _dec4(ov['pr_auc']),
-                    'sensitivity': _dec4(ov['sensitivity']),
-                    'specificity': _dec4(ov['specificity']),
-                    'f1_score': _dec4(ov['f1_score']),
-                    'brier_score': _dec4(ov['brier_score']),
-                    'ece_calibration': _dec4(ov['ece_calibration']),
-                    'subgroup_audit_passed': bool(ev['subgroup_audit_passed']),
-                    'calibration_notes': (
-                        f"Validation-set Platt temperature scaling T={ev['calibration_temperature']:.2f}, "
-                        f"Youden threshold={ev['decision_threshold']:.2f}, test ECE={ov['ece_calibration']:.4f}."
-                    ),
-                    'metrics': ov,
-                    'confidence_intervals': f"ROC-AUC 95% bootstrap CI: [{ev['roc_auc_95ci'][0]:.4f}, {ev['roc_auc_95ci'][1]:.4f}]",
-                    'subgroup_results': json.dumps(ev['subgroup_breakdown'], indent=2),
-                    'failure_analysis': f"False negatives={ov['fn']}, false positives={ov['fp']} at operating threshold {ev['decision_threshold']:.2f}.",
-                    'limitations': 'Synthetic physiological cohort; external hospital multi-site validation required.',
-                    'reviewer': owner,
-                    'signed_off_at': timezone.now(),
-                },
-            )
+            # A signed report of this same model is left as it is.
+            evaluation = {
+                'cohort_description': (
+                    f"Held-out synthetic cohort: {ev['test_samples']} encounters across "
+                    f"{ev['unique_test_patients']} unique patients (zero overlap with train/val)."
+                ),
+                'roc_auc': _dec4(ov['roc_auc']),
+                'pr_auc': _dec4(ov['pr_auc']),
+                'sensitivity': _dec4(ov['sensitivity']),
+                'specificity': _dec4(ov['specificity']),
+                'f1_score': _dec4(ov['f1_score']),
+                'brier_score': _dec4(ov['brier_score']),
+                'ece_calibration': _dec4(ov['ece_calibration']),
+                'subgroup_audit_passed': bool(ev['subgroup_audit_passed']),
+                'calibration_notes': (
+                    f"Validation-set Platt temperature scaling T={ev['calibration_temperature']:.2f}, "
+                    f"Youden threshold={ev['decision_threshold']:.2f}, test ECE={ov['ece_calibration']:.4f}."
+                ),
+                'metrics': ov,
+                'confidence_intervals': f"ROC-AUC 95% bootstrap CI: [{ev['roc_auc_95ci'][0]:.4f}, {ev['roc_auc_95ci'][1]:.4f}]",
+                'subgroup_results': json.dumps(ev['subgroup_breakdown'], indent=2),
+                'failure_analysis': f"False negatives={ov['fn']}, false positives={ov['fp']} at operating threshold {ev['decision_threshold']:.2f}.",
+                'limitations': 'Synthetic physiological cohort; external hospital multi-site validation required.',
+            }
+            if not is_signed:
+                EvaluationReport.objects.update_or_create(
+                    model_version=mv,
+                    test_protocol='Patient-Level Stratified Held-Out Evaluation + Subgroup Parity Audit',
+                    defaults=evaluation,
+                )
 
             pkg = ModelPackage.objects.filter(code=manifest['package_code']).first()
             if pkg:
