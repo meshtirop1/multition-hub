@@ -114,9 +114,11 @@ class User(AbstractBaseUser, PermissionsMixin):
         The ``can_*`` switches on a role say nothing about a place, so a role granted for one journal or
         division never turns them on. Ask ``accounts.access.can`` about records that belong to a place.
         """
+        from accounts.role_registry import roles
+
         return Role.objects.filter(
             pk__in=UserRoleAssignment.objects.live().filter(user=self, scope_type='group').values('role')
-        )
+        ).exclude(slug__in=roles)  # What those allow is in code. A switch on their row means nothing.
 
     @property
     def is_email_verified(self) -> bool:

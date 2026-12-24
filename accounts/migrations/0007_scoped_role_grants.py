@@ -3,6 +3,14 @@
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+from django.utils import timezone
+
+
+def close_expired(apps, schema_editor):
+    """The older code does not know end dates, so on the way back an expired role is closed for good."""
+    apps.get_model('accounts', 'UserRoleAssignment').objects.filter(
+        revoked_at__isnull=True, ends_at__lte=timezone.now()
+    ).update(revoked_at=models.F('ends_at'))
 
 
 class Migration(migrations.Migration):
@@ -71,4 +79,5 @@ class Migration(migrations.Migration):
             model_name='userroleassignment',
             constraint=models.UniqueConstraint(condition=models.Q(('revoked_at__isnull', True), models.Q(('scope_type', 'group'), _negated=True)), fields=('user', 'role', 'scope_type', 'scope_id'), name='accounts_grant_once_per_place'),
         ),
+        migrations.RunPython(migrations.RunPython.noop, close_expired),
     ]
