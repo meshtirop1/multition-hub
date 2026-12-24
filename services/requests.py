@@ -159,7 +159,8 @@ def _client_account(service_request) -> tuple[User, bool]:
     if user is None:
         with _nobody_was_faster():
             return User.objects.create_user(
-                email=service_request.contact_email, full_name=service_request.contact_name, portal=WORKSPACE
+                email=service_request.contact_email, full_name=service_request.contact_name, portal=WORKSPACE,
+                email_verified=False,  # The person confirms it.
             ), True
     if not user.is_active or user.portal != WORKSPACE:
         raise StepRefused(

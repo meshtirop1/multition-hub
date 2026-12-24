@@ -120,7 +120,7 @@
                 <li>{{ opp.duration_label }}</li>
                 <li>{{ opp.available_positions }} position{{ opp.available_positions|pluralize }}</li>
                 <li>Closes {{ opp.close_date|default:"on a rolling basis" }}</li>
-                <li>Fee {{ opp.application_fee_currency }} {{ opp.application_fee_amount }}</li>
+                <li>{% if opp.fee.is_free %}No application fee{% else %}Fee {{ opp.fee }}{% endif %}</li>
               </ul>
             </li>
           {% endfor %}

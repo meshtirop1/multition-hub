@@ -17,6 +17,7 @@ from accounts.email_verification import send_verification_email
 from accounts.models import User
 from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
 from divisions.services import division_frame
+from payments.fees import journal_fees
 from publishing.forms import AuthorRegistrationForm
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
@@ -96,6 +97,7 @@ def journal_detail_view(request, slug):
         {
             **division_frame(journal.division_id),
             'journal': journal,
+            'fees': journal_fees(journal),
             'active_template': active_template,
             'active_brand': journal.active_brand_template,
             'publications': publications,

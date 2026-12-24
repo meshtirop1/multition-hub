@@ -18,12 +18,28 @@
         <form method="post" class="ims-form">
           {% csrf_token %}
           {{ form.as_p }}
+          <p class="ims-fee-banner">
+            {% if fee %}Application fee: <strong>{{ fee }}</strong>.{% else %}A new position uses the fee of its programme, or USD 10.00 when the programme has none.{% endif %}
+            Fees are set on the fees page of finance: one person proposes and another approves. Settle that before you publish.
+          </p>
           <menu class="ims-actions">
             <li><button type="submit" class="ims-btn ims-btn-primary">Save Opportunity</button></li>
             <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:recruitment_dashboard' %}">Cancel</a></li>
           </menu>
         </form>
       </article>
+      {% if opportunity %}
+        <article class="ims-card" style="max-width: 900px; margin: 1.25rem auto 0;">
+          <h2>Cancel this position</h2>
+          <p>Use this when Multition takes the position back. It cannot be undone. Applicants get a message with your reason, and finance refunds the fees of everyone who is still waiting for a decision. To stop new applications only, set the status to Closed instead.</p>
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="cancel_position">
+            <p><label for="cancel-reason">Reason, sent to the applicants</label><input id="cancel-reason" type="text" name="reason" minlength="8" maxlength="300" required></p>
+            <button type="submit" class="ims-btn ims-btn-danger">Cancel the position for good</button>
+          </form>
+        </article>
+      {% endif %}
     </section>
   </section>
 {% endblock %}

@@ -1,0 +1,7 @@
+{% if page_obj.has_other_pages %}
+  <nav aria-label="Pages" class="cluster" style="margin-top: 0.75rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-outline" href="?{{ query }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+    <span class="text-small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-outline" href="?{{ query }}&amp;page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+  </nav>
+{% endif %}

@@ -33,6 +33,7 @@ from internships.permissions import (
     is_ims_supervisor_or_mentor,
 )
 from internships.services.workflows import verify_and_record_application_fee_webhook
+from payments.fees import attach_position_fees, open_position_fees, position_fee
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 from website.seo import safe_jsonld
 from workspace.models import Department
@@ -50,6 +51,17 @@ def _smart_portal_redirect(user):
     return redirect('internships:applicant_dashboard')
 
 
+def _fee_sentence(fees: list[str]) -> str:
+    """The application fees of the positions that are open today, in one sentence."""
+    if not fees:
+        return 'Each position shows its application fee before you apply.'
+    if fees == ['no fee']:
+        return 'Applying for the positions that are open now is free.'
+    if len(fees) == 1:
+        return f'The application fee is {fees[0]}.'
+    return f'The application fee depends on the position: {", ".join(fees[:-1])} or {fees[-1]}.'
+
+
 def internship_home_view(request):
     featured_opportunities = (
         InternshipOpportunity.objects.public()
@@ -64,10 +76,14 @@ def internship_home_view(request):
         ).count(),
         'certificates_issued': IssuedCertificate.objects.filter(status=IssuedCertificate.Status.VALID).count(),
     }
+    fees = open_position_fees()
     faqs = [
         (
             'What is the internship application fee?',
-            'Multition Health Tech charges a standard USD 10.00 application processing fee per submitted internship application to support structured multi-reviewer screening and interview scheduling. Documented hardship waivers may be granted by administration.',
+            f'{_fee_sentence(fees)} The fee helps to pay for screening and interviews. You pay it when you send an '
+            'application, and our recruiters receive the application once it is settled. It is not refunded when you '
+            'are not chosen. We refund it when Multition cancels the position. If you cannot pay, ask us for a waiver '
+            'before you pay.',
         ),
         (
             'What internship tracks are supported?',
@@ -88,13 +104,17 @@ def internship_home_view(request):
         'name': 'Multition Health Tech Internship & Clinical AI Fellowship Program',
         'provider': {'@type': 'Organization', 'name': 'Multition Health Tech'},
         'programType': 'Internship',
-        'offers': {'@type': 'Offer', 'price': '10.00', 'priceCurrency': 'USD', 'description': 'Application processing fee'},
+        'offers': [
+            {'@type': 'Offer', 'price': price, 'priceCurrency': currency, 'description': 'Application processing fee'}
+            for currency, price in (fee.split() for fee in fees if fee != 'no fee')
+        ],
     })
     return render(
         request,
         'internships/public_home.html',
         {
-            'featured_opportunities': featured_opportunities,
+            'featured_opportunities': attach_position_fees(featured_opportunities),
+            'fee_sentence': _fee_sentence(fees),
             'stats': stats,
             'faqs': faqs,
             'page_seo': {
@@ -145,7 +165,7 @@ def opportunities_list_view(request):
         request,
         'internships/public_opportunities.html',
         {
-            'opportunities': qs,
+            'opportunities': attach_position_fees(qs),
             'departments': Department.objects.public(),
             'categories': InternshipCategory.choices,
             'arrangements': InternshipOpportunity.WorkArrangement.choices,
@@ -233,6 +253,7 @@ def opportunity_detail_view(request, slug: str):
         {
             **division_frame(opportunity.program.division_id if opportunity.program_id else None),
             'opportunity': opportunity,
+            'fee': position_fee(opportunity),
             'invite_valid': invite_valid,
             'invite_code': invite_code,
             'page_seo': {
@@ -387,7 +408,7 @@ def ims_logout_view(request):
 @csrf_exempt
 @require_POST
 def application_fee_webhook_view(request):
-    """HMAC-SHA256 signed repeat-safe payment webhook for USD 10.00 internship application fees."""
+    """HMAC-SHA256 signed repeat-safe payment webhook for internship application fees."""
     sig = request.META.get('HTTP_X_IMS_SIGNATURE', '')
     res = verify_and_record_application_fee_webhook(request.body, sig)
     return JsonResponse(res, status=res.get('status_code', 400))

@@ -7,7 +7,7 @@
     <section class="container">
       <p class="ims-hero-kicker">Applicant &amp; Candidate Portal</p>
       <h1>Welcome, {{ request.user.full_name|default:request.user.email }}</h1>
-      <p class="ims-hero-lead">Track your internship applications, USD 10.00 application fee status, interview invitations, and formal offers.</p>
+      <p class="ims-hero-lead">Track your internship applications, application fees, interview invitations, and formal offers.</p>
       <menu class="ims-actions">
         <li><a class="ims-btn ims-btn-primary" href="{% url 'internships:opportunities_list' %}">Browse Opportunities</a></li>
         {% if enrollments %}
@@ -26,7 +26,7 @@
             <section class="ims-table-wrap">
               <table class="ims-table">
                 <thead>
-                  <tr><th>Application #</th><th>Opportunity</th><th>Status</th><th>Fee ($10 USD)</th><th>Action</th></tr>
+                  <tr><th>Application #</th><th>Opportunity</th><th>Status</th><th>Fee</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                   {% for app in applications %}
@@ -36,14 +36,14 @@
                       <td><span class="ims-badge ims-badge-navy">{{ app.get_status_display }}</span></td>
                       <td>
                         <span class="ims-badge {% if app.fee_status == 'paid' or app.fee_status == 'waived' %}ims-badge-green{% else %}ims-badge-amber{% endif %}">
-                          {{ app.fee_currency }} {{ app.fee_amount }} - {{ app.get_fee_status_display }}
+                          {% if app.status == 'draft' %}Due when you submit{% else %}{{ app.fee_currency }} {{ app.fee_amount }} - {% if app.is_open_but_not_owed %}Nothing to pay{% else %}{{ app.get_fee_status_display }}{% endif %}{% endif %}
                         </span>
                       </td>
                       <td>
                         {% if app.status == 'draft' %}
                           <a class="ims-btn ims-btn-primary" href="{% url 'internships:opportunity_apply' slug=app.opportunity.slug %}">Resume Draft</a>
                         {% else %}
-                          <a class="ims-btn ims-btn-outline" href="{% url 'internships:applicant_application_detail' application_number=app.application_number %}">View / Respond</a>
+                          <a class="ims-btn {% if app.status == 'awaiting_payment' %}ims-btn-primary{% else %}ims-btn-outline{% endif %}" href="{% url 'internships:applicant_application_detail' application_number=app.application_number %}">{% if app.status == 'awaiting_payment' %}Settle the fee{% else %}View / Respond{% endif %}</a>
                         {% endif %}
                       </td>
                     </tr>

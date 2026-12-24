@@ -159,8 +159,6 @@ class InternshipOpportunityForm(forms.ModelForm):
             'working_hours',
             'compensation_type',
             'compensation_details',
-            'application_fee_amount',
-            'application_fee_currency',
             'allow_resubmission',
             'assigned_recruitment_officer',
             'default_supervisor',
@@ -179,6 +177,13 @@ class InternshipOpportunityForm(forms.ModelForm):
             'eligibility_requirements': forms.Textarea(attrs={'rows': 2}),
             'interview_requirements': forms.Textarea(attrs={'rows': 2}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Cancelling has its own form with a reason, because it is final.
+        self.fields['status'].choices = [
+            choice for choice in self.fields['status'].choices if choice[0] != InternshipOpportunity.Status.CANCELLED
+        ]
 
 
 class InternshipApplicationForm(forms.ModelForm):

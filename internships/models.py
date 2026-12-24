@@ -154,7 +154,11 @@ class InternshipOpportunityQuerySet(DivisionRecordQuerySet):
 
     def listed(self):
         """Positions in the public list, with those that are paused or closed."""
-        hidden = [InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED]
+        hidden = [
+            InternshipOpportunity.Status.DRAFT,
+            InternshipOpportunity.Status.ARCHIVED,
+            InternshipOpportunity.Status.CANCELLED,
+        ]
         return self.in_public_division().filter(
             visibility=InternshipOpportunity.Visibility.PUBLIC
         ).exclude(status__in=hidden)
@@ -173,6 +177,8 @@ class InternshipOpportunity(models.Model):
         PAUSED = 'paused', 'Paused'
         CLOSED = 'closed', 'Closed'
         ARCHIVED = 'archived', 'Archived'
+        # Final. Set only by internships.services.fees.cancel_position, which looks after paid fees.
+        CANCELLED = 'cancelled', 'Cancelled by Multition'
 
     class Visibility(models.TextChoices):
         PUBLIC = 'public', 'Public'
@@ -353,11 +359,24 @@ class InternshipOpportunity(models.Model):
         return f'{self.reference_number} - {self.title}'
 
 
+class InternshipApplicationQuerySet(models.QuerySet):
+    def received(self):
+        """
+        What recruiters may know about: applications that were sent and whose fee was settled, plus those that
+        recruiters had before fees held applications back. Everything recruiters see starts from here.
+        """
+        Status = InternshipApplication.Status
+        return self.exclude(status__in=[Status.DRAFT, Status.AWAITING_PAYMENT]).exclude(
+            status=Status.WITHDRAWN, submitted_at__isnull=True
+        )
+
+
 class InternshipApplication(models.Model):
-    """Complete applicant submission with 12-stage recruitment pipeline and USD 10.00 application fee tracking."""
+    """Complete applicant submission with 12-stage recruitment pipeline and application fee tracking."""
 
     class Status(models.TextChoices):
         DRAFT = 'draft', 'Draft'
+        AWAITING_PAYMENT = 'awaiting_payment', 'Waiting for the application fee'
         SUBMITTED = 'submitted', 'Submitted'
         UNDER_REVIEW = 'under_review', 'Under Review'
         SHORTLISTED = 'shortlisted', 'Shortlisted'
@@ -439,6 +458,18 @@ class InternshipApplication(models.Model):
         related_name='verified_internship_fees',
     )
     fee_waiver_reason = models.TextField(blank=True)
+    # Written once, when the application is sent. Empty for applications sent before that was recorded.
+    fee_rule = models.ForeignKey(
+        'payments.FeeRule', on_delete=models.PROTECT, null=True, blank=True, related_name='applications'
+    )
+    fee_charged_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    fee_charged_at = models.DateTimeField(null=True, blank=True)
+    paid_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    paid_currency = models.CharField(max_length=8, blank=True)
+    exchange_rate = models.DecimalField(
+        max_digits=18, decimal_places=8, null=True, blank=True,
+        help_text='Units of the paid currency for one unit of the fee currency.',
+    )
     fee_webhook_event_id = models.CharField(max_length=120, blank=True, db_index=True)
     paystack_reference = models.CharField(
         max_length=100,
@@ -447,9 +478,12 @@ class InternshipApplication(models.Model):
         help_text='Reference of the most recent Paystack checkout started by the applicant.',
     )
 
+    # When recruiters received it. Empty while the application waits for its fee.
     submitted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = InternshipApplicationQuerySet.as_manager()
 
     class Meta:
         ordering = ['-created_at']
@@ -457,11 +491,69 @@ class InternshipApplication(models.Model):
             models.Index(fields=['opportunity', 'status'], name='ims_app_opp_status_idx'),
             models.Index(fields=['applicant', 'status'], name='ims_app_user_status_idx'),
         ]
+        constraints = [
+            # Two requests at the same moment cannot charge the same person twice for one position.
+            models.UniqueConstraint(
+                fields=['opportunity', 'applicant'],
+                condition=models.Q(status='awaiting_payment'),
+                name='ims_one_waiting_application',
+            ),
+        ]
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        instance._status_in_db = instance.__dict__.get('status', '')
+        return instance
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self._status_in_db = self.__dict__.get('status', '')
 
     def save(self, *args, **kwargs):
         if not self.application_number:
             self.application_number = _gen_ref('APP', 6)
+        self._refuse_unpaid()
         super().save(*args, **kwargs)
+        self._status_in_db = self.__dict__.get('status', '')
+
+    def _refuse_unpaid(self) -> None:
+        """No code path hands an application to recruiters while its fee is open."""
+        hidden = (self.Status.DRAFT, self.Status.AWAITING_PAYMENT)
+        before, now = getattr(self, '_status_in_db', ''), self.__dict__.get('status', '')
+        if before in hidden and now not in (*hidden, self.Status.WITHDRAWN) and not self.is_fee_cleared:
+            raise ValidationError('This application waits for its fee, so it cannot move forward.')
+
+    @property
+    def is_received(self) -> bool:
+        """The same rule as ``received`` on the queryset."""
+        if self.status == self.Status.WITHDRAWN:
+            return self.submitted_at is not None
+        return self.status not in (self.Status.DRAFT, self.Status.AWAITING_PAYMENT)
+
+    @property
+    def is_open_but_not_owed(self) -> bool:
+        """Closed before the fee was paid: there is a fee on paper, and nobody has to pay it."""
+        open_states = (self.FeeStatus.UNPAID, self.FeeStatus.PENDING_VERIFICATION)
+        return self.fee_status in open_states and not self.accepts_payment
+
+    @property
+    def is_fee_payable(self) -> bool:
+        """Whether the applicant owes the fee now. A draft owes nothing yet."""
+        return self.accepts_payment and self.status != self.Status.DRAFT
+
+    @property
+    def accepts_payment(self) -> bool:
+        """
+        Whether a payment that arrives settles the fee. That includes a draft: before fees held applications back,
+        an applicant could start to pay for one. Nothing is taken for a closed application or a cancelled position.
+        """
+        return (
+            not self.is_fee_cleared
+            and self.fee_status in (self.FeeStatus.UNPAID, self.FeeStatus.PENDING_VERIFICATION)
+            and self.status not in (self.Status.WITHDRAWN, self.Status.REJECTED)
+            and self.opportunity.status != InternshipOpportunity.Status.CANCELLED
+        )
 
     @property
     def average_review_score(self) -> Decimal | None:

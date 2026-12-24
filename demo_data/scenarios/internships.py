@@ -70,7 +70,6 @@ def seed(ctx):
         closes=30,
         start=14,
         end=98,
-        fee="10.00",
         visibility="public",
     ):
         existing = InternshipOpportunity.objects.filter(title=title).first()
@@ -106,8 +105,6 @@ def seed(ctx):
                 "working_hours": "35 hours a week",
                 "compensation_type": InternshipOpportunity.CompensationType.STIPEND,
                 "compensation_details": "Monthly stipend",
-                "application_fee_amount": fee,
-                "application_fee_currency": "USD",
                 "assigned_recruitment_officer": str(ctx.user("recruiter").pk),
                 "default_supervisor": str(sup.pk),
             },
@@ -336,6 +333,7 @@ def seed(ctx):
     apply("applicant_unpaid", open_hybrid, pay=False)
     paid = apply("applicant_paid", open_hybrid)
     paid.applicant_key = "applicant_paid"
+    apply("applicant_paid", open_time)  # Paid, and new for the recruiter.
     score(paid)
     status(paid, InternshipApplication.Status.UNDER_REVIEW)
 
