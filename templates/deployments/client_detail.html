@@ -148,6 +148,9 @@
                 <td class="text-xs">
                   {% if cert.revoked_at %}
                     <span class="badge badge-danger">Revoked</span>
+                  {% elif cert.terms_changed %}
+                    <span class="badge badge-danger">Terms changed after signing</span>
+                    <section class="text-muted">Revoke it and issue a new one.</section>
                   {% elif cert.needs_reissue %}
                     <span class="badge badge-warning">Needs reissue</span>
                   {% elif cert.expires_at %}

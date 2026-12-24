@@ -7,6 +7,7 @@ what staff and partners see, and the demonstration labels on hosted and edge out
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -15,6 +16,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -311,6 +313,10 @@ class LicenceAndContractTests(NotForSaleTestCase):
         with self.assertRaises(ValidationError):
             cert.clean()
         cert.license_type = 'pilot_trial'
+        with self.assertRaises(ValidationError) as ctx:
+            cert.clean()
+        self.assertIn('expires_at', ctx.exception.message_dict)
+        cert.expires_at = timezone.now() + timedelta(days=30)
         cert.clean()
         # A paid licence that already exists can still be edited, for example to revoke it.
         cert.save()
@@ -328,6 +334,42 @@ class LicenceAndContractTests(NotForSaleTestCase):
 
         make_sellable(self, self.demo_pkg, self.admin_user)
         self.assertTrue(self.contract_form('rent_subscription').is_valid())
+
+    def test_admin_follows_the_same_contract_rule(self):
+        self.client.force_login(self.admin_user)
+        data = {
+            'client_code': 'CLI-ADMIN', 'organization_name': 'Admin Hospital', 'client_type': 'hospital',
+            'delivery_mode': 'hosted_cloud', 'commercial_model': 'buy_perpetual', 'status': 'active',
+            'licensed_packages': [self.demo_pkg.pk], 'monthly_call_quota': 1, 'max_registered_devices': 1,
+            'monthly_contract_value_usd': '0', 'one_time_purchase_usd': '0', 'country': 'Kenya',
+        }
+        add = reverse('admin:deployments_clientdeployment_add')
+        self.assertContains(self.client.post(add, data), f'Not for sale: {self.demo_pkg.code}')
+        self.assertFalse(ClientDeployment.objects.filter(client_code='CLI-ADMIN').exists())
+        self.assertEqual(self.client.post(add, {**data, 'commercial_model': 'pilot_trial'}).status_code, 302)
+        saved = ClientDeployment.objects.get(client_code='CLI-ADMIN')
+        self.assertEqual(list(saved.licensed_packages.all()), [self.demo_pkg])
+
+        change = reverse('admin:deployments_clientdeployment_change', args=[saved.pk])
+        self.assertContains(self.client.post(change, data), f'Not for sale: {self.demo_pkg.code}')
+        saved.refresh_from_db()
+        self.assertEqual(saved.commercial_model, 'pilot_trial')
+
+    def test_admin_can_still_suspend_an_older_contract_that_breaks_the_rule(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('admin:deployments_clientdeployment_change', args=[self.client_dep.pk]),
+            {
+                'client_code': self.client_dep.client_code, 'organization_name': 'Old', 'client_type': 'hospital',
+                'delivery_mode': 'hosted_cloud', 'commercial_model': self.client_dep.commercial_model,
+                'status': 'suspended', 'licensed_packages': [self.demo_pkg.pk], 'monthly_call_quota': 1,
+                'max_registered_devices': 1, 'monthly_contract_value_usd': '0', 'one_time_purchase_usd': '0',
+                'country': 'Kenya',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.client_dep.refresh_from_db()
+        self.assertEqual(self.client_dep.status, 'suspended')
 
 
 class InvoiceTests(NotForSaleTestCase):

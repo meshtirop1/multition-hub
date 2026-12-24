@@ -1,5 +1,7 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.shortcuts import redirect
 
+from deployments.forms import ClientContractForm
 from deployments.models import (
     ClientDeployment,
     DeploymentApiKey,
@@ -32,6 +34,7 @@ class ModelPackageAdmin(admin.ModelAdmin):
 
 @admin.register(ClientDeployment)
 class ClientDeploymentAdmin(admin.ModelAdmin):
+    form = ClientContractForm
     list_display = ('client_code', 'organization_name', 'client_type', 'delivery_mode', 'commercial_model', 'status', 'monthly_call_quota')
     list_filter = ('client_type', 'delivery_mode', 'commercial_model', 'status')
     search_fields = ('client_code', 'organization_name', 'contact_email')
@@ -48,10 +51,35 @@ class DeploymentApiKeyAdmin(admin.ModelAdmin):
 
 @admin.register(ModelLicenseCertificate)
 class ModelLicenseCertificateAdmin(admin.ModelAdmin):
+    """Look up and revoke licences. New ones are issued and signed on the client's workspace page."""
+
     list_display = ('license_key', 'deployment', 'package', 'license_type', 'max_seats_or_devices', 'issued_at', 'expires_at', 'revoked_at')
     list_filter = ('license_type', 'revoked_at')
     search_fields = ('license_key', 'deployment__organization_name', 'package__code', 'hardware_binding')
-    readonly_fields = ('payload_json', 'signature_hex')
+    # Everything the signature covers. To change the terms, revoke the licence and issue a new one.
+    readonly_fields = (
+        'license_key',
+        'deployment',
+        'package',
+        'license_type',
+        'hardware_binding',
+        'max_seats_or_devices',
+        'offline_grace_days',
+        'issued_at',
+        'expires_at',
+        'payload_json',
+        'signature_hex',
+        'issued_by',
+    )
+
+    def add_view(self, request, form_url='', extra_context=None):
+        self.message_user(
+            request,
+            'Licences are issued and signed in the workspace: open Deployments, choose the client, then use the '
+            'licence form on that page.',
+            messages.WARNING,
+        )
+        return redirect('admin:deployments_modellicensecertificate_changelist')
 
 
 @admin.register(RegisteredEdgeDevice)

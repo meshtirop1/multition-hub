@@ -12,6 +12,7 @@ import io
 import json
 import sys
 import tempfile
+import zoneinfo
 from datetime import timedelta
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -335,3 +337,114 @@ class LicenseKeySettingTests(SimpleTestCase):
         values = dict(line.split('=', 1) for line in out.getvalue().splitlines() if line.startswith('MULTITION_'))
         with override_settings(MULTITION_LICENSE_PRIVATE_KEY=values['MULTITION_LICENSE_PRIVATE_KEY']):
             self.assertEqual(get_license_public_key_hex(), values['MULTITION_LICENSE_PUBLIC_KEY'])
+
+
+class SignedTermsTests(LicensingTestCase):
+    """The database record must never grant more than the certificate that was signed."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_superuser(
+            email='terms-admin@multitionhealth.com', password='StrongPassword123!',
+        )
+        self.cert = self.issue(
+            license_type='pilot_trial', hardware_binding='HOST-A', expires_at=timezone.now() + timedelta(days=30)
+        )
+        self.change_url = reverse('admin:deployments_modellicensecertificate_change', args=[self.cert.pk])
+
+    def test_admin_cannot_edit_signed_terms_but_can_revoke(self):
+        self.client.force_login(self.admin)
+        other = ClientDeployment.objects.create(client_code='CLI-OTHER', organization_name='Other')
+        before = ModelLicenseCertificate.objects.values().get(pk=self.cert.pk)
+        response = self.client.post(self.change_url, {
+            'license_key': 'MHT-LIC-CHANGED', 'deployment': other.pk, 'package': self.package.pk,
+            'license_type': 'buy_perpetual', 'hardware_binding': '', 'max_seats_or_devices': 9999,
+            'offline_grace_days': 3650, 'issued_at_0': '2020-01-01', 'issued_at_1': '00:00',
+            'expires_at_0': '', 'expires_at_1': '', 'issued_by': '',
+            'revoked_at_0': '2026-01-01', 'revoked_at_1': '10:00', 'revocation_reason': 'Contract ended',
+        })
+        self.assertEqual(response.status_code, 302)
+        after = ModelLicenseCertificate.objects.values().get(pk=self.cert.pk)
+        self.assertEqual({k for k in after if after[k] != before[k]}, {'revoked_at', 'revocation_reason'})
+        self.cert.refresh_from_db()
+        self.assertIn('Contract ended', self.cert.check_entitlement('HOST-A')[1])
+
+    def test_admin_add_points_to_the_signing_form(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse('admin:deployments_modellicensecertificate_add'),
+            {
+                'license_key': 'MHT-LIC-ADMIN', 'deployment': self.deployment.pk, 'package': self.package.pk,
+                'license_type': 'pilot_trial', 'max_seats_or_devices': 1, 'offline_grace_days': 1,
+                'issued_at_0': '2026-01-01', 'issued_at_1': '00:00',
+            },
+            follow=True,
+        )
+        self.assertContains(response, 'Licences are issued and signed in the workspace')
+        self.assertEqual(ModelLicenseCertificate.objects.count(), 1)
+
+    def test_any_changed_right_is_refused(self):
+        other = ClientDeployment.objects.create(client_code='CLI-OTHER', organization_name='Other')
+        other_package = ModelPackage.objects.create(
+            code='PKG-LIC-02', slug='pkg-lic-02', name='Other', modality=ModelPackage.Modality.ECG_BIOSIGNAL,
+        )
+        self.assertTrue(ModelLicenseCertificate.objects.get(pk=self.cert.pk).check_entitlement('HOST-A')[0])
+        for change in (
+            {'license_type': 'buy_perpetual'}, {'expires_at': None},
+            {'expires_at': timezone.now() + timedelta(days=900)}, {'hardware_binding': ''},
+            {'max_seats_or_devices': 500}, {'offline_grace_days': 3650}, {'deployment': other},
+            {'package': other_package}, {'license_key': 'MHT-LIC-OTHER'}, {'issued_at': timezone.now()},
+        ):
+            with self.subTest(change=change), transaction.atomic():
+                ModelLicenseCertificate.objects.filter(pk=self.cert.pk).update(**change)
+                cert = ModelLicenseCertificate.objects.get(pk=self.cert.pk)
+                valid, reason = cert.check_entitlement('HOST-A')
+                self.assertFalse(valid)
+                self.assertIn('no longer matches', reason)
+                self.assertFalse(cert.can_be_downloaded)
+                transaction.set_rollback(True)
+
+    def test_changes_that_grant_nothing_keep_the_license_valid(self):
+        ClientDeployment.objects.filter(pk=self.deployment.pk).update(
+            organization_name='Renamed Hospital', delivery_mode='hybrid_edge'
+        )
+        ModelPackage.objects.filter(pk=self.package.pk).update(
+            release_tag='9.9.9', artifact_sha256='b' * 64, artifact_format='tflite'
+        )
+        cert = ModelLicenseCertificate.objects.get(pk=self.cert.pk)
+        self.assertEqual(cert.check_entitlement('HOST-A'), (True, 'Valid license entitlement.'))
+        self.assertTrue(cert.can_be_downloaded)
+
+    def test_an_end_date_signed_in_another_time_zone_still_matches(self):
+        nairobi = zoneinfo.ZoneInfo('Africa/Nairobi')
+        cert = self.issue(license_type='pilot_trial', expires_at=timezone.now().astimezone(nairobi) + timedelta(days=9))
+        self.assertIn('+03:00', cert.payload_json['expires_at'])
+        self.assertTrue(ModelLicenseCertificate.objects.get(pk=cert.pk).check_entitlement()[0])
+
+    def test_partner_cannot_download_a_license_that_is_not_current(self):
+        self.client.force_login(self.admin)
+        page = reverse('partner_portal:integrations')
+        download = reverse('partner_portal:license_download', kwargs={'pk': self.cert.pk})
+        self.assertContains(self.client.get(page), download)
+        self.assertEqual(self.client.get(download)['Content-Type'], 'application/json')
+
+        def assert_blocked(text):
+            response = self.client.get(download, follow=True)
+            self.assertRedirects(response, page)
+            self.assertContains(response, text)
+            self.assertNotContains(self.client.get(page), download)
+            self.assertNotContains(response, self.cert.signature_hex)
+
+        ModelLicenseCertificate.objects.update(expires_at=None)
+        assert_blocked('is being renewed')
+        ModelLicenseCertificate.objects.update(expires_at=self.cert.expires_at)
+        with override_settings(MULTITION_LICENSE_PRIVATE_KEY=generate_license_keypair()[0]):
+            assert_blocked('is being renewed')
+        ModelLicenseCertificate.objects.update(revoked_at=timezone.now())
+        assert_blocked('was revoked')
+
+    def test_staff_page_flags_changed_terms(self):
+        self.client.force_login(self.admin)
+        ModelLicenseCertificate.objects.update(expires_at=None)
+        page = self.client.get(reverse('deployments:client_detail', kwargs={'pk': self.deployment.pk}))
+        self.assertContains(page, 'Terms changed after signing')
