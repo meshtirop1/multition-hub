@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import logging
 import time
-import urllib.request
 
 from celery import shared_task
 from django.utils import timezone
 
+from accounts.audit import log_audit_event
+from accounts.models import AuditEvent
 from deployments.engine import build_fhir_diagnostic_report, run_model_analysis
 from deployments.licensing import canonical_json, sign_webhook_payload
+from deployments.webhooks import UnsafeWebhookUrl, WebhookDeliveryFailed, post_webhook
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +79,7 @@ def execute_inference_job(job) -> None:
 def dispatch_signed_webhook(job) -> bool:
     """Deliver an HMAC-SHA256 signed inference completion webhook if configured."""
     webhook_url = (job.deployment.webhook_url or '').strip()
-    if not webhook_url or not webhook_url.startswith(('https://', 'http://')):
+    if not webhook_url:
         return False
 
     envelope = {
@@ -92,25 +94,35 @@ def dispatch_signed_webhook(job) -> bool:
         'summary': (job.clinical_report or {}).get('summary', ''),
     }
     signature_header, _ts = sign_webhook_payload(job.deployment.webhook_secret or '', envelope)
-    req = urllib.request.Request(
-        webhook_url,
-        data=canonical_json(envelope).encode('utf-8'),
-        headers={
-            'Content-Type': 'application/json',
-            'X-Multition-Signature': signature_header,
-            'X-Multition-Event': envelope['event'],
-        },
-        method='POST',
-    )
     try:
-        with urllib.request.urlopen(req, timeout=5):
-            pass
-        job.webhook_dispatched_at = timezone.now()
-        job.save(update_fields=['webhook_dispatched_at'])
-        return True
-    except Exception as exc:
-        logger.warning('Webhook delivery failed for %s: %s', job.reference_code, exc)
+        post_webhook(
+            webhook_url,
+            canonical_json(envelope).encode('utf-8'),
+            {
+                'Content-Type': 'application/json',
+                'X-Multition-Signature': signature_header,
+                'X-Multition-Event': envelope['event'],
+            },
+        )
+    except (UnsafeWebhookUrl, WebhookDeliveryFailed) as exc:
+        # Kept in the staff audit log only. An unsafe address is refused for good and must never be retried.
+        refused = isinstance(exc, UnsafeWebhookUrl)
+        logger.warning('Webhook delivery %s for %s: %s', 'refused' if refused else 'failed', job.reference_code, exc)
+        log_audit_event(
+            action='deployment.webhook.refused' if refused else 'deployment.webhook.failed',
+            resource_type='InferenceJob',
+            resource_id=str(job.id),
+            outcome=AuditEvent.Outcome.DENIED if refused else AuditEvent.Outcome.FAILURE,
+            metadata={
+                'client_code': job.deployment.client_code,
+                'reference_code': job.reference_code,
+                'reason': str(exc),
+            },
+        )
         return False
+    job.webhook_dispatched_at = timezone.now()
+    job.save(update_fields=['webhook_dispatched_at'])
+    return True
 
 
 @shared_task(name='deployments.tasks.run_inference_job_task', queue='default')

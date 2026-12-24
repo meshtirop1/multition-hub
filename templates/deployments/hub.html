@@ -196,6 +196,8 @@
         <section style="margin-top: 0.75rem;">
           <label class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>
           {{ form.webhook_url }}
+          <section class="text-xs text-muted">{{ form.webhook_url.help_text }}</section>
+          {{ form.webhook_url.errors }}
         </section>
         <button type="submit" class="btn btn-primary" style="margin-top: 1rem;">Create Client Deployment</button>
       </form>
