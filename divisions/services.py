@@ -223,3 +223,11 @@ def set_division_modules(division: Division, modules) -> None:
     division.modules.exclude(module__in=wanted).delete()
     for module in wanted - set(division.modules.values_list('module', flat=True)):
         division.modules.create(module=module)
+
+
+def division_frame(division_id) -> dict:
+    """The header, footer and colour for a page about one record: those of its division, or of the group."""
+    division = next((item for item in live_divisions() if item.pk == division_id), None) if division_id else None
+    if division is None:
+        return {'frame_template': 'base_site.html'}
+    return {**division_context(division), 'frame_template': 'base_division.html'}

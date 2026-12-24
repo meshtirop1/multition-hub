@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from django.apps import apps
+from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
@@ -358,3 +360,18 @@ class PublishingPublicStylesheetTests(SimpleTestCase):
             self.assertNotIn(hex_colour, css_upper)
         for legacy_token in ('--teal', '--navy', '--paper'):
             self.assertNotIn(f'var({legacy_token}' if legacy_token.startswith('--') else legacy_token, css)
+
+
+class TemplateNameTests(SimpleTestCase):
+    def test_templates_ask_only_for_choices_that_exist(self):
+        """Django prints nothing for a name that does not exist, so a mistake stays unseen."""
+        known = {
+            f'get_{field.name}_display'
+            for model in apps.get_models() for field in model._meta.get_fields() if getattr(field, 'choices', None)
+        }
+        wrong = [
+            f'{path.name}: {name}'
+            for path in Path(settings.BASE_DIR, 'templates').rglob('*.html')
+            for name in set(re.findall(r'get_\w+_display', path.read_text(encoding='utf-8'))) - known
+        ]
+        self.assertEqual(wrong, [])
