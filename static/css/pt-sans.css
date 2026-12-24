@@ -1,0 +1,14 @@
+/* PT Sans, served from this site. Licence: static/fonts/pt-sans/OFL.txt.
+   Latin letters only; the browser uses the next font in the list for any other letter. */
+@font-face {
+  font-family: "PT Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/pt-sans/PTSans-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PT Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/pt-sans/PTSans-Bold.woff2") format("woff2");
+}
