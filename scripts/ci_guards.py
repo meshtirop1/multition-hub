@@ -25,6 +25,8 @@ SKIP_DIRS = {
     '.git', '.venv', 'venv', '__pycache__', 'staticfiles',
     'node_modules', '.mypy_cache', '.pytest_cache', 'backups',
 }
+# Written in two parts, so that this file does not find itself.
+MERGE_MARKERS = ('<' * 7 + ' ', '>' * 7 + ' ')
 DIV_PATTERN = re.compile(r'<\s*/?\s*div\b', re.IGNORECASE)
 
 
@@ -72,6 +74,8 @@ def check_zero_em_dashes() -> list[str]:
         if em_char in text or en_char in text or em_entity in lowered or en_entity in lowered:
             rel = path.relative_to(ROOT)
             errors.append(f'Em or en dash detected in {rel}. Use hyphens, "to", colons, or commas instead.')
+        if any(line.startswith(MERGE_MARKERS) for line in text.splitlines()):
+            errors.append(f'Marker of an unfinished merge in {rel}.')
     return errors
 
 
