@@ -13,7 +13,7 @@ from PIL import Image
 
 from annotation import answers, batches, content, guides, projects
 from annotation.access_rules import CHECKER, CLINICIAN
-from annotation.models import AnnotationProject, Batch, Item, LabelClass, LabelGuide
+from annotation.models import AnnotationProject, Batch, Item, LabelClass, LabelGuide, Result
 from annotation.states import StepRefused
 from annotation.testing import HEALTHY, LABELS, RUST, AnnotationTestCase, Kind, Use, box, boxes, picture
 from services import files
@@ -143,7 +143,10 @@ class StateChartTests(StateChartTest, AnnotationTestCase):
         guide = self.agreed_guide(project)
         batch = self.fill(project, work=1)
         batches.confirm_safeguard(batch, full_name='Carl Coordinator', by=self.coordinator)
-        return {LabelGuide: guide, Batch: batch}
+        result = Result.objects.create(
+            project=project, number=1, format='csv', ends_on=timezone.localdate(), stored='annotation_results/x.enc'
+        )
+        return {LabelGuide: guide, Batch: batch, Result: result}
 
 
 class GuideTests(AnnotationTestCase):

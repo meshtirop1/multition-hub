@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
-from accounts.access import can, forget_grants
+from accounts.access import can, forget_grants, role_holders
 from accounts.models import User, UserRoleAssignment
 from accounts.portals import INTERNSHIPS, WORKSPACE
 from accounts.role_services import end_grant, grant_role
 from annotation.access_rules import (
     ANNOTATOR,
+    CLINICIAN,
     GRANT_TEAM,
     LABEL,
     RUN,
@@ -18,7 +20,7 @@ from annotation.access_rules import (
     need,
     step,
 )
-from annotation.models import AnnotationProject
+from annotation.models import AnnotationProject, Annotator, ClinicianConfirmation
 from annotation.neutral import refuse_client_names
 from annotation.notifications import record, tell_annotators
 from annotation.states import StepRefused
@@ -28,6 +30,10 @@ from services.models import Engagement
 from services.requests import lock
 
 Safeguard = AnnotationProject.Safeguard
+CLINICIAN_STATEMENT = (
+    'I checked that this person is a clinician who is qualified to decide about this data. The system cannot check a '
+    'licence. I am responsible for this confirmation.'
+)
 _BY_DIVISION = {
     'health': Safeguard.DEIDENTIFIED,
     'agriculture': Safeguard.LOCATION_HIDDEN,
@@ -56,8 +62,15 @@ def locked(project: AnnotationProject) -> AnnotationProject:
 
 
 def is_stopped(project: AnnotationProject) -> bool:
-    """Whether nobody may work with the data now: the client project is closed, or its data agreement ended."""
-    return project.engagement.status != Engagement.Status.ACTIVE or lacks_agreement(project.engagement)
+    """
+    Whether nobody may work with the data now: we stopped the work, the client project is closed, or its data
+    agreement ended.
+    """
+    return (
+        project.stopped_at is not None
+        or project.engagement.status != Engagement.Status.ACTIVE
+        or lacks_agreement(project.engagement)
+    )
 
 
 def _check(engagement, *, name: str, double_share: int, pass_mark: int, open_to_interns: bool) -> dict:
@@ -121,6 +134,38 @@ def change_project(
     return project
 
 
+@step
+def stop(project: AnnotationProject, *, reason: str, by, request=None) -> AnnotationProject:
+    """Nobody labels or decides from this moment, and nobody gets a picture. Everything that was saved stays."""
+    need(by, RUN, project, request=request)
+    project = locked(project)
+    reason = ' '.join(reason.split())
+    if not reason or len(reason) > 300:
+        raise StepRefused('Write why the work stops, with 300 letters at most.')
+    if project.stopped_at:
+        raise StepRefused('This work is already stopped.')
+    project.stopped_at, project.stopped_by, project.stop_reason = timezone.now(), by, reason
+    project.save(update_fields=['stopped_at', 'stopped_by', 'stop_reason'])
+    record('project_stopped', project, by=by, request=request)
+    return project
+
+
+@step
+def go_on(project: AnnotationProject, *, by, request=None) -> AnnotationProject:
+    need(by, RUN, project, request=request)
+    project = locked(project)
+    if not project.stopped_at:
+        raise StepRefused('This work is not stopped.')
+    project.stopped_at, project.stopped_by, project.stop_reason = None, None, ''
+    project.save(update_fields=['stopped_at', 'stopped_by', 'stop_reason'])
+    record('project_continued', project, by=by, request=request)
+    working = Annotator.objects.filter(project=project, status=Annotator.Status.WORKING).values('person')
+    tell_annotators(
+        project, role_holders(LABEL, project).filter(pk__in=working), 'The work goes on', 'You can label again.'
+    )
+    return project
+
+
 # ------------------------------------------------------------------------------ the team
 
 
@@ -132,12 +177,21 @@ def team(project: AnnotationProject):
 
 
 @step
-def add_member(project: AnnotationProject, email: str, role: str, *, by, request=None) -> User:
-    """Give somebody a role in this project, and refuse a role that the rules would not let them use."""
+def add_member(
+    project: AnnotationProject, email: str, role: str, *, confirmed_name: str = '', by, request=None
+) -> User:
+    """
+    Give somebody a role in this project, and refuse a role that the rules would not let them use.
+
+    For a clinician ``confirmed_name`` is the full name of who confirms ``CLINICIAN_STATEMENT``.
+    """
     need(by, GRANT_TEAM, project, request=request)
     project = locked(project)
     if role not in TEAM_ROLES:
         raise StepRefused('Choose one of the roles of this project.')
+    confirmed_name = ' '.join(confirmed_name.split())
+    if role == CLINICIAN and not 1 <= len(confirmed_name) <= 150:
+        raise StepRefused('Confirm with your full name that this person is a clinician.')
     portals = [WORKSPACE]
     if role == ANNOTATOR and project.open_to_interns:
         portals.append(INTERNSHIPS)
@@ -155,6 +209,12 @@ def add_member(project: AnnotationProject, email: str, role: str, *, by, request
     except ValidationError as error:
         raise StepRefused(' '.join(error.messages)) from None
     forget_grants(person)
+    if role == CLINICIAN:
+        confirmation = ClinicianConfirmation.objects.create(
+            project=project, clinician=person, statement=CLINICIAN_STATEMENT, confirmed_name=confirmed_name,
+            confirmed_by=by,
+        )
+        record('clinician_confirmed', project, by=by, request=request, confirmation=str(confirmation.pk))
     if role == ANNOTATOR and not can(person, LABEL, project):
         # The grant is rolled back with the step.
         raise StepRefused(
