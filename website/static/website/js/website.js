@@ -1,7 +1,7 @@
 /*
  * Website App JavaScript (website/static/website/js/website.js)
  * Owns public corporate website widgets: Beating Heart + ECG Monitor,
- * 24-Hour Glycemic Sandbox, Research Pillar Tabs, and Collaboration Strip.
+ * 24-Hour Glycemic Sandbox, and Research Pillar Tabs.
  * Edit this file to customize behavior on the website Django app.
  */
 document.addEventListener('DOMContentLoaded', () => {
@@ -1248,68 +1248,4 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
   }
-
-  // Huinno-inspired Tabbed Collaboration Strip (#home-inq)
-  const inqTabs = document.querySelectorAll('[data-inq-tab]');
-  if (inqTabs.length) {
-    const inqTitle = document.querySelector('[data-inq-title]');
-    const inqCopy = document.querySelector('[data-inq-copy]');
-    const inqPrimary = document.querySelector('[data-inq-primary]');
-    const inqPanel = document.querySelector('.huinno-inq-panel');
-
-    const INQ_TRACKS = {
-      partnerships: {
-        title: 'Hospital & Institutional Partnerships',
-        copy: 'We welcome early-stage clinical problem-discovery, governed dataset collaborations, and advisory conversations across cardiology, diabetes care, medical imaging, and genomics.',
-        ctaLabel: 'Start a Partnership Inquiry',
-        ctaHref: '/partnerships/',
-      },
-      research: {
-        title: 'Clinical Research & Validation Protocols',
-        copy: 'Explore our eight-gate clinical maturity pathway, ethics and IRB prerequisites, de-identification controls, and published methodology notes.',
-        ctaLabel: 'Review Research Governance',
-        ctaHref: '/research/',
-      },
-      products: {
-        title: 'Concept Modules & Technical Specifications',
-        copy: 'Inspect the architectural scope, intended research boundaries, and current development stages of Multition CardioAI, MetabolicAI, VisionAI, and GenoAI.',
-        ctaLabel: 'Explore Technology Specs',
-        ctaHref: '/health/products/',
-      },
-      careers: {
-        title: 'Engineering, Science & Clinical Advisors',
-        copy: 'Join an early-stage research-driven team in Nairobi building disciplined biomedical software and clinician-assistive AI from first principles.',
-        ctaLabel: 'View Open Roles',
-        ctaHref: '/careers/',
-      },
-    };
-
-    const activateInquiryTrack = (key) => {
-      const track = INQ_TRACKS[key];
-      if (!track) return;
-      inqTabs.forEach((btn) => {
-        const isSelected = btn.getAttribute('data-inq-tab') === key;
-        btn.classList.toggle('is-active', isSelected);
-        btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      });
-      if (inqTitle) inqTitle.textContent = track.title;
-      if (inqCopy) inqCopy.textContent = track.copy;
-      if (inqPrimary) {
-        inqPrimary.textContent = track.ctaLabel;
-        inqPrimary.setAttribute('href', track.ctaHref);
-      }
-      if (inqPanel && !prefersReducedMotion) {
-        inqPanel.classList.remove('is-switching');
-        void inqPanel.offsetWidth;
-        inqPanel.classList.add('is-switching');
-      }
-    };
-
-    inqTabs.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activateInquiryTrack(btn.getAttribute('data-inq-tab'));
-      });
-    });
-  }
-
 });

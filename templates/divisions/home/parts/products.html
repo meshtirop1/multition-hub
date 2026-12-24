@@ -2,14 +2,14 @@
   <section class="mt-wrap mt-stack mt-stack--loose">
     <h2 class="mt-heading">{{ home.products.words.title }}</h2>
     {% if home.products.words.text %}<section class="mt-prose mt-measure">{{ home.products.words.text|linebreaks }}</section>{% endif %}
-    <table class="mt-table mt-table--products">
-      <thead><tr><th scope="col">Product</th><th scope="col">Area</th><th scope="col">Stage</th></tr></thead>
-      <tbody>
+    <table class="mt-table mt-table--products" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Product</th><th scope="col" role="columnheader">Area</th><th scope="col" role="columnheader">Stage</th></tr></thead>
+      <tbody role="rowgroup">
         {% for product in home.products.items %}
-          <tr>
-            <th scope="row"><a href="{{ product.url }}">{{ product.title }}</a></th>
-            <td data-label="Area">{{ product.text }}</td>
-            <td data-label="Stage">{{ product.note }}</td>
+          <tr role="row">
+            <th scope="row" role="rowheader"><a href="{{ product.url }}">{{ product.title }}</a></th>
+            <td role="cell" data-label="Area">{{ product.text }}</td>
+            <td role="cell" data-label="Stage">{{ product.note }}</td>
           </tr>
         {% endfor %}
       </tbody>
