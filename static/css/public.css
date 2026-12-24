@@ -36,9 +36,11 @@
   --division-deep: var(--mt-footer);
   --division-on: #FFFFFF;
 
-  /* The older components of multition.css follow the new type where a page loads both files. */
+  /* The older components of multition.css follow the new type and page column where a page loads both. */
   --font-sans: var(--mt-font);
   --font-serif: var(--mt-font);
+  --container: calc(var(--mt-content) + 2 * var(--mt-side));
+  --gutter: var(--mt-side);
 }
 
 @media (min-width: 768px) { :root { --mt-side: 40px; } }
@@ -49,12 +51,13 @@ html { font-size: 100%; -webkit-text-size-adjust: 100%; }
 .mt-page { display: flex; flex-direction: column; min-height: 100vh; }
 .mt-page > main { flex: 1 0 auto; }
 body { margin: 0; font-family: var(--mt-font); font-size: 1.0625rem; line-height: 1.55; color: var(--mt-text); background: var(--mt-white); }
-h1, h2, h3, h4 { margin: 0; font-family: var(--mt-font); font-weight: 700; line-height: 1.15; letter-spacing: normal; color: var(--mt-heading); text-wrap: balance; overflow-wrap: break-word; }
-p, ul, ol, dl, dd, figure, menu { margin: 0; }
-address { font-style: normal; }
-strong { font-weight: 700; }
+/* :where() keeps these resets weaker than any rule of an older style sheet on the same page. */
+:where(h1, h2, h3, h4) { margin: 0; font-family: var(--mt-font); font-weight: 700; line-height: 1.15; letter-spacing: normal; color: var(--mt-heading); text-wrap: balance; overflow-wrap: break-word; }
+:where(p, ul, ol, dl, dd, figure, menu) { margin: 0; }
+:where(address) { font-style: normal; }
+:where(strong) { font-weight: 700; }
 img, svg { max-width: 100%; height: auto; }
-a { text-underline-offset: 3px; }
+:where(a) { text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--mt-focus); outline-offset: 2px; }
 
 .skip-link { position: absolute; left: 1rem; top: -100px; z-index: 1000; padding: 0.75rem 1rem; background: var(--mt-white); color: var(--mt-navy); }
@@ -66,6 +69,7 @@ a { text-underline-offset: 3px; }
 
 /* A full-width band. Put one .mt-wrap inside it. */
 .mt-section { padding-block: var(--mt-section); }
+.mt-section--roomy { padding-block: clamp(3.5rem, 2.5rem + 4vw, 5.5rem); }
 .mt-section--soft { background: var(--mt-soft); }
 .mt-section--mist { background: var(--mt-mist); --mt-rule: #A9B8C3; }
 .mt-section--tint { background: var(--division-tint); --mt-rule: color-mix(in srgb, var(--division) 28%, var(--mt-white)); }
@@ -89,11 +93,15 @@ a { text-underline-offset: 3px; }
 
 /* Text ---------------------------------------------------------------------- */
 .mt-title { font-size: clamp(2.25rem, 1.35rem + 3.6vw, 3.875rem); line-height: 1.08; }
+.mt-title--large { max-width: 56rem; font-size: clamp(2.375rem, 1.35rem + 4.3vw, 4.25rem); }
 .mt-heading { font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); }
 .mt-lead { font-size: 1.1875rem; }
 .mt-hero .mt-lead { font-size: 1.25rem; }
 .mt-lead, .mt-measure { max-width: 41.25rem; }
 .mt-muted { color: var(--mt-muted); }
+
+/* Columns of unequal length: lines end where the text ends. */
+.mt-columns > :is(.mt-terms, .mt-list) { align-self: start; }
 
 /* A section title with an optional link on the right. */
 .mt-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; }
@@ -134,10 +142,9 @@ a { text-underline-offset: 3px; }
 .mt-rows h3 { font-size: 1.375rem; line-height: 1.3; }
 .mt-rows h3 a { color: inherit; }
 
-/* Term and explanation. Wrap each pair in <section>; <dl> itself may only hold pairs. */
-.mt-terms { border-bottom: 1px solid var(--mt-rule); }
-.mt-terms > section, .mt-terms > li { padding: 1.125rem 0; border-top: 1px solid var(--mt-rule); }
-.mt-terms { padding: 0; list-style: none; }
+/* Short heading and explanation: <ul class="mt-terms"><li><h3>..</h3><p>..</p></li></ul> */
+.mt-terms { padding: 0; border-bottom: 1px solid var(--mt-rule); list-style: none; }
+.mt-terms > li { padding: 1.125rem 0; border-top: 1px solid var(--mt-rule); }
 .mt-terms h3 { font-size: 1.25rem; line-height: 1.4; }
 .mt-terms h3 + * { margin-top: 0.25rem; }
 
@@ -203,6 +210,8 @@ a { text-underline-offset: 3px; }
 
 /* Page frame ---------------------------------------------------------------- */
 .mt-wordmark { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.08em; }
+:is(.mt-bar, .mt-division-bar, .mt-footer) :is(ul, li, p) { margin: 0; }
+.mt-page .btn { min-height: 44px; }
 .mt-bar { background: var(--mt-navy); color: var(--mt-white); }
 .mt-bar a, .mt-division-bar a { text-decoration: none; }
 :is(.mt-bar, .mt-division-bar) a:hover { text-decoration: underline; }
@@ -279,8 +288,13 @@ a { text-underline-offset: 3px; }
 /* Lines with pathLength="1" and this class draw themselves once, unless reduced motion is asked for. */
 @media (prefers-reduced-motion: no-preference) {
   .mt-draw { animation: mt-draw 1.4s ease-out both; animation-delay: var(--mt-delay, 0s); }
+  .mt-appear { animation: mt-appear 0.6s ease-out both; animation-delay: var(--mt-delay, 0s); }
+  @keyframes mt-appear { from { opacity: 0; } }
   @keyframes mt-draw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1 1; stroke-dashoffset: 0; } }
 }
+
+/* On phones the drawing is small, so its lines are thicker. */
+@media (max-width: 767px) { .mt-signature { stroke-width: 8; } .mt-signature :is(path, g) { stroke-width: inherit; } }
 
 /* Module list pages (base_division_list.html) ------------------------------- */
 .mt-row-title { font-size: 1.375rem; line-height: 1.3; }

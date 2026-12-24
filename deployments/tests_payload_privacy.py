@@ -62,6 +62,11 @@ SUBMISSIONS = {
 SUBMISSIONS['multimodal_risk'] = SUBMISSIONS['clinical_lab_panel']  # answered by the same rules
 
 
+def without_times(text: str) -> str:
+    """The digits of a time of day such as 02:57:19.137293 can look like a reading."""
+    return re.sub(r'\d\d:\d\d:\d\d(\.\d+)?', '', text)
+
+
 def database_text() -> str:
     """Every value in every table, including sessions and the audit log, as one string."""
     parts = []
@@ -69,8 +74,7 @@ def database_text() -> str:
         for table in connection.introspection.table_names(cursor):
             cursor.execute(f'SELECT * FROM {connection.ops.quote_name(table)}')
             parts.extend(str(value) for row in cursor.fetchall() for value in row if value is not None)
-    # The digits of a time of day such as 02:57:19.137293 can look like a reading.
-    return re.sub(r'\d\d:\d\d:\d\d(\.\d+)?', '', '\n'.join(parts))
+    return without_times('\n'.join(parts))
 
 
 class PayloadPrivacyTestCase(TestCase):
@@ -148,8 +152,8 @@ class NoPayloadStoredTests(PayloadPrivacyTestCase):
                 fhir = self.api.get(f'/api/v1/deployments/inference/{job_id}/fhir/')
                 self.assertEqual(fhir.json()['resourceType'], 'DiagnosticReport')
                 for marker in markers:
-                    self.assertNotIn(marker, detail.content.decode())
-                    self.assertNotIn(marker, fhir.content.decode())
+                    self.assertNotIn(marker, without_times(detail.content.decode()))
+                    self.assertNotIn(marker, without_times(fhir.content.decode()))
 
     def test_async_api_encrypts_the_queue_and_stores_nothing(self):
         for modality, (payload, markers) in SUBMISSIONS.items():

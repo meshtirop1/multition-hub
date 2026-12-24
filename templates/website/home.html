@@ -1,638 +1,99 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
 {% load cms_tags %}
 
-{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}{{ SITE.COMPANY_NAME }} | Cardiovascular Research, Diabetes Care &amp; Clinical Software{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
-
 {% block content %}
-  <section class="hero" id="home-intro">
-    <section class="container">
-      <h1 style="max-width: 22ch;">{{ cms_page.headline|default:"Cardiovascular and metabolic research, built by engineers and clinicians." }}</h1>
-      <section class="lead">
-        {% if cms_page and cms_page.lead_paragraph %}
-          {{ cms_page.lead_paragraph|render_cms_body:SITE }}
-        {% else %}
-          <p>{{ SITE.COMPANY_NAME }} develops software and research tools for ECG analysis, long-term diabetes and metabolic studies, medical imaging and computational biology, under formal validation, data protection and physician oversight.</p>
-        {% endif %}
-      </section>
-      <p class="fact-line transparency-strip">
-        Every product page states its real maturity stage.
-        {% if public_products_count %}Our {{ public_products_count }} current product directions are research concepts, and none is a cleared medical device.{% else %}None of our work is a cleared medical device.{% endif %}
-        Each must pass eight clinical maturity gates before any patient use.
-      </p>
-      <menu class="hero-actions">
-        <li><a class="btn btn-primary btn-lg" href="{% url 'website:partnerships' %}">Work with us</a></li>
-        <li><a class="btn btn-outline btn-lg" href="{% url 'website:research' %}">Our research standards</a></li>
-      </menu>
+  <section class="mt-hero mt-section--navy">
+    <section class="mt-wrap mt-stack">
+      <h1 class="mt-title mt-title--large">{{ cms_page.headline|default:"Research, software and AI for health, farming and transport" }}</h1>
+      {% if cms_page.lead_paragraph %}<section class="mt-lead mt-prose">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
     </section>
+    {% include 'website/partials/signature_line.html' %}
   </section>
 
-  <section class="section" id="home-sol">
-    <section class="container">
-      <header class="section-title">
-        <h2>{% if cms_sections.solutions %}{{ cms_sections.solutions.heading }}{% else %}What we are building{% endif %}</h2>
-        {% if PRODUCTS_URL %}<a href="{{ PRODUCTS_URL }}">All products</a>{% endif %}
-      </header>
-      {% if cms_sections.solutions and cms_sections.solutions.body %}<section class="lead" style="margin-bottom: 1.5rem;">{{ cms_sections.solutions.body|render_cms_body:SITE }}</section>{% endif %}
-      <ul class="rows">
-        {% for product in products %}
-          <li>
-            <section>
-              <h3><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></h3>
-              <p class="row-meta">{{ product.technology_area }}</p>
-            </section>
-            <section class="row-body">
-              <p>{{ product.tagline }}</p>
-              <p class="row-meta"><span class="badge badge-warning">{{ product.get_maturity_stage_display }}</span> {{ product.claim_boundary|truncatewords:22 }}</p>
-            </section>
+  {% if divisions %}
+    <section class="mt-panels" id="divisions" aria-label="Divisions">
+      <ul class="mt-panels__row">
+        {% for division in divisions %}
+          <li class="mt-panel" style="{{ division.theme.css_variables }}">
+            <h2>{{ division.name }}</h2>
+            {% if division.intro %}<p>{{ division.intro }}</p>{% endif %}
+            {% if division.highlight_list %}<ul>{% for point in division.highlight_list %}<li>{{ point }}</li>{% endfor %}</ul>{% endif %}
+            <a class="mt-button mt-button--light" href="{{ division.get_absolute_url }}">Go to {{ division.name }}</a>
           </li>
-        {% empty %}
-          <li><p>Product specifications are being prepared.</p></li>
         {% endfor %}
       </ul>
     </section>
-  </section>
+  {% endif %}
 
-  <section class="section section-muted" id="home-cardio">
-    <section class="container">
-      <h2>{% if cms_sections.cardio %}{{ cms_sections.cardio.heading }}{% else %}Cardiovascular signal research{% endif %}</h2>
-      {% if cms_sections.cardio and cms_sections.cardio.body %}
-        <section class="lead" style="margin-bottom: 1.5rem;">{{ cms_sections.cardio.body|render_cms_body:SITE }}</section>
-      {% endif %}
-      <figure>
-      <aside class="telemetry-console trad-figure heart-modern-console" data-ecg-theme="monitor" aria-label="Interactive Modern Cardiac Pumping and Lead-II ECG Monitor">
-        <header class="telemetry-header heart-modern-header">
-          <span class="telemetry-title">
-            <span class="live-pulse-dot" data-pulse-dot aria-hidden="true"></span>
-            <span class="heart-console-brand">
-              <strong>Multition CardioAI</strong>
-              <small>Figure 1 &middot; Synchronized Lead-II Telemetry</small>
-            </span>
-          </span>
-          <menu class="rhythm-controls" role="group" aria-label="Educational cardiac rhythm presets">
-            <li><button type="button" class="rhythm-btn is-active" data-rhythm-preset="normal">Normal Sinus</button></li>
-            <li><button type="button" class="rhythm-btn" data-rhythm-preset="resting">Bradycardia</button></li>
-            <li><button type="button" class="rhythm-btn" data-rhythm-preset="tachycardia">Tachycardia</button></li>
-            <li><button type="button" class="rhythm-btn" data-rhythm-preset="arrhythmia">AFib</button></li>
-            <li><button type="button" class="rhythm-btn is-active" data-heart-conduction aria-pressed="true" title="Toggle SA/AV/Purkinje electrical conduction overlay">Conduction</button></li>
-            <li><button type="button" class="rhythm-btn" data-heart-audio aria-pressed="false" title="Toggle synthesized Lub-Dub heart sound">Sound Off</button></li>
-            <li><button type="button" class="rhythm-btn" data-ecg-toggle aria-pressed="false">Pause</button></li>
-          </menu>
-        </header>
-
-        <section class="telemetry-body classic-ecg-layout heart-modern-layout">
-          <figure class="heart-stage heart-modern-stage is-conduction-on" data-heart-stage tabindex="0" role="button" aria-label="Interactive animated anatomical heart. Click or press Enter to cycle rhythm presets.">
-            <span class="heart-ambient-glow" aria-hidden="true"></span>
-            <span class="heart-grid-backdrop" aria-hidden="true"></span>
-            <span class="heart-phase-pill" data-cardiac-phase>Diastolic Filling</span>
-            <span class="heart-tap-hint" aria-hidden="true">Click heart to cycle</span>
-            <span class="heart-pulse-ring" aria-hidden="true"></span>
-            <span class="heart-pulse-ring heart-pulse-ring-outer" aria-hidden="true"></span>
-            <span class="heart-pulse-ring heart-pulse-ring-third" aria-hidden="true"></span>
-
-            <svg class="heart-svg" viewBox="0 0 240 240" role="img" aria-label="Animated 3D-shaded anatomical heart pumping oxygenated and deoxygenated blood with electrical conduction nodes">
-              <defs>
-                <radialGradient id="myocardiumGrad" cx="38%" cy="32%" r="68%">
-                  <stop offset="0%" stop-color="#F25C76"></stop>
-                  <stop offset="42%" stop-color="#C82844"></stop>
-                  <stop offset="78%" stop-color="#8B152C"></stop>
-                  <stop offset="100%" stop-color="#520B19"></stop>
-                </radialGradient>
-                <radialGradient id="atriumGrad" cx="40%" cy="30%" r="65%">
-                  <stop offset="0%" stop-color="#E54D68"></stop>
-                  <stop offset="65%" stop-color="#9E1B33"></stop>
-                  <stop offset="100%" stop-color="#611020"></stop>
-                </radialGradient>
-                <linearGradient id="aortaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#FF6B81"/>
-                  <stop offset="45%" stop-color="#D42B46"/>
-                  <stop offset="100%" stop-color="#7E1326"/>
-                </linearGradient>
-                <linearGradient id="venaCavaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#6FA0FF"/>
-                  <stop offset="50%" stop-color="#3B6EF5"/>
-                  <stop offset="100%" stop-color="#1E3B99"/>
-                </linearGradient>
-                <linearGradient id="pulmonaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#62B5FF"/>
-                  <stop offset="55%" stop-color="#3A78EB"/>
-                  <stop offset="100%" stop-color="#21449E"/>
-                </linearGradient>
-                <radialGradient id="heartHighlight" cx="34%" cy="28%" r="52%">
-                  <stop offset="0%" stop-color="rgba(255,255,255,0.42)"/>
-                  <stop offset="55%" stop-color="rgba(255,220,228,0.08)"/>
-                  <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-                </radialGradient>
-                <radialGradient id="rimLight" cx="78%" cy="76%" r="55%">
-                  <stop offset="0%" stop-color="rgba(45,212,191,0.22)"/>
-                  <stop offset="100%" stop-color="rgba(45,212,191,0)"/>
-                </radialGradient>
-                <filter id="nodeGlow" x="-60%" y="-60%" width="220%" height="220%">
-                  <feGaussianBlur stdDeviation="2.6" result="blur"/>
-                  <feMerge>
-                    <feMergeNode in="blur"/>
-                    <feMergeNode in="SourceGraphic"/>
-                  </feMerge>
-                </filter>
-              </defs>
-
-              <g class="heart-organ-group" transform="translate(10, 10)">
-                <!-- Superior & Inferior Vena Cava -->
-                <g class="heart-vessels-venous">
-                  <path d="M 68 22 L 68 88 C 68 97, 76 104, 84 104" fill="none" stroke="url(#venaCavaGrad)" stroke-width="16" stroke-linecap="round"/>
-                  <path d="M 65 24 L 65 86" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="3" stroke-linecap="round"/>
-                  <path d="M 74 178 L 74 140" fill="none" stroke="url(#venaCavaGrad)" stroke-width="14" stroke-linecap="round"/>
-                </g>
-
-                <!-- Aortic Arch & Branches (elastic arterial recoil group) -->
-                <g class="heart-aorta-group">
-                  <path d="M 104 86 C 100 42, 118 20, 145 24 C 168 28, 174 52, 164 88 L 155 190" fill="none" stroke="url(#aortaGrad)" stroke-width="18" stroke-linecap="round"/>
-                  <path d="M 108 58 C 110 34, 126 24, 145 27" fill="none" stroke="rgba(255,235,238,0.34)" stroke-width="3.2" stroke-linecap="round"/>
-                  <path d="M 118 32 L 112 12 M 136 24 L 136 8 M 153 30 L 160 13" fill="none" stroke="url(#aortaGrad)" stroke-width="7" stroke-linecap="round"/>
-                </g>
-
-                <!-- Pulmonary Artery Trunk -->
-                <g class="heart-vessels-pulmonary">
-                  <path d="M 116 98 C 122 66, 147 62, 180 67" fill="none" stroke="url(#pulmonaryGrad)" stroke-width="13" stroke-linecap="round" opacity="0.95"/>
-                  <path d="M 122 72 C 102 67, 85 67, 68 72" fill="none" stroke="url(#pulmonaryGrad)" stroke-width="9.5" stroke-linecap="round" opacity="0.86"/>
-                </g>
-
-                <!-- Atria (subtle independent atrial kick) -->
-                <g class="heart-atria-group">
-                  <path d="M 78 78 C 58 80, 50 98, 56 116 C 64 128, 86 126, 98 112 C 104 102, 98 78, 78 78 Z"
-                        fill="url(#atriumGrad)" stroke="#5A0D1C" stroke-opacity="0.35" stroke-width="1"/>
-                  <path d="M 134 78 C 154 78, 166 94, 162 112 C 156 124, 134 122, 122 110 C 116 98, 120 79, 134 78 Z"
-                        fill="url(#atriumGrad)" stroke="#5A0D1C" stroke-opacity="0.35" stroke-width="1"/>
-                </g>
-
-                <!-- Ventricular Myocardium (primary systolic contraction) -->
-                <g class="heart-ventricles-group">
-                  <path d="M 80 82
-                           C 54 84, 44 110, 56 136
-                           C 67 162, 94 185, 119 197
-                           C 148 186, 174 153, 171 117
-                           C 169 92, 150 76, 128 80
-                           C 116 82, 108 89, 102 89
-                           C 94 89, 90 80, 80 82 Z"
-                        fill="url(#myocardiumGrad)" stroke="#4C0A16" stroke-opacity="0.55" stroke-width="1.3"/>
-
-                  <!-- Specular & Rim Lighting -->
-                  <path d="M 80 82
-                           C 54 84, 44 110, 56 136
-                           C 67 162, 94 185, 119 197
-                           C 148 186, 174 153, 171 117
-                           C 169 92, 150 76, 128 80
-                           C 116 82, 108 89, 102 89
-                           C 94 89, 90 80, 80 82 Z"
-                        fill="url(#heartHighlight)"></path>
-                  <path d="M 80 82
-                           C 54 84, 44 110, 56 136
-                           C 67 162, 94 185, 119 197
-                           C 148 186, 174 153, 171 117
-                           C 169 92, 150 76, 128 80
-                           C 116 82, 108 89, 102 89
-                           C 94 89, 90 80, 80 82 Z"
-                        fill="url(#rimLight)"></path>
-
-                  <!-- Coronary Arteries & Cardiac Veins -->
-                  <path class="coronary-vessel" d="M 104 94 C 110 122, 114 148, 120 184" fill="none" stroke="#FFD6DE" stroke-width="2" stroke-opacity="0.72" stroke-linecap="round"></path>
-                  <path class="coronary-vessel" d="M 111 124 C 127 128, 141 139, 152 154" fill="none" stroke="#FFD6DE" stroke-width="1.5" stroke-opacity="0.56" stroke-linecap="round"></path>
-                  <path class="coronary-vessel" d="M 114 148 C 128 152, 138 160, 145 170" fill="none" stroke="#FFD6DE" stroke-width="1.2" stroke-opacity="0.45" stroke-linecap="round"></path>
-                  <path class="coronary-vessel" d="M 108 118 C 93 124, 79 133, 68 146" fill="none" stroke="#BFDBFE" stroke-width="1.5" stroke-opacity="0.55" stroke-linecap="round"></path>
-                </g>
-
-                <!-- Animated Hemodynamic Flow Streams -->
-                <path class="blood-stream-venous" d="M 68 22 L 68 88 C 68 100, 82 110, 92 124" fill="none" stroke="#E0F2FE" stroke-width="3.2" stroke-linecap="round"></path>
-                <path class="blood-stream-venous" d="M 116 98 C 124 70, 147 64, 180 67" fill="none" stroke="#BAE6FD" stroke-width="2.8" stroke-linecap="round"></path>
-                <path class="blood-stream-arterial" d="M 122 152 C 114 122, 104 92, 104 70 C 104 40, 120 22, 145 24 C 166 28, 172 50, 163 86 L 155 188" fill="none" stroke="#FFF1F2" stroke-width="3.4" stroke-linecap="round"></path>
-                <path class="blood-stream-arterial" d="M 136 24 L 136 8" fill="none" stroke="#FFF1F2" stroke-width="2.5" stroke-linecap="round"></path>
-
-                <!-- Synchronized Cardiac Electrical Conduction Overlay (SA -> AV -> His -> Purkinje) -->
-                <g class="conduction-system" filter="url(#nodeGlow)" aria-hidden="true">
-                  <!-- Internodal Atrial Tracts -->
-                  <path class="conduction-atrial-path" d="M 76 94 C 84 96, 94 104, 101 114" fill="none" stroke="#FDE047" stroke-width="2" stroke-linecap="round"/>
-                  <path class="conduction-atrial-path" d="M 76 94 C 90 88, 106 94, 126 98" fill="none" stroke="#FDE047" stroke-width="1.6" stroke-linecap="round"/>
-                  <!-- Bundle of His & Septal Branches -->
-                  <path class="conduction-his-path" d="M 101 114 L 108 130 L 116 168" fill="none" stroke="#5EEAD4" stroke-width="2.2" stroke-linecap="round"/>
-                  <!-- Left & Right Ventricular Purkinje Fibers -->
-                  <path class="conduction-purkinje-path" d="M 116 168 C 134 172, 152 154, 157 128" fill="none" stroke="#2DD4BF" stroke-width="2.1" stroke-linecap="round"/>
-                  <path class="conduction-purkinje-path" d="M 116 168 C 96 170, 74 154, 67 130" fill="none" stroke="#2DD4BF" stroke-width="2.1" stroke-linecap="round"/>
-                  <!-- SA & AV Nodes -->
-                  <circle class="conduction-sa-node" cx="76" cy="94" r="4.8" fill="#FDE047"/>
-                  <circle class="conduction-av-node" cx="101" cy="114" r="4.2" fill="#5EEAD4"/>
-                </g>
-              </g>
-            </svg>
-
-            <figcaption class="vessel-legend">
-              <span class="legend-swatch"><span class="legend-dot legend-dot-aorta"></span>Aorta</span>
-              <span class="legend-swatch"><span class="legend-dot legend-dot-venous"></span>Venous</span>
-              <span class="legend-swatch"><span class="legend-dot legend-dot-electric"></span>SA/AV Impulse</span>
-            </figcaption>
-          </figure>
-
-          <section class="classic-ecg-column heart-modern-column">
-            <section class="classic-vitals-bar heart-modern-vitals" aria-label="Simulated cardiac measurements">
-              <article class="vital-box vital-box-rate">
-                <span class="vital-label">Ventricular Rate</span>
-                <p class="vital-main">
-                  <span class="vital-number" data-bpm-readout>72</span>
-                  <span class="vital-unit">BPM</span>
-                </p>
-                <span class="systole-bar" aria-hidden="true">
-                  <span class="systole-bar-fill" data-systole-bar></span>
-                </span>
-              </article>
-
-              <article class="vital-box">
-                <span class="vital-label">Simulated Rhythm</span>
-                <p class="vital-main">
-                  <span class="vital-number teal" data-rhythm-label>Normal Sinus</span>
-                  <span class="vital-unit" data-rhythm-regularity>Regular R-R</span>
-                </p>
-              </article>
-
-              <ul class="vital-subgrid">
-                <li class="vital-mini">
-                  <span>PR Int</span>
-                  <strong data-pr-readout>160 ms</strong>
-                </li>
-                <li class="vital-mini">
-                  <span>QRS</span>
-                  <strong data-qrs-readout>88 ms</strong>
-                </li>
-                <li class="vital-mini">
-                  <span>QTc</span>
-                  <strong data-qtc-readout>410 ms</strong>
-                </li>
-              </ul>
-            </section>
-
-            <figure class="ecg-monitor heart-modern-monitor">
-              <header class="ecg-monitor-bar">
-                <span class="ecg-lead-spec">LEAD II &middot; 25 mm/s &middot; 10 mm/mV &middot; <span data-rr-readout>833 ms R-R</span></span>
-                <span class="ecg-bar-actions">
-                  <span class="ecg-signal-tag" data-ecg-signal-tag>P-QRS-T SYNTHETIC</span>
-                  <button type="button" class="rhythm-btn rhythm-btn-xs is-active" data-ecg-annotate aria-pressed="true">Annotate Waves</button>
-                  <button type="button" class="rhythm-btn rhythm-btn-xs" data-ecg-theme-toggle aria-pressed="false">ECG Paper</button>
-                </span>
-              </header>
-              <canvas id="multition-ecg-canvas" class="ecg-canvas" aria-label="Live animated synthetic Lead-II electrocardiogram waveform"></canvas>
-              <figcaption class="rhythm-caption" data-rhythm-caption>
-                <strong>Normal Sinus Rhythm (72 BPM):</strong> Upright P-wave precedes every narrow QRS complex with consistent R-R intervals and coordinated atrial-to-ventricular filling.
-              </figcaption>
-            </figure>
-          </section>
-        </section>
-
-        <footer class="telemetry-disclaimer heart-modern-footer">
-          <span><em>Educational Simulation:</em> Synthetic waveform and conduction model for research demonstration only. Not a clinical monitor or diagnostic device.</span>
-        </footer>
-      </aside>
-        <figcaption class="figure-caption"><strong>Figure 1.</strong> Synthetic Lead-II ECG and cardiac contraction model. Choose a rhythm, or click the heart to cycle through them. For teaching and demonstration only.</figcaption>
-      </figure>
-    </section>
-  </section>
-
-  <section class="section" id="diabetes-focus">
-    <section class="container">
-      <section class="split" style="align-items: start; margin-bottom: 2rem;">
-        <h2>{% if cms_sections.diabetes %}{{ cms_sections.diabetes.heading }}{% else %}Diabetes and cardiometabolic health{% endif %}</h2>
-        <section class="prose">
-          {% if cms_sections.diabetes and cms_sections.diabetes.body %}
-            {{ cms_sections.diabetes.body|render_cms_body:SITE }}
-          {% else %}
-        <p>
-          Diabetes mellitus is one of the fastest-growing chronic health conditions across Kenya, sub-Saharan Africa,
-          and globally. Through <a href="{% url 'website:product_detail' slug='multition-metabolicai' %}">Multition MetabolicAI</a>
-          and <a href="{% url 'website:product_detail' slug='multition-cardioai' %}">Multition CardioAI</a>,
-          we work with clinicians to study longitudinal glucose trajectories alongside cardiovascular signals.
-        </p>
-
-        <ul class="checklist">
-          <li><strong>Longitudinal glycemic &amp; HbA1c patterns:</strong> Studying post-meal spikes, overnight dips, and long-term HbA1c trajectories beyond single fasting snapshots.</li>
-          <li><strong>The diabetes-cardiovascular link:</strong> Chronic hyperglycemia shapes autonomic heart regulation and vascular health, making joint research essential.</li>
-          <li><strong>Regional relevance &amp; bias audits:</strong> Requiring local subgroup parity reporting and institutional ethics approval before any clinical pilot.</li>
+  {% if paths %}
+    <section class="mt-section mt-section--roomy">
+      <section class="mt-wrap mt-stack mt-stack--loose">
+        <h2 class="mt-heading">{{ cms_sections.paths.heading|default:"What brings you here?" }}</h2>
+        <ul class="mt-paths">
+          {% for path in paths %}
+            <li><a href="{{ path.url }}"><strong>{{ path.section.heading }}</strong><span>{{ path.section.body|render_cms_inline:SITE }}</span></a></li>
+          {% endfor %}
         </ul>
-
-
-          {% endif %}
-        </section>
       </section>
-      <figure>
-      <aside class="glucose-panel trad-figure glucose-modern-console" data-glucose-theme="dark" aria-label="Interactive Modern 24-hour blood glucose trajectory and cardiometabolic research explorer">
-        <header class="glucose-panel-header glucose-modern-header">
-          <hgroup class="glucose-modern-title">
-            <p class="glucose-sheet-kicker">Figure 2 &middot; Multition MetabolicAI</p>
-            <h3>24-Hour Glycemic Profile Explorer</h3>
-          </hgroup>
-          <menu class="glucose-header-controls" role="group" aria-label="Glycemic chart display controls">
-            <li><button type="button" class="glucose-tab is-active" data-glucose-unit="mmol">mmol/L</button></li>
-            <li><button type="button" class="glucose-tab" data-glucose-unit="mgdl">mg/dL</button></li>
-            <li><button type="button" class="glucose-tab" data-glucose-sweep-toggle aria-pressed="false">Pause Sweep</button></li>
-            <li><button type="button" class="glucose-tab" data-glucose-theme-toggle aria-pressed="false">Light Sheet</button></li>
-          </menu>
+    </section>
+  {% endif %}
+
+  {% if cms_sections.models %}
+    <section class="mt-section mt-section--mist" id="ai">
+      <section class="mt-wrap mt-columns">
+        <section class="mt-stack">
+          <h2 class="mt-heading">{{ cms_sections.models.heading }}</h2>
+          <section class="mt-lead mt-prose">{{ cms_sections.models.body|render_cms_body:SITE }}</section>
+          {% if not models_for_sale %}<p class="mt-notice"><strong>No model is for sale yet.</strong> None of our work is a cleared medical device.</p>{% endif %}
+          <a class="mt-button" href="{{ models_link.url }}">{{ models_link.label }}</a>
+        </section>
+        {% if cms_groups.model_options %}
+          <ul class="mt-terms">
+            {% for option in cms_groups.model_options %}<li><h3>{{ option.heading }}</h3><section class="mt-prose">{{ option.body|render_cms_body:SITE }}</section></li>{% endfor %}
+          </ul>
+        {% endif %}
+      </section>
+    </section>
+  {% endif %}
+
+  {% if latest_insights %}
+    <section class="mt-section" id="news">
+      <section class="mt-wrap mt-stack">
+        <header class="mt-head">
+          <h2 class="mt-heading">{{ cms_sections.news.heading|default:"News" }}</h2>
+          <a href="{% url 'website:insights' %}">All news</a>
         </header>
-
-        <section class="glucose-panel-body glucose-modern-body">
-          <menu class="glucose-scenario-bar" role="group" aria-label="Switch illustrative glycemic scenario">
-            <li><button type="button" class="scenario-pill is-active" data-glucose-mode="balanced">Target Range</button></li>
-            <li><button type="button" class="scenario-pill" data-glucose-mode="postmeal">Post-Meal Spike</button></li>
-            <li><button type="button" class="scenario-pill" data-glucose-mode="variable">High Variability</button></li>
-            <li><button type="button" class="scenario-pill" data-glucose-mode="hypo">Nocturnal Dip</button></li>
-          </menu>
-
-          <figure class="glucose-chart-wrap glucose-modern-chart" data-glucose-chart-wrap>
-            <header class="glucose-chart-bar">
-              <span class="glucose-live-pill">
-                <span class="glucose-live-dot" data-glucose-live-dot aria-hidden="true"></span>
-                <span data-glucose-probe-readout>08:00 &middot; 6.9 mmol/L</span>
-                <span class="glucose-zone-chip" data-glucose-zone-chip>IN RANGE</span>
-              </span>
-              <span class="glucose-chart-hint">Hover or drag across curve to inspect any 24h timepoint</span>
-            </header>
-
-            <svg class="glucose-svg" viewBox="0 0 600 224" role="img" aria-label="Illustrative 24-hour glucose curve compared against target range 3.9 to 10.0 mmol/L">
-              <defs>
-                <linearGradient id="glucoseAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.34" data-glucose-area-stop/>
-                  <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.01" data-glucose-area-stop-end/>
-                </linearGradient>
-                <linearGradient id="targetBandGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.14"/>
-                  <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.05"/>
-                </linearGradient>
-                <filter id="glucoseGlow" x="-10%" y="-30%" width="120%" height="160%">
-                  <feGaussianBlur stdDeviation="2.8" result="blur"/>
-                  <feMerge>
-                    <feMergeNode in="blur"/>
-                    <feMergeNode in="SourceGraphic"/>
-                  </feMerge>
-                </filter>
-              </defs>
-
-              <!-- Physiological Glucose Zones -->
-              <rect class="glucose-zone-high" x="48" y="34" width="532" height="42" rx="0"/>
-              <rect class="glucose-zone-target" x="48" y="76" width="532" height="74" fill="url(#targetBandGrad)" rx="0"/>
-              <rect class="glucose-zone-low" x="48" y="150" width="532" height="34" rx="0"/>
-
-              <!-- Horizontal Reference Gridlines -->
-              <line class="glucose-grid-major" x1="48" y1="36" x2="580" y2="36" stroke-width="1"/>
-              <line class="glucose-grid-target" x1="48" y1="76" x2="580" y2="76" stroke-dasharray="4 4" stroke-width="1.15"/>
-              <line class="glucose-grid-mid" x1="48" y1="113" x2="580" y2="113" stroke-width="0.9"/>
-              <line class="glucose-grid-target" x1="48" y1="150" x2="580" y2="150" stroke-dasharray="4 4" stroke-width="1.15"/>
-              <line class="glucose-grid-major" x1="48" y1="184" x2="580" y2="184" stroke-width="1"/>
-
-              <!-- Vertical Meal Time Guides -->
-              <line class="glucose-meal-guide" x1="160" y1="30" x2="160" y2="184" stroke-dasharray="2 4" stroke-width="1"/>
-              <line class="glucose-meal-guide" x1="274" y1="30" x2="274" y2="184" stroke-dasharray="2 4" stroke-width="1"/>
-              <line class="glucose-meal-guide" x1="392" y1="30" x2="392" y2="184" stroke-dasharray="2 4" stroke-width="1"/>
-
-              <!-- Y-Axis Scale -->
-              <text class="glucose-axis-text" x="40" y="40" text-anchor="end" data-yaxis-high>14.0</text>
-              <text class="glucose-axis-target" x="40" y="80" text-anchor="end" data-yaxis-upper>10.0</text>
-              <text class="glucose-axis-target" x="40" y="154" text-anchor="end" data-yaxis-lower>3.9</text>
-              <text class="glucose-axis-text" x="40" y="188" text-anchor="end" data-yaxis-low>2.5</text>
-
-              <text class="glucose-band-caption" x="572" y="92" text-anchor="end" data-target-band-label>Target Band (3.9 to 10.0 mmol/L)</text>
-
-              <!-- X-Axis Time Labels -->
-              <text class="glucose-axis-text" x="48" y="206">00:00</text>
-              <text class="glucose-axis-text" x="155" y="206">06:00</text>
-              <text class="glucose-axis-text" x="272" y="206">12:00</text>
-              <text class="glucose-axis-text" x="390" y="206">18:00</text>
-              <text class="glucose-axis-text" x="580" y="206" text-anchor="end">24:00</text>
-
-              <!-- Meal Markers -->
-              <text class="glucose-meal-label" x="160" y="22" text-anchor="middle">Breakfast</text>
-              <text class="glucose-meal-label" x="274" y="22" text-anchor="middle">Lunch</text>
-              <text class="glucose-meal-label" x="392" y="22" text-anchor="middle">Dinner</text>
-
-              <!-- Gradient Area Fill + Glowing Glycemic Trajectory -->
-              <path id="glucose-curve-area"
-                    class="glucose-curve-area"
-                    d="M 48 132 C 92 128, 120 112, 160 96 C 198 82, 228 114, 272 120 C 316 124, 346 92, 392 88 C 436 84, 466 118, 510 122 C 540 125, 560 128, 580 126 L 580 184 L 48 184 Z"
-                    fill="url(#glucoseAreaGrad)"/>
-
-              <path id="glucose-curve-path"
-                    class="glucose-curve-path"
-                    filter="url(#glucoseGlow)"
-                    d="M 48 132 C 92 128, 120 112, 160 96 C 198 82, 228 114, 272 120 C 316 124, 346 92, 392 88 C 436 84, 466 118, 510 122 C 540 125, 560 128, 580 126"
-                    fill="none"
-                    stroke="#2DD4BF"
-                    stroke-width="2.8"
-                    stroke-linecap="round"/>
-
-              <!-- Live Scanning Probe & Floating Tooltip -->
-              <line id="glucose-probe-line" x1="220" y1="34" x2="220" y2="184" stroke="#2DD4BF" stroke-opacity="0.45" stroke-dasharray="3 3" stroke-width="1.3"/>
-              <circle id="glucose-probe-halo" cx="220" cy="110" r="10" fill="#2DD4BF" fill-opacity="0.22"/>
-              <circle id="glucose-probe-dot" cx="220" cy="110" r="4.5" fill="#2DD4BF" stroke="#071421" stroke-width="1.8"/>
-
-              <g id="glucose-tooltip-group" transform="translate(220, 74)">
-                <rect class="glucose-tooltip-bg" x="-66" y="-26" width="132" height="22" rx="6"/>
-                <text id="glucose-tooltip-text" class="glucose-tooltip-text" x="0" y="-11" text-anchor="middle">08:00 · 6.9 mmol/L</text>
-              </g>
-            </svg>
-          </figure>
-
-          <!-- Modern KPI Cards -->
-          <ul class="glucose-metrics-row glucose-metrics-4">
-            <li class="glucose-metric-card">
-              <span>Time in Range</span>
-              <strong data-glucose-tir>88%</strong>
-            </li>
-            <li class="glucose-metric-card">
-              <span>Mean Glucose</span>
-              <strong data-glucose-avg>6.4 mmol/L</strong>
-            </li>
-            <li class="glucose-metric-card">
-              <span>Est. GMI / HbA1c</span>
-              <strong data-glucose-hba1c>~5.8%</strong>
-            </li>
-            <li class="glucose-metric-card">
-              <span>Variability (CV)</span>
-              <strong data-glucose-cv>21%</strong>
-            </li>
-          </ul>
-
-          <!-- Stacked Time-in-Range Distribution Bar -->
-          <figure class="tir-dist-wrap" aria-label="24-hour glycemic distribution across low, target, and elevated bands">
-            <figcaption class="tir-dist-legend">
-              <span><strong>24h Band Distribution</strong></span>
-              <span class="tir-legend-items">
-                <span class="tir-leg-low">Below &lt;3.9: <strong data-tir-below>2%</strong></span>
-                <span class="tir-leg-in">Target 3.9 to 10.0: <strong data-tir-in>88%</strong></span>
-                <span class="tir-leg-high">Above &gt;10.0: <strong data-tir-above>10%</strong></span>
-              </span>
-            </figcaption>
-            <p class="tir-stacked-bar" aria-hidden="true">
-              <span class="tir-seg tir-seg-low" data-tir-bar-below style="width: 2%;"></span>
-              <span class="tir-seg tir-seg-in" data-tir-bar-in style="width: 88%;"></span>
-              <span class="tir-seg tir-seg-high" data-tir-bar-above style="width: 10%;"></span>
-            </p>
-          </figure>
-
-          <p class="glucose-narrative" data-glucose-note>
-            Illustrative stable glycemic trajectory staying largely within the 3.9 to 10.0 mmol/L target band.
-          </p>
-
-          <!-- Modern Interactive Cardiometabolic Sliders Sandbox -->
-          <section class="metabolic-sandbox glucose-modern-sandbox" aria-label="Educational cardiometabolic interaction explorer">
-            <header class="metabolic-sandbox-header">
-              <strong>Cardiometabolic Signal Interaction</strong>
-              <span class="badge badge-info" data-cm-band-badge>Normoglycemic Reference</span>
-            </header>
-
-            <p class="cm-meter" aria-hidden="true">
-              <span class="cm-meter-fill" data-cm-meter-fill style="width: 28%;"></span>
-            </p>
-
-            <fieldset class="sandbox-sliders">
-              <label class="sandbox-slider-row">
-                <span class="sandbox-slider-meta">
-                  <span>Fasting Glucose</span>
-                  <strong class="font-mono" data-cm-fasting-out>5.4 mmol/L</strong>
-                </span>
-                <input type="range" min="4.0" max="12.0" step="0.1" value="5.4" data-cm-fasting aria-label="Illustrative fasting glucose">
-              </label>
-
-              <label class="sandbox-slider-row">
-                <span class="sandbox-slider-meta">
-                  <span>Longitudinal HbA1c</span>
-                  <strong class="font-mono" data-cm-hba1c-out>5.6%</strong>
-                </span>
-                <input type="range" min="4.8" max="10.5" step="0.1" value="5.6" data-cm-hba1c aria-label="Illustrative HbA1c percentage">
-              </label>
-
-              <label class="sandbox-slider-row">
-                <span class="sandbox-slider-meta">
-                  <span>Resting Heart Rate (Autonomic Load)</span>
-                  <strong class="font-mono" data-cm-hr-out>72 BPM</strong>
-                </span>
-                <input type="range" min="52" max="116" step="1" value="72" data-cm-hr aria-label="Illustrative resting heart rate">
-              </label>
-            </fieldset>
-
-            <p class="cm-insight-copy" data-cm-insight>
-              <strong>Research context:</strong> Reference fasting glucose and resting heart rate align with balanced cardiometabolic coupling. Adjust sliders to explore how sustained hyperglycemia and resting heart rate interact in longitudinal modeling.
-            </p>
-          </section>
-        </section>
-
-        <footer class="glucose-modern-footer">
-          <span><em>Note:</em> Synthetic educational figure only. Multition MetabolicAI is at the <strong>Concept / Research Direction</strong> stage and does not provide medical advice, risk scoring, or dosing recommendations.</span>
-        </footer>
-      </aside>
-        <figcaption class="figure-caption"><strong>Figure 2.</strong> A synthetic 24-hour glucose profile. Switch scenarios and units to see how meals, variability and overnight dips change time in range.</figcaption>
-      </figure>
-    </section>
-  </section>
-
-  <section class="section section-muted" id="home-rt">
-    <section class="container split" style="align-items: start;">
-      <section>
-        <h2>{% if cms_sections.research_pathway %}{{ cms_sections.research_pathway.heading }}{% else %}How a product reaches a clinic{% endif %}</h2>
-        {% if cms_sections.research_pathway and cms_sections.research_pathway.body %}
-          <section class="prose">{{ cms_sections.research_pathway.body|render_cms_body:SITE }}</section>
-        {% else %}
-          <p>We keep a strict line between early concepts, internal prototypes, independent external validation, controlled pilots and authorized clinical software.</p>
-        {% endif %}
-        <h3 style="margin-top: 2rem;">Who we work with</h3>
-        <menu class="tabs" role="tablist" aria-label="Who we work with">
-          <li><button type="button" class="tab is-active" data-pillar-tab="hospitals" role="tab" aria-selected="true">Hospitals</button></li>
-          <li><button type="button" class="tab" data-pillar-tab="universities" role="tab" aria-selected="false">Universities</button></li>
-          <li><button type="button" class="tab" data-pillar-tab="labs" role="tab" aria-selected="false">Labs and public health</button></li>
-        </menu>
-        <article data-pillar-panel>
-          <h4 data-pillar-title>Hospitals &amp; Clinics</h4>
-          <p data-pillar-desc>Structured ECG and imaging research, long-term diabetes tracking and clinician-assistive prototypes, designed with practising physicians under formal ethics review.</p>
-          <ul data-pillar-tags>
-            <li>Patient-level splits</li>
-            <li>Sensitivity, ROC-AUC and calibration</li>
-            <li>External physician review</li>
-          </ul>
-        </article>
-      </section>
-      <section>
-        <h3>{% if cms_sections.eight_gates %}{{ cms_sections.eight_gates.heading }}{% else %}The eight gates{% endif %}</h3>
-        {% if cms_sections.eight_gates and cms_sections.eight_gates.body %}
-          <section class="prose">{{ cms_sections.eight_gates.body|render_cms_body:SITE }}</section>
-        {% else %}
-          <ol class="steps">
-            <li>Documented clinical need and physician interviews</li>
-            <li>Data access rights, ethics approvals and quality audit</li>
-            <li>Baseline model and reproducible benchmark</li>
-            <li>Technical validation, subgroup bias and calibration analysis</li>
-            <li>Clinical expert review and independent external validation</li>
-            <li>Security, privacy, usability and regulatory assessment</li>
-            <li>Controlled institutional pilot with safety monitoring</li>
-            <li>Authorization, clinical release and post-deployment surveillance</li>
-          </ol>
-        {% endif %}
-        <p style="margin-top: 1.25rem;"><a href="{% url 'website:research' %}">Read our research standards in full</a></p>
-      </section>
-    </section>
-  </section>
-
-  <section class="section" id="home-news">
-    <section class="container">
-      <header class="section-title">
-        <h2>{% if cms_sections.news %}{{ cms_sections.news.heading }}{% else %}News{% endif %}</h2>
-        <a href="{% url 'website:insights' %}">All news</a>
-      </header>
-      <ul class="rows news-list">
-        {% for article in latest_insights %}
-          <li>
-            <time datetime="{{ article.published_at|date:'Y-m-d' }}">{{ article.published_at|date:"j F Y" }}</time>
-            <section class="row-body">
+        <ul class="mt-rows">
+          {% for article in latest_insights %}
+            <li>
               <h3><a href="{{ article.get_absolute_url }}">{{ article.title }}</a></h3>
-              <p>{{ article.summary|truncatewords:34 }}</p>
-              <p class="row-meta">{{ article.get_category_display }}</p>
-            </section>
-          </li>
-        {% empty %}
-          <li><p>News will appear here once published.</p></li>
-        {% endfor %}
-      </ul>
-    </section>
-  </section>
-
-  <section class="section contact-band" id="home-inq">
-    <section class="container split" style="align-items: start;">
-      <section>
-        <h2>{{ cms_page.closing_heading|default:"Talk to us" }}</h2>
-        {% if cms_page and cms_page.closing_body %}
-          {{ cms_page.closing_body|render_cms_body:SITE }}
-        {% else %}
-          <p>Pick a topic to reach the right team in Nairobi.</p>
-        {% endif %}
-        <p>Email <a href="mailto:{{ SITE.CONTACT_EMAIL }}">{{ SITE.CONTACT_EMAIL }}</a></p>
-      </section>
-      <section>
-        <menu class="tabs" role="tablist" aria-label="Enquiry topics">
-          <li><button type="button" class="tab is-active" data-inq-tab="partnerships" role="tab" aria-selected="true">Partnerships</button></li>
-          <li><button type="button" class="tab" data-inq-tab="research" role="tab" aria-selected="false">Clinical research</button></li>
-          <li><button type="button" class="tab" data-inq-tab="products" role="tab" aria-selected="false">Products</button></li>
-          <li><button type="button" class="tab" data-inq-tab="careers" role="tab" aria-selected="false">Careers</button></li>
-        </menu>
-        <article class="huinno-inq-panel">
-          <h3 data-inq-title>Hospital &amp; Institutional Partnerships</h3>
-          <p data-inq-copy>We welcome early clinical problem discovery, governed dataset collaborations and advisory conversations across cardiology, diabetes care, medical imaging and genomics.</p>
-          <menu class="hero-actions">
-            <li><a class="btn btn-primary" data-inq-primary href="{% url 'website:partnerships' %}">Start a partnership enquiry</a></li>
-            <li><a class="btn btn-outline" href="{% url 'website:contact' %}">General contact</a></li>
-          </menu>
-        </article>
+              <p>{{ article.summary|truncatewords:24 }}</p>
+              <p class="mt-muted"><time datetime="{{ article.published_at|date:'Y-m-d' }}">{{ article.published_at|date:"j F Y" }}</time></p>
+            </li>
+          {% endfor %}
+        </ul>
       </section>
     </section>
-  </section>
+  {% endif %}
 
   {% for section in cms_extra_sections %}
-    <section class="section" id="{{ section.anchor_id }}">
-      <section class="container prose">
-        <h2>{{ section.heading }}</h2>
-        {{ section.body|render_cms_body:SITE }}
+    <section class="mt-section{% cycle ' mt-section--soft' '' %}" id="{{ section.anchor_id }}">
+      <section class="mt-wrap mt-stack">
+        <h2 class="mt-heading">{{ section.heading }}</h2>
+        <section class="mt-prose mt-measure">{{ section.body|render_cms_body:SITE }}</section>
       </section>
     </section>
   {% endfor %}
+
+  {% if cms_page.closing_heading %}
+    <section class="mt-section mt-section--navy">
+      <section class="mt-wrap mt-split">
+        <section class="mt-stack">
+          <h2 class="mt-heading">{{ cms_page.closing_heading }}</h2>
+          {% if cms_page.closing_body %}<section class="mt-prose">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
+        </section>
+        <a class="mt-button mt-button--light" href="{% url 'website:contact' %}">Contact us</a>
+      </section>
+    </section>
+  {% endif %}
 {% endblock %}

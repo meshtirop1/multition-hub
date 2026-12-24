@@ -16,6 +16,12 @@ No code and no deployment are needed. The form refuses:
 
 A division that still owns records cannot be deleted. Set it to Draft instead.
 
+## The group home page
+
+`/` shows one panel for each live division, in menu order. The panel's sentence and short points are the fields "introduction" and "highlights" in Admin, Divisions. Nothing else is needed for a new division.
+
+The other words are edited in Admin, Site Pages, Home. `website/home.py` says where each link leads. The page says "No model is for sale yet" until a model package can really be sold.
+
 ## Read divisions in code
 
 Use `divisions.services`. It returns normal `Division` objects from a cache, so none of these query the database per division.
@@ -93,9 +99,10 @@ The public design has one style sheet, `static/css/public.css`, and one script, 
 | --- | --- | --- |
 | `base_site.html` | Pages of the whole group | Group menu, group footer |
 | `base_division.html` | Any page of one division | Navy bar, division bar with its own menu, division footer |
-| `base_public.html` | Older pages, until they are moved | The older header and footer |
+| `website/page_base.html` | The website's older pages: new frame, older components from `multition.css` | Group menu, group footer |
+| `base_public.html` | Publishing, internship, paper and sign-in pages, until they are moved | The older header and footer |
 
-All three share the page head in `base_document.html`: titles, social tags and structured data. Do not extend that file directly.
+All of them share the page head in `base_document.html`: titles, social tags and structured data. Do not extend that file directly.
 
 ### Add a division page
 
@@ -186,6 +193,7 @@ Class names start with `mt-`. The size, spacing and colour variables are at the 
 | `mt-row-title` | Title of a record in `mt-rows` |
 | `mt-prose` | Text from the admin, drawn with `render_cms_body` |
 | `mt-draw` | A line that draws itself once. Needs `pathLength="1"`. Stays still when reduced motion is asked for |
+| `mt-appear` | A part that fades in after a line. `--mt-delay` sets the start of both |
 
 Rules:
 
