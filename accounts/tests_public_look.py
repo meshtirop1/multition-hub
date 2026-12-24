@@ -12,7 +12,7 @@ from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from accounts.portals import INTERNSHIPS, PUBLISHING, session_cookie_name
+from accounts.portals import PUBLISHING, session_cookie_name
 from multition.testing import make_journal, make_manuscript, make_user
 from publishing.models import ManuscriptAuthor
 from publishing.orcid_views import SESSION_PENDING

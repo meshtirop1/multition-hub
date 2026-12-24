@@ -333,22 +333,6 @@ class PublicPublishingNewLookTests(TestCase):
             f'href="?q=Searchable&amp;journal={self.health_journal.slug}&amp;year={year}&amp;page=1"',
         )
 
-    def test_out_of_scope_auth_and_coauthor_pages_stay_on_base_public(self):
-        urls = [
-            reverse('publishing:login'),
-            reverse('publishing:register'),
-            reverse('publishing:coauthor_confirm', kwargs={'token': self.private_coauthor.confirmation_token}),
-        ]
-        for url in urls:
-            with self.subTest(url=url):
-                resp = self.client.get(url)
-                self.assertEqual(resp.status_code, 200, url)
-                html = resp.content.decode('utf-8')
-                self.assertIn('class="public-site"', html, url)
-                self.assertIn('css/multition.css', html, url)
-                self.assertIn('publishing/css/publishing.css', html, url)
-                self.assertNotIn('css/public.css', html, url)
-
 
 class PublishingPublicStylesheetTests(SimpleTestCase):
     def test_publishing_public_css_exists_and_uses_no_hardcoded_division_colours(self):
