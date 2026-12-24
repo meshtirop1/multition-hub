@@ -473,14 +473,14 @@ class EdgeValidatedModelTests(SimpleTestCase):
         runtime = LocalModelRuntime()
 
         # Known packages and explicit known modalities keep working.
-        for pkg_code, expected_modality in (
-            ('PKG-CARDIO-ECG-01', 'ecg_biosignal'),
-            ('PKG-METABOLIC-CGM-01', 'glycemic_metabolic'),
-            ('PKG-VISION-CXR-01', 'chest_xray_dicom'),
-            ('PKG-LAB-RISK-01', 'clinical_lab_panel'),
+        for pkg_code, expected_modality, payload in (
+            ('PKG-CARDIO-ECG-01', 'ecg_biosignal', {'heart_rate_bpm': 72}),
+            ('PKG-METABOLIC-CGM-01', 'glycemic_metabolic', {'hba1c_pct': 5.4}),
+            ('PKG-VISION-CXR-01', 'chest_xray_dicom', {'cardiothoracic_ratio': 0.45}),
+            ('PKG-LAB-RISK-01', 'clinical_lab_panel', {'spo2_pct': 98}),
         ):
             with self.subTest(package_code=pkg_code):
-                res = runtime.run_inference(package_code=pkg_code, payload={})
+                res = runtime.run_inference(package_code=pkg_code, payload=payload)
                 self.assertEqual(res['modality'], expected_modality)
 
         custom = runtime.run_inference(

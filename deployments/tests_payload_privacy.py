@@ -233,7 +233,7 @@ class NoPayloadStoredTests(PayloadPrivacyTestCase):
         def explode(**kwargs):
             raise ValueError(f'could not read {kwargs["payload"]}')
 
-        payload = {'note': 'ZEBRA-FAIL'}
+        payload = {'note': 'ZEBRA-FAIL', 'heart_rate_bpm': 72}
         with (
             mock.patch('deployments.tasks.run_model_analysis', side_effect=explode),
             self.assertLogs('deployments.tasks', 'ERROR') as logs,
