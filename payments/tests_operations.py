@@ -15,6 +15,7 @@ from accounts.models import Role, UserRoleAssignment
 from internships.models import InternshipApplication
 from multition.testing import make_application, make_internship_setup, make_journal, make_manuscript, make_user
 from payments import paystack as paystack_core
+from payments.ledger import LedgerFilters, build_ledger
 from payments.reconciliation import reconcile_pending_payments
 from payments.refunds import refund_payment
 from publishing.models import AuthorProfile, PublishingFeeInvoice
@@ -47,6 +48,7 @@ class ReceiptTests(TestCase):
         self.assertEqual(len(receipt), 1)
         self.assertIn('USD 250.00', receipt[0].body)
         self.assertIn(inv.invoice_number, receipt[0].body)
+        self.assertIn(inv.manuscript.journal.title, receipt[0].body)
 
     def test_internship_fee_payment_emails_receipt(self):
         _, _, opp = make_internship_setup()
@@ -57,6 +59,44 @@ class ReceiptTests(TestCase):
             ok, _ = handle_charge_event(charge('IMS-PAY-R1', 1000))
         self.assertTrue(ok)
         self.assertTrue(any('Payment receipt' in m.subject and app.application_number in m.subject for m in mail.outbox))
+
+
+class JournalOnPaymentsTests(TestCase):
+    """Whoever pays, or looks up a payment, can see which journal it was for."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.author = make_user('author@uni.ac.ke')
+        cls.journal = make_journal()
+        cls.invoice = PublishingFeeInvoice.objects.create(
+            manuscript=make_manuscript(cls.journal, cls.author), amount=Decimal('250.00')
+        )
+
+    @override_settings(PAYSTACK_SECRET_KEY='sk_test_only', PAYSTACK_CHARGE_CURRENCY='')
+    def test_paystack_is_told_the_journal_but_never_the_title_of_the_paper(self):
+        from publishing.services.payments import start_invoice_checkout
+
+        with mock.patch.object(paystack_core, '_call', return_value={'status': True, 'data': {}}) as call:
+            start_invoice_checkout(self.invoice, payer_email=self.author.email, callback_url='https://example.org/')
+        sent = call.call_args.args[2]
+        shown = {field['display_name']: field['value'] for field in sent['metadata']['custom_fields']}
+        self.assertEqual(shown, {
+            'Journal': self.journal.title,
+            'Fee': self.invoice.get_fee_type_display(),
+            'Paper number': self.invoice.manuscript.manuscript_number,
+            'Invoice': self.invoice.invoice_number,
+        })
+        self.assertNotIn(self.invoice.manuscript.title, str(sent))
+        self.assertEqual(paystack_core.resolve_kind(sent['reference']), 'publishing')
+
+    def test_the_reference_carries_only_letters_and_digits_of_the_code(self):
+        self.assertRegex(paystack_core.new_reference('publishing', 'mj/ai 1'), r'^PUB-PAY-MJAI1-\d{8}-[0-9A-F]{10}$')
+        self.assertRegex(paystack_core.new_reference('publishing'), r'^PUB-PAY-\d{8}-[0-9A-F]{10}$')
+
+    def test_the_ledger_can_be_searched_by_journal(self):
+        reader = make_user('finance@uni.ac.ke')
+        found = build_ledger(LedgerFilters(q=self.journal.title), reader)
+        self.assertEqual([entry.reference for entry in found], [self.invoice.invoice_number])
 
 
 class RefundPolicyTests(TestCase):

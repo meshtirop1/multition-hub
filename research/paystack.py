@@ -166,6 +166,7 @@ def initialize_paystack_transaction(
             'submission_code': tx.submission.submission_code,
             'fee_type': tx.fee_type,
         },
+        details={'Fee': tx.get_fee_type_display(), 'Submission': tx.submission.submission_code},
     )
     if res.get('mode') in {'live', 'sandbox'}:
         tx.paystack_reference = res.get('reference') or tx.reference

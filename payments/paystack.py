@@ -29,6 +29,7 @@ import hmac
 import importlib
 import json
 import logging
+import re
 import secrets
 from dataclasses import dataclass, field
 import time
@@ -39,6 +40,7 @@ from urllib import request as urllib_request
 
 from django.conf import settings
 from django.utils import timezone
+from django.utils.text import slugify
 
 logger = logging.getLogger(__name__)
 
@@ -119,9 +121,19 @@ def to_minor(amount: Decimal) -> int:
     return int((Decimal(amount) * Decimal('100')).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
-def new_reference(kind: str) -> str:
-    prefix = KIND_PREFIX[kind]
-    return f'{prefix}{timezone.now():%Y%m%d}-{secrets.token_hex(5).upper()}'
+def new_reference(kind: str, code: str = '') -> str:
+    """``code`` is a short name the payer knows, such as the code of a journal. Paystack shows the reference."""
+    known = re.sub(r'[^A-Z0-9]', '', code.upper())[:24]
+    return f'{KIND_PREFIX[kind]}{known and known + "-"}{timezone.now():%Y%m%d}-{secrets.token_hex(5).upper()}'
+
+
+def named_fields(details: dict[str, str]) -> list[dict[str, str]]:
+    """Details in the form that Paystack lists by name on the payment in its dashboard."""
+    return [
+        {'display_name': label, 'variable_name': slugify(label).replace('-', '_'), 'value': str(value)[:200]}
+        for label, value in details.items()
+        if value
+    ]
 
 
 # A payment checked against a rate from its own metadata may use a rate at most this far below the
@@ -262,9 +274,11 @@ def initialize_checkout(
     currency: str,
     callback_url: str = '',
     metadata: dict | None = None,
+    details: dict[str, str] | None = None,
 ) -> dict:
     """
-    Start a checkout. Returns a dict with ``mode``:
+    Start a checkout. ``details`` says in words what is paid for, for whoever reads the payment at Paystack.
+    Never put a paper's title or anything else confidential in it. Returns a dict with ``mode``:
     - 'live': redirect the payer to ``authorization_url``.
     - 'sandbox': local development only; settle with ``simulate_sandbox_success``.
     - 'unavailable': no live key and not in local development. Nothing was created at Paystack.
@@ -274,6 +288,8 @@ def initialize_checkout(
         return {'mode': 'error', 'error': 'Amount must be greater than zero.'}
     priced_currency = (currency or 'USD').upper()
     meta = {'kind': kind, **(metadata or {})}
+    if details:
+        meta['custom_fields'] = named_fields(details)
     charge_amount, charge_cur = Decimal(amount), priced_currency
     target = charge_currency()
     if live_enabled() and target and target != priced_currency:

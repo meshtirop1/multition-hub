@@ -427,6 +427,7 @@ def initialize_invoice_paystack_checkout(
             'client_code': invoice.deployment.client_code,
             'commercial_model': invoice.deployment.commercial_model,
         },
+        details={'Invoice': invoice.invoice_number, 'Client code': invoice.deployment.client_code},
     )
     if res.get('mode') not in {'live', 'sandbox'}:
         return res

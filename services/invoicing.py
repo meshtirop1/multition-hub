@@ -152,6 +152,7 @@ def start_checkout(invoice: ServiceInvoice, *, by, callback_url: str, request=No
         currency=invoice.currency,
         callback_url=callback_url,
         metadata={'invoice_number': invoice.number},
+        details={'Invoice': invoice.number},
     )
     if result['mode'] in ('live', 'sandbox'):
         ServiceCheckout.objects.create(invoice=invoice, reference=result['reference'], amount=invoice.total)
