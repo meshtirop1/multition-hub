@@ -22,7 +22,7 @@
   --mt-soft: #F5F8FA;
   --mt-mist: #E9EFF3;
   --mt-white: #FFFFFF;
-  --mt-focus: #F2B705;
+  --mt-focus: #0A1E2E;
   --mt-radius: 2px;
   --mt-content: 1200px;
   --mt-side: 20px;
@@ -58,10 +58,12 @@ body { margin: 0; font-family: var(--mt-font); font-size: 1.0625rem; line-height
 :where(strong) { font-weight: 700; }
 img, svg { max-width: 100%; height: auto; }
 :where(a) { text-underline-offset: 3px; }
-:focus-visible { outline: 3px solid var(--mt-focus); outline-offset: 2px; }
+/* Two-colour ring (white, deep navy, white): at least 4.1:1 on any background and clear on white buttons. */
+:focus-visible,
+:is(input, select, textarea, .form-control):focus-visible { outline: 2px solid var(--mt-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--mt-white), 0 0 0 4px var(--mt-focus), 0 0 0 6px var(--mt-white); }
 
-.skip-link { position: absolute; left: 1rem; top: -100px; z-index: 1000; padding: 0.75rem 1rem; background: var(--mt-white); color: var(--mt-navy); }
-.skip-link:focus { top: 1rem; }
+.skip-link { position: absolute; left: 1rem; top: -999px; z-index: 1000; padding: 0.75rem 1rem; border: 1px solid var(--mt-navy); border-radius: var(--mt-radius); background: var(--mt-white); color: var(--mt-navy); font-weight: 700; text-decoration: underline; }
+.skip-link:focus { top: 1rem; background: var(--mt-white); color: var(--mt-navy); }
 
 /* Layout -------------------------------------------------------------------- */
 /* The page column: 1200px of content and the side space. */
@@ -156,21 +158,21 @@ img, svg { max-width: 100%; height: auto; }
 .mt-paths a:hover strong { text-decoration: underline; }
 
 /* Table that stacks --------------------------------------------------------- */
-/* Give each <td> a data-label with its column name; phones show it above the value. */
+/* Give each <td> a data-label and explicit table roles so stacking on phones keeps table meaning. */
 .mt-table { width: 100%; border-collapse: collapse; text-align: left; }
 .mt-table :is(th, td) { padding: 1rem 1rem 1rem 0; border-bottom: 1px solid var(--mt-rule); vertical-align: top; }
 .mt-table thead th { color: var(--mt-muted); font-weight: 400; }
 .mt-table tbody th { color: var(--mt-heading); font-weight: 700; }
 .mt-table tbody th a { color: inherit; }
 @media (max-width: 767px) {
-  /* The column names stay available to screen readers. */
+  /* The column names stay available to screen readers; empty alt text stops ::before reading them again. */
   .mt-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mt-table, .mt-table tbody { display: block; }
   .mt-table tbody { border-top: 1px solid var(--mt-rule); }
-  .mt-table tr { display: block; padding: 1rem 0; border-bottom: 1px solid var(--mt-rule); }
+  .mt-table tbody tr { display: block; padding: 1rem 0; border-bottom: 1px solid var(--mt-rule); }
   .mt-table tbody :is(th, td) { display: block; padding: 0.125rem 0; border: 0; }
   .mt-table tbody th { font-size: 1.1875rem; }
-  .mt-table td[data-label]::before { content: attr(data-label) ": "; color: var(--mt-muted); }
+  .mt-table td[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; color: var(--mt-muted); }
 }
 
 /* Journal cover ------------------------------------------------------------- */
@@ -239,7 +241,7 @@ img, svg { max-width: 100%; height: auto; }
 .mt-division-bar { border-bottom: 1px solid #DFE6EB; background: var(--mt-white); }
 .mt-division-bar__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-block: 0.875rem; }
 .mt-division-name { display: inline-flex; align-items: center; min-height: 44px; color: var(--division); font-size: 1.5rem; font-weight: 700; line-height: 1.15; }
-.mt-division-bar .mt-menu { order: 3; flex: 1 0 100%; }
+.mt-division-bar .mt-menu { flex: 1 0 100%; }
 .mt-division-bar .mt-menu a { color: var(--mt-text); }
 
 /* Small screens: the button folds the menus away. Without scripts the menus simply stay open. */
@@ -263,7 +265,7 @@ img, svg { max-width: 100%; height: auto; }
 
   .mt-division-bar__row { flex-wrap: nowrap; column-gap: 2rem; }
   .mt-division-name { font-size: 1.6875rem; }
-  .mt-division-bar .mt-menu { order: 0; flex: 0 1 auto; }
+  .mt-division-bar .mt-menu { flex: 0 1 auto; }
   .mt-division-bar .mt-button, .mt-division-name { flex: none; }
 }
 

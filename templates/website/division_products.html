@@ -6,14 +6,14 @@
 {% endblock %}
 
 {% block records %}
-  <table class="mt-table">
-    <thead><tr><th scope="col">Product</th><th scope="col">What it studies</th><th scope="col">Stage</th></tr></thead>
-    <tbody>
+  <table class="mt-table" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Product</th><th scope="col" role="columnheader">What it studies</th><th scope="col" role="columnheader">Stage</th></tr></thead>
+    <tbody role="rowgroup">
       {% for product in page_obj %}
-        <tr>
-          <th scope="row"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></th>
-          <td data-label="What it studies">{{ product.tagline }}</td>
-          <td data-label="Stage"><strong>{{ product.get_maturity_stage_display }}</strong><br>{{ product.claim_boundary }}</td>
+        <tr role="row">
+          <th scope="row" role="rowheader"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></th>
+          <td role="cell" data-label="What it studies">{{ product.tagline }}</td>
+          <td role="cell" data-label="Stage"><strong>{{ product.get_maturity_stage_display }}</strong><br>{{ product.claim_boundary }}</td>
         </tr>
       {% endfor %}
     </tbody>

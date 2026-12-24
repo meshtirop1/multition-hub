@@ -5,15 +5,15 @@
 {% endblock %}
 
 {% block records %}
-  <table class="mt-table">
-    <thead><tr><th scope="col">Model</th><th scope="col">Kind of data</th><th scope="col">What answers today</th><th scope="col">Rent or buy</th></tr></thead>
-    <tbody>
+  <table class="mt-table" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Model</th><th scope="col" role="columnheader">Kind of data</th><th scope="col" role="columnheader">What answers today</th><th scope="col" role="columnheader">Rent or buy</th></tr></thead>
+    <tbody role="rowgroup">
       {% for package in page_obj %}
-        <tr>
-          <th scope="row">{{ package.name }}</th>
-          <td data-label="Kind of data">{{ package.get_modality_display }}</td>
-          <td data-label="What answers today">{% if package.has_trained_model %}A trained model{% else %}{{ demonstration_ref }}{% endif %}</td>
-          <td data-label="Rent or buy">{% if package.can_be_sold %}Available{% else %}<strong>Not for sale</strong>{% endif %}</td>
+        <tr role="row">
+          <th scope="row" role="rowheader">{{ package.name }}</th>
+          <td role="cell" data-label="Kind of data">{{ package.get_modality_display }}</td>
+          <td role="cell" data-label="What answers today">{% if package.has_trained_model %}A trained model{% else %}{{ demonstration_ref }}{% endif %}</td>
+          <td role="cell" data-label="Rent or buy">{% if package.can_be_sold %}Available{% else %}<strong>Not for sale</strong>{% endif %}</td>
         </tr>
       {% endfor %}
     </tbody>

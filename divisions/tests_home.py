@@ -94,7 +94,7 @@ class HomePageTests(CacheCleanTestCase):
         add_product(health, 2, is_published=False)
         response = self.page('health')
         self.assertContains(response, f'<a href="{product.get_absolute_url()}">Product 1</a>')
-        self.assertContains(response, '<td data-label="Stage">Controlled Pilot</td>', html=True)
+        self.assertContains(response, '<td role="cell" data-label="Stage">Controlled Pilot</td>', html=True)
         self.assertContains(response, 'None of these is a cleared medical device.')
         self.assertNotContains(response, 'Product 2')
 
