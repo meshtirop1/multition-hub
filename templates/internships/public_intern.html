@@ -55,7 +55,7 @@
           <h3>Verified certificates</h3>
           <ul class="person-works">
             {% for c in certificates %}
-              <li><a href="{{ c.get_absolute_url }}">{{ c.internship_or_project_title }}</a> <span class="text-sm text-muted">{{ c.completion_date|date:"M Y" }}, {{ c.certificate_number }}</span></li>
+              <li><a href="{{ c.get_verification_url }}">{{ c.internship_or_project_title }}</a> <span class="text-sm text-muted">{{ c.completion_date|date:"M Y" }}, {{ c.certificate_number }}</span></li>
             {% endfor %}
           </ul>
         {% endif %}

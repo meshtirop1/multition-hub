@@ -146,7 +146,7 @@ def public_intern_view(request, slug):
                 '@type': 'EducationalOccupationalCredential',
                 'name': c.internship_or_project_title,
                 'credentialCategory': 'certificate',
-                'url': absolute_url(request, c.get_absolute_url()),
+                'url': absolute_url(request, c.get_verification_url()),
                 'recognizedBy': {'@id': f"{absolute_url(request, '/')}#organization"},
             }
             for c in certificates
