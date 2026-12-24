@@ -22,6 +22,8 @@ MANAGE_WORKSPACE = 'can_manage_users'
 
 
 def controls_something(user) -> bool:
+    if not user.is_authenticated:  # The admin asks this for its sign-in page too.
+        return False
     return (
         any(can_anywhere(user, action) for action in {role.grant_action for role in roles.values()})
         or user.has_workspace_permission(MANAGE_WORKSPACE)

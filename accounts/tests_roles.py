@@ -256,6 +256,12 @@ class GrantRuleTests(TestCase):
         self.assertIn('publishing.resolve_appeal', out.getvalue())
 
 
+class AdminSignInTests(TestCase):
+    def test_sign_in_page_opens_before_anyone_is_known(self):
+        self.assertEqual(self.client.get(reverse('admin:login')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('admin:accounts_userroleassignment_changelist')).status_code, 302)
+
+
 class RoleAdminTests(TestCase):
     """The admin page. Accounts here are staff, because only staff can open the admin at all."""
 
