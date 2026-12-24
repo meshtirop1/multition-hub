@@ -29,7 +29,7 @@
         <section style="padding: 0.65rem 0.85rem; border-left: 3px solid {% if f.direction == 'risk_up' %}#D9534F{% elif f.direction == 'quality_warn' %}#E67E22{% else %}#159A9C{% endif %}; background: #F8F9FA; margin-bottom: 0.55rem; border-radius: 0 8px 8px 0;">
           <section style="display: flex; justify-content: space-between;">
             <strong class="text-small">{{ f.factor }}</strong>
-            <span class="font-mono text-xs">{{ f.measured }} (impact {{ f.impact }})</span>
+            <span class="font-mono text-xs">impact {{ f.impact }}</span>
           </section>
           <section class="text-xs text-muted">{{ f.detail }}</section>
         </section>
@@ -53,8 +53,14 @@
       <h2 style="margin-top: 0;">HL7 FHIR R4 DiagnosticReport Bundle</h2>
       <pre style="padding: 0.9rem; background: #102D43; color: #E2F1F3; border-radius: 10px; font-size: 0.78rem; overflow-x: auto; max-height: 380px;">{{ fhir_pretty }}</pre>
 
-      <h3 style="font-size: 0.95rem; margin: 1.1rem 0 0.45rem;">De-Identified Input Features</h3>
-      <pre style="padding: 0.8rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; font-size: 0.78rem; overflow-x: auto;">{{ input_pretty }}</pre>
+      <h3 style="font-size: 0.95rem; margin: 1.1rem 0 0.45rem;">Submitted Data</h3>
+      {% if input_pretty %}
+        <p class="text-xs text-muted">This client asked us to keep submitted data. It is deleted on {{ job.deployment.input_retention_until|date:"Y-m-d" }}.</p>
+        <pre style="padding: 0.8rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; font-size: 0.78rem; overflow-x: auto;">{{ input_pretty }}</pre>
+      {% else %}
+        <p class="text-small text-muted">The submitted data and its readings are not stored. The fingerprint below identifies the data without revealing it.</p>
+      {% endif %}
+      <p class="text-xs font-mono" style="overflow-wrap: anywhere;">Fingerprint: {{ job.input_fingerprint|default:"-" }}</p>
     </section>
   </section>
 {% endblock %}

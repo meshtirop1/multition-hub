@@ -10,12 +10,14 @@ Supports:
 
 from __future__ import annotations
 
+import json
 import secrets
 import uuid
 from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +28,14 @@ from deployments.licensing import (
     sign_license_payload,
     verify_license_payload,
 )
+from security_ops.crypto import decrypt_text, encrypt_text
+
+MAX_INPUT_RETENTION_DAYS = 365
+
+
+def validate_input_retention_date(value) -> None:
+    if value > timezone.localdate() + timedelta(days=MAX_INPUT_RETENTION_DAYS):
+        raise ValidationError('Choose a date no more than one year from today.')
 
 
 def _generate_license_code() -> str:
@@ -193,6 +203,16 @@ class ClientDeployment(models.Model):
         blank=True,
         help_text='Optional comma-separated IP allowlist for hospital firewall pinning.',
     )
+    input_retention_until = models.DateField(
+        'keep submitted data until',
+        null=True,
+        blank=True,
+        validators=[validate_input_retention_date],
+        help_text=(
+            'Leave empty and we store none of the data this client submits. Set a date only if the client has asked '
+            'us in writing to keep it: we then keep an encrypted copy and delete it on that date. One year at most.'
+        ),
+    )
     contact_name = models.CharField(max_length=140, blank=True)
     contact_email = models.EmailField(blank=True)
     country = models.CharField(max_length=80, default='Kenya')
@@ -226,6 +246,10 @@ class ClientDeployment(models.Model):
         if self.contract_end and self.contract_end < timezone.localdate():
             return False
         return True
+
+    @property
+    def keeps_inputs(self) -> bool:
+        return bool(self.input_retention_until and self.input_retention_until > timezone.localdate())
 
     def current_month_usage(self) -> int:
         month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -508,7 +532,17 @@ class InferenceJob(models.Model):
         help_text='De-identified hospital accession, encounter, or app session ID (never raw patient PII).',
     )
     modality = models.CharField(max_length=32, choices=ModelPackage.Modality.choices)
-    input_summary = models.JSONField(default=dict, blank=True)
+    input_fingerprint = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text='Keyed hash of the submitted data. The data itself is not stored.',
+    )
+    retained_input = models.TextField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text='Encrypted copy of the submitted data. Empty unless the client opted in; deleted on their end date.',
+    )
 
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
     risk_tier = models.CharField(max_length=16, choices=RiskTier.choices, default=RiskTier.LOW)
@@ -544,6 +578,18 @@ class InferenceJob(models.Model):
 
     def __str__(self):
         return f'{self.reference_code} ({self.package.code} / {self.risk_tier})'
+
+    def retain_input(self, payload: dict) -> None:
+        """Keep an encrypted copy of the input if the client opted in, and nothing otherwise."""
+        self.retained_input = (
+            encrypt_text(json.dumps(payload), aad=str(self.id)) if self.deployment.keeps_inputs else None
+        )
+
+    def read_retained_input(self) -> dict | None:
+        """The kept input, or None when there is none or the client's end date has passed."""
+        if not self.retained_input or not self.deployment.keeps_inputs:
+            return None
+        return json.loads(decrypt_text(self.retained_input, aad=str(self.id)))
 
 
 def _generate_invoice_number() -> str:

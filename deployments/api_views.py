@@ -30,7 +30,7 @@ from deployments.models import (
     ModelPackage,
     RegisteredEdgeDevice,
 )
-from deployments.tasks import execute_inference_job, run_inference_job_task
+from deployments.tasks import execute_inference_job, queue_inference_job
 
 
 def _extract_raw_api_key(request) -> str:
@@ -128,7 +128,13 @@ def authenticate_tenant_key(request, required_scope: str) -> tuple[DeploymentApi
     return api_key, None
 
 
-def _serialize_job(job: InferenceJob, include_fhir: bool = False) -> dict:
+def _serialize_job(
+    job: InferenceJob,
+    include_fhir: bool = False,
+    full_report: tuple[dict, dict] | None = None,
+) -> dict:
+    """``full_report`` is the report with the client's readings, which only the submitting call receives."""
+    clinical_report, fhir_report = full_report or (job.clinical_report, job.fhir_diagnostic_report)
     data = {
         'job_id': str(job.id),
         'reference_code': job.reference_code,
@@ -142,13 +148,13 @@ def _serialize_job(job: InferenceJob, include_fhir: bool = False) -> dict:
         'confidence_score': job.confidence_score,
         'latency_ms': job.latency_ms,
         'clinician_disposition': job.clinician_disposition,
-        'clinical_report': job.clinical_report,
+        'clinical_report': clinical_report,
         'created_at': job.created_at.isoformat(),
         'completed_at': job.completed_at.isoformat() if job.completed_at else None,
         'fhir_url': f'/api/v1/deployments/inference/{job.id}/fhir/',
     }
     if include_fhir:
-        data['fhir_diagnostic_report'] = job.fhir_diagnostic_report
+        data['fhir_diagnostic_report'] = fhir_report
     return data
 
 
@@ -256,7 +262,6 @@ class InferenceSubmitApiView(APIView):
             device=device,
             external_study_ref=external_study_ref,
             modality=package.modality,
-            input_summary=payload_data,
             status=InferenceJob.Status.QUEUED,
             billable_units=1,
         )
@@ -264,12 +269,13 @@ class InferenceSubmitApiView(APIView):
         run_async = bool(body.get('async', False))
         include_fhir = bool(body.get('include_fhir', True))
 
+        full_report = None
         if run_async:
-            run_inference_job_task.delay(str(job.id))
+            queue_inference_job(job, payload_data)
             job.refresh_from_db()
             http_status = status.HTTP_202_ACCEPTED if job.status == InferenceJob.Status.QUEUED else status.HTTP_201_CREATED
         else:
-            execute_inference_job(job)
+            full_report = execute_inference_job(job, payload_data)
             http_status = status.HTTP_201_CREATED
 
         log_audit_event(
@@ -286,7 +292,7 @@ class InferenceSubmitApiView(APIView):
                 'async': run_async,
             },
         )
-        return Response(_serialize_job(job, include_fhir=include_fhir), status=http_status)
+        return Response(_serialize_job(job, include_fhir=include_fhir, full_report=full_report), status=http_status)
 
 
 class InferenceDetailApiView(APIView):

@@ -103,7 +103,12 @@ def deployments_hub_view(request):
                 resource_type='ClientDeployment',
                 resource_id=str(dep.id),
                 request=request,
-                metadata={'client_code': dep.client_code, 'delivery_mode': dep.delivery_mode, 'commercial_model': dep.commercial_model},
+                metadata={
+                    'client_code': dep.client_code,
+                    'delivery_mode': dep.delivery_mode,
+                    'commercial_model': dep.commercial_model,
+                    'input_retention_until': str(dep.input_retention_until or ''),
+                },
             )
             messages.success(request, f'Onboarded client deployment {dep.client_code} ({dep.organization_name}).')
             return redirect('deployments:client_detail', pk=dep.pk)
@@ -309,6 +314,7 @@ def inference_sandbox_view(request):
         selected_modality = 'ecg_biosignal'
 
     job = None
+    report = fhir = None
     payload_text = json.dumps(SANDBOX_PRESETS[selected_modality]['sample_payload'], indent=2)
     selected_package = packages.filter(modality=selected_modality).first() or packages.first()
     selected_client = clients.first()
@@ -326,18 +332,23 @@ def inference_sandbox_view(request):
             parsed_payload = json.loads(payload_text)
             if not isinstance(parsed_payload, dict):
                 raise ValueError('Payload must be a JSON object.')
+        except (ValueError, RecursionError):
+            # Messages are kept in the session, so never repeat what was submitted.
+            messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
+        else:
             job = InferenceJob.objects.create(
                 deployment=selected_client,
                 package=selected_package,
                 external_study_ref=external_ref,
                 modality=selected_package.modality,
-                input_summary=parsed_payload,
                 billable_units=1,
             )
-            execute_inference_job(job)
-            messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
-        except Exception as exc:
-            messages.error(request, f'Invalid JSON payload: {exc}')
+            full_report = execute_inference_job(job, parsed_payload)
+            if full_report:
+                report, fhir = full_report
+                messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
+            else:
+                messages.error(request, f'The analysis {job.reference_code} could not be completed.')
 
     return render(
         request,
@@ -350,8 +361,9 @@ def inference_sandbox_view(request):
             'selected_package': selected_package,
             'selected_client': selected_client,
             'payload_text': payload_text,
-            'job': job,
-            'fhir_pretty': json.dumps(job.fhir_diagnostic_report, indent=2) if job else '',
+            'job': job if report else None,
+            'report': report,
+            'fhir_pretty': json.dumps(fhir, indent=2) if fhir else '',
         },
     )
 
@@ -360,13 +372,14 @@ def inference_sandbox_view(request):
 def inference_report_detail_view(request, pk):
     """Detailed clinical report, multi-factor attribution breakdown, and HL7 FHIR R4 bundle viewer."""
     job = get_object_or_404(InferenceJob.objects.select_related('deployment', 'package', 'device'), pk=pk)
+    retained_input = job.read_retained_input()
     return render(
         request,
         'deployments/report_detail.html',
         {
             'job': job,
             'fhir_pretty': json.dumps(job.fhir_diagnostic_report, indent=2),
-            'input_pretty': json.dumps(job.input_summary, indent=2),
+            'input_pretty': json.dumps(retained_input, indent=2) if retained_input is not None else '',
         },
     )
 

@@ -59,6 +59,7 @@
       <section class="text-xs" style="margin-top: 0.35rem;">Webhook: <span class="font-mono">{{ deployment.webhook_url|default:"Not configured" }}</span></section>
       <section class="text-xs text-muted" style="margin-top: 0.25rem;">Contact: {{ deployment.contact_name|default:"-" }} ({{ deployment.contact_email|default:"-" }})</section>
       <section class="text-xs text-muted" style="margin-top: 0.25rem;">Contract: {{ deployment.contract_start|default:"-" }} to {{ deployment.contract_end|default:"Perpetual" }}</section>
+      <section class="text-xs text-muted" style="margin-top: 0.25rem;">Submitted data: {% if deployment.keeps_inputs %}kept encrypted until {{ deployment.input_retention_until|date:"Y-m-d" }}, then deleted{% else %}not stored{% endif %}</section>
     </section>
   </section>
 

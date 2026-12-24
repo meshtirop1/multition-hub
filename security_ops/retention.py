@@ -11,6 +11,7 @@ settings so they can follow the published policy exactly:
                                   deleted and personal fields anonymized; fee/payment fields kept
                                   (financial records follow the 7-year schedule)
 - Data subject export archives .. DSR_EXPORT_TTL_DAYS after generation
+- Kept model inputs ............. the client's own ``input_retention_until`` date (none are kept by default)
 
 Payments, published research and audit logs are never touched here; they have their own legal bases.
 Run with dry_run=True (or ``manage.py apply_retention --dry-run``) to preview.
@@ -34,6 +35,7 @@ def _months_ago(months: int):
 
 
 def apply_retention(*, dry_run: bool = False) -> dict:
+    from deployments.tasks import purge_expired_inputs
     from internships.models import ApplicationDocument, InternshipApplication
     from research.models import ResearcherApplication
     from security_ops.models import DataSubjectRequest
@@ -67,6 +69,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         'internship_applications_anonymized': closed_internship_apps.count(),
         'internship_documents_deleted': internship_docs.count(),
         'privacy_exports_deleted': stale_exports.count(),
+        'kept_model_inputs_deleted': purge_expired_inputs(dry_run=True),
     }
     if dry_run:
         return summary
@@ -93,6 +96,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         job_applicants.delete()
         inquiries.delete()
         researcher_apps.delete()
+        purge_expired_inputs()
         for dsr in stale_exports:
             dsr.export_file.delete(save=False)
             dsr.export_file = ''

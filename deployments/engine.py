@@ -529,3 +529,48 @@ def build_fhir_diagnostic_report(
             }
         ],
     }
+
+
+# Only these parts of a report are stored. A new report field stays out of the database until it is
+# listed here, so a reading cannot be stored by accident.
+STORED_REPORT_FIELDS = ('model_reference', 'uncertainty_interval', 'recommended_clinical_actions', 'safety_disclaimer')
+STORED_FACTOR_FIELDS = ('factor', 'impact', 'direction', 'detail')
+
+
+def strip_echoed_inputs(
+    clinical_report: dict[str, Any],
+    fhir: dict[str, Any],
+    *,
+    risk_tier: str,
+    risk_score: float,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """
+    Copy a report for storage without the readings it repeats back from the client.
+
+    What is stored keeps the conclusion and which factors counted. It leaves out the metrics, each
+    factor's measured value, any reading quoted in the summary, and the client's own scan label.
+    """
+    if not clinical_report:
+        return {}, {}
+
+    classification = clinical_report.get('primary_classification', '')
+    scan_type = (clinical_report.get('metrics') or {}).get('scan_type')
+    if scan_type:
+        classification = classification.replace(scan_type, 'Scan', 1)
+    summary = f'{classification} (Risk Tier: {risk_tier.upper()}, Score: {risk_score:.2f}).'
+
+    report = {key: clinical_report[key] for key in STORED_REPORT_FIELDS if key in clinical_report}
+    report['primary_classification'] = classification
+    report['summary'] = summary
+    report['risk_factors'] = [
+        {key: factor[key] for key in STORED_FACTOR_FIELDS if key in factor}
+        for factor in clinical_report.get('risk_factors', [])
+    ]
+
+    stored_fhir = dict(fhir)
+    if stored_fhir:
+        stored_fhir['conclusion'] = summary
+        stored_fhir['contained'] = [
+            {key: value for key, value in obs.items() if key != 'valueString'} for obs in fhir.get('contained', [])
+        ]
+    return report, stored_fhir

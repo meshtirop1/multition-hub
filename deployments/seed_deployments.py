@@ -303,10 +303,9 @@ def seed_deployments_demo() -> dict[str, int]:
                 package=pkg,
                 external_study_ref=ext_ref,
                 modality=pkg.modality,
-                input_summary=payload,
                 billable_units=1,
             )
-            execute_inference_job(job)
+            execute_inference_job(job, payload)
 
     # Seed commercial billing invoices (Hospital SaaS Rent open invoice + OEM Perpetual Buy settled invoice)
     from deployments.billing import generate_deployment_invoice, mark_invoice_paid, resolve_billing_period

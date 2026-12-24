@@ -4,31 +4,53 @@ Celery async inference execution and HMAC-signed webhook delivery for hospital/a
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+import traceback
 import urllib.request
 
 from celery import shared_task
+from cryptography.exceptions import InvalidTag
+from django.db.models import Q
 from django.utils import timezone
+from kombu.exceptions import OperationalError
 
-from deployments.engine import build_fhir_diagnostic_report, run_model_analysis
-from deployments.licensing import canonical_json, sign_webhook_payload
+from deployments.engine import build_fhir_diagnostic_report, run_model_analysis, strip_echoed_inputs
+from deployments.licensing import canonical_json, fingerprint_payload, sign_webhook_payload
+from security_ops.crypto import decrypt_text, encrypt_text
 
 logger = logging.getLogger(__name__)
 
 
-def execute_inference_job(job) -> None:
-    """Run model inference synchronously or inside a Celery worker and persist report + FHIR output."""
+def _fail_job(job, message: str) -> None:
+    from deployments.models import InferenceJob
+
+    job.status = InferenceJob.Status.FAILED
+    job.error_message = message
+    job.completed_at = timezone.now()
+    job.save(update_fields=['status', 'error_message', 'completed_at'])
+
+
+def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
+    """
+    Run the analysis and store the result and a fingerprint of the input, never the input itself.
+
+    Returns the full (clinical report, FHIR report) so the caller can show it once, or None if the
+    analysis failed. ``job`` holds only what is stored, which leaves out the client's readings.
+    """
     from deployments.models import InferenceJob
 
     started = time.perf_counter()
     job.status = InferenceJob.Status.PROCESSING
-    job.save(update_fields=['status'])
+    job.input_fingerprint = fingerprint_payload(payload)
+    job.retain_input(payload)
+    job.save(update_fields=['status', 'input_fingerprint', 'retained_input'])
 
     try:
         result = run_model_analysis(
             modality=job.modality,
-            payload=job.input_summary or {},
+            payload=payload,
             model_ref=job.package.model_ref_label,
         )
         fhir = build_fhir_diagnostic_report(
@@ -48,8 +70,12 @@ def execute_inference_job(job) -> None:
         job.risk_score = result['risk_score']
         job.risk_tier = result['risk_tier']
         job.confidence_score = result['confidence_score']
-        job.clinical_report = result['clinical_report']
-        job.fhir_diagnostic_report = fhir
+        job.clinical_report, job.fhir_diagnostic_report = strip_echoed_inputs(
+            result['clinical_report'],
+            fhir,
+            risk_tier=job.risk_tier,
+            risk_score=job.risk_score,
+        )
         job.latency_ms = elapsed_ms
         job.completed_at = timezone.now()
         job.error_message = ''
@@ -66,12 +92,44 @@ def execute_inference_job(job) -> None:
                 'error_message',
             ]
         )
+        return result['clinical_report'], fhir
     except Exception as exc:
-        logger.exception('Inference job %s failed', job.reference_code)
-        job.status = InferenceJob.Status.FAILED
-        job.error_message = str(exc)[:500]
-        job.completed_at = timezone.now()
-        job.save(update_fields=['status', 'error_message', 'completed_at'])
+        # The exception text can quote the client's readings, so only its type and code lines are kept.
+        logger.error(
+            'Inference job %s failed: %s\n%s',
+            job.reference_code,
+            type(exc).__name__,
+            ''.join(traceback.format_tb(exc.__traceback__)),
+        )
+        _fail_job(job, type(exc).__name__)
+        return None
+
+
+def queue_inference_job(job, payload: dict) -> None:
+    """
+    Hand a job to a worker. The payload crosses the queue encrypted and is never written to the database.
+
+    The queue message is therefore the only copy. If it cannot be sent the job is marked failed, so the
+    client knows to submit again instead of waiting for a job that no worker can run.
+    """
+    job.input_fingerprint = fingerprint_payload(payload)
+    job.save(update_fields=['input_fingerprint'])
+    try:
+        run_inference_job_task.delay(str(job.id), encrypt_text(canonical_json(payload), aad=str(job.id)))
+    except OperationalError as exc:
+        logger.error('Inference job %s could not be queued: %s', job.reference_code, type(exc).__name__)
+        _fail_job(job, type(exc).__name__)
+
+
+def purge_expired_inputs(*, dry_run: bool = False) -> int:
+    """Delete kept inputs whose client end date has arrived or whose opt-in was withdrawn."""
+    from deployments.models import InferenceJob
+
+    expired = InferenceJob.objects.filter(retained_input__isnull=False).filter(
+        Q(deployment__input_retention_until__isnull=True)
+        | Q(deployment__input_retention_until__lte=timezone.localdate())
+    )
+    return expired.count() if dry_run else expired.update(retained_input=None)
 
 
 def dispatch_signed_webhook(job) -> bool:
@@ -114,13 +172,27 @@ def dispatch_signed_webhook(job) -> bool:
 
 
 @shared_task(name='deployments.tasks.run_inference_job_task', queue='default')
-def run_inference_job_task(job_id: str) -> dict:
-    """Asynchronous Celery worker task for heavy hospital/app clinical inference."""
+def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
+    """
+    Asynchronous Celery worker task for heavy hospital/app clinical inference.
+
+    A worker crash makes the broker deliver the same message again, encrypted payload included, so an
+    unfinished job runs again and a finished one is left alone. Once the message is gone there is
+    nothing to replay: the client submits the request again.
+    """
     from deployments.models import InferenceJob
 
     job = InferenceJob.objects.select_related('deployment', 'package', 'package__model_version').get(pk=job_id)
-    execute_inference_job(job)
-    if job.deployment.webhook_url:
+    if job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}:
+        try:
+            payload = json.loads(decrypt_text(encrypted_payload, aad=str(job.id)))
+        except (InvalidTag, ValueError) as exc:
+            # A message queued before this release has no payload, or the encryption key has changed.
+            logger.error('Inference job %s has no readable payload: %s', job.reference_code, type(exc).__name__)
+            _fail_job(job, type(exc).__name__)
+        else:
+            execute_inference_job(job, payload)
+    if job.deployment.webhook_url and not job.webhook_dispatched_at:
         dispatch_signed_webhook(job)
     return {
         'job_id': str(job.id),

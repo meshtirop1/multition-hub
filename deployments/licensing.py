@@ -14,6 +14,8 @@ from typing import Any
 from django.conf import settings
 from django.utils import timezone
 
+from security_ops.crypto import derive_aes256_key
+
 
 def _get_license_signing_secret() -> bytes:
     raw = getattr(settings, 'MULTITION_LICENSE_SIGNING_KEY', '') or settings.SECRET_KEY
@@ -72,3 +74,14 @@ def sign_webhook_payload(secret: str, payload: dict[str, Any], timestamp: int | 
     signed_content = f'{ts}.{body}'.encode('utf-8')
     sig = hmac.new(secret.encode('utf-8'), signed_content, hashlib.sha256).hexdigest()
     return f't={ts},v1={sig}', ts
+
+
+def fingerprint_payload(payload: dict[str, Any]) -> str:
+    """
+    Keyed hash of a client's input, kept in place of the input itself.
+
+    It is keyed because health readings are short numbers: anyone holding a plain SHA-256 could find
+    the reading by trying every plausible value.
+    """
+    key = derive_aes256_key(purpose='input-fingerprint')
+    return hmac.new(key, canonical_json(payload).encode('utf-8'), hashlib.sha256).hexdigest()
