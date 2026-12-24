@@ -324,6 +324,18 @@
         </article>
       </section>
 
+      {% if agreed_to_reading_help %}
+        <section class="pub-card" style="margin-top: 1.25rem;" id="reading-help">
+          <h2>Reading help for reviewers</h2>
+          <p>You agreed that reviewers of this paper may ask Gemini, a program of Google, to read the copy without names. You can take that back. From then on nothing more is sent, and the answers we keep are deleted. What Google already received cannot be called back by us.</p>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="stop_reading_help">
+            <button type="submit" class="pub-btn pub-btn-outline" style="min-height: 44px;">Take back my agreement</button>
+          </form>
+        </section>
+      {% endif %}
+
       {% if can_appeal or appeals or can_withdraw %}
         <section class="pub-grid-2" style="margin-top: 1.25rem;">
           {% if can_appeal or appeals %}

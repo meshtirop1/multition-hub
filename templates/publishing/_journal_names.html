@@ -1,0 +1,1 @@
+{% for journal in journals %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}{{ journal.title }}{% endfor %}

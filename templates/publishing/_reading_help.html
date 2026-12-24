@@ -1,0 +1,50 @@
+{# Reading help from Gemini on the page of a review. There is no way from here into the review form, on purpose. #}
+{% if reading_help.state %}
+<section class="reading-help" id="reading-help" data-reading-help="{% url 'publishing:reading_help' review.pk %}">
+  <details{% if reading_help.state == 'reading' or reading_help.state == 'ready' or reading_help.state == 'failed' %} open{% endif %}>
+    <summary>Reading help from Gemini</summary>
+    <section class="reading-help-body" aria-live="polite">
+      {% if reading_help.state == 'unavailable' %}
+        <p>Reading help is not available for this paper.</p>
+      {% elif reading_help.state == 'limit' %}
+        <p>You have used the reading help as often as you can in one day. Try again tomorrow.</p>
+      {% elif reading_help.state == 'reading' %}
+        <p data-reading-help-wait><strong>Gemini is reading the paper.</strong> This takes up to two minutes. You can go on with your review.</p>
+        <p data-reading-help-again>To see the answer, <a class="reading-help-link" href="{% url 'publishing:reviewer_evaluate' review.pk %}?again=1#reading-help">load this page again</a>. Save the text you have typed somewhere else first, because loading the page empties the form.</p>
+      {% elif reading_help.state == 'ready' %}
+        <p class="reading-help-note"><strong>Written by a program.</strong> It can be wrong and it can miss things. Compare each point with the paper. It does not judge the paper: you do.</p>
+        {% for heading, points in reading_help.lists %}
+          <h3>{{ heading }}</h3>
+          {% if points %}
+            <ul>
+              {% for point in points %}
+                <li>
+                  {% if point.part %}<strong>{{ point.part|capfirst }}:</strong> {% endif %}{% if point.term %}<strong>{{ point.term }}:</strong> {% endif %}{% firstof point.point point.question point.item point.meaning %}
+                  <small>{{ point.place }}</small>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p>Nothing here.</p>
+          {% endif %}
+        {% endfor %}
+        <p class="reading-help-note">Write the review in your own words, and tick the line about the reading help in the form.</p>
+      {% else %}
+        {% if reading_help.state == 'failed' %}<p role="status"><strong>It did not work this time.</strong> You can try again, or go on without it.</p>{% endif %}
+        <p>Gemini is a program of Google. It can read the paper with you: what the paper says it did, points you may want to check, what a reporting checklist would ask for, and difficult terms.</p>
+        <ul>
+          <li><strong>What is sent:</strong> the text of the copy without names. No pictures, no paper number, no name of the journal, and nothing about you.</li>
+          <li><strong>To whom:</strong> Google. The author of this paper agreed to that. Nothing is sent before you press the button.</li>
+          <li><strong>The answer can be wrong.</strong> It is no opinion about the paper. Every word and every judgement of the review stays yours.</li>
+          <li><strong>The editor will know.</strong> The review form asks you to say that you used it, and the editor sees that line. The author does not.</li>
+        </ul>
+        <form method="post" action="{% url 'publishing:reading_help' review.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="pub-btn pub-btn-primary">Send the text to Google and get reading help</button>
+        </form>
+        <p class="reading-help-small">Do this before you start to write, or keep a copy of your text: in some browsers the page loads again.</p>
+      {% endif %}
+    </section>
+  </details>
+</section>
+{% endif %}

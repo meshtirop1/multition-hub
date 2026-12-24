@@ -3,6 +3,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from accounts.access import allowed, can
+from accounts.audit import log_audit_event
 from accounts.scoped_admin import ScopedRecordAdmin
 from publishing.access_rules import GRANT_EDITORS, GRANT_ROLES, HANDLE_PAPER, ISSUE_CERTIFICATES, MANAGE_FEES, OPEN_PAPER, PRODUCE_PAPER, RESOLVE_APPEAL, VIEW_FEES
 from publishing.models import (
@@ -24,6 +25,7 @@ from publishing.models import (
     PublisherBrandTemplate,
     PublishingFeeInvoice,
     PublishingNotification,
+    ReadingHelpUse,
     ResearchIntegrityCheck,
     ReviewerCertificate,
     ReviewerCertificateBatch,
@@ -34,6 +36,7 @@ from publishing.models import (
     VerificationReport,
 )
 from publishing.services.lifecycle import test_blank_template_against_rules
+from publishing.services.reading_help import delete_answers_of_journal
 from publishing.services.template_generator import generate_and_attach_template_files
 
 
@@ -97,6 +100,20 @@ class JournalAdmin(JournalSettingsAdmin):
     def get_readonly_fields(self, request, obj=None):
         # Fees are set by two people on the fees page of finance. These old fields are kept as a record.
         return (*super().get_readonly_fields(request, obj), 'submission_fee', 'publication_fee_apc', 'fee_currency')
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if 'reading_help_enabled' not in form.changed_data:
+            return
+        if not obj.reading_help_enabled:
+            delete_answers_of_journal(obj)
+        log_audit_event(
+            action='publishing.journal.reading_help_changed',
+            resource_type='journal',
+            resource_id=obj.code,
+            request=request,
+            metadata={'enabled': obj.reading_help_enabled},
+        )
 
     @admin.display(description='Roles')
     def people(self, journal):
@@ -165,6 +182,44 @@ class ExternalProviderConfigAdmin(admin.ModelAdmin):
     list_display = ('service_type', 'provider_name', 'is_enabled', 'api_key_env_var', 'connection_label', 'updated_at')
     list_filter = ('service_type', 'is_enabled')
     readonly_fields = ('connection_label', 'updated_at')
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        log_audit_event(
+            action='publishing.provider.changed',
+            resource_type='external_provider',
+            resource_id=obj.service_type,
+            request=request,
+            metadata={
+                'changed': form.changed_data,
+                'enabled': obj.is_enabled,
+                'paid_project_confirmed': obj.paid_project_confirmed,
+            },
+        )
+
+
+@admin.register(ReadingHelpUse)
+class ReadingHelpUseAdmin(admin.ModelAdmin):
+    """The costs. Only for superusers: in a small journal the numbers would tell an editor that a reviewer asked."""
+
+    list_display = ('journal', 'month', 'calls', 'tokens_sent', 'tokens_received')
+    list_filter = ('month',)
+    list_select_related = ('journal',)
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AuthorProfile)
@@ -290,7 +345,7 @@ class PeerReviewAdmin(ScopedRecordAdmin):
     # Only the reviewer finishes a review. Accepting a paper depends on the number of finished reviews.
     readonly_fields = (
         'status', 'recommendation', 'completed_at', 'accepted_at', 'coi_confirmed_none', 'coi_declaration_text',
-        'comments_to_author', 'confidential_comments_to_editor',
+        'comments_to_author', 'confidential_comments_to_editor', 'used_reading_help',
     )
 
 

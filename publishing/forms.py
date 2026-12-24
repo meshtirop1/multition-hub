@@ -27,10 +27,12 @@ from publishing.models import (
     PublicationRecord,
     PublisherBrandTemplate,
     PublishingFeeInvoice,
+    ReadingHelpConsent,
     ResearchIntegrityCheck,
     SimilarityReport,
     SupplementaryFile,
 )
+from publishing.services.reading_help import journals_that_offer_it
 from publishing.services.verification_engine import (
     InvalidDocxUploadError,
     open_docx_safely,
@@ -206,6 +208,9 @@ class ManuscriptSubmissionForm(forms.ModelForm):
         initial=True,
         label='I agree to the journal open-access licence, peer-review model, and publication ethics policy.',
     )
+    reading_help_agreed = forms.BooleanField(
+        required=False, label='Reviewers of this paper may ask Gemini, a program of Google, to read it with them.'
+    )
 
     class Meta:
         model = Manuscript
@@ -249,6 +254,13 @@ class ManuscriptSubmissionForm(forms.ModelForm):
             journals = Journal.objects.filter(Q(pk__in=journals) | Q(pk=self.instance.journal_id))
         self.fields['journal'].iterator = JournalsByDivision
         self.fields['journal'].queryset = journals.by_division()
+        self.journals_with_reading_help = list(journals_that_offer_it(journals).order_by('title'))
+        if self.journals_with_reading_help:
+            self.fields['reading_help_agreed'].initial = bool(
+                self.instance.pk and ReadingHelpConsent.objects.filter(manuscript=self.instance).exists()
+            )
+        else:
+            del self.fields['reading_help_agreed']
         if self.is_draft:
             for fld in ('abstract', 'keywords', 'funding_declaration', 'coi_declaration', 'ai_use_disclosure_type'):
                 self.fields[fld].required = False
@@ -387,6 +399,7 @@ class PeerReviewSubmissionForm(forms.ModelForm):
             'confidential_comments_to_editor': 'Confidential comments to the editor',
             'coi_confirmed_none': 'I have no competing interests with this manuscript',
             'coi_declaration_text': 'Conflict of interest disclosure',
+            'used_reading_help': 'I used the reading help. Every judgement is mine.',
         }
         fields = [
             'recommendation',
@@ -398,7 +411,9 @@ class PeerReviewSubmissionForm(forms.ModelForm):
             'confidential_comments_to_editor',
             'coi_confirmed_none',
             'coi_declaration_text',
+            'used_reading_help',
         ]
+        help_texts = {'used_reading_help': 'Tick this if you asked Gemini to read the paper. The editor sees it.'}
         widgets = {
             'comments_to_author': forms.Textarea(attrs={'rows': 5}),
             'confidential_comments_to_editor': forms.Textarea(attrs={'rows': 4}),
@@ -407,8 +422,10 @@ class PeerReviewSubmissionForm(forms.ModelForm):
 
     SCORE_FIELDS = ('score_originality', 'score_methodology', 'score_clarity', 'score_significance')
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, asks_about_reading_help: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
+        if not asks_about_reading_help:
+            del self.fields['used_reading_help']
         for name in self.SCORE_FIELDS:
             self.fields[name] = forms.TypedChoiceField(
                 choices=SCORE_CHOICES, coerce=int, empty_value=None, required=False, label=self.fields[name].label,
