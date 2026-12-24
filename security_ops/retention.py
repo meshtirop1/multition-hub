@@ -11,6 +11,7 @@ settings so they can follow the published policy exactly:
                                   deleted and personal fields anonymized; fee/payment fields kept
                                   (financial records follow the 7-year schedule)
 - Data subject export archives .. DSR_EXPORT_TTL_DAYS after generation
+- Messages in the portals ....... CHAT_RETENTION_DAYS after they were written
 - Kept model inputs ............. the client's own ``input_retention_until`` date (none are kept by default)
 
 Payments, published research and audit logs are never touched here; they have their own legal bases.
@@ -162,6 +163,12 @@ def _clean_ai_cloud(*, dry_run: bool) -> dict[str, int]:
     return {'ai_answers_deleted': delete_expired_answers(dry_run=dry_run)}
 
 
+def _clean_chat(*, dry_run: bool) -> dict[str, int]:
+    from chat.privacy import delete_old_messages
+
+    return {'chat_messages_deleted': delete_old_messages(dry_run=dry_run)}
+
+
 def apply_retention(*, dry_run: bool = False) -> dict:
     inquiry_cutoff = _months_ago(settings.RETENTION_INQUIRY_MONTHS)
     app_cutoff = _months_ago(settings.RETENTION_APPLICATION_MONTHS)
@@ -181,6 +188,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         'privacy_exports_deleted': 0,
         'kept_model_inputs_deleted': 0,
         'ai_answers_deleted': 0,
+        'chat_messages_deleted': 0,
     }
 
     steps = (
@@ -189,6 +197,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         ('website', lambda: _clean_website(dry_run=dry_run, inquiry_cutoff=inquiry_cutoff)),
         ('research', lambda: _clean_research(dry_run=dry_run, app_cutoff=app_cutoff)),
         ('security_ops', lambda: _clean_security_ops(dry_run=dry_run, export_cutoff=export_cutoff)),
+        ('chat', lambda: _clean_chat(dry_run=dry_run)),
         ('deployments', lambda: _clean_deployments(dry_run=dry_run)),
         ('ai_cloud', lambda: _clean_ai_cloud(dry_run=dry_run)),
     )

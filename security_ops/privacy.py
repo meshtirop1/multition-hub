@@ -143,6 +143,7 @@ def _of(model, field_name: str, subject: Subject):
 def _sources():
     from accounts.models import AuditEvent, User
     from annotation import privacy as annotation
+    from chat import privacy as chat
     from internships.models import (
         ApplicationDocument,
         CertificateBatchItem,
@@ -207,6 +208,7 @@ def _sources():
         ),
         ('service_requests', 'Requests for services', lambda s: services.requests_of(s.email, s.user)),
         ('service_messages', 'Messages in client projects', lambda s: services.messages_of(s.user)),
+        ('chat_messages', 'Messages in the portals', lambda s: chat.messages_of(s.user)),
         ('annotation_places', 'Work as an annotator', lambda s: annotation.places_of(s.user)),
         ('annotation_labels', 'Labels made in annotation projects', lambda s: annotation.labels_of(s.user)),
         ('annotation_clinicians', 'Confirmations of clinicians', lambda s: annotation.clinicians_of(s.user)),
@@ -315,6 +317,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     from accounts.models import AuditEvent
     from accounts.role_services import end_all_grants
     from annotation import privacy as annotation
+    from chat import privacy as chat
     from internships.models import (
         ApplicationDocument,
         InternshipApplication,
@@ -371,6 +374,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         'Requests for services (no client space)': _count(services.never_opened(service_requests)),
         'Notifications': sum(_count(q) for q in notif_qs),
         'Reminder log entries': _count(reminders),
+        'Messages in the portals (the words; an empty place stays)': _count(chat.written_by(user)),
     }
     plan.anonymize = {
         'Account (email, name, profile picture, login disabled)': 1 if user is not None else 0,
@@ -424,6 +428,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         services.anonymize(services.requests_of(subject.email, user), tombstone)
         annotation.clear_notes(user)
         reviewer_certificates.update(reviewer_name='')
+        chat.erase(user)
         for q in notif_qs:
             q.delete()
 

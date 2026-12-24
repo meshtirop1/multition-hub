@@ -1739,13 +1739,11 @@ class MentoringSession(models.Model):
 
 
 class WorkspaceComment(models.Model):
-    """Controlled project discussion, task comment, announcement, or direct supervisor-intern message."""
+    """A comment in a project or on a task. Messages between an intern and the supervisor are in the ``chat`` app."""
 
     class ChannelType(models.TextChoices):
         PROJECT = 'project', 'Project Discussion'
         TASK = 'task', 'Task Comment'
-        ANNOUNCEMENT = 'announcement', 'Supervisor Announcement'
-        DIRECT = 'direct', 'Direct Message'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     channel_type = models.CharField(max_length=20, choices=ChannelType.choices, default=ChannelType.PROJECT)

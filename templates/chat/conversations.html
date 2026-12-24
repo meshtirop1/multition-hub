@@ -1,0 +1,35 @@
+{% extends frame %}
+{% block title %}Messages{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <h1>Messages</h1>
+    <p class="app-lead">{% if request.portal == 'publishing' %}Reviewers and the editors of the paper write to each other here. Nothing here goes to the authors.{% else %}Interns, supervisors and mentors write to each other here.{% endif %}</p>
+  </header>
+  <section class="app-page">
+    {% if rows %}
+      <ul class="chat-list">
+        {% for record, heading in rows %}
+          <li>
+            <a href="{% url 'chat:conversation' record.pk %}">
+              <strong>{{ heading.title }}</strong>
+              <span>{{ heading.text }}</span>
+              <span class="chat-meta">{% if record.last_at %}Last message {{ record.last_at|date:"j M Y, H:i" }}{% else %}No messages yet{% endif %}</span>
+              {% if record.unread %}<span class="chat-new">{{ record.unread }} unread</span>{% endif %}
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if page_obj.has_other_pages %}
+        <nav aria-label="Pages">
+          <ul class="chat-pages">
+            {% if page_obj.has_previous %}<li><a class="app-btn app-btn-outline" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+            <li>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</li>
+            {% if page_obj.has_next %}<li><a class="app-btn app-btn-outline" href="?page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+          </ul>
+        </nav>
+      {% endif %}
+    {% else %}
+      <p class="app-panel">{% if request.portal == 'publishing' %}There are no messages for you. A conversation opens when a reviewer is invited to a paper.{% else %}There are no messages for you. A conversation opens when an internship starts.{% endif %}</p>
+    {% endif %}
+  </section>
+{% endblock %}

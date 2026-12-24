@@ -1,0 +1,1 @@
+{% if chat_unread is not None %}<li><a href="{{ address }}" {% if request.resolver_match.app_name == 'chat' %}class="is-active" aria-current="page"{% endif %}>Messages{% if chat_unread %} <span class="app-count">{{ chat_unread }}</span>{% endif %}</a></li>{% endif %}

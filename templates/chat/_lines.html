@@ -1,0 +1,16 @@
+{% for line in lines %}
+  <li id="m-{{ line.number }}" class="chat-line{% if line.mine %} is-mine{% endif %}" data-number="{{ line.number }}"{% if line.removed %} data-removed{% endif %}>
+    <p class="chat-meta"><strong>{{ line.writer }}</strong> <time datetime="{{ line.at|date:'c' }}">{{ line.at|date:"j M Y, H:i" }}</time></p>
+    {% if line.removed %}
+      <p class="chat-gone">Message removed</p>
+    {% else %}
+      <p class="chat-body">{{ line.body }}</p>
+    {% endif %}
+    {% if line.can_take_back %}
+      <form method="post" action="{{ conversation_url }}{{ line.number }}/take-back/" data-take-back>
+        {% csrf_token %}
+        <button type="submit" class="app-btn-quiet">Take back<span class="chat-hear"> this message of {{ line.at|date:"H:i" }}</span></button>
+      </form>
+    {% endif %}
+  </li>
+{% endfor %}

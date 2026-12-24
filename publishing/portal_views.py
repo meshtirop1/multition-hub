@@ -32,9 +32,12 @@ from accounts.audit import events_visible_to, log_audit_event
 from accounts.email_verification import require_verified_email, send_verification_email
 from accounts.models import AuditEvent, UserRoleAssignment
 from accounts.permissions import require_action
+from accounts.portals import PUBLISHING
 from accounts.role_registry import roles_with
 from payments import paystack as paystack_core
 from payments.fees import attach_journal_fees, journal_fees
+from chat.conversations import unread_total
+from publishing.chat_rules import conversations
 from publishing.access_rules import (
     HANDLE_PAPER,
     ISSUE_CERTIFICATES,
@@ -181,10 +184,12 @@ def _posted_id(request, name: str) -> uuid.UUID:
 
 
 def _portal_nav_context(user) -> dict:
+    is_editor, is_reviewer = can_anywhere(user, HANDLE_PAPER), is_publishing_reviewer(user)
     return {
         # For the menu only. Each page decides again, for the records it shows.
-        'is_pub_editor': can_anywhere(user, HANDLE_PAPER),
-        'is_pub_reviewer': is_publishing_reviewer(user),
+        'is_pub_editor': is_editor,
+        'is_pub_reviewer': is_reviewer,
+        'chat_unread': unread_total(PUBLISHING, user) if is_editor or is_reviewer else None,
         'is_pub_publisher': can_anywhere(user, PRODUCE_PAPER),
         'is_pub_admin': can_anywhere(user, VIEW_REPORTS),
         'issues_certificates': can_anywhere(user, ISSUE_CERTIFICATES),
@@ -1716,6 +1721,8 @@ def editorial_manage_view(request, manuscript_number):
             'allegation_cases': ms.allegation_cases.all(),
             'allegation_status_choices': IntegrityAllegationCase.Status.choices,
             'denied_authors': [row for row in ms.authors.all() if row.denied_at and not row.denial_accepted_at],
+            # Leaves out the reviews this editor may not talk about, see publishing/chat_rules.py.
+            'open_chats': set(conversations(request.user).filter(manuscript=ms).values_list('pk', flat=True)),
             'appeals': ms.appeals.all(),
             'appeal_outcome_choices': [
                 (ManuscriptAppeal.Status.REOPENED_ASSESSMENT, ManuscriptAppeal.Status.REOPENED_ASSESSMENT.label),

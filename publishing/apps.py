@@ -7,7 +7,8 @@ class PublishingConfig(AppConfig):
     verbose_name = 'Academic Publishing & Verification'
 
     def ready(self):
-        from publishing import access_rules, division_modules
+        from publishing import access_rules, chat_rules, division_modules
 
         access_rules.register()
         division_modules.register()
+        chat_rules.register()

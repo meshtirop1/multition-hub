@@ -352,7 +352,9 @@ class StrictSessionAndMFAEnforcementMiddleware:
                 from accounts.portals import PORTAL_LOGIN_URLS, WORKSPACE
 
                 return redirect(PORTAL_LOGIN_URLS.get(getattr(request, 'portal', WORKSPACE), '/workspace/login/'))
-            request.session['last_activity_ts'] = now_ts
+            # A page that asks for new messages by itself is not a person at work, so it does not keep the session alive.
+            if 'X-Background-Request' not in request.headers:
+                request.session['last_activity_ts'] = now_ts
 
             # 2. Mandatory MFA enforcement for privileged roles in production / hardened mode
             if (

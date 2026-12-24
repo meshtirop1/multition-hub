@@ -196,20 +196,9 @@
         </article>
 
         <article class="ims-card">
-          <h2>Direct Messages &amp; Supervisor Announcements</h2>
-          {% for msg in direct_messages %}
-            <p style="border-bottom: 1px solid #e2e8f0; padding-bottom: 0.45rem; font-size: 0.87rem;">
-              <strong>{{ msg.author.full_name|default:msg.author.email }}</strong> ({{ msg.created_at|date:"d M H:i" }}):<br>{{ msg.body }}
-            </p>
-          {% empty %}
-            <p>No messages yet.</p>
-          {% endfor %}
-          <form method="post" class="ims-form" style="margin-top: 0.7rem;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="send_direct_message">
-            <p><label for="dm_b">Message Your Supervisor</label><textarea id="dm_b" name="body" rows="2" required></textarea></p>
-            <button type="submit" class="ims-btn ims-btn-navy">Send Message</button>
-          </form>
+          <h2>Messages</h2>
+          <p>Write to your supervisor and your mentor, and read their answers.</p>
+          <p><a class="ims-btn ims-btn-navy" href="{% url 'internships_chat:conversation' enrollment.pk %}">Open the messages</a></p>
         </article>
       </section>
     </section>

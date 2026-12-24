@@ -22,6 +22,8 @@ from accounts.access import can_anywhere
 from accounts.audit import log_audit_event
 from accounts.email_verification import require_verified_email, send_verification_email
 from accounts.models import User
+from accounts.portals import INTERNSHIPS
+from chat.conversations import unread_total
 from internships.forms import (
     AttendanceRecordForm,
     InternProjectForm,
@@ -123,14 +125,16 @@ from workspace.models import Department
 def _ims_nav_context(user) -> dict:
     unread_count = InternshipNotification.objects.filter(recipient=user, is_read=False).count()
     has_enrollment = InternshipEnrollment.objects.filter(intern=user).exists()
+    supervises = is_ims_supervisor_or_mentor(user)
     return {
         'ims_is_admin': is_ims_admin_or_director(user),
         'ims_is_coordinator': is_ims_coordinator(user),
         'ims_is_recruiter': is_ims_recruitment_officer(user),
-        'ims_is_supervisor': is_ims_supervisor_or_mentor(user),
+        'ims_is_supervisor': supervises,
         'ims_has_enrollment': has_enrollment,
         'ims_unread_notifications': unread_count,
         'ims_can_label': can_anywhere(user, 'annotation.label'),
+        'chat_unread': unread_total(INTERNSHIPS, user) if has_enrollment or supervises else None,
     }
 
 
@@ -543,27 +547,7 @@ def intern_dashboard_view(request):
 
     if request.method == 'POST':
         action = request.POST.get('action', '')
-        if action == 'send_direct_message':
-            body = (request.POST.get('body') or '').strip()
-            if body:
-                WorkspaceComment.objects.create(
-                    channel_type=WorkspaceComment.ChannelType.DIRECT,
-                    enrollment=enrollment,
-                    author=request.user,
-                    body=body,
-                )
-                if enrollment.supervisor:
-                    notify_ims_user(
-                        recipient=enrollment.supervisor,
-                        event_type='direct_message',
-                        subject=f'Message from Intern {request.user.full_name or request.user.email}',
-                        body=body[:500],
-                        target_url=f'/internships/portal/supervisor/intern/{enrollment.reference_number}/',
-                    )
-                messages.success(request, 'Message sent to your supervisor.')
-            return redirect('internships:intern_dashboard')
-
-        elif action == 'submit_self_assessment':
+        if action == 'submit_self_assessment':
             strengths = (request.POST.get('strengths') or '').strip()
             areas = (request.POST.get('areas_for_improvement') or '').strip()
             score_raw = (request.POST.get('overall_score') or '80').strip()
@@ -605,7 +589,6 @@ def intern_dashboard_view(request):
     reports = enrollment.weekly_reports.all()[:10]
     evaluations = enrollment.evaluations.all()
     certificates = enrollment.certificates.all()
-    direct_messages = enrollment.messages.filter(channel_type__in=[WorkspaceComment.ChannelType.DIRECT, WorkspaceComment.ChannelType.ANNOUNCEMENT]).select_related('author')[:25]
     notifications = InternshipNotification.objects.filter(recipient=request.user)[:12]
     readiness = enrollment.evaluate_completion_readiness()
 
@@ -631,7 +614,6 @@ def intern_dashboard_view(request):
             'reports': reports,
             'evaluations': evaluations,
             'certificates': certificates,
-            'direct_messages': direct_messages,
             'notifications': notifications,
             'upcoming_deadlines': tasks.exclude(status__in=[InternTask.Status.APPROVED, InternTask.Status.COMPLETED, InternTask.Status.CANCELLED]).order_by('due_date')[:6],
             **_ims_nav_context(request.user),
@@ -1520,25 +1502,6 @@ def supervisor_intern_detail_view(request, reference_number: str):
                 request=request,
             )
             messages.success(request, 'Completion recommendation recorded and forwarded to coordinator/director for final approval.')
-            return redirect('internships:supervisor_intern_detail', reference_number=enrollment.reference_number)
-
-        elif action == 'send_announcement':
-            body = (request.POST.get('body') or '').strip()
-            if body:
-                WorkspaceComment.objects.create(
-                    channel_type=WorkspaceComment.ChannelType.ANNOUNCEMENT,
-                    enrollment=enrollment,
-                    author=request.user,
-                    body=body,
-                )
-                notify_ims_user(
-                    recipient=enrollment.intern,
-                    event_type='supervisor_announcement',
-                    subject=f'Supervisor Message for {enrollment.reference_number}',
-                    body=body[:500],
-                    target_url='/internships/portal/intern/',
-                )
-                messages.success(request, 'Message sent to intern.')
             return redirect('internships:supervisor_intern_detail', reference_number=enrollment.reference_number)
 
     # Strictly filter out sensitive identity documents from non-coordinator supervisors (Section 7)

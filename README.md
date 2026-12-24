@@ -117,6 +117,7 @@ uv run python manage.py test
 - [Research Institute Platform Specification & Implementation (M1-M14)](docs/RESEARCH_INSTITUTE_PLATFORM.md)
 - [Certificates for interns and reviewers](docs/CERTIFICATES.md)
 - [Which desk handles papers, and the order of a release](docs/PAPER_DESKS.md)
+- [Messages in the portals: who can write to whom, and what stays secret](docs/CHAT.md)
 - [Multi-Layered Hospital Security, Data Recovery & Vulnerability Architecture](docs/SECURITY_AND_RECOVERY_ARCHITECTURE.md)
 - [Kenya Regulatory & Hospital Pilot Pack](docs/regulatory/KENYA_DPA_2019_DPIA.md):
   - [Kenya DPA 2019 Data Protection Impact Assessment (DPIA)](docs/regulatory/KENYA_DPA_2019_DPIA.md)
