@@ -67,7 +67,7 @@ def is_client(person) -> bool:
     return bool(person.is_authenticated and person.is_active and _own_organizations(person))
 
 
-def _conflict(person, path: str = '') -> Q:
+def conflict(person, path: str = '') -> Q:
     """Work a person asked for themselves, or that belongs to a client they act for."""
     rule = Q(**{f'{path}requester': person})
     organizations = _own_organizations(person)
@@ -85,20 +85,20 @@ def _client_rows(person, action: str, path: str = '') -> Q | None:
 
 def request_limits(person, action):
     # Client actions come only from a client role, never from superuser status.
-    return EVERYTHING if action in CLIENT_ACTIONS else _conflict(person)
+    return EVERYTHING if action in CLIENT_ACTIONS else conflict(person)
 
 
 def request_own(person, action):
     if action in CLIENT_ACTIONS:
         return _client_rows(person, action)
     projects = ids_with(person, action, 'project')
-    return Q(engagement__in=projects) & ~_conflict(person) if projects else None
+    return Q(engagement__in=projects) & ~conflict(person) if projects else None
 
 
 def quote_limits(person, action):
     if action in CLIENT_ACTIONS:
         return EVERYTHING
-    rule = _conflict(person, 'request__')
+    rule = conflict(person, 'request__')
     if action == APPROVE_QUOTE:
         rule |= Q(writers=person) | Q(submitted_by=person)
     return rule

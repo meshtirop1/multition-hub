@@ -84,7 +84,10 @@ The scanner is ClamAV. Set `MALWARE_SCANNER_HOST` and `MALWARE_SCANNER_PORT`, an
 - Invoices use the shared code in `payments/`: discount codes, currency rates, Paystack, the ledger and the nightly check for lost payments. Payment references begin with `SRV-PAY-`.
 - An invoice has one line for the milestone and one for a discount. The lines always add up to the total.
 - A full discount marks the invoice as waived.
-- A payment that is too small settles nothing. A second payment, or one for a cancelled invoice, is reported to finance and never lost.
+- A payment that does not match the invoice settles nothing. The client reads on the page and in an email that it arrived and that they must not pay again, and online payment of this invoice is closed. Finance is told, and the ledger lists the invoice under "Needs staff verification". It opens again when Paystack reports that all of it was refunded. Otherwise finance records the payment by hand, or cancels the invoice and makes a new one.
+- A client who opened the payment page before using a discount code pays the old price. The invoice is paid, and finance is told about the difference.
+- A second payment, or one for a cancelled invoice, is reported to finance and never lost.
+- The group ledger is for people with a workspace role for finance, and shows all divisions. A role in a division does not open it. Nobody sees the invoices of a client they act for there, or of work they asked for.
 - Refunds are started at Paystack. When Paystack confirms a full refund the invoice changes to refunded.
 - The code adds no tax.
 

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 
+from django.db.models import Exists, OuterRef
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -217,7 +218,8 @@ def _deployment_entries(viewer) -> list[LedgerEntry]:
 
 
 def _service_entries(viewer) -> list[LedgerEntry]:
-    from services.models import ServiceInvoice
+    from services.access_rules import conflict
+    from services.models import ServiceCheckout, ServiceInvoice
 
     status_map = {
         ServiceInvoice.Status.PAID: PAID,
@@ -234,12 +236,17 @@ def _service_entries(viewer) -> list[LedgerEntry]:
             description=f'{inv.milestone.title} ({inv.engagement.request.reference})',
             amount=inv.total,
             currency=inv.currency,
-            status=status_map.get(inv.status, CLOSED),
-            status_detail=inv.get_status_display(),
+            status=NEEDS_REVIEW if inv.unmatched and inv.is_payable else status_map.get(inv.status, CLOSED),
+            status_detail='Payment does not match' if inv.unmatched and inv.is_payable else inv.get_status_display(),
             occurred_at=inv.paid_at or inv.issued_at,
             url=_safe_reverse('services:invoice', pk=inv.pk),
         )
-        for inv in ServiceInvoice.objects.select_related('milestone', 'engagement__request')
+        # Somebody who acts for a client, or asked for the work, does not see it from this side.
+        for inv in ServiceInvoice.objects.exclude(conflict(viewer, 'engagement__request__'))
+        .select_related('milestone', 'engagement__request')
+        .annotate(unmatched=Exists(
+            ServiceCheckout.objects.filter(invoice=OuterRef('pk'), unmatched_minor__isnull=False)
+        ))
     ]
 
 

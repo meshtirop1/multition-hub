@@ -19,6 +19,7 @@ from django.db import models
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 from divisions.visibility import DivisionRecordQuerySet
 
@@ -582,6 +583,11 @@ class ServiceInvoice(models.Model):
     def is_payable(self) -> bool:
         return self.status == self.Status.ISSUED and self.total > 0
 
+    @cached_property
+    def has_unmatched_payment(self) -> bool:
+        """Money arrived that does not match this open invoice, so nobody may be asked to pay again."""
+        return self.is_payable and self.checkouts.filter(unmatched_minor__isnull=False).exists()
+
     @property
     def is_overdue(self) -> bool:
         return self.status == self.Status.ISSUED and self.due_on < timezone.localdate()
@@ -617,6 +623,10 @@ class ServiceCheckout(models.Model):
     reference = models.CharField(max_length=80, unique=True)
     amount = models.DecimalField(**MONEY)
     started_at = models.DateTimeField(default=timezone.now, db_index=True)
+    unmatched_minor = models.PositiveBigIntegerField(
+        null=True, blank=True,
+        help_text='What arrived, in cents, when the payment did not match the invoice. Empty again once it is refunded.',
+    )
 
     class Meta:
         ordering = ['-started_at']

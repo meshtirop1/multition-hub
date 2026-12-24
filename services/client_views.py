@@ -228,6 +228,7 @@ def invoice_view(request, pk):
         'invoice': invoice,
         'discount': redemption_for(invoicing.discount_key(invoice)),
         'online_payment': paystack.online_payments_available(),
+        'unmatched_payment': invoicing.UNMATCHED if invoice.has_unmatched_payment else '',
     })
 
 
@@ -238,7 +239,8 @@ def invoice_verify_view(request, pk):
     reference = (request.GET.get('reference') or request.GET.get('trxref') or '').strip()
     if invoicing.is_own_checkout(invoice, reference):
         done, words = paystack.confirm_reference(reference, request=request)
-        (messages.success if done else messages.info)(request, words)
+        if words != invoicing.UNMATCHED:  # The page of the invoice says that itself, for as long as it is true.
+            (messages.success if done else messages.info)(request, words)
     else:
         messages.error(request, 'This payment does not belong to the invoice.')
     return redirect('partner_portal:service_invoice', pk=invoice.pk)

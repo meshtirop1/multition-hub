@@ -18,6 +18,6 @@
   {% if invoice.paid_at %}
     <dt>Paid</dt><dd>{{ invoice.paid_at|date:"j F Y, H:i" }}, {{ invoice.get_payment_method_display }}</dd>
     <dt>Payment reference</dt><dd>{{ invoice.payment_reference }}</dd>
-    {% if invoice.paid_currency != invoice.currency and invoice.paid_amount %}<dt>Charged</dt><dd>{% money invoice.paid_amount invoice.paid_currency %}</dd>{% endif %}
+    {% if invoice.paid_amount and invoice.paid_currency != invoice.currency or invoice.paid_amount and invoice.paid_amount != invoice.total %}<dt>Charged</dt><dd>{% money invoice.paid_amount invoice.paid_currency %}</dd>{% endif %}
   {% endif %}
 </dl>

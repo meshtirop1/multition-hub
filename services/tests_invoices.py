@@ -10,14 +10,15 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import AuditEvent
+from accounts.models import AuditEvent, Role, UserRoleAssignment
+from multition.testing import make_user
 from payments import paystack
 from payments.discounts import DiscountError
 from payments.ledger import LedgerFilters, build_ledger
 from payments.models import DiscountCode
 from payments.reconciliation import _pending_references
 from services import invoicing, projects
-from services.models import Milestone, ServiceCheckout, ServiceInvoice
+from services.models import Milestone, ServiceCheckout, ServiceInvoice, ServiceRequest
 from services.states import StepRefused
 from services.testing import ServicesTestCase, milestone
 
@@ -127,7 +128,77 @@ class PaymentTests(InvoiceTestCase):
         self.assertFalse(self.pay(currency='EUR')[0])
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, 'issued')
-        self.assertEqual(AuditEvent.objects.filter(action='services.payment_mismatch').count(), 1)
+        event = AuditEvent.objects.get(action='services.payment_mismatch')
+        self.assertIn('Amount mismatch', event.metadata['why'])
+
+    def test_the_client_is_told_not_to_pay_a_payment_that_does_not_match_again(self):
+        self.code(10)
+        invoice = self.invoice()
+        self.checkout(invoice)
+        self.client.force_login(self.owner)
+        address = reverse('partner_portal:service_invoice', kwargs={'pk': invoice.pk})
+        back = reverse('partner_portal:service_invoice_verify', kwargs={'pk': invoice.pk})
+        paid = {'verified': True, 'amount_minor': 9999, 'currency': 'USD', 'id': 1}
+        with mock.patch('payments.paystack.verify_transaction', return_value=paid), \
+                self.captureOnCommitCallbacks(execute=True):
+            page = self.client.get(back, {'reference': 'SRV-PAY-1'}, follow=True)
+        self.assertContains(page, invoicing.UNMATCHED, count=1)
+        self.assertNotContains(page, 'minor units')
+        told = [message for message in mail.outbox if message.to == [self.owner.email]][-1]
+        self.assertIn('Please do not pay again', told.body)
+        self.assertNotIn('99.99', told.body)
+        # It stays on the page, there is no way to pay, and a form from an older tab is refused.
+        page = self.client.get(address)
+        self.assertContains(page, invoicing.UNMATCHED, count=1)
+        self.assertNotContains(page, 'value="pay"')
+        self.assertNotContains(page, 'discount_code')
+        for data in ({'step': 'pay'}, {'step': 'discount', 'discount_code': 'SAVE10'}):
+            self.assertContains(self.client.post(address, data, follow=True), 'Please do not pay again')
+        self.assertEqual((invoice.lines.count(), invoice.checkouts.count()), (1, 1))
+        self.client.force_login(self.finance)
+        self.assertContains(
+            self.client.get(reverse('services:invoice', kwargs={'pk': invoice.pk})), 'does not match this invoice'
+        )
+        entry = build_ledger(LedgerFilters(flow='services'), self.superuser)[0]
+        self.assertEqual((entry.status, entry.status_detail), ('needs_review', 'Payment does not match'))
+
+    def test_the_client_can_pay_again_when_all_of_it_went_back(self):
+        invoice = self.invoice()
+        checkout = self.checkout(invoice)
+        self.pay(amount=9999)
+        self.pay(event='refund.processed', amount=5000)
+        checkout.refresh_from_db()
+        self.assertEqual(checkout.unmatched_minor, 9999)
+        self.pay(event='refund.processed', amount=9999)
+        self.pay(amount=9999)  # Paystack repeats an old message.
+        self.assertFalse(ServiceInvoice.objects.get(pk=invoice.pk).has_unmatched_payment)
+        self.checkout(invoice, 'SRV-PAY-2')
+        self.assertTrue(self.pay('SRV-PAY-2')[0])
+
+    def test_finance_can_settle_a_payment_that_does_not_match(self):
+        invoice = self.invoice()
+        self.checkout(invoice)
+        self.pay(amount=9999)
+        invoicing.record_bank_payment(invoice, bank_reference='SRV-PAY-1', by=self.finance)
+        self.assertEqual(build_ledger(LedgerFilters(flow='services'), self.superuser)[0].status, 'paid')
+
+    def test_a_discount_after_the_payment_page_was_opened(self):
+        """The first tab still asks for the old price. The invoice is paid, and nobody misses the difference."""
+        self.code(10)
+        invoice = self.invoice()
+        self.checkout(invoice)
+        invoicing.apply_discount(invoice, 'SAVE10', by=self.owner)
+        done, words, _known = self.pay()
+        self.assertTrue(done)
+        self.assertIn('told about the difference', words)
+        self.pay()
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, invoice.total, invoice.paid_amount), ('paid', Decimal('90.00'), Decimal('100.00')))
+        event = AuditEvent.objects.get(action='services.overpaid')
+        self.assertEqual(event.metadata['difference'], '10.00')
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse('partner_portal:service_invoice', kwargs={'pk': invoice.pk}))
+        self.assertContains(page, 'USD 100.00')
 
     def test_an_unknown_reference_is_refused(self):
         self.assertFalse(self.pay('SRV-PAY-UNKNOWN')[0])
@@ -252,6 +323,39 @@ class FinanceTests(InvoiceTestCase):
         self.checkout(invoice)
         self.pay()
         self.assertEqual(build_ledger(LedgerFilters(flow='services'), self.superuser)[0].status, 'paid')
+
+    def test_the_ledger_hides_the_invoices_of_the_own_client(self):
+        """Somebody of the group's finance who also acts for a client, or asked for the work, is not staff for it."""
+        invoice = self.invoice()
+        role = Role.objects.create(slug='group-finance', name='Group finance', can_access_finance=True)
+        colleague = make_user('colleague@multition.example')
+        reads = {colleague: True, self.owner: False, self.reviewer: False, self.other_owner: True}
+        for person in reads:
+            UserRoleAssignment.objects.create(user=person, role=role)
+        ServiceRequest.objects.filter(pk=invoice.engagement.request_id).update(requester=self.reviewer)
+        self.reviewer.role_assignments.filter(role__slug='client-reviewer').update(ends_at=timezone.now())
+        for person, seen in reads.items():
+            self.client.force_login(person)
+            for name in ('payments:finance_overview', 'payments:finance_ledger_csv'):
+                with self.subTest(person=person.email, page=name):
+                    page = self.client.get(reverse(name))
+                    self.assertEqual(page.status_code, 200)
+                    self.assertEqual(invoice.number in page.content.decode(), seen)
+
+    def test_a_role_in_a_division_opens_neither_the_ledger_nor_the_discounts(self):
+        self.invoice()
+        for person in (self.manager, self.coordinator, self.finance, self.other_manager, self.member, self.owner):
+            for staff in (False, True):
+                person.is_staff = staff
+                person.save(update_fields=['is_staff'])
+                self.client.force_login(person)
+                for address in (
+                    reverse('payments:finance_overview'), reverse('payments:finance_ledger_csv'),
+                    reverse('admin:payments_discountcode_changelist'), reverse('admin:payments_discountcode_add'),
+                    reverse('admin:payments_discountredemption_changelist'),
+                ):
+                    with self.subTest(person=person.email, staff=staff, address=address):
+                        self.assertIn(self.client.get(address).status_code, (302, 403))
 
     def test_payment_needs_the_owner(self):
         invoice = self.invoice()

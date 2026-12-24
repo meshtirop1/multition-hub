@@ -26,6 +26,11 @@ from services.states import StepRefused, move
 Status = ServiceInvoice.Status
 Kind = ServiceInvoiceLine.Kind
 
+UNMATCHED = (
+    'Your payment arrived, but it does not match this invoice. Please do not pay again. '
+    'Our finance team has been told and will look at it.'
+)
+
 
 def raise_invoice(milestone: Milestone, *, by, request=None) -> ServiceInvoice | None:
     """Bill one accepted milestone at the agreed price. A milestone without a price has no invoice."""
@@ -89,13 +94,19 @@ def discount_key(invoice: ServiceInvoice) -> str:
     return f'service_invoice:{invoice.number}'
 
 
+def _payable(invoice: ServiceInvoice) -> None:
+    if not invoice.is_payable:
+        raise StepRefused(f'Invoice {invoice.number} has nothing to pay.')
+    if invoice.has_unmatched_payment:
+        raise StepRefused(UNMATCHED)
+
+
 @step
 def apply_discount(invoice: ServiceInvoice, raw_code: str, *, by, request=None) -> str:
     """Take a discount code. It becomes a line of its own, so the lines still add up to the total."""
     need(by, CLIENT_MONEY, invoice, request=request)
     invoice = _locked(pk=invoice.pk)
-    if not invoice.is_payable:
-        raise StepRefused(f'Invoice {invoice.number} has nothing to pay.')
+    _payable(invoice)
     redemption = discounts.redeem(
         raw_code=raw_code,
         scope=DiscountCode.AppliesTo.SERVICE_INVOICE,
@@ -131,9 +142,8 @@ def start_checkout(invoice: ServiceInvoice, *, by, callback_url: str, request=No
     No transaction is held open while Paystack answers.
     """
     need(by, CLIENT_MONEY, invoice, request=request)
-    invoice.refresh_from_db()
-    if not invoice.is_payable:
-        raise StepRefused(f'Invoice {invoice.number} has nothing to pay.')
+    invoice = ServiceInvoice.objects.get(pk=invoice.pk)
+    _payable(invoice)
     result = paystack.initialize_checkout(
         kind='services',
         reference=paystack.new_reference('services'),
@@ -168,18 +178,19 @@ def _paid_money(event: paystack.ChargeEvent) -> dict:
 @transaction.atomic
 def handle_charge_event(event: paystack.ChargeEvent, request=None) -> tuple[bool, str]:
     """Called by the shared payments code with a verified event. Safe to call again with the same event."""
-    checkout = ServiceCheckout.objects.filter(reference=event.reference).only('invoice_id').first()
-    invoice = _locked(pk=checkout.invoice_id) if checkout else None
-    if invoice is None:
+    started = ServiceCheckout.objects.filter(reference=event.reference).only('invoice_id').first()
+    if started is None:
         return False, f'No service invoice matches Paystack reference {event.reference}.'
+    invoice = _locked(pk=started.invoice_id)
+    checkout = ServiceCheckout.objects.get(pk=started.pk)  # Read again, now that nobody else can change it.
     if event.event == 'charge.success':
-        return _charged(invoice, event, request)
+        return _charged(invoice, checkout, event, request)
     if event.event == 'refund.processed':
-        return _refunded(invoice, event, request)
+        return _refunded(invoice, checkout, event, request)
     return True, f'Paystack event "{event.event}" acknowledged for {invoice.number}.'
 
 
-def _charged(invoice, event, request) -> tuple[bool, str]:
+def _charged(invoice, checkout, event, request) -> tuple[bool, str]:
     if invoice.status != Status.ISSUED:
         if invoice.payment_reference == event.reference:
             return True, f'Invoice {invoice.number} is already settled.'
@@ -190,10 +201,17 @@ def _charged(invoice, event, request) -> tuple[bool, str]:
         return True, f'Invoice {invoice.number} was already closed. Our finance team will look at this payment.'
     fits, why = paystack.amount_matches(event, invoice.total, invoice.currency)
     if not fits:
-        _tell_finance_once(invoice, event, request, 'payment_mismatch', 'Payment does not match', (
+        first = _tell_finance_once(invoice, event, request, 'payment_mismatch', 'Payment does not match', (
             'A payment does not match the amount or the currency of its invoice.'
-        ))
-        return False, why
+        ), why=why)
+        if first:  # A repeated message must not close the invoice again after a refund.
+            checkout.unmatched_minor = event.amount_minor or 0
+            checkout.save(update_fields=['unmatched_minor'])
+            tell_client(
+                invoice.engagement.request, 'Payment does not match', f'About an invoice: {UNMATCHED}',
+                action=CLIENT_MONEY,
+            )
+        return False, UNMATCHED
     method = ServiceInvoice.Method.SANDBOX if event.sandbox else ServiceInvoice.Method.PAYSTACK
     move(
         invoice, Status.PAID, paid_at=timezone.now(), payment_method=method, payment_reference=event.reference[:80],
@@ -204,11 +222,22 @@ def _charged(invoice, event, request) -> tuple[bool, str]:
         currency=invoice.paid_currency, sandbox=event.sandbox, verified_via_api=event.verified_via_api,
     )
     _tell_paid(invoice)
+    if checkout.amount > invoice.total:  # The payment page was opened before a discount code was used.
+        _tell_finance_once(invoice, event, request, 'overpaid', 'Paid too much', (
+            'A client paid the price from before their discount code. The invoice is paid. Please look at the difference.'
+        ), difference=str(checkout.amount - invoice.total))
+        return True, (
+            f'Invoice {invoice.number} is paid. You paid the price from before your discount code. '
+            'Our finance team has been told about the difference.'
+        )
     return True, f'Invoice {invoice.number} is paid. Thank you.'
 
 
-def _refunded(invoice, event, request) -> tuple[bool, str]:
+def _refunded(invoice, checkout, event, request) -> tuple[bool, str]:
     if invoice.status != Status.PAID or invoice.payment_reference != event.reference:
+        if checkout.unmatched_minor is not None and (event.amount_minor or 0) >= checkout.unmatched_minor:
+            checkout.unmatched_minor = None  # All of it went back, so the client can pay again.
+            checkout.save(update_fields=['unmatched_minor'])
         _record('extra_payment_refunded', invoice, request=request, payment=event.reference)
         return True, f'Refund noted. Invoice {invoice.number} stays as it is.'
     if event.amount_minor is not None and Decimal(event.amount_minor) / 100 < (invoice.paid_amount or 0):
@@ -221,20 +250,21 @@ def _refunded(invoice, event, request) -> tuple[bool, str]:
     return True, f'Refund recorded for invoice {invoice.number}.'
 
 
-def _tell_finance_once(invoice, event, request, step_name: str, subject: str, text: str) -> None:
-    """Paystack repeats its messages. People hear about each payment once."""
+def _tell_finance_once(invoice, event, request, step_name: str, subject: str, text: str, **details) -> bool:
+    """Paystack repeats its messages. People hear about each payment once. Says whether this was the first time."""
     from accounts.models import AuditEvent
 
     known = AuditEvent.objects.filter(
         action=f'services.{step_name}', resource_id=event.reference, resource_type='service_payment'
     ).exists()
     if known:
-        return
+        return False
     log_audit_event(
         action=f'services.{step_name}', resource_type='service_payment', resource_id=event.reference, request=request,
-        metadata={'invoice': invoice.number, 'amount_minor': event.amount_minor, 'currency': event.currency},
+        metadata={'invoice': invoice.number, 'amount_minor': event.amount_minor, 'currency': event.currency, **details},
     )
     _tell_finance(invoice, subject, text)
+    return True
 
 
 def _tell_finance(invoice, subject: str, text: str) -> None:

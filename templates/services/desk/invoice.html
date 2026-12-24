@@ -8,6 +8,7 @@
     {% if invoice.note %}<p class="callout">{{ invoice.note }}</p>{% endif %}
   </header>
   {% include 'services/parts/mistake.html' %}
+  {% if invoice.has_unmatched_payment %}<p class="callout">A payment arrived that does not match this invoice. The client cannot pay online until all of it is refunded at Paystack, or until you record the payment or cancel the invoice.</p>{% endif %}
   <section class="card svc-block">{% include 'services/parts/invoice_body.html' %}</section>
   {% if may_manage %}
     {% if invoice.status == 'issued' %}
