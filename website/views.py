@@ -136,7 +136,7 @@ def about_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='About | Multition Health Tech',
+        fallback_title='About | Multition',
         page_type='AboutPage',
         breadcrumbs=[('About', reverse('website:about'))],
     )
@@ -195,7 +195,7 @@ def research_public_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Research | Multition Health Tech',
+        fallback_title='Research | Multition',
         page_type='CollectionPage',
         breadcrumbs=[('Research', reverse('website:research'))],
     )
@@ -240,7 +240,7 @@ def partnerships_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Partnerships | Multition Health Tech',
+        fallback_title='Partnerships | Multition',
         page_type='WebPage',
         breadcrumbs=[('Partnerships', reverse('website:partnerships'))],
     )
@@ -268,13 +268,13 @@ def careers_list_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Careers | Multition Health Tech',
+        fallback_title='Careers | Multition',
         page_type='CollectionPage',
         breadcrumbs=[('Careers', reverse('website:careers'))],
         extra_schemas=[
             build_item_list_schema(
                 request,
-                'Open Roles at Multition Health Tech',
+                'Open roles at Multition',
                 [(r.title, r.get_absolute_url()) for r in open_roles],
             )
         ],
@@ -306,7 +306,7 @@ def career_detail_view(request, slug):
 
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page_title(role.title, 'Careers | Multition Health Tech', 'Careers | Multition', always=True),
+        title=page_title(role.title, 'Careers | Multition', always=True),
         description=role.summary[:240],
         breadcrumbs=[
             ('Careers', reverse('website:careers')),
@@ -329,13 +329,13 @@ def insights_list_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='News | Multition Health Tech',
+        fallback_title='News | Multition',
         page_type='CollectionPage',
         breadcrumbs=[('News', reverse('website:insights'))],
         extra_schemas=[
             build_item_list_schema(
                 request,
-                'News of Multition Health Tech',
+                'News of Multition',
                 [(article.title, article.get_absolute_url()) for article in page],
             )
         ],
@@ -362,7 +362,7 @@ def insight_detail_view(request, slug):
     recent_articles = NewsArticle.objects.public().exclude(pk=article.pk)[:3]
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page_title(article.title, 'Multition Health Tech', 'Multition'),
+        title=page_title(article.title, 'News | Multition', 'Multition'),
         description=article.summary,
         og_type='article',
         breadcrumbs=[
@@ -431,7 +431,7 @@ def contact_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Contact | Multition Health Tech',
+        fallback_title='Contact | Multition',
         page_type='ContactPage',
         breadcrumbs=[('Contact', reverse('website:contact'))],
     )
@@ -443,7 +443,7 @@ def legal_privacy_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Privacy policy | Multition Health Tech',
+        fallback_title='Privacy policy | Multition',
         page_type='WebPage',
         breadcrumbs=[('Privacy Policy', reverse('website:legal_privacy'))],
     )
@@ -459,7 +459,7 @@ def legal_terms_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Terms of use | Multition Health Tech',
+        fallback_title='Terms of use | Multition',
         page_type='WebPage',
         breadcrumbs=[('Terms of Use', reverse('website:legal_terms'))],
     )
@@ -471,7 +471,7 @@ def legal_accessibility_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Accessibility Statement | Multition Health Tech',
+        fallback_title='Accessibility Statement | Multition',
         page_type='WebPage',
         breadcrumbs=[('Accessibility Statement', reverse('website:legal_accessibility'))],
     )

@@ -130,7 +130,7 @@ def approved_papers_list_view(request):
     page = cms_ctx.get('cms_page')
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page.meta_title if page and page.meta_title else 'Papers | Multition Health Tech',
+        title=page.meta_title if page and page.meta_title else 'Papers | Multition',
         description=(
             page.meta_description
             if page and page.meta_description
@@ -234,7 +234,7 @@ def public_calls_list_view(request):
     page = cms_ctx.get('cms_page')
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page.meta_title if page and page.meta_title else 'Open Calls for Researchers | Multition Health Tech',
+        title=page.meta_title if page and page.meta_title else 'Open Calls for Researchers | Multition',
         description=(
             page.meta_description
             if page and page.meta_description
@@ -288,7 +288,7 @@ def public_call_apply_view(request, slug):
 
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page_title(call.title, 'Open Calls | Multition Health Tech', 'Open call', always=True),
+        title=page_title(call.title, 'Open Calls | Multition', 'Open call', always=True),
         description=call.description[:220],
         breadcrumbs=[
             ('Research', reverse('website:research')),

@@ -204,7 +204,7 @@ def opportunities_list_view(request):
                 'duration': duration,
             },
             'page_seo': {
-                **list_page_seo(request, page, 'Find an internship | Multition Health Tech'),
+                **list_page_seo(request, page, 'Find an internship | Multition'),
                 'description': 'Internships at Multition: the tasks, the skills, the place, the length and how to apply.',
             },
         },
@@ -298,7 +298,7 @@ def verify_certificate_lookup_view(request):
             'certificate': None,
             'queried_number': '',
             'page_seo': {
-                'title': 'Verify Internship Certificate | Multition Health Tech',
+                'title': 'Verify Internship Certificate | Multition',
                 'description': 'Type the number of a Multition internship certificate to see if it is real and still valid.',
             },
         },
@@ -330,7 +330,7 @@ def verify_certificate_detail_view(request, certificate_number: str):
             'certificate': cert,
             'queried_number': queried,
             'page_seo': {
-                'title': f'Certificate Verification: {queried} | Multition Health Tech',
+                'title': f'Certificate Verification: {queried} | Multition',
                 'robots': 'noindex, nofollow',  # It names a person. Only who has the number should find it.
                 'description': f'Official online verification record for Multition Health Tech certificate {queried}.',
             },

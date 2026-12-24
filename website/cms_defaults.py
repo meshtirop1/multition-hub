@@ -115,7 +115,7 @@ DEFAULT_PAGES = [
         'nav_label': 'About',
         'route_path': '/about/',
         'display_order': 20,
-        'meta_title': 'About | Multition Health Tech',
+        'meta_title': 'About | Multition',
         'meta_description': (
             'Who we are, what we do in health, farming, transport and tourism, and the rules we follow when we build '
             'software and AI.'
@@ -225,7 +225,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Solutions & Products',
         'route_path': '/health/products/',
         'display_order': 30,
-        'meta_title': 'Technologies & Products | Multition Health Tech',
+        'meta_title': 'Technologies & Products | Multition',
         'meta_description': (
             'Proposed medical AI product family and formal maturity taxonomy of Multition Health Tech.'
         ),
@@ -267,7 +267,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Research',
         'route_path': '/research/',
         'display_order': 40,
-        'meta_title': 'Research | Multition Health Tech',
+        'meta_title': 'Research | Multition',
         'meta_description': (
             'How Multition tests its models, the studies and publications we have made public, and two teaching '
             'figures about the heart and blood sugar.'
@@ -380,7 +380,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Partnerships',
         'route_path': '/partnerships/',
         'display_order': 50,
-        'meta_title': 'Partnerships | Multition Health Tech',
+        'meta_title': 'Partnerships | Multition',
         'meta_description': (
             'How hospitals, universities, laboratories and technology companies can work with Multition, and a '
             'form to tell us about your idea.'
@@ -435,7 +435,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Careers',
         'route_path': '/careers/',
         'display_order': 60,
-        'meta_title': 'Careers | Multition Health Tech',
+        'meta_title': 'Careers | Multition',
         'meta_description': (
             'Open roles at Multition in Nairobi, and a form for people who would like to work with us later.'
         ),
@@ -471,7 +471,7 @@ DEFAULT_PAGES = [
         'nav_label': 'News',
         'route_path': '/insights/',
         'display_order': 70,
-        'meta_title': 'News | Multition Health Tech',
+        'meta_title': 'News | Multition',
         'meta_description': (
             'News from Multition: what we have released, how we test our models, and what we are working on.'
         ),
@@ -486,7 +486,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Contact',
         'route_path': '/contact/',
         'display_order': 80,
-        'meta_title': 'Contact | Multition Health Tech',
+        'meta_title': 'Contact | Multition',
         'meta_description': (
             'Write to Multition in Nairobi about a service, a partnership, research, a job or your personal '
             'data.'
@@ -530,7 +530,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Privacy policy',
         'route_path': '/legal/privacy/',
         'display_order': 90,
-        'meta_title': 'Privacy policy | Multition Health Tech',
+        'meta_title': 'Privacy policy | Multition',
         'meta_description': (
             'What personal data Multition collects, why, how long it is kept, and your rights under the Data '
             'Protection Act of Kenya.'
@@ -823,7 +823,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Terms of use',
         'route_path': '/legal/terms/',
         'display_order': 100,
-        'meta_title': 'Terms of use | Multition Health Tech',
+        'meta_title': 'Terms of use | Multition',
         'meta_description': (
             'The rules for using the Multition website, its portals and its research software, under the laws '
             'of Kenya.'
@@ -1103,7 +1103,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Accessibility Statement',
         'route_path': '/legal/accessibility/',
         'display_order': 110,
-        'meta_title': 'Accessibility Statement | Multition Health Tech',
+        'meta_title': 'Accessibility Statement | Multition',
         'meta_description': (
             'How we make this website usable for everybody, and how to tell us when something does not work for '
             'you.'
@@ -1134,7 +1134,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Papers',
         'route_path': '/papers/',
         'display_order': 120,
-        'meta_title': 'Papers | Multition Health Tech',
+        'meta_title': 'Papers | Multition',
         'meta_description': (
             'Papers published by the Multition Research Institute, with their authors, review record and '
             'citation.'
@@ -1153,7 +1153,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Open calls',
         'route_path': '/research/calls/',
         'display_order': 130,
-        'meta_title': 'Open calls for researchers | Multition Health Tech',
+        'meta_title': 'Open calls for researchers | Multition',
         'meta_description': (
             'Open calls for research fellowships, reviewers and abstracts at the Multition Research Institute.'
         ),
@@ -1168,7 +1168,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Submit Research Abstract',
         'route_path': '/research/submit/',
         'display_order': 140,
-        'meta_title': 'Submit Research Abstract | Multition Health Tech',
+        'meta_title': 'Submit Research Abstract | Multition',
         'meta_description': (
             'Submit original biomedical or clinical AI abstracts for independent peer review and six-point validation.'
         ),
