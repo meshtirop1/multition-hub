@@ -52,6 +52,8 @@ In tests, `multition.testing.health_division()` returns the Health division. Aft
 | Inquiry | Yes | Empty means a message to the whole group. New ones take the division of the chosen product |
 | Department | Yes | Empty means a shared department, such as finance |
 
+The migrations that filled these columns did so in one step per table, which was fine because the tables are small. On a large table, add the column empty, fill it in batches in a migration with `atomic = False`, and make it required in a third one, so that visitors do not wait on a locked table.
+
 An internship position takes its division from its programme. A position without a programme belongs to no division page.
 
 ## What visitors may see

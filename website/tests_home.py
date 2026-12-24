@@ -4,6 +4,7 @@ from importlib import import_module
 from unittest import mock
 
 from django.apps import apps
+from django.contrib import admin
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase
@@ -150,6 +151,24 @@ class HomeMigrationTests(TestCase):
         count = PageSection.objects.count()
         self.run_migration()
         self.assertEqual(PageSection.objects.count(), count)
+
+    def test_the_address_of_the_products_page_is_corrected(self):
+        page = SitePage.objects.filter(slug='technologies')
+        page.update(route_path='/technologies/')
+        self.run_migration()
+        self.assertEqual(page.get().route_path, '/health/products/')
+        page.update(route_path='/somewhere/')
+        self.run_migration()
+        self.assertEqual(page.get().route_path, '/somewhere/')
+
+    def test_the_admin_says_which_fields_are_not_shown(self):
+        page_admin = admin.site.get_model_admin(SitePage)
+        notes = {
+            slug: [name for name, options in page_admin.get_fieldsets(None, SitePage.objects.get(slug=slug)) if options.get('description')]
+            for slug in ('technologies', 'about')
+        }
+        self.assertGreaterEqual(len(notes['technologies']), 3)
+        self.assertLess(len(notes['about']), len(notes['technologies']))
 
     def test_edited_text_stays(self):
         SitePage.objects.filter(pk=self.home.pk).update(headline='Our own headline')

@@ -51,6 +51,14 @@ class PageSectionInline(admin.StackedInline):
     ordering = ('display_order', 'id')
 
 
+# /technologies/ became the products page of each division, which reads only the stage table of this Site Page.
+PRODUCTS_PAGE_SLUG = 'technologies'
+NOT_SHOWN = (
+    'These fields are no longer shown on the website. The products page of a division is built from the products '
+    'themselves. Only the sections below with the layout group "taxonomy" are still used.'
+)
+
+
 @admin.register(SitePage)
 class SitePageAdmin(admin.ModelAdmin):
     list_display = (
@@ -101,6 +109,16 @@ class SitePageAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is None or obj.slug != PRODUCTS_PAGE_SLUG:
+            return fieldsets
+        used = {'nav_label', 'updated_at'}
+        return [
+            (name, options if used & set(options['fields']) else {**options, 'description': NOT_SHOWN})
+            for name, options in fieldsets
+        ]
 
     @admin.display(description='URL Path')
     def route_display(self, obj):
