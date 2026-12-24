@@ -8,7 +8,7 @@
         <section class="mt-stack">
           <p>{{ study.objective }}</p>
           {% for publication in study.public_publications %}
-            <p><strong>{{ publication.get_submission_status_display }}:</strong> {{ publication.title }}. {{ publication.authors }}{% if publication.venue %}, {{ publication.venue }}{% endif %}{% if publication.doi %}. DOI {{ publication.doi }}{% endif %}</p>
+            <p><strong>{{ publication.get_submission_status_display }}:</strong> {{ publication.title }}. {{ publication.authors }}{% if publication.venue %}, {{ publication.venue }}{% endif %}{% if publication.public_doi %}. DOI {{ publication.public_doi }}{% endif %}</p>
           {% endfor %}
         </section>
         <ul class="mt-facts">

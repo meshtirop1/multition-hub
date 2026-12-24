@@ -17,7 +17,7 @@
         <a href="?status={{ val }}" class="btn {% if status_filter == val %}btn-primary{% else %}btn-outline{% endif %} btn-sm">{{ label }}</a>
       {% endfor %}
     </section>
-    <a href="{% url 'research_public:submit_manuscript' %}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">+ Public Submission Form</a>
+    <span class="text-small text-muted">New papers are sent to a journal. This desk finishes the older ones.</span>
   </section>
 
   <section class="card">

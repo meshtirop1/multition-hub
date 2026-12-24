@@ -43,6 +43,7 @@
           {% endif %}
 
           <h2>1. Journal &amp; Manuscript Metadata</h2>
+          {% if research_call %}<p class="pub-callout">You are answering the call <strong>{{ research_call.title }}</strong>. The rules and fees of the journal apply.</p>{% endif %}
           <p>{{ form.journal.label_tag }} {{ form.journal }} {{ form.journal.errors }}</p>
           {% if journals_with_fees %}
             <aside class="pub-callout">

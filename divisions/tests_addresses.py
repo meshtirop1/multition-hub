@@ -40,7 +40,6 @@ STATUS_BEFORE = {
         '/workspace/password-reset/complete/',
         '/papers/',
         '/research/calls/',
-        '/research/submit/',
         '/',
         '/about/',
         '/research/',
@@ -70,6 +69,7 @@ STATUS_BEFORE = {
         '/publishing/portal/author/profile/photo.jpg',
         '/publishing/portal/account/delete/',
         '/publishing/portal/author/submit/',
+        '/research/submit/',  # Answered 200 until papers went to the journals. It leads to the line above.
         '/publishing/portal/reviewer/',
         '/publishing/portal/editorial/',
         '/publishing/portal/production/',

@@ -448,9 +448,8 @@ def seed_research_institute_demo(admin_user, research_user, study: ResearchStudy
             'call_type': ResearchCall.CallType.ABSTRACT_CALL,
             'field': 'Biomedical AI, Genomics & Biosignals',
             'description': (
-                'Submit original research abstracts for structured double-blind peer review and 6-point validation. '
-                'Submission is free; a $150 USD publication fee applies after editorial acceptance (full waivers available '
-                'for low-income country and student-led teams).'
+                'Send original research on biomedical and clinical AI. Papers go to one of our journals, and the review '
+                'rules and fees of that journal apply.'
             ),
             'review_mode': ResearchCall.ReviewMode.DOUBLE_BLIND,
             'submission_fee_usd': Decimal('0.00'),
