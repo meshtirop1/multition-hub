@@ -56,6 +56,8 @@ class PortalAwareRunner(DiscoverRunner):
 
         if not settings.MULTITION_DATA_ENCRYPTION_KEY:
             settings.MULTITION_DATA_ENCRYPTION_KEY = 'test-only-data-encryption-key'
+        # The real hashers are slow on purpose, and tests make thousands of accounts. Nothing here is a secret.
+        settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher', *settings.PASSWORD_HASHERS]
         # Emails sent in tests would otherwise ask the network for this computer's name, which can hang.
         DNS_NAME._fqdn = 'localhost'
         Client._set_login_cookies = set_login_cookies_for_every_portal
