@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from internships.models import InternshipApplication, InternshipOpportunity
-from payments import paystack
+from payments import discounts, paystack
 from payments.fee_rules import is_finance, same_person
 from payments.fees import FeeQuote, position_fee
 from payments.issues import Kind, close_refund_due, record_issue
@@ -248,7 +248,8 @@ def refund(app: InternshipApplication, person, *, reason: str, request=None) -> 
         app.fee_verified_by = person
         app.save(update_fields=['fee_status', 'fee_verified_by', 'updated_at'])
         close_refund_due(
-            flow='internships', record=app.application_number, person=person, resolution=f'Refunded: {reason[:200]}'
+            flow='internships', record=app.application_number, reference=app.payment_reference, person=person,
+            resolution=f'Refunded: {reason[:200]}',
         )
         _audit(
             'refunded', app, actor=person, request=request, reason=reason[:200],
@@ -282,6 +283,7 @@ def cancel_position(opportunity: InternshipOpportunity, person, *, reason: str, 
     Applications that wait for their fee are closed and owe nothing. Paid fees become refunds for finance, except
     for people who withdrew, were not chosen, or already have the internship.
     """
+    from internships.services.payments import discount_key
     from internships.tasks import tell_applicants_position_cancelled
 
     reason = (reason or '').strip()
@@ -305,6 +307,8 @@ def cancel_position(opportunity: InternshipOpportunity, person, *, reason: str, 
             if app.status == Status.AWAITING_PAYMENT:
                 app.status = Status.WITHDRAWN
                 app.save(update_fields=['status', 'updated_at'])
+            if app.fee_status in (FeeStatus.UNPAID, FeeStatus.WAIVED):
+                discounts.release(discount_key(app), actor=person, request=request)
         for app in applications:
             # Somebody who applied twice paid once, perhaps for the application that is closed by now.
             if app.fee_status == FeeStatus.PAID and app.fee_amount > 0 and app.applicant_id in concerned:

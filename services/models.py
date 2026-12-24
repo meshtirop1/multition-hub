@@ -637,6 +637,9 @@ class ServiceCheckout(models.Model):
     reference = models.CharField(max_length=80, unique=True)
     amount = models.DecimalField(**MONEY)
     started_at = models.DateTimeField(default=timezone.now, db_index=True)
+    answered_at = models.DateTimeField(
+        null=True, blank=True, help_text='When Paystack said that this was paid. Until then we keep asking for a day.',
+    )
     unmatched_minor = models.PositiveBigIntegerField(
         null=True, blank=True,
         help_text='What arrived, in cents, when the payment did not match the invoice. Empty again once it is refunded.',

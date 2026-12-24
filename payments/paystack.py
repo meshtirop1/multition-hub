@@ -519,6 +519,7 @@ def _handler_for(kind: str):
 
 def dispatch(event: ChargeEvent, request=None) -> tuple[bool, str, bool]:
     """Route an event to its flow handler. Returns ``(ok, message, routed)``."""
+    from payments.reconciliation import note_answer
     from payments.refunds import total_refunded, was_refunded
 
     kind = resolve_kind(event.reference, event.metadata)
@@ -527,8 +528,11 @@ def dispatch(event: ChargeEvent, request=None) -> tuple[bool, str, bool]:
     if event.event == 'refund.processed':
         total_refunded(event)
     elif event.event == 'charge.success' and was_refunded(event):
+        note_answer(event.reference)
         return True, f'Payment {event.reference} was already refunded, so it was not counted.', True
     ok, message = _handler_for(kind)(event, request)
+    if event.event == 'charge.success':
+        note_answer(event.reference)  # Settled, or written down for finance.
     return ok, message, True
 
 

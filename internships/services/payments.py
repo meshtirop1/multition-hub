@@ -231,12 +231,15 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 metadata={'reference': event.reference},
             )
             close_refund_due(
-                flow='internships', record=app.application_number, resolution='Refunded through Paystack.'
+                flow='internships', record=app.application_number, reference=event.reference,
+                resolution='Refunded through Paystack.',
             )
             return True, f'Refund recorded for application {app.application_number}.'
 
-        if event.event == 'refund.failed' and app.payment_reference == event.reference:
-            decision = settlement.note_failed_refund(event, as_fee(app), request)
+        if event.event == 'refund.failed':
+            decision = settlement.note_failed_refund(
+                event, flow='internships', record=app.application_number, request=request
+            )
             return decision.ok, decision.message
 
         return True, f'Paystack event "{event.event}" acknowledged for {app.application_number}.'

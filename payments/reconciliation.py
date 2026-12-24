@@ -4,7 +4,7 @@ Payment reconciliation: the safety net behind webhooks.
 Webhooks can be delayed, dropped by a proxy, or arrive while the server is down. Every run:
 
 1. Finds checkouts that were started but never confirmed (older than PAYMENT_RECONCILE_MIN_AGE_MINUTES,
-   younger than PAYMENT_CHECKOUT_EXPIRY_HOURS) across all flows.
+   younger than PAYMENT_CHECKOUT_EXPIRY_HOURS) across all flows, also when the fee was closed meanwhile.
 2. In live mode, asks Paystack for each one's real status. Successful charges are settled through the
    SAME handler as the webhook, so amount/currency checks and idempotency still apply.
 3. Marks research fee checkouts abandoned beyond the expiry window as EXPIRED, so ledgers stop
@@ -45,7 +45,7 @@ def _pending_references(now) -> list[str]:
     from payments.models import PaymentCheckout
     from publishing.models import PublishingFeeInvoice
     from research.models import PaymentTransaction
-    from services.models import ServiceCheckout, ServiceInvoice
+    from services.models import ServiceCheckout
 
     min_age = now - timedelta(minutes=settings.PAYMENT_RECONCILE_MIN_AGE_MINUTES)
     window_start = now - timedelta(hours=settings.PAYMENT_CHECKOUT_EXPIRY_HOURS)
@@ -57,17 +57,14 @@ def _pending_references(now) -> list[str]:
         .order_by('created_at')
         .values_list('reference', flat=True)[:limit]
     )
-    open_publishing = PublishingFeeInvoice.objects.filter(status=PublishingFeeInvoice.Status.UNPAID)
-    refs += list(
-        PaymentCheckout.objects.filter(
-            flow='publishing',
-            record__in=open_publishing.values('invoice_number'),
-            started_at__lte=min_age,
-            started_at__gte=window_start,
+    # Also when the fee is closed by now: somebody who paid twice, or paid after a cancellation, gets that money back.
+    for checkouts in (PaymentCheckout, ServiceCheckout):
+        refs += list(
+            checkouts.objects.filter(answered_at__isnull=True, started_at__lte=min_age, started_at__gte=window_start)
+            .order_by('started_at')
+            .values_list('reference', flat=True)[:limit]
         )
-        .order_by('started_at')
-        .values_list('reference', flat=True)[:limit]
-    )
+    open_publishing = PublishingFeeInvoice.objects.filter(status=PublishingFeeInvoice.Status.UNPAID)
     refs += list(
         open_publishing.filter(updated_at__lte=min_age, updated_at__gte=window_start)
         .exclude(paystack_reference='')
@@ -75,16 +72,6 @@ def _pending_references(now) -> list[str]:
     )
     open_internships = InternshipApplication.objects.filter(
         fee_status__in=[InternshipApplication.FeeStatus.UNPAID, InternshipApplication.FeeStatus.PENDING_VERIFICATION]
-    )
-    refs += list(
-        PaymentCheckout.objects.filter(
-            flow='internships',
-            record__in=open_internships.values('application_number'),
-            started_at__lte=min_age,
-            started_at__gte=window_start,
-        )
-        .order_by('started_at')
-        .values_list('reference', flat=True)[:limit]
     )
     refs += list(
         open_internships.filter(updated_at__lte=min_age, updated_at__gte=window_start)
@@ -95,44 +82,40 @@ def _pending_references(now) -> list[str]:
         status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]
     )
     refs += list(
-        PaymentCheckout.objects.filter(
-            flow='deployments',
-            record__in=open_deployments.values('invoice_number'),
-            started_at__lte=min_age,
-            started_at__gte=window_start,
-        )
-        .order_by('started_at')
-        .values_list('reference', flat=True)[:limit]
-    )
-    refs += list(
         open_deployments.filter(payment_method='paystack', updated_at__lte=min_age, updated_at__gte=window_start)
         .exclude(payment_reference='')
         .values_list('payment_reference', flat=True)[:limit]
     )
-    refs += list(
-        ServiceCheckout.objects.filter(
-            invoice__status=ServiceInvoice.Status.ISSUED, started_at__lte=min_age, started_at__gte=window_start
-        )
-        .order_by('started_at')
-        .values_list('reference', flat=True)[:limit]
-    )
     return list(dict.fromkeys(refs))  # de-duplicate, keep order
 
 
-def _expire_abandoned_research_checkouts(now) -> int:
+def note_answer(reference: str) -> None:
+    """Paystack told us that this checkout was paid, so there is nothing left to ask."""
+    from payments.models import PaymentCheckout
+    from services.models import ServiceCheckout
+
+    for checkouts in (PaymentCheckout, ServiceCheckout):
+        checkouts.objects.filter(reference=reference, answered_at__isnull=True).update(answered_at=timezone.now())
+
+
+def _expire_abandoned_research_checkouts(now, asked: list[str] | None) -> int:
+    """With ``asked``, only those we just asked Paystack about: the others wait for the next run."""
     from research.models import PaymentTransaction
 
     cutoff = now - timedelta(hours=settings.PAYMENT_CHECKOUT_EXPIRY_HOURS)
-    return PaymentTransaction.objects.filter(status=PaymentTransaction.Status.PENDING, created_at__lt=cutoff).update(
-        status=PaymentTransaction.Status.EXPIRED
-    )
+    old = PaymentTransaction.objects.filter(status=PaymentTransaction.Status.PENDING, created_at__lt=cutoff)
+    if asked is not None:
+        old = old.filter(reference__in=asked)
+    return old.update(status=PaymentTransaction.Status.EXPIRED)
 
 
 def reconcile_pending_payments(now=None) -> ReconcileSummary:
     now = now or timezone.now()
     summary = ReconcileSummary(mode=paystack_core.payment_mode())
 
+    asked: list[str] | None = None
     if paystack_core.live_enabled():
+        asked = []
         for reference in _pending_references(now):
             summary.checked += 1
             try:
@@ -141,6 +124,7 @@ def reconcile_pending_payments(now=None) -> ReconcileSummary:
                 summary.errors += 1
                 logger.exception('Reconciliation failed for %s', reference)
                 continue
+            asked.append(reference)
             if ok:
                 summary.settled += 1
                 logger.info('Reconciled %s: %s', reference, message)
@@ -150,6 +134,6 @@ def reconcile_pending_payments(now=None) -> ReconcileSummary:
                 summary.errors += 1
                 logger.warning('Reconciliation rejected %s: %s', reference, message)
 
-    summary.expired = _expire_abandoned_research_checkouts(now)
+    summary.expired = _expire_abandoned_research_checkouts(now, asked)
     logger.info('Payment reconciliation finished: %s', summary.as_dict())
     return summary

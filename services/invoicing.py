@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from payments import discounts, paystack, settlement
+from payments.issues import close_returned
 from payments.models import DiscountCode
 from payments.receipts import Receipt
 from payments.refunds import refunded_summary, total_refunded, was_refunded
@@ -197,6 +198,13 @@ def handle_charge_event(event: paystack.ChargeEvent, request=None) -> tuple[bool
         return _charged(invoice, checkout, event, request)
     if event.event == 'refund.processed':
         return _refunded(invoice, checkout, event, request)
+    if event.event == 'refund.failed':
+        failed = settlement.note_failed_refund(event, flow='services', record=invoice.number, request=request)
+        _tell_finance_once(
+            invoice, event, request, 'refund_failed', 'Refund not finished',
+            'Paystack could not finish a refund. The client still has to get the money back.',
+        )
+        return failed.ok, failed.message
     return True, f'Paystack event "{event.event}" acknowledged for {invoice.number}.'
 
 
@@ -264,6 +272,7 @@ def _known_extra_payment(reference: str) -> bool:
 
 def _refunded(invoice, checkout, event, request) -> tuple[bool, str]:
     refunded = total_refunded(event)
+    close_returned(event, refunded, flow='services', record=invoice.number, kinds=(settlement.Kind.REFUND_DUE,))
     if invoice.status == Status.REFUNDED and invoice.payment_reference == event.reference:
         return True, f'Refund already recorded for invoice {invoice.number}.'
     if invoice.status == Status.PAID and invoice.payment_reference != event.reference:

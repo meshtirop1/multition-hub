@@ -13,6 +13,7 @@ from cryptography.exceptions import InvalidTag
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
@@ -623,7 +624,7 @@ def billing_hub_view(request):
 @require_workspace_permission('can_access_research')
 def invoice_detail_view(request, pk):
     """View itemized deployment invoice and verify SHA-256 receipt hash. Finance staff can settle or void it."""
-    from deployments.billing import mark_invoice_paid
+    from deployments.billing import CLOSED_STATUSES, mark_invoice_paid, void_invoice
     from deployments.models import DeploymentInvoice
 
     invoice = get_object_or_404(
@@ -633,29 +634,25 @@ def invoice_detail_view(request, pk):
     if request.method == 'POST':
         enforce_workspace_permission(request, 'can_access_finance', resource_type='finance')
         action = request.POST.get('action')
-        closed_statuses = {
-            DeploymentInvoice.Status.PAID,
-            DeploymentInvoice.Status.VOID,
-            DeploymentInvoice.Status.REFUNDED,
-        }
         if action == 'mark_paid':
-            if invoice.status in closed_statuses:
-                messages.error(request, f'Invoice {invoice.invoice_number} is already {invoice.get_status_display()}.')
-                return redirect('deployments:invoice_detail', pk=invoice.pk)
             ref = (request.POST.get('payment_reference') or f'MANUAL-{invoice.invoice_number}').strip()
             method = (request.POST.get('payment_method') or 'wire_eft').strip()
-            mark_invoice_paid(
-                invoice,
-                payment_reference=ref,
-                payment_method=method,
-                actor=request.user,
-                request=request,
-            )
+            with transaction.atomic():
+                # Locked, so that an online payment that arrives now is not written over.
+                invoice = DeploymentInvoice.objects.select_for_update(of=('self',)).select_related('deployment').get(pk=pk)
+                if invoice.status in CLOSED_STATUSES:
+                    messages.error(request, f'Invoice {invoice.invoice_number} is already {invoice.get_status_display()}.')
+                    return redirect('deployments:invoice_detail', pk=invoice.pk)
+                mark_invoice_paid(
+                    invoice,
+                    payment_reference=ref,
+                    payment_method=method,
+                    actor=request.user,
+                    request=request,
+                )
             messages.success(request, f'Invoice {invoice.invoice_number} marked as PAID ({method}).')
             return redirect('deployments:invoice_detail', pk=invoice.pk)
-        if action == 'void_invoice' and invoice.status not in closed_statuses:
-            invoice.status = DeploymentInvoice.Status.VOID
-            invoice.save(update_fields=['status', 'updated_at'])
+        if action == 'void_invoice' and void_invoice(invoice, actor=request.user, request=request):
             messages.warning(request, f'Invoice {invoice.invoice_number} voided.')
             return redirect('deployments:billing_hub')
 

@@ -590,7 +590,9 @@ def _apply_fee_webhook(
         invoice.status = PublishingFeeInvoice.Status.REFUNDED
         if data.get('refund_reason'):
             invoice.refund_reason = str(data['refund_reason'])[:500]
-        close_refund_due(flow='publishing', record=invoice.invoice_number, resolution='Refunded.')
+        close_refund_due(
+            flow='publishing', record=invoice.invoice_number, reference=invoice.external_reference, resolution='Refunded.'
+        )
     elif event_type in {'invoice.waived', 'waived'}:
         if invoice.status != PublishingFeeInvoice.Status.UNPAID:
             return None, False, f'Invoice {invoice.invoice_number} is {invoice.status} and cannot be waived.'
