@@ -6,6 +6,7 @@ from functools import wraps
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 
 from internships.models import (
     InternProject,
@@ -16,6 +17,14 @@ from internships.models import (
     InternTask,
     WorkSubmission,
 )
+
+
+def hidden_audit_events(person) -> Q:
+    """Events of applications that wait for their fee. Only finance knows about those."""
+    if person.has_workspace_permission('can_access_finance'):
+        return Q(pk__in=[])
+    waiting = InternshipApplication.objects.exclude(pk__in=InternshipApplication.objects.received().order_by().values('pk'))
+    return Q(action__startswith='internships.', resource_id__in=waiting.order_by().values('application_number'))
 
 
 def get_or_create_ims_profile(user) -> InternshipProfile:

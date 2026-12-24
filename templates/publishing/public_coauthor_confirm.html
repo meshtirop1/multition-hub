@@ -34,7 +34,9 @@
           {% endif %}
           <dt><strong>Confirmation Status</strong></dt>
           <dd>
-            {% if author_row.coauthor_confirmed %}
+            {% if author_row.denied_at %}
+              <span class="pub-badge pub-badge-fail">Says they are not an author</span>
+            {% elif author_row.coauthor_confirmed %}
               <span class="pub-badge pub-badge-pass">Confirmed{% if author_row.confirmed_at %} on {{ author_row.confirmed_at|date:"Y-m-d H:i" }}{% endif %}</span>
             {% else %}
               <span class="pub-badge pub-badge-warning">Pending Co-Author Confirmation</span>
@@ -45,6 +47,10 @@
         {% if confirmed_now %}
           <aside class="pub-callout">
             <strong>Thank you.</strong> Your co-authorship and CRediT role confirmation have been permanently recorded in the editorial audit log.
+          </aside>
+        {% elif author_row.denied_at %}
+          <aside class="pub-callout" role="status">
+            You said that you are not an author of this paper. The editorial office has been told.
           </aside>
         {% elif author_row.coauthor_confirmed %}
           <aside class="pub-callout">
@@ -59,6 +65,15 @@
             {% csrf_token %}
             <button type="submit" class="pub-btn pub-btn-primary">Confirm My Co-Authorship</button>
           </form>
+          {% if may_deny %}
+            <form method="post" style="margin-top: 1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="answer" value="not_me">
+              <button type="submit" class="pub-btn pub-btn-outline">I am not an author of this paper</button>
+            </form>
+          {% else %}
+            <p class="text-sm">Not an author of this paper? Sign in with the listed email address and open this link again to say so.</p>
+          {% endif %}
         {% endif %}
       </article>
     </section>

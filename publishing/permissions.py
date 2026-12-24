@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from accounts.access import access_rule, can, can_anywhere, live_grants, role_holders
 from accounts.audit import log_audit_event
+from accounts.models import User
 from accounts.permissions import enforce
 from accounts.role_registry import GROUP, roles
 from accounts.role_services import name_places
@@ -19,11 +20,14 @@ from publishing.access_rules import (
     HANDLE_PAPER,
     OPEN_PAPER,
     PRODUCE_PAPER,
+    RESOLVE_APPEAL,
     REVIEW_PAPERS,
     VIEW_REPORTS,
+    open_to_author,
     written_by,
 )
 from publishing.models import AuthorProfile, Journal, Manuscript, PeerReview
+from publishing.services.notifications import notify_user
 
 
 def get_or_create_author_profile(user) -> AuthorProfile:
@@ -35,14 +39,46 @@ def is_publishing_reviewer(user) -> bool:
     return can_anywhere(user, REVIEW_PAPERS) or PeerReview.objects.filter(reviewer=user).exists()
 
 
-def is_manuscript_author(user, manuscript: Manuscript) -> bool:
+def _is_one_of(user, manuscript: Manuscript, papers) -> bool:
     if not user or not user.is_authenticated:
         return False
-    if manuscript.submitting_author_id == user.pk:
-        return True
-    if getattr(user, 'email', ''):
-        return manuscript.authors.filter(email__iexact=user.email).exists()
-    return False
+    return Manuscript.objects.filter(pk=manuscript.pk).filter(papers(user)).exists()
+
+
+def is_manuscript_author(user, manuscript: Manuscript) -> bool:
+    """For conflicts of interest: named on the paper, with or without a confirmed address."""
+    return _is_one_of(user, manuscript, written_by)
+
+
+def opens_as_author(user, manuscript: Manuscript) -> bool:
+    """For access: the submitting author, or a named author whose address is confirmed."""
+    return _is_one_of(user, manuscript, open_to_author)
+
+
+def tell_about_denied_authorship(author_row) -> None:
+    """The editors-in-chief hear when someone says they did not write a paper. Without any, the superusers do."""
+    paper = author_row.manuscript
+
+    def others(people):
+        return [
+            person for person in people
+            if person.email.lower() != author_row.email.lower() and not is_manuscript_author(person, paper)
+        ]
+
+    for person in others(role_holders(RESOLVE_APPEAL, paper)) or others(
+        User.objects.filter(is_active=True, is_superuser=True)
+    ):
+        notify_user(
+            recipient=person,
+            subject=f'Listed author says they did not write {paper.manuscript_number}',
+            body=(
+                f'{author_row.full_name} ({author_row.email}) is listed as an author of '
+                f'{paper.manuscript_number} and says that this is wrong. Ask the submitting author about it. '
+                'If this person is an editor, check that they really have no part in the paper before they handle it.'
+            ),
+            event_type='authorship_denied',
+            manuscript=paper,
+        )
 
 
 def can_edit_manuscript_as_author(user, manuscript: Manuscript) -> bool:
@@ -51,8 +87,10 @@ def can_edit_manuscript_as_author(user, manuscript: Manuscript) -> bool:
         return False
     if manuscript.submitting_author_id == user.pk:
         return True
-    if getattr(user, 'email', ''):
-        return manuscript.authors.filter(email__iexact=user.email, is_corresponding=True).exists()
+    if user.email and user.is_email_verified:
+        return manuscript.authors.filter(
+            email__iexact=user.email, is_corresponding=True, denied_at__isnull=True
+        ).exists()
     return False
 
 
@@ -60,7 +98,7 @@ def author_names_visible(user) -> Q:
     """Papers whose authors this user may know: not double-blind, their own, or open to them by a role."""
     return (
         ~Q(journal__review_model=Journal.ReviewModel.DOUBLE_BLIND)
-        | written_by(user)
+        | open_to_author(user)
         | access_rule(user, OPEN_PAPER, Manuscript, by_role_only=True)
     )
 
@@ -97,7 +135,9 @@ def enforce_editor(request, manuscript: Manuscript) -> None:
             metadata={'editor': request.user.email},
         )
         raise PermissionDenied(
-            'Conflict of interest: nobody can manage a paper they wrote. Another editor of the journal handles it.'
+            'Conflict of interest: nobody can manage a paper they wrote. Another editor of the journal handles it. '
+            'If you are listed as an author by mistake, confirm your email address and open the paper from your '
+            'author dashboard to say so.'
         )
     enforce_paper(request, HANDLE_PAPER, manuscript, 'You are not an editor of the journal this paper belongs to.')
 
@@ -106,19 +146,14 @@ def editors_to_tell(manuscript: Manuscript) -> list:
     """
     Who hears about news on a paper: its handling editor while they still have that role.
 
-    If they have lost it, every editor of the journal hears instead, except the authors of the paper.
+    If they have lost it, the editors of the journal who may handle the paper hear instead.
     """
     editor = manuscript.assigned_editor
     if editor is None:
         return []
     if can(editor, HANDLE_PAPER, manuscript):
         return [editor]
-    author_emails = {email.lower() for email in manuscript.authors.values_list('email', flat=True) if email}
-    return [
-        person
-        for person in role_holders(HANDLE_PAPER, manuscript)
-        if person.pk != manuscript.submitting_author_id and person.email.lower() not in author_emails
-    ]
+    return [person for person in role_holders(HANDLE_PAPER, manuscript) if can(person, HANDLE_PAPER, manuscript)]
 
 
 def my_places(user) -> list[dict]:

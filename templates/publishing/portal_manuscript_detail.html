@@ -243,18 +243,25 @@
               {% for a in manuscript.authors.all %}
                 <li style="margin-bottom: 0.45rem;">
                   {{ a.formatted_display }}{% if a.orcid %} | ORCID: {{ a.orcid }}{% endif %}
-                  {% if a.coauthor_confirmed %}<span class="pub-badge pub-badge-pass">Confirmed</span>{% else %}<span class="pub-badge pub-badge-warning">Pending Confirmation</span>{% endif %}
+                  {% if a.denied_at %}<span class="pub-badge pub-badge-fail">Says they are not an author</span>{% elif a.coauthor_confirmed %}<span class="pub-badge pub-badge-pass">Confirmed</span>{% else %}<span class="pub-badge pub-badge-warning">Pending Confirmation</span>{% endif %}
                   {% if a.credit_roles %}<br><span class="text-xs text-muted">CRediT Roles: {{ a.credit_roles }}</span>{% endif %}
                 </li>
               {% endfor %}
             </ul>
           {% endif %}
+          {% if own_author_row %}
+            <p class="text-sm"><a href="{% url 'publishing:coauthor_confirm' own_author_row.confirmation_token %}">Confirm that you are an author, or say that you are not</a></p>
+          {% endif %}
           <h3>AI Use &amp; Integrity Declarations</h3>
-          <p class="text-sm"><strong>AI Disclosure:</strong> {{ manuscript.get_ai_use_disclosure_type_display }} {% if manuscript.ai_use_disclosure_details %}({{ manuscript.ai_use_disclosure_details }}){% endif %}</p>
+          <p class="text-sm"><strong>AI Disclosure:</strong> {{ manuscript.get_ai_use_disclosure_type_display }} {% if manuscript.ai_use_disclosure_details and not masked_double_blind %}({{ manuscript.ai_use_disclosure_details }}){% endif %}</p>
+          {% if masked_double_blind %}
+            <p class="text-sm">Funding, conflict of interest and ethics statements can name the authors, so they are hidden until the decision.</p>
+          {% else %}
           <p class="text-sm"><strong>Funding:</strong> {{ manuscript.funding_declaration }}</p>
           <p class="text-sm"><strong>COI:</strong> {{ manuscript.coi_declaration }}</p>
           {% if manuscript.ethical_approval_info %}<p class="text-sm"><strong>Ethics:</strong> {{ manuscript.ethical_approval_info }}</p>{% endif %}
           {% if manuscript.withdrawal_reason %}<p class="text-sm"><strong>Withdrawal Reason:</strong> {{ manuscript.withdrawal_reason }}</p>{% endif %}
+          {% endif %}
         </article>
 
         <article class="pub-card">
@@ -296,7 +303,7 @@
                 <strong>v{{ ver.version_number }}</strong> ({{ ver.file_format|upper }}, {{ ver.created_at|date:"Y-m-d H:i" }})
                 - <a href="{% url 'publishing:download_manuscript_version' ver.pk %}">Download</a>
                 {% if ver.hidden_text_flagged %}<span class="pub-badge pub-badge-fail">Hidden Text Flagged</span>{% endif %}
-                {% if ver.author_revision_notes %}<br><span class="text-xs text-muted">Notes: {{ ver.author_revision_notes }}</span>{% endif %}
+                {% if ver.author_revision_notes and not masked_double_blind %}<br><span class="text-xs text-muted">Notes: {{ ver.author_revision_notes }}</span>{% endif %}
               </li>
             {% endfor %}
           </ul>

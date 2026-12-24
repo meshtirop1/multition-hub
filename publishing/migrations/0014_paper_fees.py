@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('payments', '0003_carry_over_fees'),
-        ('publishing', '0012_move_flags_to_role_grants'),
+        ('publishing', '0013_manuscriptauthor_denied_at'),
     ]
 
     operations = [

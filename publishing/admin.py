@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 from django.urls import reverse
 from django.utils.html import format_html
 
-from accounts.access import can
+from accounts.access import allowed, can
 from accounts.scoped_admin import ScopedRecordAdmin
 from publishing.access_rules import GRANT_ROLES, HANDLE_PAPER, MANAGE_FEES, OPEN_PAPER, PRODUCE_PAPER, RESOLVE_APPEAL, VIEW_FEES
 from publishing.models import (
@@ -45,8 +45,32 @@ class ManuscriptAuthorInline(admin.TabularInline):
     extra = 0
 
 
+class JournalSettingsAdmin(admin.ModelAdmin):
+    """Settings of a journal, for the people who run it. What is shared or new needs the role for the whole group."""
+
+    journal_path = place_field = 'journal'
+
+    def get_queryset(self, request):
+        records = super().get_queryset(request)
+        if can(request.user, GRANT_ROLES):
+            return records
+        return records.filter(**{f'{self.journal_path}__in': allowed(request.user, GRANT_ROLES, Journal.objects.all())})
+
+    def has_add_permission(self, request):
+        return super().has_add_permission(request) and can(request.user, GRANT_ROLES)
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and can(request.user, GRANT_ROLES)
+
+    def get_readonly_fields(self, request, obj=None):
+        # Moving a record would bring it under someone else.
+        fields = tuple(super().get_readonly_fields(request, obj))
+        return fields if can(request.user, GRANT_ROLES) else (*fields, self.place_field)
+
+
 @admin.register(Journal)
-class JournalAdmin(admin.ModelAdmin):
+class JournalAdmin(JournalSettingsAdmin):
+    journal_path, place_field = 'pk', 'division'
     list_display = (
         'code',
         'title',
@@ -66,9 +90,7 @@ class JournalAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         # Fees are set by two people on the fees page of finance. These old fields are kept as a record.
-        fields = ('submission_fee', 'publication_fee_apc', 'fee_currency')
-        # Whoever runs a division controls its journals, so a journal must not be moved into reach.
-        return ('division', *fields) if obj is not None and not can(request.user, GRANT_ROLES) else fields
+        return (*super().get_readonly_fields(request, obj), 'submission_fee', 'publication_fee_apc', 'fee_currency')
 
     @admin.display(description='Roles')
     def people(self, journal):
@@ -77,7 +99,7 @@ class JournalAdmin(admin.ModelAdmin):
 
 
 @admin.register(JournalAuthorTemplate)
-class JournalAuthorTemplateAdmin(admin.ModelAdmin):
+class JournalAuthorTemplateAdmin(JournalSettingsAdmin):
     list_display = (
         'scope_code',
         'journal',
@@ -126,7 +148,7 @@ class JournalAuthorTemplateAdmin(admin.ModelAdmin):
 
 
 @admin.register(PublisherBrandTemplate)
-class PublisherBrandTemplateAdmin(admin.ModelAdmin):
+class PublisherBrandTemplateAdmin(JournalSettingsAdmin):
     list_display = ('journal', 'name', 'publisher_name', 'primary_color_hex', 'accent_color_hex', 'layout_style', 'is_active')
     list_filter = ('journal', 'layout_style', 'banner_style', 'is_active')
 
@@ -152,7 +174,6 @@ class AuthorProfileAdmin(admin.ModelAdmin):
 @admin.register(Manuscript)
 class ManuscriptAdmin(ScopedRecordAdmin):
     view_action, change_action = OPEN_PAPER, HANDLE_PAPER
-    place_fields = ('journal', 'submitting_author')
     list_display = ('manuscript_number', 'title', 'journal', 'article_type', 'submitting_author', 'status', 'current_version_number', 'updated_at')
     list_filter = ('journal', 'status', 'article_type', 'ai_use_disclosure_type')
     search_fields = ('manuscript_number', 'title', 'keywords', 'submitting_author__email')
@@ -166,7 +187,6 @@ class ManuscriptAdmin(ScopedRecordAdmin):
 @admin.register(ManuscriptVersion)
 class ManuscriptVersionAdmin(ScopedRecordAdmin):
     view_action, change_action = OPEN_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript',)
     list_display = ('manuscript', 'version_number', 'file_format', 'hidden_text_flagged', 'template_version', 'created_at')
     list_filter = ('file_format', 'hidden_text_flagged')
     list_select_related = ('manuscript', 'template_version')
@@ -176,7 +196,6 @@ class ManuscriptVersionAdmin(ScopedRecordAdmin):
 @admin.register(VerificationReport)
 class VerificationReportAdmin(ScopedRecordAdmin):
     view_action, change_action = OPEN_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript_version',)
     list_display = (
         'manuscript_version',
         'compliance_score_pct',
@@ -197,7 +216,6 @@ class VerificationReportAdmin(ScopedRecordAdmin):
 @admin.register(AIDetectionReport)
 class AIDetectionReportAdmin(ScopedRecordAdmin):
     view_action, change_action = OPEN_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript_version',)
     list_display = ('manuscript_version', 'provider_name', 'connection_status', 'estimated_ai_score_pct', 'estimated_cost_usd', 'flagged_for_human_review', 'editorial_classification')
     list_filter = ('connection_status', 'flagged_for_human_review', 'editorial_classification')
     list_select_related = ('manuscript_version__manuscript',)
@@ -207,7 +225,6 @@ class AIDetectionReportAdmin(ScopedRecordAdmin):
 @admin.register(SimilarityReport)
 class SimilarityReportAdmin(ScopedRecordAdmin):
     view_action, change_action = OPEN_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript_version',)
     list_display = ('manuscript_version', 'provider_name', 'connection_status', 'overall_similarity_pct', 'estimated_cost_usd', 'flagged_for_human_review', 'editorial_assessment')
     list_filter = ('connection_status', 'flagged_for_human_review', 'editorial_assessment')
     list_select_related = ('manuscript_version__manuscript',)
@@ -217,7 +234,6 @@ class SimilarityReportAdmin(ScopedRecordAdmin):
 @admin.register(ResearchIntegrityCheck)
 class ResearchIntegrityCheckAdmin(ScopedRecordAdmin):
     view_action, change_action = HANDLE_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript',)
     list_display = ('manuscript', 'completed_checks_count', 'updated_by', 'updated_at')
     list_select_related = ('manuscript', 'updated_by')
     raw_id_fields = ('manuscript', 'updated_by')
@@ -226,7 +242,6 @@ class ResearchIntegrityCheckAdmin(ScopedRecordAdmin):
 @admin.register(PeerReview)
 class PeerReviewAdmin(ScopedRecordAdmin):
     view_action, change_action = HANDLE_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript', 'manuscript_version')
     list_display = ('manuscript', 'reviewer', 'round_number', 'status', 'recommendation', 'due_date', 'completed_at')
     list_filter = ('status', 'recommendation', 'round_number')
     list_select_related = ('manuscript', 'reviewer')
@@ -241,7 +256,6 @@ class PeerReviewAdmin(ScopedRecordAdmin):
 @admin.register(EditorialDecisionRecord)
 class EditorialDecisionRecordAdmin(ScopedRecordAdmin):
     view_action, change_action = HANDLE_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript', 'manuscript_version')
     list_display = ('manuscript', 'editor', 'round_number', 'decision', 'created_at')
     list_filter = ('decision', 'round_number')
     list_select_related = ('manuscript', 'editor')
@@ -260,7 +274,6 @@ class EditorialDecisionRecordAdmin(ScopedRecordAdmin):
 @admin.register(ManuscriptStateTransition)
 class ManuscriptStateTransitionAdmin(ScopedRecordAdmin):
     view_action, change_action = HANDLE_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript', 'manuscript_version')
     list_display = ('manuscript', 'from_status', 'to_status', 'actor', 'created_at')
     list_filter = ('from_status', 'to_status')
     list_select_related = ('manuscript', 'actor')
@@ -276,7 +289,6 @@ class ManuscriptStateTransitionAdmin(ScopedRecordAdmin):
 @admin.register(ManuscriptAppeal)
 class ManuscriptAppealAdmin(ScopedRecordAdmin):
     view_action, change_action = HANDLE_PAPER, RESOLVE_APPEAL
-    place_fields = ('manuscript',)
     list_display = ('manuscript', 'submitted_by', 'status', 'handled_by', 'created_at', 'resolved_at')
     list_filter = ('status',)
     list_select_related = ('manuscript', 'submitted_by', 'handled_by')
@@ -286,7 +298,6 @@ class ManuscriptAppealAdmin(ScopedRecordAdmin):
 @admin.register(IntegrityAllegationCase)
 class IntegrityAllegationCaseAdmin(ScopedRecordAdmin):
     view_action, change_action = HANDLE_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript',)
     list_display = ('case_number', 'manuscript', 'category', 'status', 'assigned_to', 'created_at', 'resolved_at')
     list_filter = ('category', 'status')
     search_fields = ('case_number', 'manuscript__manuscript_number', 'summary')
@@ -297,7 +308,6 @@ class IntegrityAllegationCaseAdmin(ScopedRecordAdmin):
 @admin.register(PublicationRecord)
 class PublicationRecordAdmin(ScopedRecordAdmin):
     view_action, change_action = PRODUCE_PAPER, PRODUCE_PAPER
-    place_fields = ('manuscript', 'journal')
     list_display = (
         'article_number',
         'manuscript',
@@ -322,7 +332,6 @@ class PublicationRecordAdmin(ScopedRecordAdmin):
 @admin.register(PublicationVersionHistory)
 class PublicationVersionHistoryAdmin(ScopedRecordAdmin):
     view_action, change_action = PRODUCE_PAPER, PRODUCE_PAPER
-    place_fields = ('publication',)
     list_display = ('publication', 'version_number', 'notice_type', 'archived_pdf_name', 'archived_by', 'created_at')
     list_filter = ('notice_type',)
     list_select_related = ('publication', 'archived_by')
@@ -338,7 +347,6 @@ class PublicationVersionHistoryAdmin(ScopedRecordAdmin):
 @admin.register(PublishingFeeInvoice)
 class PublishingFeeInvoiceAdmin(ScopedRecordAdmin):
     view_action, change_action = VIEW_FEES, MANAGE_FEES
-    place_fields = ('manuscript',)
     list_display = ('invoice_number', 'manuscript', 'fee_type', 'amount', 'currency', 'status', 'paid_at', 'created_at')
     list_filter = ('fee_type', 'status', 'currency')
     search_fields = ('invoice_number', 'manuscript__manuscript_number', 'external_reference', 'webhook_event_id')
@@ -358,7 +366,6 @@ class PublishingFeeInvoiceAdmin(ScopedRecordAdmin):
 @admin.register(SupplementaryFile)
 class SupplementaryFileAdmin(ScopedRecordAdmin):
     view_action, change_action = OPEN_PAPER, HANDLE_PAPER
-    place_fields = ('manuscript', 'version')
     list_display = ('title', 'manuscript', 'category', 'uploaded_at')
     list_filter = ('category',)
     list_select_related = ('manuscript',)

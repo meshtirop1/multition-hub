@@ -13,6 +13,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.audit import events_visible_to
 from accounts.models import AuditEvent
 from internships.models import (
     ApplicationDocument,
@@ -201,6 +202,12 @@ class HiddenFromRecruitersTests(ApplicationCase):
         self.assertHidden(self.client.get(reverse('admin:internships_internshipnotification_changelist')), 'messages')
         url = reverse('admin:internships_internshipopportunity_delete', args=[self.position.pk])
         self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_the_audit_log(self):
+        self.assertTrue(events_visible_to(self.finance).filter(resource_id=self.app.application_number).exists())
+        self.assertFalse(events_visible_to(self.recruiter).filter(resource_id=self.app.application_number).exists())
+        self.pay(self.app)
+        self.assertTrue(events_visible_to(self.recruiter).filter(resource_id=self.app.application_number).exists())
 
     def test_it_cannot_move_forward(self):
         self.as_recruiter()

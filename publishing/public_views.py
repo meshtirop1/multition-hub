@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Max, Q
 from django.http import Http404, HttpResponse
@@ -26,6 +27,7 @@ from publishing.models import (
     Manuscript,
     PublicationRecord,
 )
+from publishing.permissions import tell_about_denied_authorship
 from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.notifications import notify_user
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
@@ -437,7 +439,30 @@ def coauthor_confirm_view(request, token):
         confirmation_token=token,
     )
     confirmed_now = False
-    if request.method == 'POST' and not author_row.coauthor_confirmed:
+    # The link alone may confirm. Saying "not me" lifts a conflict of interest, so it needs the person themselves.
+    may_deny = bool(
+        request.user.is_authenticated
+        and request.user.is_email_verified
+        and request.user.email.lower() == author_row.email.lower()
+        and author_row.manuscript.submitting_author_id != request.user.pk
+        and not author_row.coauthor_confirmed
+    )
+    if request.method == 'POST' and request.POST.get('answer') == 'not_me':
+        if not may_deny:
+            raise PermissionDenied('Sign in with the listed email address, confirmed, to say that you are not an author.')
+        if not author_row.denied_at:
+            now = timezone.now()
+            author_row.manuscript.authors.filter(email__iexact=author_row.email, coauthor_confirmed=False).update(denied_at=now)
+            author_row.denied_at = now
+            log_audit_event(
+                action='publishing.coauthor.denied',
+                resource_type='manuscript',
+                resource_id=author_row.manuscript.manuscript_number,
+                request=request,
+                metadata={'coauthor_email': author_row.email},
+            )
+            tell_about_denied_authorship(author_row)
+    elif request.method == 'POST' and not author_row.coauthor_confirmed and not author_row.denied_at:
         author_row.coauthor_confirmed = True
         author_row.confirmed_at = timezone.now()
         author_row.save(update_fields=['coauthor_confirmed', 'confirmed_at'])
@@ -456,6 +481,7 @@ def coauthor_confirm_view(request, token):
             'author_row': author_row,
             'manuscript': author_row.manuscript,
             'confirmed_now': confirmed_now,
+            'may_deny': may_deny,
             'page_seo': {
                 'title': 'Co-Author Authorship Confirmation | Multition Academic Publishing',
                 'description': 'Verify your co-authorship and CRediT contribution on a submitted academic manuscript.',

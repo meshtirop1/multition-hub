@@ -119,6 +119,7 @@ def can_transition_status(from_status: str, to_status: str) -> bool:
     return to_status in ALLOWED_TRANSITIONS.get(from_status, set())
 
 
+@transaction.atomic
 def transition_manuscript_status(
     manuscript: Manuscript,
     to_status: str,
@@ -133,11 +134,16 @@ def transition_manuscript_status(
     """
     Validate and apply a manuscript lifecycle transition, recording an immutable audit row.
 
+    The status in the database counts, not the one the caller read, so of two people who decide at the same
+    moment only the first succeeds.
+
     Every way to change a status comes through here, so the rules that must never be skipped are here too: enough
     reviews before acceptance, and fees before the checks and before publishing.
     """
     from publishing.services import fees, review_rules
 
+    if save:
+        manuscript.status = Manuscript.objects.select_for_update().values_list('status', flat=True).get(pk=manuscript.pk)
     from_status = manuscript.status
     if from_status == to_status:
         return None

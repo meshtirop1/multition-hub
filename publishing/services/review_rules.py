@@ -28,7 +28,9 @@ def completed_reviews(manuscript: Manuscript, *, deciding_editor=None) -> int:
         .exclude(reviewer=manuscript.submitting_author_id)
         .annotate(reviewer_email=Lower('reviewer__email'))
         .exclude(reviewer_email__in=[
-            email.lower() for email in manuscript.authors.values_list('email', flat=True) if email
+            email.lower()
+            for email in manuscript.authors.filter(denied_at__isnull=True).values_list('email', flat=True)
+            if email
         ])
     )
     if deciding_editor is not None and deciding_editor.pk:

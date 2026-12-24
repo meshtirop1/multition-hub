@@ -26,6 +26,7 @@ The rules, which the admin checks for you:
 - The group's own workspace roles (project manager, finance and so on) are always for the whole group and need the right to manage users.
 - Every change is in the audit log: `role.granted`, `role.dates_changed`, `role.ended`.
 - When a journal or division is deleted, its grants end.
+- Ending someone's role does not end the roles they granted to others. Look at the list of the journal when a chief or manager leaves.
 
 A person with separate accounts for the publishing portal and the workspace needs the role on the account they use for that work.
 
@@ -58,9 +59,14 @@ A person with separate accounts for the publishing portal and the workspace need
 These rules beat every role:
 
 - Nobody handles, produces or bills a paper they wrote, not even a superuser. They keep what an author sees.
+- Being listed as an author is a conflict at once, also when the address is not confirmed yet. It opens the paper only for an account with that confirmed address.
+- Someone listed by mistake signs in with that address and says so, from the paper or from the link in the email. This lifts the conflict, and the editors-in-chief get a message, because they must check it.
+- Nobody handles a paper they review or have reviewed. Before the decision their other roles do not count on it either, so names and fees stay hidden.
 - Someone who handles a paper as an editor does not see its fees before the decision, whatever other roles they have.
-- A reviewer reads a paper while their review is open. It closes when they finish or decline.
+- A reviewer reads a paper while their review is open. It closes when they finish or decline, and when the decision is made. They do not read the other reviews.
 - Editors do not see drafts, nor papers whose submission fee is still open.
+- An appeal is decided once, and not by the editor who rejected the paper.
+- The audit log and the finance pages follow these rules too: an author does not see who reviews their paper, and an editor sees amounts there but not whose they are.
 
 A superuser can do everything else. Opening a paper only because of that is recorded as `superuser.opened`. A refusal is recorded as `permission.denied.<action>`. The staff switch only lets a person sign in to the admin. It opens no papers and no fees.
 
@@ -86,7 +92,8 @@ def paper_list_view(request):
 - `can(person, action, record)` asks about one record, `allowed(person, action, queryset)` about a list. Both use the same rule in the database.
 - `can(person, action)` without a record asks about the whole group. `can_anywhere(person, action)` is for menus and for list pages, and says nothing about a record.
 - Fetch a record from the form or the address with `get_object_or_404(allowed(...), pk=...)`.
-- In the admin, use `ScopedRecordAdmin` from `accounts/scoped_admin.py`.
+- In the admin, use `ScopedRecordAdmin` from `accounts/scoped_admin.py`. Staff read there what their roles cover, and only a superuser changes it, because the rules and the history are in the portal pages.
+- A page that shows audit events uses `events_visible_to(person)` from `accounts/audit.py`.
 - `role_holders(action, record)` gives the people to notify. For papers use `editors_to_tell(paper)`, which leaves out the authors.
 
 Then add the address to `publishing/tests_roles.py`. The test walks all addresses and fails until you do.
@@ -136,7 +143,8 @@ The owner then does this, once:
 2. Run `python manage.py list_roles` and end or narrow what is too wide. Start with editors who work for one journal.
 3. Give each division a manager, or keep granting roles as superuser.
 4. Grant roles for every journal that is created later. A new journal has no editors until someone does.
+5. Tell co-authors that they must confirm their email address to open a paper someone else submitted.
 
 Workspace roles and publishing are separate from now on. Someone who later gets a workspace role that manages users, research or documents does not get into publishing with it. Grant the publishing role as well.
 
-The old flags stay in the database for one release and are not read. Going back one release therefore works, but a role ended after the release would come back with the old flag.
+The old flags stay in the database for one release and are not read. Going back one release therefore works, but a role ended after the release would come back with the old flag. The record of ended roles stays.

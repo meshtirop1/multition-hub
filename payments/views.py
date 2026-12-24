@@ -49,11 +49,11 @@ def _filters_from(request) -> LedgerFilters:
 @require_workspace_permission('can_access_finance', resource_type='finance')
 def finance_overview_view(request):
     filters = _filters_from(request)
-    entries = build_ledger(filters, viewer=request.user)
+    entries = build_ledger(filters, request.user)
     totals = summarize(entries)
 
     # Action queue is independent of the filters: things a person must do now.
-    action_queue = build_ledger(LedgerFilters(status=NEEDS_REVIEW), viewer=request.user)[:25]
+    action_queue = build_ledger(LedgerFilters(status=NEEDS_REVIEW), request.user)[:25]
 
     bucket_order = [PAID, OUTSTANDING, NEEDS_REVIEW, REFUNDED, WAIVED]
     totals_rows = [
@@ -87,7 +87,7 @@ def finance_overview_view(request):
 @require_workspace_permission('can_access_finance', resource_type='finance')
 def finance_ledger_csv_view(request):
     filters = _filters_from(request)
-    entries = build_ledger(filters, viewer=request.user)
+    entries = build_ledger(filters, request.user)
     log_audit_event(
         action='payments.ledger.exported',
         resource_type='finance_ledger',
