@@ -156,6 +156,12 @@ def _clean_deployments(*, dry_run: bool) -> dict[str, int]:
     return {'kept_model_inputs_deleted': purge_expired_inputs(dry_run=dry_run)}
 
 
+def _clean_ai_cloud(*, dry_run: bool) -> dict[str, int]:
+    from ai_cloud.calls import delete_expired_answers
+
+    return {'ai_answers_deleted': delete_expired_answers(dry_run=dry_run)}
+
+
 def apply_retention(*, dry_run: bool = False) -> dict:
     inquiry_cutoff = _months_ago(settings.RETENTION_INQUIRY_MONTHS)
     app_cutoff = _months_ago(settings.RETENTION_APPLICATION_MONTHS)
@@ -174,6 +180,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         'internship_documents_deleted': 0,
         'privacy_exports_deleted': 0,
         'kept_model_inputs_deleted': 0,
+        'ai_answers_deleted': 0,
     }
 
     steps = (
@@ -183,6 +190,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         ('research', lambda: _clean_research(dry_run=dry_run, app_cutoff=app_cutoff)),
         ('security_ops', lambda: _clean_security_ops(dry_run=dry_run, export_cutoff=export_cutoff)),
         ('deployments', lambda: _clean_deployments(dry_run=dry_run)),
+        ('ai_cloud', lambda: _clean_ai_cloud(dry_run=dry_run)),
     )
 
     for app_label, runner in steps:

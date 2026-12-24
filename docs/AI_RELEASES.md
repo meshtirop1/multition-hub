@@ -1,8 +1,8 @@
 # AI releases
 
-A release is one exact version of an AI model: its file, what goes in, what comes out, its limits and its intended use. The app `ai_cloud` keeps the releases and who signed what for them. The pages are in the workspace under **AI Releases**.
+A release is one exact version of an AI model: its file, what goes in, what comes out, its limits and its intended use. The app `ai_cloud` keeps the releases, who signed what for them, and the contracts and calls of clients. The pages are in the workspace under **AI Releases**.
 
-Nothing can go live yet. The stages "runs beside the live one", "limited use" and "live" exist, but the code refuses them for every release until there is a trained and approved model. No release makes a package sellable.
+Nothing can go live yet. The stages "runs beside the live one", "limited use" and "live" exist, but the code refuses them for every release until there is a trained and approved model. No release makes a package sellable. Clients can call only the technical test model, and only when somebody switched that on.
 
 ## The gates
 
@@ -48,8 +48,34 @@ An input may have `"required": false` with a `default`.
 ]
 ```
 
+## Contracts and calls of clients
+
+`AI_GATEWAY_ENABLED` is off when it is not set. Then `/api/v1/ai/` answers 404 and the pages say so. What a client sends and gets is in [AI_CLIENT_API.md](AI_CLIENT_API.md).
+
+- A contract lets one client call one release: first day, last day, and calls in each month. The pages are under **AI Releases**, **Contracts of clients**.
+- The division manager or the AI research lead proposes it, and another one of them approves it. That also counts for superusers and for a second account with the same email address. The proposer can take it back, and one person can end it.
+- The terms never change. New terms are a new contract. Two contracts of one client for one release never share a day. Each contract has its own count, so a new one in the same month starts at 0.
+- Only an approved release of the technical test model can be named. The code checks that at the proposal, at the approval and at each call. The database takes no contract that is not a test.
+- Test releases answer only test keys. The key, its network list, scopes and limit in a minute are those of the client's page. The monthly quota on that page is for the older addresses and does not count here.
+
+What is written down:
+
+| Record | Holds | Changes |
+| --- | --- | --- |
+| `Call` | The request number, a keyed mark of the input, state, key prefix, times | Until the call is answered. A failed call can run again |
+| `UsageRecord` | One answered call | Only added |
+| `CallAnswer` | The encrypted answer | Deleted after "Hours to keep an answer" of the release. In no backup |
+| `ContractMonth` | How many calls run and are used | Each call locks it, so two calls never take one place |
+
+- The answer, the usage record and the count are saved together or not at all. No transaction is open while the model runs.
+- No table, log or error holds an input. The firewall does not search the body of `/api/v1/ai/run`, because harmless numbers could lock a client out. Instead the key is checked first, and everything that is not declared is refused.
+- `ai_cloud.tasks.look_after_calls` runs each minute. It deletes old answers, and ends calls whose process died, so that they do not count.
+- At most two calls wait for the runtime at a time, for at most 6 seconds each. The web server has few threads for the whole site.
+- When a release or a contract is stopped, also a call that is running gives no answer.
+
 ## Try it
 
 1. Start the runtime on your computer as in [MODEL_RUNTIME.md](MODEL_RUNTIME.md) and set `AI_RUNTIME` to the line that it prints.
 2. Open **AI Releases**, **Register a release**, and register the test model. It orders a small table by a fixed formula. It is not medical and learned from no data.
 3. Sign each gate with an account that has the role.
+4. To call it, set `AI_GATEWAY_ENABLED=true`, give a client a test key, and propose and approve a contract with two accounts.

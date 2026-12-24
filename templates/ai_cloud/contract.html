@@ -1,0 +1,72 @@
+{% extends 'base_workspace.html' %}
+{% load services_tags ai_cloud_tags %}
+{% block title %}Contract of {{ contract.deployment.client_code }}{% endblock %}
+{% block page_heading %}Contract for an AI release{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'ai_cloud:contracts' %}">Back to all contracts</a></p>
+  <header class="svc-head">
+    <h2>{{ contract.deployment.organization_name }}</h2>
+    <p class="svc-row">{% contract_badge contract %}<span class="badge badge-muted">Test only</span></p>
+    <p class="svc-meta">{{ contract.deployment.client_code }}, proposed by {{ contract.proposed_by }}, {{ contract.proposed_at|date:"j M Y, H:i" }}</p>
+    {% if contract.closing_note %}<p class="callout svc-text"><strong>{% if contract.ended_by %}Ended by {{ contract.ended_by }}, {{ contract.ended_at|date:"j M Y, H:i" }}{% else %}Refused by {{ contract.decided_by }}, {{ contract.decided_at|date:"j M Y, H:i" }}{% endif %}:</strong> {{ contract.closing_note|linebreaksbr }}</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+  {% include 'ai_cloud/parts/gateway_off.html' %}
+
+  <section class="card svc-block" id="terms">
+    <h2>Terms</h2>
+    <dl class="svc-facts">
+      <dt>Release</dt><dd><a class="svc-file-link" href="{{ contract.release.get_absolute_url }}">{{ contract.release }}</a>, {{ contract.release.get_stage_display }}</dd>
+      <dt>First day</dt><dd>{{ contract.first_day|date:"j M Y" }}</dd>
+      <dt>Last day</dt><dd>{{ contract.last_day|date:"j M Y" }}</dd>
+      <dt>Calls in each month</dt><dd>{{ contract.calls_each_month }}</dd>
+      <dt>Price</dt><dd>None, this is a test</dd>
+      {% if contract.decided_by and contract.status != 'refused' %}<dt>Approved by</dt><dd>{{ contract.decided_by }}, {{ contract.decided_at|date:"j M Y, H:i" }}</dd>{% endif %}
+    </dl>
+    {% if contract.status == 'proposed' %}
+      {% if may_approve %}{% step_form 'approve' 'Approve this contract' %}{% else %}<p>Another person with the role {{ 'ai_cloud.approve_contract'|role_for }} has to approve it.</p>{% endif %}
+      {% if may_close %}{% step_form 'refuse' 'Refuse this contract' closing_form summary='Refuse or take back' look='outline' %}{% endif %}
+    {% elif contract.status == 'approved' and may_close %}
+      {% step_form 'end' 'End this contract' closing_form summary='End it now' look='outline' %}
+    {% endif %}
+  </section>
+
+  <section class="card svc-block" id="months">
+    <h2>Used calls</h2>
+    {% if months %}
+      <section class="table-wrap" role="region" aria-label="Used calls in each month" tabindex="0">
+        <table class="data-table svc-stack">
+          <thead><tr><th scope="col">Month</th><th scope="col">Answered</th><th scope="col">Running</th></tr></thead>
+          <tbody>
+            {% for month in months %}<tr><td><strong>{{ month.month|date:"F Y" }}</strong></td><td data-label="Answered">{{ month.used }} of {{ contract.calls_each_month }}</td><td data-label="Running">{{ month.held }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </section>
+    {% else %}<p>No call yet.</p>{% endif %}
+  </section>
+
+  {% if page_obj %}
+    <section class="card svc-block" id="calls">
+      <h2>Calls</h2>
+      <p>What the client sent is never kept. {% if contract.release.keep_result_hours %}An answer is kept encrypted for {{ contract.release.keep_result_hours }} hour{{ contract.release.keep_result_hours|pluralize }}, and nobody can read it here.{% else %}Answers are not kept either.{% endif %}</p>
+      <section class="table-wrap" role="region" aria-label="Calls" tabindex="0">
+        <table class="data-table svc-stack">
+          <thead><tr><th scope="col">Time</th><th scope="col">State</th><th scope="col">Counts</th><th scope="col">Duration</th><th scope="col">Key</th><th scope="col">Call</th></tr></thead>
+          <tbody>
+            {% for call in page_obj %}
+              <tr>
+                <td><strong>{{ call.accepted_at|date:"j M Y, H:i:s" }}</strong></td>
+                <td data-label="State">{% call_badge call %}{% if call.failure %} {{ call.get_failure_display }}{% endif %}</td>
+                <td data-label="Counts">{% if call.usage %}Yes{% else %}No{% endif %}</td>
+                <td data-label="Duration">{% if call.usage %}{{ call.usage.duration_ms }} ms{% else %}None{% endif %}</td>
+                <td data-label="Key" class="font-mono">{{ call.key_prefix }}</td>
+                <td data-label="Call" class="font-mono">{{ call.pk }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+      {% include 'partials/pagination.html' with aria_label='Call pages' %}
+    </section>
+  {% endif %}
+{% endblock %}

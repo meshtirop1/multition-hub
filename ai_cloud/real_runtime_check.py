@@ -1,5 +1,5 @@
 """
-The site and the real runtime together, from the first gate to an answer. Run it where the runtime is:
+The site and the real runtime together, from the first gate to an answer for a client. Run it where the runtime is:
 
     AI_RUNTIME=unix:/run/model-runtime/runtime.sock python manage.py test ai_cloud --pattern real_runtime_check.py
 
@@ -14,10 +14,10 @@ from django.test import override_settings
 
 from ai_cloud import runtime
 from ai_cloud.shapes import ShapeError
-from ai_cloud.testing import ReleaseTestCase
+from ai_cloud.testing import ROWS, ClientWorld, ReleaseTestCase
 
 
-class RealRuntimeCheck(ReleaseTestCase):
+class WithRealRuntime(ReleaseTestCase):
     def setUp(self):
         super().setUp()
         self.transport.stop()
@@ -25,6 +25,8 @@ class RealRuntimeCheck(ReleaseTestCase):
         settings.enable()
         self.addCleanup(settings.disable)
 
+
+class RealRuntimeCheck(WithRealRuntime):
     def test_the_file_is_opened_behind_walls_and_every_gate_is_passed(self):
         release = self.trial()
         check = release.checks.get()
@@ -52,3 +54,21 @@ class RealRuntimeCheck(ReleaseTestCase):
         column = {'type': 'number', 'min': 0, 'max': 1}
         shape = [{'name': 'other', 'type': 'table', 'columns': [{'name': 'x', **column}]}]
         self.assertEqual(self.received(input_shape=shape).checks.get().outcome, 'refused')
+
+
+class RealGatewayCheck(ClientWorld, WithRealRuntime):
+    """A client with a key and a contract. The release passes its gates at the real runtime first."""
+
+    def test_a_client_gets_the_right_answer_and_it_counts_once(self):
+        # The look at the file ended the process that held it, so this also waits for a new one.
+        first = self.send()
+        self.assertEqual(first.status_code, 200, first.content)
+        answer = first.json()
+        self.assertEqual([row['position'] for row in answer['answer']['order']], [3, 1, 2])
+        for row, score in zip(answer['answer']['order'], (7, 100, 50), strict=True):
+            self.assertAlmostEqual(row['score'], score, places=3)
+        self.assertTrue(answer['is_test'])
+        self.assertEqual(self.send(ROWS).json(), {**answer, 'repeated': True})
+        self.assertEqual(self.counts(), (0, 1, 1))
+        # In the log of the check, to see how far it is from the limit.
+        print(f'First call after a start: {self.contract.usage_records.get().duration_ms} ms')

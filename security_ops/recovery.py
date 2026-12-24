@@ -65,6 +65,10 @@ EXCLUDED_BACKUP_MODELS: dict[str, str] = {
         'Local content-addressed upload tracking cache for off-site media sync; '
         'rebuilt automatically during the next off-site sync.'
     ),
+    'ai_cloud.CallAnswer': (
+        'Encrypted answers to clients that are deleted after some hours; a copy in a backup would outlive '
+        'the time that was promised.'
+    ),
 }
 
 

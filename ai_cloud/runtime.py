@@ -1,5 +1,7 @@
 """
-The site's side of the model runtime (docs/MODEL_RUNTIME.md). Call it only from a background task.
+The site's side of the model runtime (docs/MODEL_RUNTIME.md).
+
+``inspect`` belongs in a background task. A web request may only use ``send`` with ``DIRECT_SECONDS``.
 
 What the runtime says is checked here again, and only short words of our own reach the pages and the logs.
 """
@@ -7,6 +9,7 @@ What the runtime says is checked here again, and only short words of our own rea
 from __future__ import annotations
 
 import re
+import time
 
 from django.conf import settings
 
@@ -20,6 +23,9 @@ WALLS = ('no_internet', 'no_sockets', 'no_writing', 'no_secrets', 'memory_limit'
 DEVELOPMENT = re.compile(r'tcp:127\.0\.0\.1:(\d{1,5}):([\w-]+)')
 # Opening a file and trying it, after the call that may be running now.
 INSPECT_SECONDS = (2 * limits.OPEN_TIME_MS + limits.TIME_MS) / 1000
+# While somebody waits for the page: the run itself, and everything together with the way there and back.
+DIRECT_TIME_MS = 5_000
+DIRECT_SECONDS = 6
 
 NOT_SET_UP = 'No runtime for AI models is set up, so nobody has opened the file.'
 SILENT = 'The runtime for AI models did not answer. Try again later.'
@@ -82,27 +88,36 @@ def inspect(release) -> RuntimeCheck:
 
 
 def run(release, data) -> dict:
-    """
-    One run with the declared input. Raises ``ShapeError`` when the input or the answer does not fit.
+    """One run with the declared input. Raises ``ShapeError`` when the input or the answer does not fit."""
+    return send(release, *shapes.encode(release.input_shape, data, release.max_rows))
 
-    No page uses it yet. The check with the real runtime does (``ai_cloud/real_runtime_check.py``).
+
+def send(release, parts: list, numbers: list[float], *, seconds: float | None = None) -> dict:
     """
-    parts, numbers = shapes.encode(release.input_shape, data, release.max_rows)
+    One run with an input that ``shapes.encode`` made. ``seconds`` is the longest wait, all steps together.
+
+    Raises ``RunFailed``, or ``ShapeError`` when the answer does not fit the declared output.
+    """
     address, word = _where()
     if not address:
         raise RunFailed('no_answer')
+    deadline = None if seconds is None else time.monotonic() + seconds
+    time_ms = release.time_limit_ms if seconds is None else min(release.time_limit_ms, DIRECT_TIME_MS)
+
+    def call(message: dict, payload: bytes, longest: float):
+        left = longest if deadline is None else min(longest, deadline - time.monotonic())
+        return ask(address, message, payload, seconds=left, word=word)
+
     question = {
-        'do': 'run', 'sha256': release.sha256, 'inputs': parts, 'max_rows': release.max_rows,
-        'time_ms': release.time_limit_ms,
+        'do': 'run', 'sha256': release.sha256, 'inputs': parts, 'max_rows': release.max_rows, 'time_ms': time_ms,
     }
-    seconds = milliseconds_to_wait(release.time_limit_ms)
+    data, wait = to_bytes(numbers), milliseconds_to_wait(time_ms)
     try:
-        answer, payload = ask(address, question, to_bytes(numbers), seconds=seconds, word=word)
+        answer, payload = call(question, data, wait)
         if answer.get('error') == 'not_loaded':
-            load = {'do': 'load', 'sha256': release.sha256}
-            answer, payload = ask(address, load, files.read(release), seconds=INSPECT_SECONDS, word=word)
+            answer, payload = call({'do': 'load', 'sha256': release.sha256}, files.read(release), INSPECT_SECONDS)
             if 'error' not in answer:
-                answer, payload = ask(address, question, to_bytes(numbers), seconds=seconds, word=word)
+                answer, payload = call(question, data, wait)
     except (NoAnswer, files.CannotRead) as problem:
         raise RunFailed('no_answer') from problem
     if 'error' in answer:

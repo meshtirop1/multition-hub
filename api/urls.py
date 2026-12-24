@@ -88,6 +88,7 @@ urlpatterns = [
     path('research/payments/paystack/webhook/', ri_api.paystack_webhook_view, name='api-paystack-webhook'),
     path('security/posture/', sec_api.security_posture_summary_view, name='api-security-posture'),
     path('deployments/', include('deployments.api_urls')),
+    path('ai/', include('ai_cloud.api_urls')),
     path('publishing/', include('publishing.api_urls')),
     path('schema/', AdminOnlySchemaView.as_view(), name='api-schema'),
     path('docs/', HiddenApiDocsView.as_view(url_name='api-schema'), name='api-docs'),
