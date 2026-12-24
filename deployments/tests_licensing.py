@@ -445,7 +445,7 @@ class SignedTermsTests(LicensingTestCase):
             {'license_type': 'buy_perpetual'}, {'expires_at': None},
             {'expires_at': timezone.now() + timedelta(days=900)}, {'hardware_binding': ''},
             {'max_seats_or_devices': 500}, {'offline_grace_days': 3650}, {'deployment': other},
-            {'package': other_package}, {'license_key': 'MHT-LIC-OTHER'}, {'issued_at': timezone.now()},
+            {'package': other_package}, {'license_key': 'MHT-LIC-OTHER'}, {'issued_at': self.cert.issued_at + timedelta(seconds=1)},
         ):
             with self.subTest(change=change), transaction.atomic():
                 ModelLicenseCertificate.objects.filter(pk=self.cert.pk).update(**change)
