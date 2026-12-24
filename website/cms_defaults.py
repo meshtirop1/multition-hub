@@ -730,6 +730,7 @@ DEFAULT_PAGES = [
                     '| Published Approved Papers & Author Attribution | Permanent scholarly archive (DOI, author names, affiliations, SPDX license) | Scientific record integrity and open-access academic citation. |\n'
                     '| Billing Invoices & Financial Transaction Records | 7 years from the end of the financial year | Statutory tax and accounting retention under Kenyan law (Tax Procedures Act, 2015). |\n'
                     '| Security Audit Logs, API Access & Incident Records | 12 to 36 months (immutable append-only audit trail) | System security, forensic recovery, and CMCA 2018 / DPA 2019 accountability. |\n'
+                    '| Messages Between Interns and Supervisors, and Between Reviewers and Editors | 24 months after the message was sent | Supervision of internships and the record of peer review. |\n'
                     '| De-identified Research Datasets (Governed Pilots) | Strictly per ISERC/IRB protocol and institutional DUA retention window | Reproducibility audit and signed Data Use Agreement terms. |'
                 ),
             },

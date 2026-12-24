@@ -98,6 +98,7 @@ OLD_TEXTS = {
     'legal-privacy/nav_label': '2882a42dc82e4e7f',
     'legal-privacy/pp-automated/body': '931ebd424560b73e',
     'legal-privacy/pp-cookies/body': '1a21018a1d9bea77',
+    'legal-privacy/pp-retention/body': 'd0873ed584d93163',
     'legal-terms/eyebrow': '5ce473d8cdd0d3da',
     'legal-terms/headline': 'be0a6a7d25ba7e07',
     'legal-terms/meta_description': '68d068b1cb10a4fe',
