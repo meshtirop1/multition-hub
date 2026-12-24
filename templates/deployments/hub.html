@@ -100,7 +100,7 @@
   <!-- Clients & Onboarding -->
   <section class="split-2" style="margin-bottom: 1.5rem;">
     <section class="card">
-      <h2 style="margin-top: 0;">Hospital, App &amp; OEM Client Deployments ({{ clients|length }})</h2>
+      <h2 style="margin-top: 0;">Hospital, App &amp; OEM Client Deployments ({{ clients.paginator.count }})</h2>
       <section class="table-wrap">
         <table class="data-table">
           <thead>
@@ -128,7 +128,7 @@
                   <section class="text-muted">Quota: {% if dep.monthly_call_quota == 0 %}Unlimited{% else %}{{ dep.monthly_call_quota }}/mo{% endif %}</section>
                 </td>
                 <td class="text-xs">
-                  {{ dep.api_keys.count }} key(s) &middot; {{ dep.licenses.count }} cert(s) &middot; {{ dep.devices.count }} device(s)
+                  {{ dep.api_keys_count }} key(s) &middot; {{ dep.licenses_count }} cert(s) &middot; {{ dep.devices_count }} device(s)
                 </td>
                 <td>
                   <a href="{% url 'deployments:client_detail' pk=dep.pk %}" class="btn btn-outline btn-sm">Manage</a>
@@ -140,6 +140,7 @@
           </tbody>
         </table>
       </section>
+      {% include 'partials/pagination.html' with page_obj=clients aria_label='Client deployment pages' %}
     </section>
 
     <section class="card">

@@ -65,7 +65,8 @@ flowchart TB
     end
 
     subgraph InternalNet["Docker Network: internal (Air-Gapped, No Internet)"]
-        WORKER["celery_worker\nAsync Inference, Backups, Scans, Webhooks"]
+        WORKER["celery_worker\nAsync Inference, Backups, Scans, Billing"]
+        WEBHOOKS["celery_webhooks\nIsolated Outbound Client Webhooks"]
         BEAT["celery_beat\nScheduled Backups, Scans, Audit Chain, Hygiene"]
         PG[("db: PostgreSQL 16\n67 Domain Tables\nmultition_pg_data")]
         REDIS[("redis: Redis 7\nDB 0: Cache & WAF Strikes\nDB 1: Broker | DB 2: Results")]
@@ -85,6 +86,8 @@ flowchart TB
     WORKER --> PG
     WORKER --> REDIS
     WORKER --> VAULT
+    WEBHOOKS --> PG
+    WEBHOOKS --> REDIS
     BEAT --> REDIS
 ```
 
@@ -577,8 +580,8 @@ curl -X POST "https://platform.multitionhealth.com/api/v1/deployments/devices/he
 
 | Redis DB | Purpose |
 | :---: | :--- |
-| **DB 0** (`REDIS_URL`) | Django cache, WAF IP strike counters, IP blocklist lookup cache, per-API-key burst rate limiters |
-| **DB 1** (`CELERY_BROKER_URL`) | Celery task broker (`default`, `security`, `recovery` queues) |
+| **DB 0** (`REDIS_URL`) | Django cache, WAF IP strike counters, IP blocklist lookup cache, atomic API rate limits and monthly quota reservations |
+| **DB 1** (`CELERY_BROKER_URL`) | Celery task broker (`default`, `webhooks`, `security`, `recovery`, `research`, `publishing_verify`, `publishing_pdf` queues) |
 | **DB 2** (`CELERY_RESULT_BACKEND`) | Celery async task execution results |
 
 | Schedule (Celery Beat) | Queue | Task | Automated Action |
@@ -587,7 +590,10 @@ curl -X POST "https://platform.multitionhealth.com/api/v1/deployments/devices/he
 | **Hourly at `:15`** | `security` | `security_ops.tasks.run_vulnerability_scan_task` | Runs full 6-domain security posture scan (crypto, auth/MFA, DLP/WAF, headers, DB/backups, access hygiene) |
 | **Every `30` minutes** | `security` | `security_ops.tasks.verify_audit_chain_task` | Walks SHA-256 `AuditIntegrityRecord` chain and alerts if any record was tampered with |
 | **Daily at `03:30`** | `security` | `security_ops.tasks.enforce_retention_and_access_hygiene_task` | Auto-revokes expired `DataAccessRequest` grants and expires temporary `IPBlockRule` bans |
-| **On Demand (Async)** | `default` | `deployments.tasks.run_inference_job_task` | Runs heavy async clinical inference (the submitted data arrives encrypted in the queue message and is never stored) + dispatches HMAC-SHA256 signed hospital/app webhooks |
+| **On Demand (Async)** | `default` | `deployments.tasks.run_inference_job_task` | Runs heavy async clinical inference (the submitted data arrives encrypted in the queue message and is never stored) and queues webhook delivery |
+| **On Demand (Async)** | `webhooks` (`CELERY_WEBHOOK_QUEUE`) | `deployments.tasks.deliver_inference_webhook_task` | Delivers HMAC-SHA256 signed hospital/app webhooks in an isolated `celery_webhooks` worker so slow client endpoints cannot hold up other queues |
+
+> **Safe rollout for custom deployments:** `CELERY_WEBHOOK_QUEUE` defaults to `default` in `multition/settings.py` so a deployment that upgrades without adding a `celery_webhooks` worker (`-Q webhooks`) does not silently stop sending webhooks. `docker-compose.yml` starts `celery_webhooks` alongside `celery_worker` and sets `CELERY_WEBHOOK_QUEUE=webhooks` automatically; custom worker setups should start `docker/entrypoint.sh celery_webhooks` (or `celery -A multition worker -Q webhooks`) before setting `CELERY_WEBHOOK_QUEUE=webhooks`.
 
 ---
 

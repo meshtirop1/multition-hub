@@ -347,11 +347,15 @@ class ClientDeployment(models.Model):
             return exc.messages[0]
         return ''
 
-    def current_month_usage(self) -> int:
-        month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        total = self.inference_jobs.filter(created_at__gte=month_start).aggregate(
-            total=models.Sum('billable_units')
-        )['total']
+    def current_month_usage(self, now=None) -> int:
+        from deployments.limits import current_billing_month_start
+
+        month_start = current_billing_month_start(now)
+        total = (
+            self.inference_jobs.filter(created_at__gte=month_start)
+            .exclude(status=InferenceJob.Status.FAILED)
+            .aggregate(total=models.Sum('billable_units'))['total']
+        )
         return int(total or 0)
 
     def has_quota_remaining(self, units: int = 1) -> bool:
@@ -751,6 +755,11 @@ class InferenceJob(models.Model):
         indexes = [
             models.Index(fields=['deployment', '-created_at']),
             models.Index(fields=['status', '-created_at']),
+            models.Index(
+                fields=['deployment'],
+                condition=models.Q(retained_input__isnull=False),
+                name='deployments_job_retained_idx',
+            ),
         ]
 
     def __str__(self):

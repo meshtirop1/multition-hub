@@ -204,7 +204,7 @@
   <!-- Hardware Edge Devices & Recent Inference Jobs -->
   <section class="split-2">
     <section class="card">
-      <h2 style="margin-top: 0;">Enrolled Medical Hardware &amp; Edge Appliances ({{ deployment.devices.count }}/{{ deployment.max_registered_devices }})</h2>
+      <h2 style="margin-top: 0;">Enrolled Medical Hardware &amp; Edge Appliances ({{ deployment.devices.all|length }}/{{ deployment.max_registered_devices }})</h2>
       <section class="table-wrap" style="margin-bottom: 1rem;">
         <table class="data-table">
           <thead>

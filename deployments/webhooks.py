@@ -196,8 +196,9 @@ def post_webhook(url: str, body: bytes, headers: dict[str, str]) -> int:
     are safe to store and show.
     """
     host, port, target = _parse(url)
+    deadline = time.monotonic() + TOTAL_TIMEOUT_SECONDS
     addresses = resolve_public_addresses(host, port)
-    conn = _PinnedHTTPSConnection(host, port, addresses, time.monotonic() + TOTAL_TIMEOUT_SECONDS)
+    conn = _PinnedHTTPSConnection(host, port, addresses, deadline)
     try:
         conn.request('POST', target, body=body, headers={'User-Agent': USER_AGENT, 'Connection': 'close', **headers})
         status = conn.read_status()

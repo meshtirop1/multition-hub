@@ -69,7 +69,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         'internship_applications_anonymized': closed_internship_apps.count(),
         'internship_documents_deleted': internship_docs.count(),
         'privacy_exports_deleted': stale_exports.count(),
-        'kept_model_inputs_deleted': purge_expired_inputs(dry_run=True),
+        'kept_model_inputs_deleted': purge_expired_inputs(dry_run=True) if dry_run else 0,
     }
     if dry_run:
         return summary
@@ -96,11 +96,13 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         job_applicants.delete()
         inquiries.delete()
         researcher_apps.delete()
-        purge_expired_inputs()
         for dsr in stale_exports:
             dsr.export_file.delete(save=False)
             dsr.export_file = ''
             dsr.save(update_fields=['export_file', 'updated_at'])
+
+    # Purged outside the shared transaction in small batches so kept-input cleanup never locks other apps.
+    summary['kept_model_inputs_deleted'] = purge_expired_inputs()
 
     logger.info('Retention schedule applied: %s', summary)
     return summary

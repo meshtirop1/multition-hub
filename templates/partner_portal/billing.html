@@ -14,7 +14,7 @@
   </section>
 
   <section class="card">
-    <h2 style="margin-top: 0;">Your Organization Invoices ({{ invoices|length }})</h2>
+    <h2 style="margin-top: 0;">Your Organization Invoices ({{ invoices.paginator.count }})</h2>
     <section class="table-wrap">
       <table class="data-table">
         <thead>
@@ -77,5 +77,6 @@
         </tbody>
       </table>
     </section>
+    {% include 'partials/pagination.html' with page_obj=invoices aria_label='Invoice pages' %}
   </section>
 {% endblock %}

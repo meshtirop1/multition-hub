@@ -1,0 +1,12 @@
+{# Needs page_obj; optional aria_label, querystring and page_param (default "page"). #}
+{% if page_obj.has_other_pages %}
+  <nav aria-label="{{ aria_label|default:'Pages' }}" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; align-items: center; flex-wrap: wrap;">
+    {% if page_obj.has_previous %}
+      <a class="btn btn-outline btn-sm" rel="prev" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}{{ page_param|default:'page' }}={{ page_obj.previous_page_number }}">Previous</a>
+    {% endif %}
+    <span class="text-small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a class="btn btn-outline btn-sm" rel="next" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}{{ page_param|default:'page' }}={{ page_obj.next_page_number }}">Next</a>
+    {% endif %}
+  </nav>
+{% endif %}

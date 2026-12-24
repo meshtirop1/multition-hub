@@ -37,11 +37,20 @@ case "${ROLE}" in
       --error-logfile -
     ;;
   celery_worker)
-    echo "[multition] Starting Celery worker (queues: default,security,recovery,research,publishing_verify,publishing_pdf)..."
+    QUEUES="${CELERY_WORKER_QUEUES:-default,security,recovery,research,publishing_verify,publishing_pdf}"
+    echo "[multition] Starting Celery worker (queues: ${QUEUES})..."
     exec celery -A multition worker \
-      -Q default,security,recovery,research,publishing_verify,publishing_pdf \
+      -Q "${QUEUES}" \
       --loglevel="${CELERY_LOG_LEVEL:-info}" \
       --concurrency="${CELERY_CONCURRENCY:-2}" \
+      --max-tasks-per-child=200
+    ;;
+  celery_webhooks)
+    echo "[multition] Starting Celery webhook worker (queue: webhooks)..."
+    exec celery -A multition worker \
+      -Q webhooks \
+      --loglevel="${CELERY_LOG_LEVEL:-info}" \
+      --concurrency="${CELERY_WEBHOOK_CONCURRENCY:-4}" \
       --max-tasks-per-child=200
     ;;
   celery_beat)

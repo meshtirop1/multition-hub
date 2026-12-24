@@ -10,10 +10,11 @@ import hmac
 import json
 import re
 import secrets
+from functools import lru_cache
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from django.conf import settings
 from django.utils import timezone
 
@@ -39,19 +40,29 @@ def generate_license_keypair() -> tuple[str, str]:
     return key.private_bytes_raw().hex(), key.public_key().public_bytes_raw().hex()
 
 
-def _load_license_private_key() -> Ed25519PrivateKey:
+def _read_license_private_key_hex() -> str:
     raw = (getattr(settings, 'MULTITION_LICENSE_PRIVATE_KEY', '') or '').strip()
     if not raw:
         raise LicenseSigningUnavailable('MULTITION_LICENSE_PRIVATE_KEY is not set.')
     if not re.fullmatch(r'[0-9a-fA-F]{64}', raw):
         raise LicenseSigningUnavailable('MULTITION_LICENSE_PRIVATE_KEY must be 64 hexadecimal characters.')
-    return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(raw))
+    return raw.lower()
+
+
+def _load_license_private_key() -> Ed25519PrivateKey:
+    return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(_read_license_private_key_hex()))
+
+
+@lru_cache(maxsize=4)
+def _derive_public_key_material(raw_private_hex: str) -> tuple[Ed25519PublicKey, str]:
+    public_key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(raw_private_hex)).public_key()
+    return public_key, public_key.public_bytes_raw().hex()
 
 
 def get_license_public_key_hex() -> str:
     """The key clients check licences with. It cannot sign anything. Empty when no private key is set."""
     try:
-        return _load_license_private_key().public_key().public_bytes_raw().hex()
+        return _derive_public_key_material(_read_license_private_key_hex())[1]
     except LicenseSigningUnavailable:
         return ''
 
@@ -72,9 +83,8 @@ def verify_license_payload(payload: dict[str, Any], signature_hex: str) -> bool:
     if not re.fullmatch(r'[0-9a-fA-F]{128}', signature):
         return False
     try:
-        _load_license_private_key().public_key().verify(
-            bytes.fromhex(signature), canonical_json(payload).encode('utf-8')
-        )
+        public_key = _derive_public_key_material(_read_license_private_key_hex())[0]
+        public_key.verify(bytes.fromhex(signature), canonical_json(payload).encode('utf-8'))
     except (InvalidSignature, LicenseSigningUnavailable):
         return False
     return True

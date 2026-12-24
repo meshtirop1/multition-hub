@@ -11,6 +11,7 @@ import traceback
 
 from celery import shared_task
 from cryptography.exceptions import InvalidTag
+from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from kombu.exceptions import OperationalError
@@ -19,19 +20,41 @@ from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from deployments.engine import build_fhir_diagnostic_report, run_model_analysis, strip_echoed_inputs
 from deployments.licensing import canonical_json, fingerprint_payload, sign_webhook_payload
+from deployments.limits import release_monthly_quota
 from deployments.webhooks import UnsafeWebhookUrl, WebhookDeliveryFailed, post_webhook
 from security_ops.crypto import decrypt_text, encrypt_text
 
 logger = logging.getLogger(__name__)
 
+PURGE_BATCH_SIZE = 500
+
 
 def _fail_job(job, message: str) -> None:
     from deployments.models import InferenceJob
 
+    now = timezone.now()
+    prior_units = job.billable_units
+    released = False
+    if prior_units > 0:
+        updated = (
+            InferenceJob.objects.filter(pk=job.pk, billable_units=prior_units)
+            .exclude(status=InferenceJob.Status.FAILED)
+            .update(
+                status=InferenceJob.Status.FAILED,
+                billable_units=0,
+                error_message=message,
+                completed_at=now,
+            )
+        )
+        released = bool(updated)
     job.status = InferenceJob.Status.FAILED
+    job.billable_units = 0
     job.error_message = message
-    job.completed_at = timezone.now()
-    job.save(update_fields=['status', 'error_message', 'completed_at'])
+    job.completed_at = now
+    if not released:
+        job.save(update_fields=['status', 'billable_units', 'error_message', 'completed_at'])
+    if released:
+        release_monthly_quota(job.deployment_id, prior_units, at=job.created_at)
 
 
 def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
@@ -44,12 +67,12 @@ def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
     from deployments.models import InferenceJob
 
     started = time.perf_counter()
-    job.status = InferenceJob.Status.PROCESSING
-    job.input_fingerprint = fingerprint_payload(payload)
-    job.retain_input(payload)
-    job.save(update_fields=['status', 'input_fingerprint', 'retained_input'])
-
     try:
+        job.status = InferenceJob.Status.PROCESSING
+        job.input_fingerprint = fingerprint_payload(payload)
+        job.retain_input(payload)
+        job.save(update_fields=['status', 'input_fingerprint', 'retained_input'])
+
         result = run_model_analysis(
             modality=job.modality,
             payload=payload,
@@ -111,19 +134,20 @@ def queue_inference_job(job, payload: dict) -> None:
     """
     Hand a job to a worker. The payload crosses the queue encrypted and is never written to the database.
 
-    The queue message is therefore the only copy. If it cannot be sent the job is marked failed, so the
-    client knows to submit again instead of waiting for a job that no worker can run.
+    The queue message is therefore the only copy. If it cannot be sent the job is marked failed and any
+    reserved quota unit is returned, so the client knows to submit again instead of waiting.
     """
-    job.input_fingerprint = fingerprint_payload(payload)
-    job.save(update_fields=['input_fingerprint'])
     try:
-        run_inference_job_task.delay(str(job.id), encrypt_text(canonical_json(payload), aad=str(job.id)))
-    except OperationalError as exc:
+        job.input_fingerprint = fingerprint_payload(payload)
+        job.save(update_fields=['input_fingerprint'])
+        encrypted = encrypt_text(canonical_json(payload), aad=str(job.id))
+        run_inference_job_task.delay(str(job.id), encrypted)
+    except Exception as exc:
         logger.error('Inference job %s could not be queued: %s', job.reference_code, type(exc).__name__)
         _fail_job(job, type(exc).__name__)
 
 
-def purge_expired_inputs(*, dry_run: bool = False) -> int:
+def purge_expired_inputs(*, dry_run: bool = False, batch_size: int = PURGE_BATCH_SIZE) -> int:
     """Delete kept inputs whose client end date has arrived or whose opt-in was withdrawn."""
     from deployments.models import InferenceJob
 
@@ -131,7 +155,15 @@ def purge_expired_inputs(*, dry_run: bool = False) -> int:
         Q(deployment__input_retention_until__isnull=True)
         | Q(deployment__input_retention_until__lte=timezone.localdate())
     )
-    return expired.count() if dry_run else expired.update(retained_input=None)
+    if dry_run:
+        return expired.count()
+    total = 0
+    while True:
+        pks = list(expired.values_list('pk', flat=True)[:batch_size])
+        if not pks:
+            break
+        total += InferenceJob.objects.filter(pk__in=pks, retained_input__isnull=False).update(retained_input=None)
+    return total
 
 
 def dispatch_signed_webhook(job) -> bool:
@@ -183,6 +215,44 @@ def dispatch_signed_webhook(job) -> bool:
     return True
 
 
+def enqueue_inference_webhook(job) -> bool:
+    """Hand outbound webhook delivery to the webhook queue so slow client endpoints cannot block other work."""
+    queue = (getattr(settings, 'CELERY_WEBHOOK_QUEUE', 'default') or 'default').strip() or 'default'
+    try:
+        deliver_inference_webhook_task.apply_async(args=[str(job.id)], queue=queue)
+    except OperationalError as exc:
+        logger.warning('Webhook task could not be queued for %s: %s', job.reference_code, type(exc).__name__)
+        log_audit_event(
+            action='deployment.webhook.failed',
+            resource_type='InferenceJob',
+            resource_id=str(job.id),
+            outcome=AuditEvent.Outcome.FAILURE,
+            metadata={
+                'client_code': job.deployment.client_code,
+                'reference_code': job.reference_code,
+                'reason': f'Could not queue webhook delivery ({type(exc).__name__}).',
+            },
+        )
+        return False
+    return True
+
+
+@shared_task(
+    name='deployments.tasks.deliver_inference_webhook_task',
+    soft_time_limit=20,
+    time_limit=30,
+)
+def deliver_inference_webhook_task(job_id: str) -> dict:
+    """Deliver one signed inference completion webhook on the dedicated webhook queue."""
+    from deployments.models import InferenceJob
+
+    job = InferenceJob.objects.select_related('deployment', 'package').filter(pk=job_id).first()
+    if not job or not job.deployment.webhook_url or job.webhook_dispatched_at:
+        return {'job_id': str(job_id), 'delivered': False, 'skipped': True}
+    delivered = dispatch_signed_webhook(job)
+    return {'job_id': str(job.id), 'delivered': delivered, 'skipped': False}
+
+
 @shared_task(name='deployments.tasks.run_inference_job_task', queue='default')
 def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
     """
@@ -205,7 +275,7 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
         else:
             execute_inference_job(job, payload)
     if job.deployment.webhook_url and not job.webhook_dispatched_at:
-        dispatch_signed_webhook(job)
+        enqueue_inference_webhook(job)
     return {
         'job_id': str(job.id),
         'reference_code': job.reference_code,

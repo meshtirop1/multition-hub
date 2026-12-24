@@ -35,6 +35,10 @@ services:
     env_file:
       - .env.production
 
+  celery_webhooks:
+    env_file:
+      - .env.production
+
   celery_beat:
     env_file:
       - .env.production

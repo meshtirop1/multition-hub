@@ -108,7 +108,7 @@ class IssueApiKeyForm(forms.Form):
 
 
 class IssueLicenseForm(forms.Form):
-    package = forms.ModelChoiceField(queryset=ModelPackage.objects.filter(is_active=True))
+    package = forms.ModelChoiceField(queryset=ModelPackage.objects.filter(is_active=True).select_related('model_version'))
     license_type = forms.ChoiceField(choices=ModelLicenseCertificate.LicenseType.choices)
     hardware_binding = forms.CharField(
         max_length=128,
