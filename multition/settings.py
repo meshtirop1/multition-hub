@@ -88,6 +88,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'accounts.middleware.RequestIDMiddleware',
+    'divisions.middleware.DivisionSnapshotMiddleware',
     'security_ops.middleware.SecurityHeadersAndCSPHeadersMiddleware',
     'accounts.middleware.PortalSessionMiddleware',
     'django.middleware.common.CommonMiddleware',

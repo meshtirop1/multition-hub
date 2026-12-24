@@ -25,7 +25,7 @@ The other words are edited in Admin, Site Pages, Home. `website/home.py` says wh
 
 ## Read divisions in code
 
-Use `divisions.services`. It returns normal `Division` objects from a cache, so none of these query the database per division.
+Use `divisions.services`. It returns normal `Division` objects from a cache, so none of these query the database per division. A request reads the cache once and keeps that answer until it ends or changes a division itself (`divisions/middleware.py`). Celery tasks, commands and the shell ask the cache each time.
 
 | Function | Returns |
 | --- | --- |

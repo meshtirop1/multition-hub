@@ -7,7 +7,7 @@ answers at its address. Templates read all of this from ``SITE_FRAME``.
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 from django.conf import settings
 from django.urls import Resolver404, resolve, reverse
@@ -109,9 +109,20 @@ def group_footer_links() -> list[dict]:
     return [{'label': label, 'url': url} for label, url in links]
 
 
-def site_frame(request) -> dict:
-    return {
-        'menu': group_menu(request),
-        'sign_in': sign_in(request),
-        'footer_links': group_footer_links(),
-    }
+class SiteFrame:
+    """``SITE_FRAME`` in templates. Each part is worked out when a template first uses it."""
+
+    def __init__(self, request):
+        self._request = request
+
+    @cached_property
+    def menu(self) -> list[dict]:
+        return group_menu(self._request)
+
+    @cached_property
+    def sign_in(self) -> dict:
+        return sign_in(self._request)
+
+    @cached_property
+    def footer_links(self) -> list[dict]:
+        return group_footer_links()

@@ -7,8 +7,8 @@ from django.urls import reverse
 
 from divisions.models import Division
 from multition.testing import health_division, make_journal, make_user
-from website.models import Inquiry
-from website.navigation import group_menu, page_exists
+from website.models import Inquiry, Product
+from website.navigation import SiteFrame, group_menu, page_exists
 
 
 class DivisionFrameTests(TestCase):
@@ -63,6 +63,15 @@ class GroupMenuTests(TestCase):
         self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'Journals', 'Internships'])
         with mock.patch('website.navigation.page_exists', return_value=True):
             self.assertEqual(self.labels(), ['Health', 'Agriculture', 'Transport', 'AI cloud', 'Journals', 'Internships'])
+
+    def test_each_part_is_made_when_it_is_used(self):
+        with mock.patch('website.navigation.group_menu') as menu, mock.patch('website.navigation.sign_in') as sign_in:
+            frame = SiteFrame(RequestFactory().get('/'))
+            self.assertTrue(frame.footer_links)
+            menu.assert_not_called()
+            self.assertIs(frame.menu, frame.menu)
+            menu.assert_called_once()
+            sign_in.assert_not_called()
 
     def test_only_live_divisions_are_listed(self):
         division = Division.objects.get(slug='transport')

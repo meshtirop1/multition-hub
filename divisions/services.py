@@ -1,16 +1,21 @@
 """
 What other apps may ask about divisions.
 
-All answers come from one cached snapshot of the registry, so a page costs one cache read per call and no
+All answers come from one cached snapshot of the registry, so a request costs one cache read and no
 database query, however many divisions exist. The snapshot is replaced when a division, a module switch or
 watched content is saved. ``QuerySet.update`` and ``bulk_create`` send no signals: call
 ``invalidate_divisions`` after them, or wait for ``CACHE_SECONDS``.
+
+A request keeps the snapshot it read first (``DivisionSnapshotMiddleware``), until it changes something
+itself. Celery tasks, commands and the shell have no request, so there every call asks the cache.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from django.core.cache import cache
 from django.db import connection, transaction
@@ -26,6 +31,8 @@ SNAPSHOT_KEY = 'divisions:snapshot:2'
 VERSION_KEY = 'divisions:version'
 CACHE_SECONDS = 600
 _FIELDS = [field.attname for field in Division._meta.concrete_fields]
+# What ``one_snapshot`` keeps: a dictionary that is empty until the first read. None outside such a block.
+_kept: ContextVar[dict | None] = ContextVar('divisions_kept_snapshot', default=None)
 
 
 def _load() -> dict:
@@ -59,15 +66,39 @@ def _start_new_version() -> None:
 
 
 def invalidate_divisions(**_signal_arguments) -> None:
-    """Drop the cached snapshot once the current transaction commits."""
+    """Drop the cached snapshot once the current transaction commits, and the one this request kept now."""
+    kept = _kept.get()
+    if kept is not None:
+        kept.clear()
     if not _change_is_pending():
         transaction.on_commit(_start_new_version)
 
 
+@contextmanager
+def one_snapshot():
+    """Read the registry only once inside this block, unless the block itself changes it."""
+    token = _kept.set({})
+    try:
+        yield
+    finally:
+        _kept.reset(token)
+
+
 def _snapshot() -> dict:
-    # Uncommitted changes are read from the database and never put where other requests can see them.
+    # Uncommitted changes are read from the database and never kept: they can still be rolled back, and other
+    # requests must not see them.
     if _change_is_pending():
         return _load()
+    kept = _kept.get()
+    if kept is None:
+        return _shared_snapshot()
+    if 'data' not in kept:
+        kept['data'] = _shared_snapshot()
+    return kept['data']
+
+
+def _shared_snapshot() -> dict:
+    """The snapshot in the cache that all processes share, loaded again when it is missing or out of date."""
     try:
         found = cache.get_many([VERSION_KEY, SNAPSHOT_KEY])
         version, entry = found.get(VERSION_KEY), found.get(SNAPSHOT_KEY)
