@@ -19,7 +19,7 @@
           <span class="badge badge-navy">{{ dep.get_delivery_mode_display }}</span>
           <span class="badge badge-teal">{{ dep.get_commercial_model_display }}</span>
           <h2 style="margin: 0.45rem 0 0.15rem;">{{ dep.organization_name }}</h2>
-          <section class="text-xs text-muted font-mono">Client Code: {{ dep.client_code }} &middot; Monthly Usage: {{ dep.current_month_usage }} / {% if dep.monthly_call_quota == 0 %}Unlimited{% else %}{{ dep.monthly_call_quota }}{% endif %}</section>
+          <section class="text-xs text-muted font-mono">Client Code: {{ dep.client_code }} &middot; Monthly Usage: {{ dep.month_usage }} / {% if dep.monthly_call_quota == 0 %}Unlimited{% else %}{{ dep.monthly_call_quota }}{% endif %}</section>
         </section>
         <span class="badge {% if dep.is_operational %}badge-success{% else %}badge-danger{% endif %}">{{ dep.get_status_display }}</span>
       </section>
@@ -29,13 +29,15 @@
           <h3 style="font-size: 1rem; margin: 0 0 0.5rem;">Licensed AI Model Packages</h3>
           <ul class="text-small" style="margin: 0 0 1rem; padding-left: 1.15rem;">
             {% for pkg in dep.licensed_packages.all %}
-              <li style="margin-bottom: 0.35rem;">
-                <strong class="font-mono">{{ pkg.code }}</strong>: {{ pkg.name }}{% if not pkg.can_be_sold %} <span class="badge badge-warning">Not for sale</span>{% endif %}
-                <section class="text-xs text-muted">Artifact: {{ pkg.get_artifact_format_display }} ({{ pkg.artifact_size_mb }} MB) &middot; SHA-256: <span class="font-mono">{{ pkg.artifact_sha256|truncatechars:18 }}</span></section>
-                {% if not pkg.can_be_sold %}
-                  <section class="text-xs text-muted">Demonstration only. Answers come from fixed rules, not a trained model, and must not guide patient care. Use a test key (mht_test_); live keys are refused.</section>
-                {% endif %}
-              </li>
+              {% with sellable=pkg.can_be_sold %}
+                <li style="margin-bottom: 0.35rem;">
+                  <strong class="font-mono">{{ pkg.code }}</strong>: {{ pkg.name }}{% if not sellable %} <span class="badge badge-warning">Not for sale</span>{% endif %}
+                  <section class="text-xs text-muted">Artifact: {{ pkg.get_artifact_format_display }} ({{ pkg.artifact_size_mb }} MB) &middot; SHA-256: <span class="font-mono">{{ pkg.artifact_sha256|truncatechars:18 }}</span></section>
+                  {% if not sellable %}
+                    <section class="text-xs text-muted">Demonstration only. Answers come from fixed rules, not a trained model, and must not guide patient care. Use a test key (mht_test_); live keys are refused.</section>
+                  {% endif %}
+                </li>
+              {% endwith %}
             {% empty %}
               <li class="text-muted">No licensed packages yet.</li>
             {% endfor %}
@@ -75,7 +77,7 @@
             <p class="font-mono text-xs" style="margin: 0.25rem 0 0; overflow-wrap: anywhere;">{{ license_public_key }}</p>
           {% endif %}
 
-          <h3 style="font-size: 1rem; margin: 0.9rem 0 0.5rem;">Enrolled Hardware / Edge Units ({{ dep.devices.count }})</h3>
+          <h3 style="font-size: 1rem; margin: 0.9rem 0 0.5rem;">Enrolled Hardware / Edge Units ({{ dep.devices.all|length }})</h3>
           {% for dev in dep.devices.all %}
             <section class="text-xs" style="padding: 0.35rem 0; border-bottom: 1px solid var(--border);">
               <strong class="font-mono">{{ dev.device_id }}</strong> &middot; {{ dev.device_name }} ({{ dev.local_inference_count }} local runs)
@@ -91,6 +93,12 @@
       <p class="text-small text-muted" style="margin: 0;">No active commercial deployments are linked to your partner organization yet. Contact Multition Health Tech to activate hosted API keys, on-premise Docker bundles, or OEM hardware licenses.</p>
     </section>
   {% endfor %}
+
+  {% if deployments.has_other_pages %}
+    <section style="margin-bottom: 1.5rem;">
+      {% include 'partials/pagination.html' with page_obj=deployments aria_label='Deployment pages' %}
+    </section>
+  {% endif %}
 
   <!-- Private Integration Quickstart (Replaces Public Swagger Safely) -->
   <section class="card">

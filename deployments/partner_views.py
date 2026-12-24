@@ -12,40 +12,64 @@ from __future__ import annotations
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import IntegerField, OuterRef, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from deployments.billing import apply_discount_code, discount_key, initialize_invoice_paystack_checkout
 from deployments.licensing import get_license_public_key_hex
+from deployments.limits import current_billing_month_start
 from deployments.models import ClientDeployment, DeploymentInvoice, InferenceJob, ModelLicenseCertificate
 from research.partner_views import _require_partner_portal, get_active_partner_grants
 from payments import paystack as paystack_core
 from payments.models import DiscountRedemption
 
+DEPLOYMENTS_PER_PAGE = 20
+INVOICES_PER_PAGE = 20
+
 
 def _get_partner_deployments(user):
     if user.is_superuser or user.has_workspace_permission('can_manage_research'):
-        return ClientDeployment.objects.prefetch_related('licensed_packages', 'api_keys', 'licenses__package', 'devices', 'invoices__line_items')
+        return ClientDeployment.objects.all()
     org_ids = list(get_active_partner_grants(user).values_list('organization_id', flat=True).distinct())
-    return ClientDeployment.objects.filter(partner_organization_id__in=org_ids).prefetch_related(
-        'licensed_packages', 'api_keys', 'licenses__package', 'devices', 'invoices__line_items'
-    )
+    return ClientDeployment.objects.filter(partner_organization_id__in=org_ids)
 
 
 @login_required
 def partner_integrations_view(request):
     _require_partner_portal(request)
-    deployments = _get_partner_deployments(request.user)
-    recent_jobs = InferenceJob.objects.filter(deployment__in=deployments).select_related('deployment', 'package')[:15]
-    recent_invoices = DeploymentInvoice.objects.filter(deployment__in=deployments).select_related('deployment')[:6]
+    month_start = current_billing_month_start()
+    month_usage = Coalesce(
+        Subquery(
+            InferenceJob.objects.filter(
+                deployment_id=OuterRef('pk'),
+                created_at__gte=month_start,
+            )
+            .exclude(status=InferenceJob.Status.FAILED)
+            .order_by()
+            .values('deployment_id')
+            .annotate(total=Sum('billable_units'))
+            .values('total')[:1],
+            output_field=IntegerField(),
+        ),
+        0,
+    )
+    deployments_qs = (
+        _get_partner_deployments(request.user)
+        .annotate(month_usage=month_usage)
+        .prefetch_related('licensed_packages__model_version', 'api_keys', 'licenses__package', 'devices')
+        .order_by('-updated_at', 'pk')
+    )
+    page_obj = Paginator(deployments_qs, DEPLOYMENTS_PER_PAGE).get_page(request.GET.get('page'))
     return render(
         request,
         'partner_portal/integrations.html',
         {
-            'deployments': deployments,
-            'recent_jobs': recent_jobs,
-            'recent_invoices': recent_invoices,
+            'deployments': page_obj,
+            'page_obj': page_obj,
             'base_url': request.build_absolute_uri('/').rstrip('/'),
             'license_public_key': get_license_public_key_hex(),
         },
@@ -75,25 +99,33 @@ def partner_billing_view(request):
     """Tenant-scoped commercial billing ledger & Paystack settlement inside Partner Portal."""
     _require_partner_portal(request)
     deployments = _get_partner_deployments(request.user)
-    invoices = (
+    invoices_qs = (
         DeploymentInvoice.objects.filter(deployment__in=deployments)
         .select_related('deployment')
         .prefetch_related('line_items')
+        .order_by('-issued_at', '-created_at', 'pk')
     )
-    applied = {
-        r.target_key: r
-        for r in DiscountRedemption.objects.select_related('code').filter(
-            target_key__in=[discount_key(inv) for inv in invoices]
-        )
-    }
-    for inv in invoices:
+    page_obj = Paginator(invoices_qs, INVOICES_PER_PAGE).get_page(request.GET.get('page'))
+    page_invoices = list(page_obj.object_list)
+    page_obj.object_list = page_invoices
+    applied = (
+        {
+            r.target_key: r
+            for r in DiscountRedemption.objects.select_related('code').filter(
+                target_key__in=[discount_key(inv) for inv in page_invoices]
+            )
+        }
+        if page_invoices
+        else {}
+    )
+    for inv in page_invoices:
         inv.discount = applied.get(discount_key(inv))
     return render(
         request,
         'partner_portal/billing.html',
         {
-            'deployments': deployments,
-            'invoices': invoices,
+            'invoices': page_obj,
+            'page_obj': page_obj,
         },
     )
 

@@ -12,8 +12,10 @@ flowchart LR
   Nginx --> Web["Django + Gunicorn (non-root UID 10001)\nWAF + PHI DLP + CSP + RBAC"]
   Web --> DB[("PostgreSQL 16\n(internal net only)")]
   Web --> Redis[("Redis 7 (requirepass, AOF)\nCache + Sessions + Celery Broker")]
-  CeleryWorker["Celery Worker\nqueues: default, security, recovery, research"] --> Redis
+  CeleryWorker["Celery Worker\nqueues: default, security, recovery, research, publishing_verify, publishing_pdf"] --> Redis
+  CeleryWebhooks["Celery Webhooks Worker\nqueue: webhooks"] --> Redis
   CeleryWorker --> DB
+  CeleryWebhooks --> DB
   CeleryWorker --> Vault[("AES-256-GCM Backup Vault\n/app/backups")]
   CeleryBeat["Celery Beat Scheduler\nNightly Backups · Hourly Scans · 30m Chain Check"] --> Redis
 ```
@@ -22,7 +24,7 @@ flowchart LR
 - **Multi-stage [`Dockerfile`](../Dockerfile)** runs strictly as non-root `multition` (`UID 10001`, `/usr/sbin/nologin`) with Gunicorn WSGI (`--workers`, `--threads`, `--max-requests`) and built-in `HEALTHCHECK` against `/api/v1/health/`.
 - **Network Segmentation ([`docker-compose.yml`](../docker-compose.yml))**:
   - `edge` network connects `nginx` to `web`.
-  - `internal` network (`internal: true`) strictly isolates `db` (PostgreSQL 16), `redis` (Redis 7), `celery_worker`, and `celery_beat` from any public host port or external internet access.
+  - `internal` network (`internal: true`) strictly isolates `db` (PostgreSQL 16), `redis` (Redis 7), and `celery_beat` from any public host port or external internet access; `celery_worker` and `celery_webhooks` join `internal` and `edge` for outbound Paystack, Crossref, off-site backup, and client webhook calls.
 - **Linux Capability Dropping**: All Django/Celery containers run with `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]`.
 - **Hardened Redis ([`docker/redis/redis.conf`](../docker/redis/redis.conf))**: Password-authenticated (`--requirepass`), Append-Only File (`appendonly yes`), `maxmemory 256mb`, and disabled administrative commands (`FLUSHDB`, `FLUSHALL`, `DEBUG`, `CONFIG`, `SHUTDOWN`).
 - **Edge Nginx ([`docker/nginx/default.conf`](../docker/nginx/default.conf))**: `server_tokens off`, request rate limiting (`10r/m` on `/workspace/login/`, `120r/m` on `/api/`), connection caps, 15 MB body cap, and edge blocking of `.env` / `.git` / exploit probes.

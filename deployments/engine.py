@@ -599,6 +599,22 @@ STORED_REPORT_FIELDS = (
     'safety_disclaimer',
 )
 STORED_FACTOR_FIELDS = ('factor', 'impact', 'direction', 'detail')
+STORED_IMPACT_BANDS = frozenset({'low', 'moderate', 'high'})
+
+
+def bucket_impact(value: Any) -> str:
+    """Coarsen a factor impact weight to a broad band so stored reports cannot reveal exact readings."""
+    if isinstance(value, str) and value in STORED_IMPACT_BANDS:
+        return value
+    try:
+        magnitude = abs(float(value))
+    except (TypeError, ValueError):
+        return 'low'
+    if magnitude >= 0.30:
+        return 'high'
+    if magnitude >= 0.15:
+        return 'moderate'
+    return 'low'
 
 
 def strip_echoed_inputs(
@@ -612,7 +628,8 @@ def strip_echoed_inputs(
     Copy a report for storage without the readings it repeats back from the client.
 
     What is stored keeps the conclusion and which factors counted. It leaves out the metrics, each
-    factor's measured value, any reading quoted in the summary, and the client's own scan label.
+    factor's measured value, any reading quoted in the summary, and the client's own scan label, and
+    reduces each factor's numeric impact to a broad band (low, moderate, high).
     """
     if not clinical_report:
         return {}, {}
@@ -627,7 +644,11 @@ def strip_echoed_inputs(
     report['primary_classification'] = classification
     report['summary'] = summary
     report['risk_factors'] = [
-        {key: factor[key] for key in STORED_FACTOR_FIELDS if key in factor}
+        {
+            key: bucket_impact(factor[key]) if key == 'impact' else factor[key]
+            for key in STORED_FACTOR_FIELDS
+            if key in factor
+        }
         for factor in clinical_report.get('risk_factors', [])
     ]
 

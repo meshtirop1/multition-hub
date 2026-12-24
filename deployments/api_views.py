@@ -12,7 +12,6 @@ from __future__ import annotations
 import hmac
 import ipaddress
 
-from django.core.cache import cache
 from django.db import DataError, IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
@@ -25,6 +24,12 @@ from rest_framework.views import APIView
 from accounts.audit import get_client_ip, log_audit_event
 from accounts.models import AuditEvent
 from deployments.licensing import hash_api_key
+from deployments.limits import (
+    LimitBackendUnavailable,
+    release_monthly_quota,
+    reserve_monthly_quota,
+    reserve_rate_limit,
+)
 from deployments.models import (
     DeploymentApiKey,
     InferenceJob,
@@ -113,15 +118,21 @@ def authenticate_tenant_key(request, required_scope: str) -> tuple[DeploymentApi
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    # Per-minute burst rate limit per API key
-    rate_cache_key = f'deploy:rate:{api_key.pk}:{timezone.now():%Y%m%d%H%M}'
-    current_hits = cache.get(rate_cache_key, 0) + 1
-    if current_hits > api_key.rate_limit_per_minute:
+    # Atomic per-minute burst rate limit per API key (applies to live and test keys alike)
+    try:
+        allowed = reserve_rate_limit(f'key:{api_key.pk}', api_key.rate_limit_per_minute)
+    except LimitBackendUnavailable:
+        return None, Response(
+            {'detail': 'Rate limit check is temporarily unavailable. Please retry shortly.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={'Retry-After': '5'},
+        )
+    if not allowed:
         return None, Response(
             {'detail': 'API key per-minute rate limit exceeded. Retry shortly.'},
             status=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={'Retry-After': '60'},
         )
-    cache.set(rate_cache_key, current_hits, timeout=65)
 
     DeploymentApiKey.objects.filter(pk=api_key.pk).update(
         last_used_at=timezone.now(),
@@ -251,17 +262,6 @@ class InferenceSubmitApiView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        billable_units = 0 if api_key.is_test_key else 1
-        if billable_units and not deployment.has_quota_remaining(billable_units):
-            return Response(
-                {
-                    'detail': 'Monthly contracted analysis quota reached. Contact Multition Health Tech to upgrade quota.',
-                    'monthly_call_quota': deployment.monthly_call_quota,
-                    'current_month_usage': deployment.current_month_usage(),
-                },
-                status=status.HTTP_402_PAYMENT_REQUIRED,
-            )
-
         payload_data = body.get('payload') or body.get('data') or {}
         if not isinstance(payload_data, dict):
             return Response({'detail': 'Field "payload" must be a JSON object.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -272,16 +272,42 @@ class InferenceSubmitApiView(APIView):
         if device_id:
             device = deployment.devices.filter(device_id=device_id).first()
 
-        job = InferenceJob.objects.create(
-            deployment=deployment,
-            package=package,
-            api_key=api_key,
-            device=device,
-            external_study_ref=external_study_ref,
-            modality=package.modality,
-            status=InferenceJob.Status.QUEUED,
-            billable_units=billable_units,
-        )
+        billable_units = 0 if api_key.is_test_key else 1
+        reservation = None
+        if billable_units:
+            try:
+                reservation = reserve_monthly_quota(deployment, billable_units)
+            except LimitBackendUnavailable:
+                return Response(
+                    {'detail': 'Usage limit check is temporarily unavailable. Please retry shortly.'},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    headers={'Retry-After': '5'},
+                )
+            if not reservation.allowed:
+                return Response(
+                    {
+                        'detail': 'Monthly contracted analysis quota reached. Contact Multition Health Tech to upgrade quota.',
+                        'monthly_call_quota': deployment.monthly_call_quota,
+                        'current_month_usage': reservation.current_usage,
+                    },
+                    status=status.HTTP_402_PAYMENT_REQUIRED,
+                )
+
+        try:
+            job = InferenceJob.objects.create(
+                deployment=deployment,
+                package=package,
+                api_key=api_key,
+                device=device,
+                external_study_ref=external_study_ref,
+                modality=package.modality,
+                status=InferenceJob.Status.QUEUED,
+                billable_units=billable_units,
+            )
+        except Exception:
+            if reservation and reservation.reserved:
+                release_monthly_quota(deployment.pk, reservation.units, at=reservation.month_start)
+            raise
 
         run_async = bool(body.get('async', False))
         include_fhir = bool(body.get('include_fhir', True))

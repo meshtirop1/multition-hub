@@ -364,10 +364,15 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_SOFT_TIME_LIMIT = 300
 CELERY_TASK_TIME_LIMIT = 600
 CELERY_TASK_DEFAULT_QUEUE = 'default'
+# Outbound client webhooks default to the "default" queue so a deployment that upgrades without
+# adding a dedicated webhook worker does not silently stop sending webhooks. docker-compose.yml sets
+# CELERY_WEBHOOK_QUEUE=webhooks alongside the celery_webhooks service so slow endpoints stay isolated.
+CELERY_WEBHOOK_QUEUE = os.environ.get('CELERY_WEBHOOK_QUEUE', 'default').strip() or 'default'
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False  # keep Django LOGGING (request ids, admin alerts) in workers
 CELERY_TASK_ROUTES = {
     'publishing.run_manuscript_verification_pipeline': {'queue': 'publishing_verify'},
     'publishing.generate_branded_publication_pdf': {'queue': 'publishing_pdf'},
+    'deployments.tasks.deliver_inference_webhook_task': {'queue': CELERY_WEBHOOK_QUEUE},
 }
 CELERY_TASK_ALWAYS_EAGER = os.environ.get(
     'CELERY_TASK_ALWAYS_EAGER',

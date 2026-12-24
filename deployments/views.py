@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from decimal import Decimal
 
 from cryptography.exceptions import InvalidTag
+from django.conf import settings
 from django.contrib import messages
-from django.db.models import Sum
+from django.core.paginator import Paginator
+from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -26,6 +30,11 @@ from deployments.forms import (
     RegisterDeviceForm,
 )
 from deployments.licensing import LicenseSigningUnavailable, get_license_public_key_hex
+from deployments.limits import (
+    DEFAULT_SANDBOX_RATE_LIMIT_PER_MINUTE,
+    LimitBackendUnavailable,
+    reserve_rate_limit,
+)
 from deployments.models import (
     ClientDeployment,
     DeploymentApiKey,
@@ -35,6 +44,23 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.tasks import execute_inference_job
+
+DEPLOYMENTS_PER_PAGE = 20
+INVOICES_PER_PAGE = 20
+
+
+def _deployment_count_subquery(model):
+    return Coalesce(
+        Subquery(
+            model.objects.filter(deployment_id=OuterRef('pk'))
+            .order_by()
+            .values('deployment_id')
+            .annotate(total=Count('pk'))
+            .values('total')[:1],
+            output_field=IntegerField(),
+        ),
+        0,
+    )
 
 SANDBOX_PRESETS = {
     'ecg_biosignal': {
@@ -119,41 +145,64 @@ def deployments_hub_view(request):
     else:
         form = ClientDeploymentForm()
 
-    packages = ModelPackage.objects.filter(is_active=True).select_related('model_version')
-    clients = ClientDeployment.objects.prefetch_related('licensed_packages', 'api_keys', 'licenses', 'devices')
+    packages = list(ModelPackage.objects.filter(is_active=True).select_related('model_version'))
+    clients_qs = (
+        ClientDeployment.objects.annotate(
+            api_keys_count=_deployment_count_subquery(DeploymentApiKey),
+            licenses_count=_deployment_count_subquery(ModelLicenseCertificate),
+            devices_count=_deployment_count_subquery(RegisteredEdgeDevice),
+        )
+        .order_by('-updated_at', 'pk')
+    )
+    clients_page = Paginator(clients_qs, DEPLOYMENTS_PER_PAGE).get_page(request.GET.get('page'))
     recent_jobs = InferenceJob.objects.select_related('deployment', 'package')[:15]
-    devices = RegisteredEdgeDevice.objects.select_related('deployment', 'license_certificate')[:12]
+    devices = RegisteredEdgeDevice.objects.select_related('deployment')[:12]
 
     # Contract values count as income only where the client holds a package that may be sold.
-    paying = ClientDeployment.objects.exclude(
-        commercial_model=ClientDeployment.CommercialModel.PILOT_TRIAL
-    ).filter(
-        pk__in=ClientDeployment.objects.filter(
-            licensed_packages__in=[pkg.pk for pkg in packages if pkg.can_be_sold]
-        ).values('pk')
+    sellable_ids = [pkg.pk for pkg in packages if pkg.can_be_sold]
+    if sellable_ids:
+        paying_totals = (
+            ClientDeployment.objects.exclude(
+                commercial_model=ClientDeployment.CommercialModel.PILOT_TRIAL
+            )
+            .filter(
+                pk__in=ClientDeployment.objects.filter(licensed_packages__in=sellable_ids).values('pk')
+            )
+            .aggregate(
+                mrr_total=Coalesce(
+                    Sum('monthly_contract_value_usd', filter=Q(status=ClientDeployment.Status.ACTIVE)),
+                    Decimal('0.00'),
+                ),
+                perpetual_total=Coalesce(Sum('one_time_purchase_usd'), Decimal('0.00')),
+            )
+        )
+        mrr_total = paying_totals['mrr_total']
+        perpetual_total = paying_totals['perpetual_total']
+    else:
+        mrr_total = Decimal('0.00')
+        perpetual_total = Decimal('0.00')
+    device_stats = RegisteredEdgeDevice.objects.aggregate(
+        enrolled_devices=Count('pk'),
+        local_hw_inferences=Coalesce(Sum('local_inference_count'), 0),
     )
-    mrr_total = paying.filter(status=ClientDeployment.Status.ACTIVE).aggregate(
-        total=Sum('monthly_contract_value_usd')
-    )['total'] or 0
-    perpetual_total = paying.aggregate(total=Sum('one_time_purchase_usd'))['total'] or 0
-    local_hw_inferences = RegisteredEdgeDevice.objects.aggregate(total=Sum('local_inference_count'))['total'] or 0
 
     return render(
         request,
         'deployments/hub.html',
         {
             'packages': packages,
-            'clients': clients,
+            'clients': clients_page,
+            'page_obj': clients_page,
             'recent_jobs': recent_jobs,
             'devices': devices,
             'form': form,
             'stats': {
-                'active_clients': clients.filter(status=ClientDeployment.Status.ACTIVE).count(),
-                'packages_count': packages.count(),
+                'active_clients': ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE).count(),
+                'packages_count': len(packages),
                 'active_licenses': ModelLicenseCertificate.objects.filter(revoked_at__isnull=True).count(),
-                'enrolled_devices': RegisteredEdgeDevice.objects.count(),
+                'enrolled_devices': device_stats['enrolled_devices'],
                 'cloud_inferences': InferenceJob.objects.count(),
-                'edge_inferences': local_hw_inferences,
+                'edge_inferences': device_stats['local_hw_inferences'],
                 'mrr_usd': mrr_total,
                 'perpetual_usd': perpetual_total,
             },
@@ -165,16 +214,27 @@ def deployments_hub_view(request):
 def client_detail_view(request, pk):
     """Manage a hospital, app builder, or hardware OEM's API keys, signed licenses, devices, and reports."""
     deployment = get_object_or_404(
-        ClientDeployment.objects.prefetch_related('licensed_packages', 'api_keys', 'licenses__package', 'devices'),
+        ClientDeployment.objects.prefetch_related(
+            'licensed_packages__model_version',
+            'api_keys',
+            'licenses__package',
+            'devices',
+        ),
         pk=pk,
     )
     newly_issued_key = request.session.pop(f'new_api_key_{deployment.pk}', None)
 
     key_form = IssueApiKeyForm()
     license_form = IssueLicenseForm()
-    license_form.fields['package'].queryset = deployment.licensed_packages.filter(is_active=True) or ModelPackage.objects.filter(is_active=True)
+    active_licensed_pks = [pkg.pk for pkg in deployment.licensed_packages.all() if pkg.is_active]
+    license_form.fields['package'].queryset = (
+        ModelPackage.objects.filter(pk__in=active_licensed_pks)
+        if active_licensed_pks
+        else ModelPackage.objects.filter(is_active=True)
+    ).select_related('model_version')
+    active_licenses_qs = deployment.licenses.filter(revoked_at__isnull=True).select_related('package', 'deployment')
     device_form = RegisterDeviceForm()
-    device_form.fields['license_certificate'].queryset = deployment.licenses.filter(revoked_at__isnull=True)
+    device_form.fields['license_certificate'].queryset = active_licenses_qs
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -203,7 +263,7 @@ def client_detail_view(request, pk):
 
         elif action == 'issue_license':
             license_form = IssueLicenseForm(request.POST)
-            license_form.fields['package'].queryset = ModelPackage.objects.filter(is_active=True)
+            license_form.fields['package'].queryset = ModelPackage.objects.filter(is_active=True).select_related('model_version')
             if license_form.is_valid():
                 cd = license_form.cleaned_data
                 expires_at = None
@@ -243,7 +303,7 @@ def client_detail_view(request, pk):
 
         elif action == 'register_device':
             device_form = RegisterDeviceForm(request.POST)
-            device_form.fields['license_certificate'].queryset = deployment.licenses.filter(revoked_at__isnull=True)
+            device_form.fields['license_certificate'].queryset = active_licenses_qs
             if device_form.is_valid():
                 device = device_form.save(commit=False)
                 device.deployment = deployment
@@ -340,6 +400,7 @@ def inference_sandbox_view(request):
     selected_package = packages.filter(modality=selected_modality).first() or packages.first()
     selected_client = clients.first()
 
+    response_status = 200
     if request.method == 'POST':
         package_id = request.POST.get('package_id')
         client_id = request.POST.get('client_id')
@@ -349,27 +410,40 @@ def inference_sandbox_view(request):
         selected_client = get_object_or_404(ClientDeployment, pk=client_id)
         selected_modality = selected_package.modality
 
+        sandbox_limit = getattr(settings, 'DEPLOYMENT_SANDBOX_RATE_LIMIT_PER_MINUTE', DEFAULT_SANDBOX_RATE_LIMIT_PER_MINUTE)
         try:
-            parsed_payload = json.loads(payload_text)
-            if not isinstance(parsed_payload, dict):
-                raise ValueError('Payload must be a JSON object.')
-        except (ValueError, RecursionError):
-            # Messages are kept in the session, so never repeat what was submitted.
-            messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
+            allowed = reserve_rate_limit(f'sandbox:{request.user.pk}', sandbox_limit)
+        except LimitBackendUnavailable:
+            messages.error(request, 'The sandbox rate limit check is temporarily unavailable. Please try again shortly.')
+            response_status = 503
+            allowed = False
         else:
-            job = InferenceJob.objects.create(
-                deployment=selected_client,
-                package=selected_package,
-                external_study_ref=external_ref,
-                modality=selected_package.modality,
-                billable_units=0,
-            )
-            full_report = execute_inference_job(job, parsed_payload)
-            if full_report:
-                report, fhir = full_report
-                messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
+            if not allowed:
+                messages.error(request, 'Too many sandbox runs in one minute. Wait a moment and try again.')
+                response_status = 429
+
+        if allowed:
+            try:
+                parsed_payload = json.loads(payload_text)
+                if not isinstance(parsed_payload, dict):
+                    raise ValueError('Payload must be a JSON object.')
+            except (ValueError, RecursionError):
+                # Messages are kept in the session, so never repeat what was submitted.
+                messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
             else:
-                messages.error(request, f'The analysis {job.reference_code} could not be completed.')
+                job = InferenceJob.objects.create(
+                    deployment=selected_client,
+                    package=selected_package,
+                    external_study_ref=external_ref,
+                    modality=selected_package.modality,
+                    billable_units=0,
+                )
+                full_report = execute_inference_job(job, parsed_payload)
+                if full_report:
+                    report, fhir = full_report
+                    messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
+                else:
+                    messages.error(request, f'The analysis {job.reference_code} could not be completed.')
 
     return render(
         request,
@@ -386,6 +460,7 @@ def inference_sandbox_view(request):
             'report': report,
             'fhir_pretty': json.dumps(fhir, indent=2) if fhir else '',
         },
+        status=response_status,
     )
 
 
@@ -466,26 +541,26 @@ def billing_hub_view(request):
             messages.success(request, f'Invoice {inv.invoice_number} ready for {dep.organization_name}.')
             return redirect('deployments:invoice_detail', pk=inv.pk)
 
-    invoices = DeploymentInvoice.objects.select_related('deployment').prefetch_related('line_items')
-    clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE)
-    paid_usd = invoices.filter(status=DeploymentInvoice.Status.PAID).aggregate(total=Sum('total_usd'))['total'] or 0
-    outstanding_usd = invoices.filter(
-        status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]
-    ).aggregate(total=Sum('total_usd'))['total'] or 0
+    invoices_qs = DeploymentInvoice.objects.select_related('deployment').order_by('-issued_at', '-created_at', 'pk')
+    invoices_page = Paginator(invoices_qs, INVOICES_PER_PAGE).get_page(request.GET.get('page'))
+    clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE).only('id', 'client_code')
+    open_statuses = [DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]
+    invoice_stats = DeploymentInvoice.objects.aggregate(
+        total_invoices=Count('pk'),
+        paid_count=Count('pk', filter=Q(status=DeploymentInvoice.Status.PAID)),
+        open_count=Count('pk', filter=Q(status__in=open_statuses)),
+        paid_usd=Coalesce(Sum('total_usd', filter=Q(status=DeploymentInvoice.Status.PAID)), Decimal('0.00')),
+        outstanding_usd=Coalesce(Sum('total_usd', filter=Q(status__in=open_statuses)), Decimal('0.00')),
+    )
 
     return render(
         request,
         'deployments/billing.html',
         {
-            'invoices': invoices,
+            'invoices': invoices_page,
+            'page_obj': invoices_page,
             'clients': clients,
-            'stats': {
-                'total_invoices': invoices.count(),
-                'paid_count': invoices.filter(status=DeploymentInvoice.Status.PAID).count(),
-                'open_count': invoices.filter(status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]).count(),
-                'paid_usd': paid_usd,
-                'outstanding_usd': outstanding_usd,
-            },
+            'stats': invoice_stats,
         },
     )
 

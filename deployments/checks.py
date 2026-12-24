@@ -30,3 +30,16 @@ def license_key_is_set(app_configs, **kwargs):
             )
         ]
     return []
+
+
+@register(Tags.security, deploy=True)
+def webhook_queue_is_isolated(app_configs, **kwargs):
+    if getattr(settings, 'REDIS_URL', '') and getattr(settings, 'CELERY_WEBHOOK_QUEUE', 'default') == 'default':
+        return [
+            Info(
+                'Outbound client webhooks are sharing the default Celery queue.',
+                hint='Start a celery_webhooks worker (-Q webhooks) and set CELERY_WEBHOOK_QUEUE=webhooks so slow client endpoints cannot hold up other work.',
+                id='deployments.I002',
+            )
+        ]
+    return []

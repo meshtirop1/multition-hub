@@ -317,7 +317,7 @@ Calls made with a sandbox key and staff sandbox runs use no quota and are never 
 
 We do not store the data you submit. For each analysis we keep the result (risk tier, score, confidence, which factors counted, recommended actions) and a keyed fingerprint that identifies the input without revealing it.
 
-- **Readings come back once.** A synchronous call returns the full report, including `metrics`, each factor's `measured` value and the FHIR `valueString`. Save it on your side. `GET /inference/<job_id>/`, the FHIR export, webhooks and asynchronous jobs return the stored report, which leaves those out. Its `summary` holds the conclusion without readings.
+- **Readings come back once.** A synchronous call returns the full report, including `metrics`, each factor's `measured` value and the FHIR `valueString`. Save it on your side. `GET /inference/<job_id>/`, the FHIR export, webhooks and asynchronous jobs return the stored report, which leaves those out. Its `summary` holds the conclusion without readings, and each stored factor's `impact` is kept as a broad band (`low`, `moderate`, or `high`), not a number. The stored risk score keeps its full precision. When a single reading raised it, someone who knows the scoring rules can still estimate that reading, so protect stored reports like any other clinical record.
 - **Asynchronous jobs** cross our queue encrypted (AES-256-GCM) and are not written to the database. If a job ends as `failed`, submit it again: we have no copy to run it from.
 - **Do not put health data in `external_study_ref` or in feedback `notes`.** Those are stored as you send them.
 - **Keeping submitted data is optional.** If a client asks us in writing, staff set "Keep submitted data until" on the client, at most one year ahead. From then on we keep an encrypted copy of new submissions. It stops being readable on that date and the daily retention task deletes it. Clearing the date has the same effect. Copies inside database backups go when those backups are rotated out.
@@ -418,6 +418,7 @@ We do not store the data you submit. For each analysis we keep the result (risk 
    - Every inference job, FHIR bundle, clinician feedback call, hardware heartbeat, and Partner Portal view is strictly filtered by `deployment=api_key.deployment` or the partner's authorized `PartnerOrganization`.
 6. **Safe Outbound Webhooks**:
    - Webhook addresses must start with `https://`, use port 443 or 8443, and resolve only to public internet addresses. Private networks are refused and redirects are not followed, so register the final address. Refused and failed deliveries are written to the audit log as `deployment.webhook.refused` and `deployment.webhook.failed`.
+   - Deliveries run in a separate task (`deployments.tasks.deliver_inference_webhook_task`) routed to `CELERY_WEBHOOK_QUEUE`. `docker-compose.yml` sets `CELERY_WEBHOOK_QUEUE=webhooks` and runs a dedicated `celery_webhooks` worker (`-Q webhooks`) so slow client addresses cannot block inference or other background work. When `CELERY_WEBHOOK_QUEUE` is left unset, it defaults to `default` so a deployment that has not added the dedicated worker does not silently stop sending webhooks.
 7. **Clinical Oversight Boundary**:
    - Every report carries an uncertainty interval, image/signal quality flags, and an explicit safety notice. While the threshold rules answer, the interval is a fixed band, not calibrated, and the notice says the report is a demonstration that must not be used for diagnosis, triage or treatment.
 
@@ -446,6 +447,7 @@ uv run python manage.py spectacular --validate --fail-on-warn --file NUL
 ```env
 MULTITION_ENABLE_API_DOCS=false
 MULTITION_LICENSE_PRIVATE_KEY=<private key from generate_license_keys>
+CELERY_WEBHOOK_QUEUE=webhooks
 ```
 
 ### License Keys and Reissuing

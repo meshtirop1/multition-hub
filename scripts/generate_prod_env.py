@@ -60,6 +60,8 @@ POSTGRES_PORT=5432
 
 # Isolated Redis 7
 REDIS_PASSWORD={redis_pass}
+# Dedicated Celery queue for outbound client webhooks (consumed by the celery_webhooks service).
+CELERY_WEBHOOK_QUEUE=webhooks
 
 # Hospital 7-Layer Security Controls
 SECURITY_WAF_ENABLED=true
