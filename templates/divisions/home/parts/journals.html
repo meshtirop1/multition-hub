@@ -3,7 +3,7 @@
     <section class="mt-stack">
       <h2 class="mt-heading">{{ home.journals.words.title }}</h2>
       {% include 'divisions/home/parts/text.html' with text=home.journals.words.text only %}
-      <a class="mt-button mt-button--light" href="{% url 'publishing:submit_manuscript' %}">{{ home.journals.words.button }}</a>
+      {% if home.journals.action_url %}<a class="mt-button mt-button--light" href="{{ home.journals.action_url }}">{{ home.journals.words.button }}</a>{% endif %}
     </section>
     <ul class="mt-list">
       {% for journal in home.journals.items %}<li><a href="{{ journal.url }}">{{ journal.title }}</a></li>{% endfor %}

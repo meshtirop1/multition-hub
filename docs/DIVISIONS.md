@@ -35,6 +35,8 @@ Use `divisions.services`. It returns normal `Division` objects from a cache, so 
 | `division_menu(division)` | List of `{'key', 'label', 'url'}` for those modules |
 | `module_url(division, 'journals')` | `/health/journals/` |
 | `module_is_on(division, 'services')` | Whether staff switched the module on, published or not |
+| `first_module_url('products')` | That module in the first live division that shows it, or an empty string |
+| `module_action_url('journals')` | Where a visitor starts, such as the form for a new paper |
 | `module_highlights(division, 'products', 8)` | The first public records of a visible module |
 | `division_context(division)` | Template context, see below |
 | `invalidate_divisions()` | Refreshes the cache after the current transaction commits |
@@ -94,6 +96,7 @@ register_module(
     watches=[Journal],                               # saving one of these refreshes the menus
     view='publishing.division_views.journals',       # optional: draws /<division>/journals/
     highlights=journal_highlights,                   # optional: the first records for the home page
+    action='publishing:submit_manuscript',           # optional: URL name of the page where a visitor starts
 )
 ```
 
@@ -130,6 +133,8 @@ The colours are stored on `Division`. `DivisionTheme` is a small read-only objec
 `divisions/home.py` decides what `/<division>/` shows. The template is `templates/divisions/home/<picture language>.html`; `plain.html` is the base of the others and the fallback. Never test for a division's address in a template.
 
 The words are `HomeBlock` rows, edited on the division's admin page. Each row has a section, a title, a text, a note and a button text. A division can have many services and one row of every other section.
+
+The rows of the section "Services" are for now the only record of a service. In phase 5 the services app copies them into its own table in a migration, registers the `services` module and takes over that section; the rows and the choice are then removed here. Do not build anything else on them.
 
 | Section | Shown when |
 | --- | --- |
@@ -178,7 +183,7 @@ def journals(request, division):          # the view named in register_module(vi
 {% endblock %}
 ```
 
-- `division_context(division)` fills the header, menu, colours, footer and the "Request a service" link. Without it the page has no division bar.
+- `division_context(division)` fills the header, menu, colours, footer and the request link (`division_request_url`, `division_request_label`). Without it the page has no division bar.
 - The menu shows a module by itself once it has something published. Do not write menu links in a template.
 - Search engines are told to index a page unless `page_seo.robots` says otherwise.
 
@@ -261,4 +266,4 @@ Rules:
 
 "Sign in" opens a short list with one choice for each portal, because publishing, internships and the staff workspace keep separate accounts and sessions.
 
-"Request a service" leads to the contact form, which files the message under the division. `service_request_url` in `divisions/services.py` holds that address, ready to change when the services app has its own form.
+"Request a service" leads to the contact form, which files the message under the division and offers only the products of that division. It reads "Contact us" when the services module is off. `service_request_url` in `divisions/services.py` holds that address, ready to change when the services app has its own form.

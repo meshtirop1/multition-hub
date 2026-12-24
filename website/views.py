@@ -11,7 +11,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from deployments.billing import any_package_for_sale
 from divisions.registry import Module
-from divisions.services import live_division, live_divisions, published_module_url
+from divisions.services import live_division, live_divisions, module_is_on, published_module_url, service_request_url
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
@@ -354,27 +354,46 @@ def insight_detail_view(request, slug):
     )
 
 
-def contact_view(request):
-    initial = {}
-    product_slug = request.GET.get('product')
-    if product_slug:
-        prod = Product.objects.filter(slug=product_slug, is_published=True).first()
-        if prod:
-            initial['related_product'] = prod
-            initial['inquiry_type'] = Inquiry.InquiryType.PILOT
-    # "Request a service" buttons add the division. The form posts back to the same address and keeps it.
-    division = live_division(request.GET.get('division', ''))
-    if division and not product_slug:
-        topic = 'Editorial board' if request.GET.get('topic') == 'editorial-board' else 'Service request'
-        initial.update(inquiry_type=Inquiry.InquiryType.PARTNERSHIP, subject=f'{topic}: {division.name}')
+# Subjects a link to the contact form can ask for with ?topic=
+CONTACT_TOPICS = {'editorial-board': 'Editorial board', 'data-labelling': 'Data labelling'}
 
-    form = ContactInquiryForm(request.POST or None, initial=initial)
+
+def _contact_initial(request, division, products) -> dict:
+    """What the address says about the message: ``product``, ``division`` and ``topic``, all optional."""
+    product = products.filter(slug=request.GET.get('product', '')).first()
+    if product:
+        return {'related_product': product, 'inquiry_type': Inquiry.InquiryType.PILOT}
+    topic = CONTACT_TOPICS.get(request.GET.get('topic', ''), '')
+    if division is None:
+        return {'subject': topic}
+    if not topic and not module_is_on(division, Module.SERVICES):
+        return {'subject': f'Question: {division.name}'}
+    return {
+        'subject': f"{topic or 'Service request'}: {division.name}",
+        'inquiry_type': Inquiry.InquiryType.PARTNERSHIP,
+    }
+
+
+def contact_view(request):
+    # "Request a service" buttons add the division. The form posts back to the same address and keeps it. The
+    # page says where the message goes, so the form then offers only the products of that division.
+    division = live_division(request.GET.get('division', ''))
+    products = Product.objects.public()
+    if division:
+        products = products.filter(division=division)
+
+    form = ContactInquiryForm(
+        request.POST or None,
+        initial=_contact_initial(request, division, products),
+        products=products,
+        division=division,
+    )
     if request.method == 'POST' and form.is_valid():
         if not _check_session_rate_limit(request, 'last_contact_submit', cooldown_seconds=20):
             messages.warning(request, 'Please wait a moment before sending another message.')
         else:
             inquiry = form.save(commit=False)
-            if division and not inquiry.related_product_id:
+            if division:
                 inquiry.division = division
             inquiry.save()
             _notify_inquiry(inquiry, request)

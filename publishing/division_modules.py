@@ -20,4 +20,5 @@ def register():
         watches=[Journal],
         highlights=journal_highlights,
         view='publishing.division_views.journals',
+        action='publishing:submit_manuscript',
     )

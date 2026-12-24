@@ -197,6 +197,15 @@ class HomePageTests(CacheCleanTestCase):
         )
         self.assertContains(self.client.get('/contact/?division=agriculture'), 'value="Service request: Agriculture"')
 
+    def test_the_request_button_follows_the_services_module(self):
+        response = self.page('transport')
+        self.assertEqual(response.context['division_request_label'], 'Request a service')
+        services.set_division_modules(Division.objects.get(slug='transport'), ['news'])
+        response = self.page('transport')
+        self.assertEqual(response.context['division_request_label'], 'Contact us')
+        self.assertContains(response, '#form">Contact us</a>')
+        self.assertContains(self.client.get('/contact/?division=transport'), 'value="Question: Transport"')
+
     def test_drawings_are_hidden_or_have_a_text_alternative(self):
         for slug in ('health', 'agriculture', 'transport'):
             html = self.page(slug).content.decode()

@@ -165,6 +165,20 @@ def published_module_url(slug: str, module: str) -> str:
     return module_url(division, module)
 
 
+def first_module_url(module: str) -> str:
+    """This module in the first live division that has something to show in it, or an empty string."""
+    for division in live_divisions():
+        if Module(module) in visible_modules(division):
+            return module_url(division, module)
+    return ''
+
+
+def module_action_url(module: str) -> str:
+    """Where a visitor starts in this module, for example the form for a new paper. The owning app says it."""
+    provider = providers.get(Module(module))
+    return reverse(provider.action) if provider and provider.action else ''
+
+
 def division_menu(division: Division) -> list[dict]:
     """Menu entries (``key``, ``label``, ``url``) for the visible modules."""
     return [
@@ -182,6 +196,11 @@ def service_request_url(division: Division) -> str:
     return f"{reverse('website:contact')}?division={division.slug}#form"
 
 
+def service_request_label(division: Division) -> str:
+    """The words on that link. A division whose services are switched off can still be written to."""
+    return 'Request a service' if module_is_on(division, Module.SERVICES) else 'Contact us'
+
+
 def editorial_board_url(division: Division) -> str:
     """Where "Join the editorial board" leads: the same form, with its own subject."""
     return f"{reverse('website:contact')}?division={division.slug}&topic=editorial-board#form"
@@ -194,6 +213,7 @@ def division_context(division: Division) -> dict:
         'division_menu': division_menu(division),
         'division_theme': division.theme,
         'division_request_url': service_request_url(division),
+        'division_request_label': service_request_label(division),
     }
 
 
