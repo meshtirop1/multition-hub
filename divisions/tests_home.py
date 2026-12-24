@@ -261,7 +261,7 @@ class SeedMigrationTests(TestCase):
         self.assertEqual(self.statuses(), {'health': 'live', 'agriculture': 'live', 'transport': 'live'})
 
     def test_edited_drafts_stay_drafts(self):
-        Division.objects.filter(slug='agriculture').update(name='Farming')
+        Division.objects.filter(slug='agriculture').update(intro='Our own sentence.')
         services.set_division_modules(Division.objects.get(slug='transport'), ['news'])
         self.assertEqual(self.statuses(), {'health': 'live', 'agriculture': 'draft', 'transport': 'draft'})
 

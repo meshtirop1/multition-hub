@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('divisions', '0002_seed_divisions'),
+        ('divisions', '0003_division_panel_text'),
     ]
 
     operations = [

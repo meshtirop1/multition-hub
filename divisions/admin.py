@@ -63,6 +63,7 @@ class DivisionAdmin(admin.ModelAdmin):
     autocomplete_fields = ('manager',)
     fieldsets = (
         ('Name and address', {'fields': ('name', 'nav_label', 'slug', 'status', 'order')}),
+        ('Group home page', {'fields': ('intro', 'highlights')}),
         ('Colours and pictures', {'fields': ('color_main', 'color_tint', 'motif')}),
         ('Modules', {'fields': ('modules',)}),
         ('Management', {'fields': ('manager', 'is_regulated')}),

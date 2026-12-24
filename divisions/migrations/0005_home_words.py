@@ -1,7 +1,11 @@
+from importlib import import_module
+
 from django.db import migrations
 
 from divisions.migrations._home_words import HOME_WORDS
 from divisions.migrations._seed import MODULES, SEEDED
+
+PANEL_TEXT = import_module('divisions.migrations.0003_division_panel_text').PANEL_TEXT
 
 
 def write_home_pages(apps, schema_editor):
@@ -24,7 +28,10 @@ def publish_untouched_drafts(apps, schema_editor):
     for spec in SEEDED:
         if spec['status'] != 'draft':
             continue
-        division = Division.objects.filter(**spec, manager__isnull=True).first()
+        intro, highlights = PANEL_TEXT[spec['slug']]
+        division = Division.objects.filter(
+            **spec, intro=intro, highlights=highlights, manager__isnull=True
+        ).first()
         if division and set(division.modules.values_list('module', flat=True)) == set(MODULES):
             division.status = 'live'
             division.save(update_fields=['status'])

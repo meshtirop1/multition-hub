@@ -41,8 +41,8 @@ class PublicWebsiteTests(TestCase):
             self.assertEqual(resp.status_code, 200)
             self.assertContains(resp, 'Concept / Research Direction')
 
-    def test_homepage_includes_heart_ecg_and_diabetes_sections(self):
-        resp = self.client.get(reverse('website:home'))
+    def test_research_page_includes_heart_ecg_and_diabetes_sections(self):
+        resp = self.client.get(reverse('website:research'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'multition-ecg-canvas')
         self.assertContains(resp, 'blood-stream-arterial')
@@ -57,7 +57,7 @@ class PublicWebsiteTests(TestCase):
         self.assertContains(resp, 'data-cm-fasting')
         self.assertContains(resp, 'data-cm-hba1c')
         self.assertContains(resp, 'data-cm-hr')
-        self.assertContains(resp, 'transparency-strip')
+        self.assertContains(resp, 'Eight-Gate Clinical Maturity Pathway')
 
     def test_contact_form_requires_consent_and_blocks_honeypot_spam(self):
         # Missing consent fails
@@ -449,7 +449,7 @@ class PerAppStaticAssetsTests(TestCase):
 
         # Public routes (unauthenticated)
         public_checks = [
-            (reverse('website:home'), 'website'),
+            (reverse('website:research'), 'website'),
             (reverse('research_public:papers_list'), 'research'),
             (reverse('publishing:home'), 'publishing'),
             (reverse('accounts:login'), 'accounts'),

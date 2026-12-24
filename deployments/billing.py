@@ -45,6 +45,12 @@ def packages_for_sale(deployment: ClientDeployment) -> list[ModelPackage]:
     return [pkg for pkg in packages if pkg.can_be_sold]
 
 
+def any_package_for_sale() -> bool:
+    """Whether the public pages may say that a model can be bought or rented."""
+    flagged = ModelPackage.objects.filter(is_active=True, is_for_sale=True).select_related('model_version')
+    return any(package.can_be_sold for package in flagged)
+
+
 def _is_pilot(deployment: ClientDeployment) -> bool:
     return deployment.commercial_model == ClientDeployment.CommercialModel.PILOT_TRIAL
 
