@@ -16,6 +16,7 @@ from accounts.permissions import require_workspace_permission
 from payments import fee_rules
 from payments.forms import FeeProposalForm
 from payments.issues import issues_for, resolve
+from publishing.access_rules import never_learns_who_paid
 from payments.models import FeeRule, PaymentIssue
 
 RULE_FILTERS = {'': 'All', 'proposed': 'Waiting for approval', 'in_use': 'In use', 'closed': 'Closed or declined'}
@@ -199,4 +200,8 @@ def payment_issues_view(request):
         return redirect('payments:issues')
     closed = request.GET.get('show') == 'closed'
     page = Paginator(issues.filter(resolved_at__isnull=not closed), 25).get_page(request.GET.get('page'))
-    return render(request, 'payments/issues.html', {'page_obj': page, 'closed': closed})
+    return render(
+        request,
+        'payments/issues.html',
+        {'page_obj': page, 'closed': closed, 'leaves_papers_out': never_learns_who_paid(request.user)},
+    )

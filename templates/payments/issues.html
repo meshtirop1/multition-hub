@@ -9,6 +9,9 @@
     Money that could not be settled automatically, and refunds that are due. Act first, for example refund a second
     payment at Paystack, and then write down here what you did.
   </p>
+  {% if leaves_papers_out %}
+    <p class="text-small text-muted">You are an editor, so papers you still work on are left out here until the decision.</p>
+  {% endif %}
   <nav class="cluster" aria-label="Filter" style="margin-bottom: 0.75rem;">
     <a class="btn {% if not closed %}btn-navy{% else %}btn-outline{% endif %}" href="?">Open</a>
     <a class="btn {% if closed %}btn-navy{% else %}btn-outline{% endif %}" href="?show=closed">Closed</a>

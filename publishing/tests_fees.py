@@ -365,6 +365,7 @@ class EditorInFinanceTests(PaperCase):
             for trace in traces if name not in ('finance_overview', 'finance_ledger_csv') else traces[:3]:
                 self.assertNotIn(trace, page.content.decode(), name)
         page = self.client.get(reverse('payments:issues'))
+        self.assertContains(page, 'papers you still work on are left out')
         self.assertContains(page, self.done.invoice.invoice_number)
         self.client.force_login(self.finance)
         self.assertContains(self.client.get(reverse('payments:issues')), self.open.invoice.invoice_number)

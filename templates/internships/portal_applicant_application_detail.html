@@ -19,7 +19,7 @@
       <section class="ims-grid-2">
         <article class="ims-card">
           <h2>Application Status &amp; Processing Fee ({{ application.fee_currency }} {{ application.fee_amount }})</h2>
-          <dl>
+          <dl style="overflow-wrap: anywhere;">
             <dt><strong>Reference Number</strong></dt><dd>{{ application.application_number }}</dd>
             <dt><strong>Applicant</strong></dt><dd>{{ application.full_legal_name }} ({{ application.email }})</dd>
             <dt><strong>Department</strong></dt><dd>{{ application.opportunity.department.name }}</dd>

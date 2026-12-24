@@ -46,7 +46,7 @@ The page says before payment that an applicant who is not chosen, or who withdra
 - **Editors** do not see a paper that waits for its submission fee. When it is released it arrives as if it was sent at that moment, so nothing shows that it waited. Editors never see an amount or a payment state.
 - **Reviewers** never see fees.
 - **Production editors** read only: "This paper is on hold. The publishing office has to release it before it can be published." They no longer see invoices.
-- **People in finance who also handle a paper as an editor** do not see its invoices before the decision, in the ledger or in the list of payments that need a look.
+- **People in finance who also handle a paper as an editor** do not see its invoices before the decision: not in the ledger, the export, the list of payments that need a look or the audit log. The pages say that something is left out.
 
 ## Waivers, bank transfers and refunds
 
@@ -87,7 +87,7 @@ Fees can be priced in one currency and paid in another. The amount and currency 
 
 Each journal says how many reviews it needs. An editor cannot accept a paper with fewer. Asking for a revision and rejecting stay possible at any time, also without a review.
 
-A review counts when the reviewer finished it with a recommendation and without a conflict of interest, and is neither an author of the paper nor the editor who decides. Each reviewer counts once, whatever the round, so a revision does not need everybody again.
+A review counts when the reviewer finished it with a recommendation and without a conflict of interest, and is neither an author of the paper nor the editor who decides. Someone who says they were listed as an author by mistake counts once an editor-in-chief agrees. Each reviewer counts once, whatever the round, so a revision does not need everybody again.
 
 An editor-in-chief of the journal can accept with fewer reviews. That needs a reason of at least 20 characters, which is kept with the decision and in the audit log. Being a superuser is not enough, and no author of the paper can do it.
 
