@@ -82,10 +82,10 @@ OWN = {
 }
 # What visitors may see is another rule: Model.objects.public(), and secrets in the address or signature.
 PUBLIC = {
-    'home', 'journals_list', 'journal_detail', 'journal_archive', 'journal_issue', 'oai_pmh', 'author_templates',
+    'home', 'journals_list', 'journal_detail', 'journal_archive', 'journal_feed', 'journal_issue', 'oai_pmh', 'author_templates',
     'download_template_docx', 'download_template_pdf', 'publications_repository', 'authors', 'public_author',
     'public_author_photo', 'article_detail', 'article_download_pdf', 'article_download_version_pdf',
-    'article_cite_bibtex', 'article_cite_ris', 'coauthor_confirm', 'fee_webhook', 'author_guidelines',
+    'article_cite_bibtex', 'article_cite_ris', 'article_xml', 'coauthor_confirm', 'fee_webhook', 'author_guidelines',
     'editorial_policies', 'publication_ethics', 'register', 'login', 'logout',
     'verify_certificate', 'verify_certificate_detail',
 }
