@@ -165,7 +165,7 @@ class PausedEdgeTests(SimpleTestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         request = urllib_request.Request(
             f'http://127.0.0.1:{server.server_address[1]}/v1/inference', headers={'X-Edge-Token': token},
-            data=json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': payload}).encode(),
+            data=b'' if payload is None else json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': payload}).encode(),
         )  # fmt: skip
         try:
             with urllib_request.urlopen(request, timeout=10) as response:
@@ -200,7 +200,8 @@ class PausedEdgeTests(SimpleTestCase):
 
     def test_a_wrong_token_is_refused_first(self):
         self.switch()
-        self.assertEqual(self.ask(READING, token='wrong')[0], 401)
+        # Without a body: the server does not read it before a 401, and Windows may then cut the connection.
+        self.assertEqual(self.ask(None, token='wrong')[0], 401)
 
     def test_the_container_file_keeps_it_off(self):
         compose = (Path(settings.BASE_DIR) / 'docker-compose.edge.yml').read_text(encoding='utf-8')
