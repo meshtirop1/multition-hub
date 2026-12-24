@@ -15,6 +15,10 @@ No code and no deployment are needed. The form refuses:
 - a main colour on which white text falls below 4.5:1, or a tint on which the main colour or any other text colour of the site does (`TEXT_ON_TINT` in `divisions/theme.py`)
 - a new address for a division that is live
 
+### Regulated
+
+Tick "regulated" for a division that works with medical data. It decides which AI models the division may list and who has to sign their releases, see "Kinds of data" in [AI_RELEASES.md](AI_RELEASES.md). An app with a rule that rests on it calls `register_regulated_check`, so that nobody switches it under existing records.
+
 ### Its journals
 
 Every division has its own journals. `python manage.py open_department_journals` opens the first ones of Agriculture, Transport and Tourism (`publishing/department_journals.py`). It never changes a journal that exists. Their editorial boards say "position open" until real people are named in the admin, so name an editor before you invite papers. Switch off "takes new papers" on a journal that is not ready.
@@ -228,7 +232,7 @@ The template extends `base_division_list.html` and fills the block `records`, lo
 | Journals | Journals that take submissions. A journal has no "in preparation" state yet |
 | Research | Public studies, without links, because a study has no public page |
 | Internships | Public positions open today, through their programme |
-| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions. The clinical notice is for regulated divisions |
+| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions. The clinical notice is for medical models |
 | News | News of this division. News without a division is on `/insights/` |
 
 ### Addresses that moved

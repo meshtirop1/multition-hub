@@ -30,7 +30,7 @@ from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from deployments.engine import SUPPORTED_MODALITIES
 from deployments.forms import ClientDeploymentForm
 from deployments.licensing import canonical_json, fingerprint_payload
-from deployments.models import ClientDeployment, DeploymentApiKey, InferenceJob, ModelPackage
+from deployments.models import JOB_KINDS, ClientDeployment, DeploymentApiKey, InferenceJob, ModelPackage
 from deployments.tasks import (
     execute_inference_job,
     purge_expired_inputs,
@@ -92,7 +92,7 @@ class PayloadPrivacyTestCase(TestCase):
             client_code='CLI-PRIVACY', organization_name='Privacy Hospital', monthly_call_quota=0
         )
         self.packages = {}
-        for modality in ModelPackage.Modality.values:
+        for modality, _ in JOB_KINDS:  # The others are never analysed, see tests_kinds.py.
             package = ModelPackage.objects.create(
                 division=health_division(),
                 code=f'PKG-{modality}', slug=f'pkg-{modality}', name='Test Package', modality=modality
@@ -132,7 +132,7 @@ class NoPayloadStoredTests(PayloadPrivacyTestCase):
     def test_every_modality_is_covered(self):
         self.assertEqual(set(SUBMISSIONS), SUPPORTED_MODALITIES)
         # The engine answers for every kind of package but the technical test, which is not medical.
-        self.assertEqual(set(ModelPackage.Modality.values) - SUPPORTED_MODALITIES, {'technical_test'})
+        self.assertEqual({kind for kind, _ in JOB_KINDS} - SUPPORTED_MODALITIES, {'technical_test'})
 
     def test_sync_api_returns_readings_once_and_stores_none(self):
         for modality, (payload, markers) in SUBMISSIONS.items():

@@ -80,7 +80,8 @@ class DraftDivisionTests(VisibilityTestCase):
         )
         Publication.objects.create(title='Zpreprint', authors='A', abstract='x', related_study=study, is_public=True)
         self.package = ModelPackage.objects.create(
-            division=division, code='ZMODEL', slug='zmodel', name='Zmodel', description='d', is_for_sale=True
+            division=division, code='ZMODEL', slug='zmodel', name='Zmodel', description='d', modality='general_table',
+            is_for_sale=True,
         )
         self.department, program, self.position = make_internship_setup()
         type(program).objects.filter(pk=program.pk).update(division=division)

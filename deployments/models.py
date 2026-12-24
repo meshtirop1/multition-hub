@@ -18,10 +18,11 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from deployments import package_rules
 from deployments.engine import (
     DEMONSTRATION_REF,
     ENGINE_TRAINED_MODEL,
@@ -29,6 +30,7 @@ from deployments.engine import (
     label_demonstration_fhir,
     label_demonstration_report,
 )
+from deployments.kinds import NOT_MEDICAL, Kind, is_medical
 from deployments.licensing import (
     LICENSE_SCHEMA,
     LICENSE_SIGNATURE_ALG,
@@ -70,28 +72,45 @@ def _as_moment(value):
         return value
 
 
+# What an analysis can be about. The technical test is in it only because older databases know it.
+JOB_KINDS = [choice for choice in Kind.choices if is_medical(choice[0]) or choice[0] == Kind.TECHNICAL_TEST]
+
+
 class ModelPackageQuerySet(DivisionRecordQuerySet):
     def public(self):
         return self.in_public_division().filter(is_active=True)
+
+    def medical(self):
+        """What the inference engine and the edge program may answer for."""
+        return self.exclude(modality__in=NOT_MEDICAL)
+
+    def update(self, **values):
+        package_rules.refuse_update(self, values)
+        return super().update(**values)
+
+    update.alters_data = True
+
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        for package in objs:
+            package_rules.check(package)
+        if kwargs.get('update_conflicts'):
+            raise ValidationError('Save each package on its own, so that its rules are checked.')
+        return super().bulk_create(objs, *args, **kwargs)
+
+    bulk_create.alters_data = True
 
 
 class ModelPackage(models.Model):
     """Commercial & deployable model release linked to a governed research.ModelVersion."""
 
-    class Modality(models.TextChoices):
-        ECG_BIOSIGNAL = 'ecg_biosignal', 'Cardiac / ECG Biosignals'
-        GLYCEMIC_METABOLIC = 'glycemic_metabolic', 'Blood Sugar / CGM & Cardiometabolic'
-        CHEST_XRAY_DICOM = 'chest_xray_dicom', 'Medical Scans & X-Ray Triage (DICOM)'
-        CLINICAL_LAB_PANEL = 'clinical_lab_panel', 'Multi-Biomarker Lab & Risk Panel'
-        MULTIMODAL_RISK = 'multimodal_risk', 'Multimodal Clinical Risk Stratification'
-        # For the test model of ai_cloud. The inference engine refuses it.
-        TECHNICAL_TEST = 'technical_test', 'Technical test, not medical'
+    Modality = Kind
 
     class ArtifactFormat(models.TextChoices):
         ONNX = 'onnx', 'ONNX Runtime (Cross-Platform CPU/NPU)'
-        TENSORRT = 'tensorrt', 'NVIDIA TensorRT Engine (Hospital GPU / Jetson)'
+        TENSORRT = 'tensorrt', 'NVIDIA TensorRT Engine (GPU / Jetson)'
         TFLITE = 'tflite', 'TensorFlow Lite / Edge MCU (Portable Hardware)'
-        DOCKER_OCI = 'docker_oci', 'Signed Docker OCI Appliance (Hospital On-Prem)'
+        DOCKER_OCI = 'docker_oci', 'Signed Docker OCI Appliance (On-Premise)'
         COREML = 'coreml', 'CoreML / Mobile SDK Bundle (iOS / Android)'
         JSON_BUNDLE = 'json_bundle', 'JSON Model Bundle (model_bundle.json)'
 
@@ -109,7 +128,15 @@ class ModelPackage(models.Model):
     code = models.CharField(max_length=48, unique=True, help_text='e.g. PKG-CARDIO-ECG-01')
     slug = models.SlugField(max_length=80, unique=True)
     name = models.CharField(max_length=160)
-    modality = models.CharField(max_length=32, choices=Modality.choices)
+    modality = models.CharField(
+        'kind of data',
+        max_length=32,
+        choices=Modality.choices,
+        help_text=(
+            'Regulated divisions list medical kinds only, the others none. Data about the health of people is always '
+            'medical.'
+        ),
+    )
     model_version = models.ForeignKey(
         'research.ModelVersion',
         on_delete=models.SET_NULL,
@@ -180,7 +207,10 @@ class ModelPackage(models.Model):
 
         blockers = []
         if not has_trained_runtime(self.code):
-            blockers.append('No trained model is running for this package. Answers come from fixed threshold rules.')
+            blockers.append(
+                'No trained model is running for this package. '
+                + ('Answers come from fixed threshold rules.' if self.is_medical else 'It gives no answers yet.')
+            )
         version = self.model_version
         if version is None:
             blockers.append('No model version is linked.')
@@ -193,6 +223,10 @@ class ModelPackage(models.Model):
         if self.regulatory_stage == self.RegulatoryStage.RESEARCH_EVAL:
             blockers.append('The regulatory stage is still research and evaluation only.')
         return blockers
+
+    @property
+    def is_medical(self) -> bool:
+        return is_medical(self.modality)
 
     @property
     def has_trained_model(self) -> bool:
@@ -209,6 +243,22 @@ class ModelPackage(models.Model):
             blockers = self.sale_blockers()
             if blockers:
                 raise ValidationError({'is_for_sale': blockers})
+        # Without them the form says already what is missing.
+        if self.division_id and self.modality:
+            try:
+                package_rules.check(self)
+            except package_rules.SignedStays as refusal:
+                package_rules.write_down_refusal(self, refusal)
+                raise
+
+    def save(self, *args, **kwargs):
+        try:
+            with transaction.atomic():
+                package_rules.check(self, lock=True)
+                super().save(*args, **kwargs)
+        except package_rules.SignedStays as refusal:
+            package_rules.write_down_refusal(self, refusal)
+            raise
 
     @property
     def model_ref_label(self) -> str:
@@ -501,8 +551,15 @@ class ModelLicenseCertificate(models.Model):
                 raise ValidationError(errors)
 
     def sale_rule_errors(self) -> dict[str, str]:
-        """A package that is not for sale may only have a pilot licence, and that licence must end."""
-        if not self.package_id or self.package.can_be_sold:
+        """
+        Only medical packages have licences, because the edge program knows only medical rules. A package that is not
+        for sale may only have a pilot licence, and that licence must end.
+        """
+        if not self.package_id:
+            return {}
+        if not self.package.is_medical:
+            return {'package': package_rules.NO_EDGE_LICENCE}
+        if self.package.can_be_sold:
             return {}
         if self.license_type != self.LicenseType.PILOT_TRIAL:
             return {'license_type': PILOT_LICENSE_ONLY_MESSAGE}
@@ -536,6 +593,8 @@ class ModelLicenseCertificate(models.Model):
         }
 
     def sign_and_save(self):
+        if not self.package.is_medical:
+            raise ValidationError({'package': package_rules.NO_EDGE_LICENCE})
         self.payload_json = self.build_canonical_claims()
         self.signature_hex = sign_license_payload(self.payload_json)
         self.save()
@@ -713,7 +772,8 @@ class InferenceJob(models.Model):
         blank=True,
         help_text='De-identified hospital accession, encounter, or app session ID (never raw patient PII).',
     )
-    modality = models.CharField(max_length=32, choices=ModelPackage.Modality.choices)
+    # Only medical packages get an analysis.
+    modality = models.CharField(max_length=32, choices=JOB_KINDS)
     input_fingerprint = models.CharField(
         max_length=64,
         blank=True,

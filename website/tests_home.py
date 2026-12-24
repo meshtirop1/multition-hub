@@ -113,7 +113,9 @@ class HomePageTests(TestCase):
         self.assertContains(response, 'href="/transport/products/">See what we are building</a>')
         self.assertNotContains(response, 'RouteAI')
         self.assertContains(self.client.get('/about/'), 'href="/transport/products/"')
-        ModelPackage.objects.create(division=transport, code='R', slug='r', name='Route', description='d')
+        ModelPackage.objects.create(
+            division=transport, code='R', slug='r', name='Route', description='d', modality='vehicle_trips'
+        )
         response = self.client.get('/')
         self.assertContains(response, 'href="/transport/ai-models/">See our AI models</a>')
         self.assertEqual(response.context['paths'][-1]['url'], '/transport/ai-models/')

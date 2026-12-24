@@ -4,6 +4,8 @@ This document describes the architecture, end-to-end flows, commercial models, r
 
 It enables hospitals, diagnostic laboratories, health-tech app developers, and medical hardware OEMs to consume Multition AI models through **Hosted Cloud SaaS (Rent)**, **Metered Pay-Per-Analysis**, **On-Premise Hospital Appliances (Rent or Buy Perpetual)**, and **Embedded Offline Medical Hardware Licenses** while keeping internal API documentation (`/api/v1/docs/`) strictly hidden from the public internet.
 
+All of it is about medical packages. The kinds of data of other divisions are in [AI_RELEASES.md](AI_RELEASES.md). For a package of theirs `POST /api/v1/deployments/inference/` answers 400, no licence can be issued, and `GET /api/v1/deployments/models/` says `"is_medical": false`.
+
 > **Current status: no AI package is for sale.** The hosted service answers from fixed threshold rules in `deployments/engine.py`. No trained or validated model is loaded, and every report says it is a demonstration that must not be used for diagnosis, triage or treatment. The commercial flows, prices and use cases below describe how the platform is designed to work once validated models are running.
 >
 > - A package can be sold only when `ModelPackage.can_be_sold` is true: `is_for_sale` is ticked **and** `sale_blockers()` is empty (trained runtime loaded, model version approved by a named person, matching file checksum, regulatory stage past research).

@@ -124,7 +124,7 @@ class TestedForm(forms.Form):
     )
     groups = forms.CharField(
         label='The same for each group', max_length=1800, widget=forms.Textarea(attrs={'rows': 4}),
-        help_text='For example by age, sex, site or device. If there are no groups, write why.',
+        help_text='For people by age, sex, site or device, and for everything else by place, season or type. If there are no groups, write why.',
     )
     gives_nothing_back = forms.BooleanField(label='I checked that no output gives an input back under another name.')
 

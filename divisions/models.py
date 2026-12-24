@@ -4,7 +4,7 @@ from django.db import models
 from django.urls import reverse
 
 from divisions.addresses import validate_slug_format, validate_slug_not_reserved
-from divisions.registry import Module
+from divisions.registry import Module, regulated_checks
 from divisions.theme import (
     DivisionTheme,
     tint_is_readable,
@@ -108,6 +108,8 @@ class Division(models.Model):
             saved = Division.objects.filter(pk=self.pk).values('slug', 'status').first()
             if saved and saved['status'] == self.Status.LIVE and saved['slug'] != self.slug:
                 errors['slug'] = 'A live division keeps its address, because other sites link to it.'
+        if problem := self.regulated_problem():
+            errors['is_regulated'] = problem
         try:
             validate_hex_color(self.color_main)
             validate_white_text_contrast(self.color_main)
@@ -119,6 +121,18 @@ class Division(models.Model):
                 errors['color_tint'] = 'Text is too hard to read on this tint. Choose a lighter tint.'
         if errors:
             raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if problem := self.regulated_problem():
+            raise ValidationError({'is_regulated': problem})
+        super().save(*args, **kwargs)
+
+    def regulated_problem(self) -> str:
+        """Why "regulated" cannot change now. Other apps have stricter rules for a regulated division."""
+        stored = Division.objects.filter(pk=self.pk).values_list('is_regulated', flat=True).first() if self.pk else None
+        if stored is None or stored == self.is_regulated:
+            return ''
+        return next((problem for check in regulated_checks if (problem := check(self))), '')
 
     def get_absolute_url(self):
         return reverse('divisions:home', kwargs={'division': self.slug})

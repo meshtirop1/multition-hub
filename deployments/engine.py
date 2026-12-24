@@ -577,7 +577,8 @@ def build_fhir_diagnostic_report(
     confidence_score: float,
     clinical_report: dict[str, Any],
 ) -> dict[str, Any]:
-    """Generate an HL7 FHIR R4 DiagnosticReport ready for hospital EMR/HMIS ingestion."""
+    """Generate an HL7 FHIR R4 DiagnosticReport ready for hospital EMR/HMIS ingestion. Only for medical kinds."""
+    validate_modality(modality)
     issued_iso = timezone.now().isoformat()
     observations = [
         {

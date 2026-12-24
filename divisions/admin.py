@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.utils.html import format_html
 
+from accounts.audit import log_audit_event
 from divisions.models import Division, HomeBlock
 from divisions.registry import Module
 from divisions.services import set_division_modules
@@ -66,8 +67,22 @@ class DivisionAdmin(admin.ModelAdmin):
         ('Group home page', {'fields': ('intro', 'highlights')}),
         ('Colours and pictures', {'fields': ('color_main', 'color_tint', 'motif')}),
         ('Modules', {'fields': ('modules',)}),
-        ('Management', {'fields': ('manager', 'is_regulated')}),
+        ('Management', {
+            'fields': ('manager', 'is_regulated'),
+            'description': (
+                'A regulated division lists only AI models that work on medical data, and a clinical signer signs each '
+                'of their releases. Every other division lists no medical AI model.'
+            ),
+        }),
     )
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change and 'is_regulated' in form.changed_data:
+            log_audit_event(
+                action='divisions.regulated_changed', resource_type='division', resource_id=str(obj.pk),
+                request=request, metadata={'division': obj.slug, 'is_regulated': obj.is_regulated},
+            )
 
     @admin.display(description='Address', ordering='slug')
     def address(self, obj):
