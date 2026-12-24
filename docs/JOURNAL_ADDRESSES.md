@@ -10,6 +10,12 @@ its page on the main site.
   This keeps the sessions of the portals on one address.
 - The old addresses of the journal and its articles lead to the new ones, so links and DOIs keep working.
 - Search engines get one list of pages per journal, and each page is listed once.
+- An article has one address. At the address of another journal, the article, its PDF files and its citation files lead
+  to their own.
+
+Every other name below the domain, such as an unknown word or `x.health.multition.com`, leads to the same public page
+of the main site and has no other pages. `www` leads to the main site for good. A port, a last dot and capitals in the
+name change nothing. Names outside the domain, such as the `127.0.0.1` of a health check, still get the main site.
 
 | Page | Address |
 | --- | --- |
@@ -20,10 +26,12 @@ its page on the main site.
 
 ## Give a journal its address
 
-Open the journal in the admin and fill in **Own web address** with one word, such as `health`. Two journals cannot
-have the same word, and words such as `www`, `mail`, `api` and `admin` are kept for Multition itself.
+Open the journal in the admin and fill in **Own web address** with one word, such as `health`. Only somebody who may
+give roles for the whole group can do this. Two journals cannot have the same word, and words such as `www`, `mail`,
+`api` and `admin` are kept for Multition itself (`RESERVED_NAMES` in `publishing/journal_sites.py`).
 
-If you change or empty the word later, the old address leads to the main page, not to the journal. Choose it once.
+If you change or empty the word later, the old address leads to the main site, not to the journal, and its old links to
+articles stop working. Choose it once. The addresses on the main site, which DOIs use, always work.
 
 ## Switch it on for the server
 
@@ -35,7 +43,9 @@ Do these in this order. Until the last step nothing changes for visitors.
 3. **Web server:** let the site answer for the new names in the same way as for `multition.com`, with the original
    host name passed on and with the same static files.
 4. **Settings:** add `.multition.com` (with the dot) to `DJANGO_ALLOWED_HOSTS`, set
-   `JOURNAL_SITES_DOMAIN=multition.com` and restart. `manage.py check --deploy` fails if the first one is missing.
+   `JOURNAL_SITES_DOMAIN=multition.com` and `SITE_BASE_URL=https://multition.com`, and restart. `manage.py check --deploy`
+   fails if the first one is missing. Links in emails, to payment and to ORCID use the last one, never the name in the
+   request. The web server must not send `multition.com` on to `www.multition.com`, because `www` leads back.
 
 The site already tells browsers to use only `https` for every name below `multition.com`, so an address without a
 certificate does not open at all.

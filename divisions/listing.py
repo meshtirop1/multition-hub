@@ -10,6 +10,7 @@ from django.shortcuts import render
 
 from divisions.registry import Module
 from divisions.services import division_context, module_url
+from multition.addresses import main_url
 from website.seo import INDEXABLE, build_item_list_schema, build_page_seo_bundle
 
 PER_PAGE = 20
@@ -40,7 +41,7 @@ def render_module_list(
         page.object_list = prepare(page.object_list)
     address = module_url(division, module)
     title = f'{module.label} | {division.full_name}'
-    canonical = request.build_absolute_uri(address)
+    canonical = main_url(request, address)
     if page.number > 1:
         title = f'{module.label}, page {page.number} | {division.full_name}'
         canonical = f'{canonical}?page={page.number}'

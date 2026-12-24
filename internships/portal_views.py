@@ -114,6 +114,7 @@ from internships.services.workflows import (
     validate_ims_upload,
     withdraw_application,
 )
+from multition.addresses import main_url
 from multition.form_ids import own_ids
 from multition.query_values import id_or_none, sent_object_or_404
 from payments import discounts
@@ -394,7 +395,7 @@ def applicant_application_detail_view(request, application_number: str):
             if payment_mode == 'unavailable':
                 messages.error(request, 'Online payment is not available yet. Please pay directly and record your transaction reference below.')
                 return redirect(detail_url)
-            res = start_application_fee_checkout(app, callback_url=request.build_absolute_uri(detail_url))
+            res = start_application_fee_checkout(app, callback_url=main_url(request, detail_url))
             log_audit_event(
                 action='internships.fee.checkout_started',
                 resource_type='internship_application',

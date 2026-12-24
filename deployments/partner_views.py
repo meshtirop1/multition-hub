@@ -23,6 +23,7 @@ from deployments.billing import apply_discount_code, discount_key, initialize_in
 from deployments.licensing import get_license_public_key_hex
 from deployments.limits import current_billing_month_start
 from deployments.models import ClientDeployment, DeploymentInvoice, InferenceJob, ModelLicenseCertificate
+from multition.addresses import main_url
 from research.partner_views import _require_partner_portal, get_active_partner_grants
 from payments import paystack as paystack_core
 from payments.models import DiscountRedemption
@@ -70,7 +71,7 @@ def partner_integrations_view(request):
         {
             'deployments': page_obj,
             'page_obj': page_obj,
-            'base_url': request.build_absolute_uri('/').rstrip('/'),
+            'base_url': main_url(request, '/').rstrip('/'),
             'license_public_key': get_license_public_key_hex(),
         },
     )
@@ -146,8 +147,8 @@ def partner_invoice_pay_view(request, pk):
         messages.error(request, f'Invoice {invoice.invoice_number} is void.')
         return redirect('partner_portal:billing')
 
-    callback_url = request.build_absolute_uri(
-        reverse('partner_portal:billing_verify', kwargs={'pk': invoice.pk})
+    callback_url = main_url(
+        request, reverse('partner_portal:billing_verify', kwargs={'pk': invoice.pk})
     )
     checkout = initialize_invoice_paystack_checkout(
         invoice,

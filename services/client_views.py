@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
 from accounts.access import allowed
+from multition.addresses import main_url
 from payments import paystack
 from payments.discounts import redemption_for
 from research.models import PartnerOrganization
@@ -262,8 +263,8 @@ def _pay(request, invoice, form, target):
     address = reverse('partner_portal:service_invoice', kwargs={'pk': invoice.pk})
     checkout = invoicing.start_checkout(
         invoice, by=request.user, request=request,
-        callback_url=request.build_absolute_uri(
-            reverse('partner_portal:service_invoice_verify', kwargs={'pk': invoice.pk})
+        callback_url=main_url(
+            request, reverse('partner_portal:service_invoice_verify', kwargs={'pk': invoice.pk})
         ),
     )
     if checkout['mode'] == 'live' and checkout['authorization_url']:

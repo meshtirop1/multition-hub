@@ -16,16 +16,25 @@ from django.contrib.sitemaps.views import sitemap
 from django.core.checks import Error, Tags, register
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
-from django.http import HttpResponse, HttpResponseNotFound, HttpResponseRedirect
-from django.http.request import validate_host
+from django.http import HttpResponse, HttpResponseNotFound, HttpResponsePermanentRedirect, HttpResponseRedirect
+from django.http.request import split_domain_port, validate_host
 from django.urls import include, path, reverse
+
+from multition.addresses import main_url
+from website.middleware import SENSITIVE_PATH_PREFIXES
 
 # Names that mail, technical services and people expect to belong to Multition itself.
 RESERVED_NAMES = frozenset({
-    'account', 'accounts', 'admin', 'api', 'app', 'autoconfig', 'autodiscover', 'billing', 'blog', 'cdn', 'cloud',
-    'dev', 'files', 'ftp', 'git', 'imap', 'internships', 'login', 'mail', 'media', 'mx', 'ns1', 'ns2', 'pay',
-    'payments', 'pop', 'publishing', 'secure', 'security', 'smtp', 'staging', 'static', 'status', 'support', 'test',
-    'webmail', 'workspace', 'www',
+    'about', 'account', 'accounts', 'admin', 'ai', 'api', 'app', 'apps', 'archive', 'articles', 'auth', 'autoconfig',
+    'autodiscover', 'backup', 'billing', 'blog', 'careers', 'cdn', 'certificates', 'chat', 'client', 'clients', 'cloud',
+    'contact', 'db', 'demo', 'dev', 'docs', 'doi', 'edge', 'email', 'files', 'forum', 'ftp', 'git', 'group', 'help', 'home',
+    'id', 'imap', 'insights', 'internship', 'internships', 'journal', 'journals', 'legal', 'localhost', 'login', 'mail',
+    'media', 'multition', 'mx', 'mx1', 'mx2', 'news', 'ns', 'ns1', 'ns2', 'ns3', 'ns4', 'oai', 'oauth', 'orcid', 'papers',
+    'partner', 'partner-portal', 'partners', 'partnerships', 'password', 'pay', 'payment', 'payments', 'pop', 'pop3',
+    'portal', 'postmaster', 'press', 'preview', 'privacy', 'prod', 'products', 'publications', 'publishing', 'register',
+    'research', 'root', 'sandbox', 'secure', 'security', 'server', 'services', 'shop', 'signin', 'signup', 'smtp', 'ssh',
+    'sso', 'staff', 'staging', 'static', 'status', 'store', 'support', 'team', 'technologies', 'terms', 'test', 'verify',
+    'vpn', 'web', 'webhook', 'webhooks', 'webmail', 'webmaster', 'workspace', 'ws', 'www',
 })
 
 validate_name_format = RegexValidator(
@@ -91,7 +100,7 @@ OWN_PAGES = frozenset({'', 'archive', 'volume', 'articles', 'robots.txt', 'sitem
 
 
 def _robots(request):
-    lines = ['User-agent: *', 'Allow: /', '', f'Sitemap: {request.build_absolute_uri("/sitemap.xml")}']
+    lines = ['User-agent: *', 'Allow: /', '', f'Sitemap: {page_url(request, "/sitemap.xml")}']
     return HttpResponse('\n'.join(lines) + '\n', content_type='text/plain; charset=utf-8')
 
 
@@ -102,6 +111,11 @@ class _JournalSitemap(Sitemap):
 
     def __init__(self, slug: str):
         self.slug = slug
+
+    def get_domain(self, site=None):
+        from publishing.models import Journal
+
+        return own_host(Journal.objects.get(slug=self.slug))
 
     def items(self):
         from publishing.models import PublicationRecord
@@ -125,6 +139,13 @@ def main_site(request) -> str:
     if getattr(request, 'journal_site', None):
         return f'{request.scheme}://{settings.JOURNAL_SITES_DOMAIN}'
     return ''
+
+
+def page_url(request, path: str) -> str:
+    """The full address where a page lives: at the journal for its own pages, on the main site for all others."""
+    if getattr(request, 'journal_site', None) and path.split('/')[1] in OWN_PAGES:
+        return f'{request.scheme}://{request.journal_host}{path}'
+    return main_url(request, path)
 
 
 def own_host(journal) -> str:
@@ -155,7 +176,12 @@ def to_its_address(request, journal) -> HttpResponseRedirect | None:
 
 
 class JournalSiteMiddleware:
-    """Serve the pages of a journal at its own address and send everything else to the main one."""
+    """
+    Serve the main site at its own name, a journal at one word before it, and nothing at any other name below it.
+
+    A port, a last dot and capitals say nothing about which site is meant. Names outside our domain, such as the
+    127.0.0.1 of a health check, are left to ``ALLOWED_HOSTS``.
+    """
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -163,9 +189,10 @@ class JournalSiteMiddleware:
     def __call__(self, request):
         domain = settings.JOURNAL_SITES_DOMAIN
         if domain:
-            name, dot, rest = request.get_host().lower().partition('.')
-            if dot and rest == domain and name != 'www':
-                elsewhere = self._enter(request, name, domain)
+            host, _ = split_domain_port(request.get_host())
+            main, _ = split_domain_port(domain)
+            if host.endswith(f'.{main}'):
+                elsewhere = self._enter(request, host.removesuffix(f'.{main}'), domain)
                 if elsewhere:
                     return elsewhere
         return self.get_response(request)
@@ -173,11 +200,15 @@ class JournalSiteMiddleware:
     def _enter(self, request, name: str, domain: str):
         from publishing.models import Journal
 
+        same_page = f'{request.scheme}://{domain}{request.get_full_path()}'
+        reads = request.method in ('GET', 'HEAD')
+        if name == 'www':
+            return HttpResponsePermanentRedirect(same_page, preserve_request=not reads)
         slug = Journal.objects.public().filter(subdomain=name).values_list('slug', flat=True).first()
         if slug and request.path_info.split('/')[1] in OWN_PAGES:
-            request.journal_site = slug
+            request.journal_site, request.journal_host = slug, f'{name}.{domain}'
             request.urlconf = site_urls(slug)
             return None
-        if request.method not in ('GET', 'HEAD'):
+        if not reads or (not slug and request.path_info.startswith(SENSITIVE_PATH_PREFIXES)):
             return HttpResponseNotFound('This address only has pages to read.')
-        return HttpResponseRedirect(f'{request.scheme}://{domain}{request.get_full_path() if slug else "/"}')
+        return HttpResponseRedirect(same_page)

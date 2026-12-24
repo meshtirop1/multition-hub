@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from multition.addresses import main_url
 from publishing.models import Journal, PublicationRecord
 
 OAI_NS = 'http://www.openarchives.org/OAI/2.0/'
@@ -113,7 +114,7 @@ def _dc(parent: ET.Element, pub: PublicationRecord, request) -> None:
     add('type', 'Text')
     add('type', 'info:eu-repo/semantics/article')
     add('format', 'application/pdf')
-    add('identifier', request.build_absolute_uri(reverse('publishing:article_detail', kwargs={'slug': ms.slug})))
+    add('identifier', main_url(request, reverse('publishing:article_detail', kwargs={'slug': ms.slug})))
     if pub.doi and pub.doi_status == PublicationRecord.DOIStatus.REGISTERED:
         add('identifier', f'https://doi.org/{pub.doi}')
     issn = pub.journal.issn_electronic or pub.journal.issn_print
@@ -144,7 +145,7 @@ def _envelope(request, params: dict) -> tuple[ET.Element, ET.Element]:
     )
     ET.SubElement(root, f'{{{OAI_NS}}}responseDate').text = _fmt(timezone.now())
     req = ET.SubElement(root, f'{{{OAI_NS}}}request')
-    req.text = request.build_absolute_uri(request.path)
+    req.text = main_url(request, request.path)
     for k, v in params.items():
         if k in {'verb', 'identifier', 'metadataPrefix', 'from', 'until', 'set', 'resumptionToken'}:
             req.set(k, v)
@@ -237,7 +238,7 @@ def _handle(request, params: dict) -> HttpResponse:
         site = getattr(settings, 'MULTITION_SITE', {})
         for tag, text in (
             ('repositoryName', f'{site.get("COMPANY_NAME", "Multition")} Academic Publishing'),
-            ('baseURL', request.build_absolute_uri(request.path)),
+            ('baseURL', main_url(request, request.path)),
             ('protocolVersion', '2.0'),
             ('adminEmail', site.get('CONTACT_EMAIL', '')),
             ('earliestDatestamp', _fmt(earliest)),

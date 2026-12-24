@@ -44,6 +44,7 @@ from internships.models import (
 )
 from internships.permissions import get_or_create_ims_profile
 from internships.services.documents_pdf import build_certificate_pdf_bytes, build_offer_letter_pdf_bytes
+from multition.addresses import main_url
 
 ALLOWED_APPLICATION_EXTENSIONS = {'.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg'}
 ALLOWED_SUBMISSION_EXTENSIONS = {
@@ -439,7 +440,7 @@ def issue_official_certificate(
 
     verify_path = cert.get_verification_url()
     if request is not None:
-        verify_abs = request.build_absolute_uri(verify_path)
+        verify_abs = main_url(request, verify_path)
     else:
         verify_abs = f'{base_url.rstrip("/")}{verify_path}'
 

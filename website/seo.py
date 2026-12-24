@@ -9,6 +9,9 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.safestring import mark_safe
 
+from multition.addresses import main_url
+from publishing.journal_sites import page_url
+
 
 INDEXABLE = 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
 
@@ -24,24 +27,24 @@ def safe_jsonld(payload: dict[str, Any] | list[dict[str, Any]]) -> str:
 def absolute_url(request, path: str) -> str:
     if path.startswith('http://') or path.startswith('https://'):
         return path
-    return request.build_absolute_uri(path)
+    return page_url(request, path)
 
 
 def canonical_url(request) -> str:
     """Return clean canonical URL stripped of tracking/filter query parameters."""
-    return request.build_absolute_uri(request.path)
+    return page_url(request, request.path)
 
 
 def default_og_image_url(request) -> str:
-    return request.build_absolute_uri(static('img/og-multition.png'))
+    return absolute_url(request, static('img/og-multition.png'))
 
 
 def build_base_seo(request, site_dict: dict[str, Any]) -> dict[str, Any]:
     """Default SEO metadata available on every public page via context processor."""
-    site_url = request.build_absolute_uri('/')
+    site_url = main_url(request, '/')
     org_id = f'{site_url}#organization'
     website_id = f'{site_url}#website'
-    logo_url = request.build_absolute_uri(static('img/logo-mark.svg'))
+    logo_url = absolute_url(request, static('img/logo-mark.svg'))
     og_image = default_og_image_url(request)
     company_name = site_dict.get('COMPANY_NAME', 'Multition Health Tech')
     tagline = site_dict.get('TAGLINE', '')
@@ -105,7 +108,7 @@ def build_base_seo(request, site_dict: dict[str, Any]) -> dict[str, Any]:
                     '@type': 'SearchAction',
                     'target': {
                         '@type': 'EntryPoint',
-                        'urlTemplate': f'{request.build_absolute_uri(reverse("research_public:papers_list"))}?q={{search_term_string}}',
+                        'urlTemplate': f'{main_url(request, reverse("research_public:papers_list"))}?q={{search_term_string}}',
                     },
                     'query-input': 'required name=search_term_string',
                 },
@@ -154,7 +157,7 @@ def build_webpage_schema(
     page_type: str = 'WebPage',
     date_modified=None,
 ) -> dict[str, Any]:
-    site_url = request.build_absolute_uri('/')
+    site_url = main_url(request, '/')
     data: dict[str, Any] = {
         '@context': 'https://schema.org',
         '@type': page_type,
@@ -171,7 +174,7 @@ def build_webpage_schema(
 
 
 def build_product_schema(request, product) -> dict[str, Any]:
-    site_url = request.build_absolute_uri('/')
+    site_url = main_url(request, '/')
     return {
         '@context': 'https://schema.org',
         '@type': 'SoftwareApplication',
@@ -188,7 +191,7 @@ def build_product_schema(request, product) -> dict[str, Any]:
 
 
 def build_scholarly_article_schema(request, paper, authors: list[str]) -> dict[str, Any]:
-    site_url = request.build_absolute_uri('/')
+    site_url = main_url(request, '/')
     schema: dict[str, Any] = {
         '@context': 'https://schema.org',
         '@type': 'ScholarlyArticle',
@@ -223,7 +226,7 @@ def build_scholarly_article_schema(request, paper, authors: list[str]) -> dict[s
 
 
 def build_news_article_schema(request, article) -> dict[str, Any]:
-    site_url = request.build_absolute_uri('/')
+    site_url = main_url(request, '/')
     return {
         '@context': 'https://schema.org',
         '@type': 'NewsArticle',
@@ -241,7 +244,7 @@ def build_news_article_schema(request, article) -> dict[str, Any]:
 
 
 def build_job_posting_schema(request, role) -> dict[str, Any]:
-    site_url = request.build_absolute_uri('/')
+    site_url = main_url(request, '/')
     emp_map = {
         'full_time': 'FULL_TIME',
         'part_time': 'PART_TIME',

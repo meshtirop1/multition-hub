@@ -20,7 +20,7 @@ from divisions.services import division_frame
 from multition.query_values import year_or_none
 from payments.fees import journal_fees
 from publishing.forms import AuthorRegistrationForm
-from publishing.journal_sites import to_its_address
+from publishing.journal_sites import page_url, to_its_address
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
 from publishing.models import (
@@ -331,8 +331,8 @@ def article_detail_view(request, slug):
 
     pdf_path = reverse('publishing:article_download_pdf', kwargs={'slug': publication.manuscript.slug})
     abs_path = reverse('publishing:article_detail', kwargs={'slug': publication.manuscript.slug})
-    citation_pdf_url = request.build_absolute_uri(pdf_path)
-    citation_abstract_url = request.build_absolute_uri(abs_path)
+    citation_pdf_url = page_url(request, pdf_path)
+    citation_abstract_url = page_url(request, abs_path)
 
     page_range = (publication.page_range or publication.article_number or '').strip()
     if '-' in page_range:
@@ -346,7 +346,7 @@ def article_detail_view(request, slug):
 
     authors = publication.manuscript.credited_authors
     public_profiles = public_profiles_by_email(a.email for a in authors)
-    author_pages = {email: author_profile_public_url(p) for email, p in public_profiles.items()}
+    author_pages = {email: page_url(request, author_profile_public_url(p)) for email, p in public_profiles.items()}
     for author in authors:
         author.public_page = author_pages.get((author.email or '').lower(), '')
     keywords = publication.manuscript.keyword_list()
@@ -386,9 +386,7 @@ def article_detail_view(request, slug):
                 'description': publication.manuscript.abstract[:158],
                 'og_type': 'article',
                 'jsonld_blocks': [
-                    safe_jsonld(article_seo.article_jsonld(request, publication, authors, {
-                        e: request.build_absolute_uri(u) for e, u in author_pages.items()
-                    })),
+                    safe_jsonld(article_seo.article_jsonld(request, publication, authors, author_pages)),
                     safe_jsonld(article_seo.article_breadcrumbs(request, publication)),
                 ],
             },
@@ -402,6 +400,8 @@ def article_download_pdf_view(request, slug):
         manuscript__slug=slug,
         is_published=True,
     )
+    if elsewhere := to_its_address(request, publication.journal):
+        return elsewhere
     pdf_field = publication.final_pdf_file or publication.preview_pdf_file
     if not pdf_field and publication.has_only_old_pdf:
         PublicationRecord.objects.filter(pk=publication.pk).update(download_count=F('download_count') + 1)
@@ -434,6 +434,8 @@ def article_download_version_pdf_view(request, slug, history_id):
         publication__manuscript__slug=slug,
         publication__is_published=True,
     )
+    if elsewhere := to_its_address(request, snap.publication.journal):
+        return elsewhere
     if not snap.archived_pdf_name or not default_storage.exists(snap.archived_pdf_name):
         raise Http404('Archived version PDF is unavailable.')
     fh = default_storage.open(snap.archived_pdf_name, 'rb')
@@ -539,6 +541,8 @@ def article_cite_bibtex_view(request, slug):
         manuscript__slug=slug,
         is_published=True,
     )
+    if elsewhere := to_its_address(request, pub.journal):
+        return elsewhere
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
     authors_bib = ' and '.join(a.full_name for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author or '')
     cite_key = f'{pub.journal.code.lower()}{year}{pub.article_number.lower()}'
@@ -567,6 +571,8 @@ def article_cite_ris_view(request, slug):
         manuscript__slug=slug,
         is_published=True,
     )
+    if elsewhere := to_its_address(request, pub.journal):
+        return elsewhere
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
     lines = ['TY  - JOUR', f'TI  - {pub.manuscript.title}']
     for author in pub.manuscript.credited_authors:

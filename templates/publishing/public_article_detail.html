@@ -43,7 +43,7 @@
   {% if publication.published_at %}<meta property="article:published_time" content="{{ publication.published_at|date:'c' }}">{% endif %}
   <meta property="article:modified_time" content="{{ publication.updated_at|date:'c' }}">
   <meta property="article:section" content="{{ publication.journal.title }}">
-  {% for author in authors %}{% if author.public_page %}<meta property="article:author" content="{{ request.scheme }}://{{ request.get_host }}{{ author.public_page }}">{% endif %}
+  {% for author in authors %}{% if author.public_page %}<meta property="article:author" content="{{ author.public_page }}">{% endif %}
   {% endfor %}
   {% for kw in keywords %}<meta property="article:tag" content="{{ kw }}">
   {% endfor %}

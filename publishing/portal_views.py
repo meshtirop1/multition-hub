@@ -25,6 +25,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from accounts.profile_media import ProfilePhotoForm
+from multition.addresses import main_url
 from multition.form_ids import own_ids
 from publishing.profiles import public_page_status
 from accounts.access import allowed, can, can_anywhere
@@ -524,8 +525,8 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                 if co_row.coauthor_confirmed or co_row.denied_at:
                     continue
                 co_user = AccountsUser.objects.filter(email__iexact=co_row.email).first()
-                confirm_url = request.build_absolute_uri(
-                    reverse('publishing:coauthor_confirm', kwargs={'token': co_row.confirmation_token})
+                confirm_url = main_url(
+                    request, reverse('publishing:coauthor_confirm', kwargs={'token': co_row.confirmation_token})
                 )
                 if co_user:
                     notify_user(
@@ -723,7 +724,7 @@ def manuscript_detail_view(request, manuscript_number):
             res = start_invoice_checkout(
                 invoice,
                 payer_email=request.user.email,
-                callback_url=request.build_absolute_uri(detail_url),
+                callback_url=main_url(request, detail_url),
             )
             log_audit_event(
                 action='publishing.fee.checkout_started',
@@ -2184,8 +2185,8 @@ def publishing_admin_dashboard_view(request):
                     request=request,
                 )
                 if inv.is_payable and inv.manuscript.submitting_author:
-                    pay_link = request.build_absolute_uri(
-                        reverse('publishing:manuscript_detail', kwargs={'manuscript_number': inv.manuscript.manuscript_number})
+                    pay_link = main_url(
+                        request, reverse('publishing:manuscript_detail', kwargs={'manuscript_number': inv.manuscript.manuscript_number})
                     )
                     notify_user(
                         inv.manuscript.submitting_author,
