@@ -238,6 +238,49 @@ class FinancePageTests(TestCase):
         self.assertEqual(issue.resolved_by, self.one)
         self.assertContains(self.client.get(url, {'show': 'closed'}), 'Refunded at Paystack')
 
+    def test_fees_can_be_proposed_for_draft_private_and_invitation_only_positions_only(self):
+        dept, programme, _published = make_internship_setup()
+        Status, Visibility = InternshipOpportunity.Status, InternshipOpportunity.Visibility
+        allowed_positions = [
+            InternshipOpportunity.objects.create(
+                title='Draft role', program=programme, department=dept, description='x',
+                status=Status.DRAFT, visibility=Visibility.PUBLIC,
+            ),
+            InternshipOpportunity.objects.create(
+                title='Private role', program=programme, department=dept, description='x',
+                status=Status.PUBLISHED, visibility=Visibility.PRIVATE,
+            ),
+            InternshipOpportunity.objects.create(
+                title='Invited role', program=programme, department=dept, description='x',
+                status=Status.PUBLISHED, visibility=Visibility.INVITATION_ONLY,
+            ),
+        ]
+        closed_positions = [
+            InternshipOpportunity.objects.create(
+                title='Archived role', program=programme, department=dept, description='x',
+                status=Status.ARCHIVED, visibility=Visibility.PUBLIC,
+            ),
+            InternshipOpportunity.objects.create(
+                title='Cancelled role', program=programme, department=dept, description='x',
+                status=Status.CANCELLED, visibility=Visibility.PUBLIC,
+            ),
+        ]
+        self.client.force_login(self.one)
+        for position in allowed_positions:
+            with self.subTest(allowed=position.title):
+                self.client.post(self.url, {
+                    'action': 'propose', 'target': f'position:{position.pk}', 'amount': '12.00', 'currency': 'USD',
+                    'note': 'Position fee',
+                })
+                self.assertTrue(FeeRule.objects.filter(opportunity=position).exists())
+        for position in closed_positions:
+            with self.subTest(refused=position.title):
+                self.client.post(self.url, {
+                    'action': 'propose', 'target': f'position:{position.pk}', 'amount': '12.00', 'currency': 'USD',
+                    'note': 'Position fee',
+                })
+                self.assertFalse(FeeRule.objects.filter(opportunity=position).exists())
+
 
 class CarryOverTests(TransactionTestCase):
     """The migrations on rows that exist, forwards and back."""

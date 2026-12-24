@@ -17,6 +17,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -24,6 +25,7 @@ from django.utils.functional import cached_property
 from divisions.visibility import DivisionRecordQuerySet
 
 MONEY = {'max_digits': 12, 'decimal_places': 2}
+MAX_MONEY = Decimal('9999999999.99')
 # Words the addresses under /<division>/services/ need for themselves.
 RESERVED_SLUGS = {'request', 'sent'}
 OPTIONAL = '(optional)'
@@ -513,7 +515,9 @@ class ProjectFile(models.Model):
         indexes = [
             models.Index(fields=['engagement', '-uploaded_at'], name='services_file_idx'),
             models.Index(
-                fields=['uploaded_at'], condition=Q(check_status='waiting'), name='services_file_waiting_idx'
+                fields=['uploaded_at'],
+                condition=Q(check_status='waiting', removed_at__isnull=True),
+                name='services_file_waiting_idx',
             ),
         ]
 
@@ -543,6 +547,8 @@ class ServiceInvoice(models.Model):
         SANDBOX = 'sandbox', 'Paystack (sandbox)'
         BANK = 'bank', 'Bank transfer'
 
+    REISSUABLE = (Status.VOID, Status.REFUNDED)
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     number = models.CharField(max_length=30, unique=True, default=new_invoice_number, editable=False)
     engagement = models.ForeignKey(Engagement, on_delete=models.PROTECT, related_name='invoices')
@@ -557,7 +563,8 @@ class ServiceInvoice(models.Model):
     payment_method = models.CharField(max_length=10, choices=Method.choices, blank=True)
     payment_reference = models.CharField(max_length=80, blank=True)
     paid_amount = models.DecimalField(
-        **MONEY, null=True, blank=True, help_text='What was charged, in the currency it was charged in.'
+        max_digits=14, decimal_places=2, null=True, blank=True,
+        help_text='What was charged, in the currency it was charged in.',
     )
     paid_currency = models.CharField(max_length=3, blank=True)
     exchange_rate = models.DecimalField(max_digits=14, decimal_places=6, null=True, blank=True)
@@ -571,7 +578,14 @@ class ServiceInvoice(models.Model):
         indexes = [models.Index(fields=['status', '-issued_at'], name='services_invoice_status_idx')]
         constraints = [
             models.UniqueConstraint(
-                fields=['milestone'], condition=~Q(status='void'), name='services_invoice_once_per_milestone'
+                fields=['milestone'],
+                condition=~Q(status__in=['void', 'refunded']),
+                name='services_invoice_once_per_milestone',
+            ),
+            models.UniqueConstraint(
+                Lower('payment_reference'),
+                condition=Q(payment_method='bank') & ~Q(payment_reference=''),
+                name='services_invoice_bank_reference_once',
             ),
             models.CheckConstraint(condition=Q(total__gte=0), name='services_invoice_total_not_negative'),
         ]

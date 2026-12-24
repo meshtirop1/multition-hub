@@ -79,7 +79,7 @@
             {% endfor %}
           </ul>
 
-          {% if application.applicant_id == request.user.pk and application.status not in 'accepted rejected withdrawn draft' %}
+          {% if can_withdraw %}
             <form method="post" style="margin-top: 1rem;">
               {% csrf_token %}
               <input type="hidden" name="action" value="withdraw_application">

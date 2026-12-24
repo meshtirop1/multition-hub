@@ -6,6 +6,7 @@ from unittest import mock
 
 from django.core import mail
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -269,6 +270,22 @@ class PaymentTests(InvoiceTestCase):
         self.assertIn('KES 12,900.00', invoicing.receipt_text(invoice))
 
     @override_settings(**LIVE)
+    def test_paid_amount_holds_a_large_converted_amount(self):
+        field = ServiceInvoice._meta.get_field('paid_amount')
+        self.assertEqual((field.max_digits, field.decimal_places), (14, 2))
+        invoice = self.invoice('900000000.00')
+        self.checkout(invoice)
+        self.assertTrue(self.pay(
+            amount=11610000000000, currency='KES',
+            metadata={'priced_currency': 'USD', 'charge_currency': 'KES', 'fx_rate': '129'},
+        )[0])
+        invoice.refresh_from_db()
+        self.assertEqual(
+            (invoice.status, invoice.paid_amount, invoice.paid_currency),
+            ('paid', Decimal('116100000000.00'), 'KES'),
+        )
+
+    @override_settings(**LIVE)
     def test_nothing_is_kept_when_paystack_does_not_answer(self):
         invoice = self.invoice()
         with mock.patch('payments.paystack._call', side_effect=TimeoutError('slow')):
@@ -323,6 +340,70 @@ class FinanceTests(InvoiceTestCase):
         self.assertEqual(new.total, old.total)
         with self.assertRaises(StepRefused):
             invoicing.reissue(old, by=self.finance)
+
+    def test_a_refunded_invoice_can_be_replaced_once(self):
+        old = self.invoice()
+        self.checkout(old)
+        self.pay()
+        self.pay(event='refund.processed')
+        old.refresh_from_db()
+        self.assertEqual(old.status, 'refunded')
+        self.assertTrue(invoicing.may_reissue(old))
+        self.client.force_login(self.finance)
+        page = self.client.get(reverse('services:invoice', kwargs={'pk': old.pk}))
+        self.assertContains(page, 'Make a new invoice for this milestone')
+        new = invoicing.reissue(old, by=self.finance)
+        self.assertNotEqual(new.number, old.number)
+        self.assertEqual((new.status, new.total), ('issued', old.total))
+        self.assertFalse(invoicing.may_reissue(old))
+        with self.assertRaises(StepRefused):
+            invoicing.reissue(old, by=self.finance)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ServiceInvoice.objects.create(
+                engagement=old.engagement, milestone=old.milestone, billed_to=old.billed_to,
+                currency=old.currency, total=old.total, due_on=old.due_on,
+            )
+
+    def test_one_bank_reference_settles_only_one_invoice(self):
+        engagement = self.project(milestones=[milestone('First', '100.00'), milestone('Second', '50.00')])
+        first = projects.accept_delivery(self.delivered(engagement, 1), by=self.owner)
+        second = projects.accept_delivery(self.delivered(engagement, 2), by=self.owner)
+        with self.assertRaises(StepRefused):
+            invoicing.record_bank_payment(first, bank_reference='   ', by=self.finance)
+        invoicing.record_bank_payment(first, bank_reference='  BANK-REF-1  ', by=self.finance)
+        first.refresh_from_db()
+        self.assertEqual(first.payment_reference, 'BANK-REF-1')
+        with self.assertRaisesMessage(StepRefused, 'already used'):
+            invoicing.record_bank_payment(second, bank_reference='  bank-ref-1 ', by=self.finance)
+        self.client.force_login(self.finance)
+        page = self.client.post(
+            reverse('services:invoice', kwargs={'pk': second.pk}),
+            {'step': 'bank-payment', 'bank_reference': ' bank-ref-1 '},
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'already used for another invoice')
+        second.refresh_from_db()
+        self.assertEqual(second.status, 'issued')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ServiceInvoice.objects.filter(pk=second.pk).update(
+                status=ServiceInvoice.Status.PAID,
+                payment_method=ServiceInvoice.Method.BANK,
+                payment_reference='bank-ref-1',
+            )
+
+    def test_cancelling_an_unpaid_invoice_gives_its_discount_code_back(self):
+        code = self.code(20, max_uses=1, one_use_per_person=True)
+        old = self.invoice('100.00')
+        invoicing.apply_discount(old, code.code, by=self.owner)
+        code.refresh_from_db()
+        self.assertEqual(code.times_used, 1)
+        invoicing.void_invoice(old, reason='Wrong name', by=self.finance)
+        code.refresh_from_db()
+        self.assertEqual(code.times_used, 0)
+        new = invoicing.reissue(old, by=self.finance)
+        invoicing.apply_discount(new, code.code, by=self.owner)
+        new.refresh_from_db()
+        self.assertEqual(new.total, Decimal('80.00'))
 
     def test_the_ledger_shows_service_invoices(self):
         invoice = self.invoice()

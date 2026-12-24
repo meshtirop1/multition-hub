@@ -197,6 +197,23 @@ class StorageAndCheckTests(FilesTestCase):
         self.assertEqual(files.check_file(self.row.pk), 'clean')
         self.assertEqual(files.check_file(self.row.pk), 'nothing to check')
 
+    def test_removed_waiting_files_do_not_block_the_recheck_queue(self):
+        old = timezone.now() - timedelta(hours=2)
+        ProjectFile.objects.bulk_create([
+            ProjectFile(
+                engagement=self.record.engagement, name=f'removed-{number}.pdf', content_type='application/pdf',
+                size=10, sha256='0' * 64, from_client=True, uploaded_at=old, check_status=ProjectFile.Check.WAITING,
+                removed_at=old,
+            )
+            for number in range(55)
+        ])
+        ProjectFile.objects.filter(pk=self.row.pk).update(uploaded_at=timezone.now() - timedelta(hours=1))
+        with mock.patch('services.tasks.check_file.delay') as delay:
+            self.assertEqual(check_waiting_files(), 1)
+        delay.assert_called_once_with(str(self.row.pk))
+        index = next(idx for idx in ProjectFile._meta.indexes if idx.name == 'services_file_waiting_idx')
+        self.assertIn(('removed_at__isnull', True), index.condition.children)
+
     def test_without_a_scanner_nothing_becomes_clean(self):
         with override_settings(MALWARE_SCANNER_HOST=''):
             self.assertEqual(files.check_file(self.row.pk), 'no scanner')
@@ -241,6 +258,16 @@ class MessageTests(FilesTestCase):
     def test_a_card_number_is_refused(self):
         with self.assertRaisesMessage(StepRefused, 'Leave it out'):
             send_message(self.new_request(), 'Pay with 4111 1111 1111 1111', by=self.owner, from_client=True)
+
+    def test_a_stale_open_request_cannot_accept_a_message_after_closing(self):
+        from services.requests import withdraw
+
+        record = self.new_request()
+        stale = type(record).objects.get(pk=record.pk)
+        withdraw(record, by=self.owner)
+        with self.assertRaisesMessage(StepRefused, 'closed'):
+            send_message(stale, 'Hello', by=self.owner, from_client=True)
+        self.assertFalse(record.messages.exists())
 
 
 class ScannerTests(SimpleTestCase):

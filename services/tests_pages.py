@@ -16,6 +16,7 @@ from multition.testing import grant
 from services import client_urls, files, projects, quotes, urls
 from services.messages import send_message
 from services.models import ProjectFile, Quote, ServiceInvoice, ServiceOffering, ServiceRequest
+from services.states import StepRefused
 from services.testing import FilesTestCase, ServicesTestCase, make_offering, milestone, pdf, quote_details
 
 
@@ -257,6 +258,28 @@ class PageTests(ServicesTestCase):
         self.assertEqual((new.currency, new.total), ('KES', quote.milestones.first().amount))
         quote.refresh_from_db()
         self.assertEqual((quote.currency, quote.terms), ('USD', 'The terms.'))
+
+    def test_a_quote_whose_total_is_too_high_shows_a_form_error(self):
+        record = self.scoped_request()
+        self.client.force_login(self.coordinator)
+        page = self.client.post(desk('quote', pk=record.pk), {
+            'currency': 'USD', 'valid_until': timezone.localdate() + timedelta(days=5), 'payment_days': 14,
+            'terms': 'The terms.', 'milestones-TOTAL_FORMS': 2, 'milestones-INITIAL_FORMS': 0,
+            'milestones-0-title': 'Part one', 'milestones-0-description': 'First part.',
+            'milestones-0-amount': '6000000000.00', 'milestones-0-change_rounds': 1,
+            'milestones-1-title': 'Part two', 'milestones-1-description': 'Second part.',
+            'milestones-1-amount': '6000000000.00', 'milestones-1-change_rounds': 1,
+        })
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'cannot be more than')
+        self.assertFalse(Quote.objects.exists())
+        with self.assertRaisesMessage(StepRefused, 'cannot be more than'):
+            quotes.save_draft(
+                record,
+                details=quote_details(),
+                milestones=[milestone('One', '6000000000.00'), milestone('Two', '6000000000.00')],
+                by=self.coordinator,
+            )
 
     def test_the_client_never_sees_a_draft_or_the_internal_note(self):
         quote = self.sent_quote()

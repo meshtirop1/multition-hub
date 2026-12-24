@@ -166,7 +166,7 @@ def hidden_audit_events(person) -> Q:
     if never_learns_who_paid(person):
         hidden |= Q(action__startswith='publishing.fee') | Q(action__startswith='payments.issue')
         hidden |= Q(action__startswith='payments.refund')
-        hidden |= Q(action='payments.discount_code.redeemed', metadata__target__startswith='publishing_invoice:')
+        hidden |= Q(action__startswith='payments.discount_code.', metadata__target__startswith='publishing_invoice:')
         # A paper that never reached the journal, because its submission fee is or was open.
         hidden |= Q(resource_type='manuscript', resource_id__in=Manuscript.objects.filter(
             submission_held=True
