@@ -259,9 +259,10 @@ INTERNSHIP_ACCOUNTS = [
 
 
 def all_accounts() -> list[DemoAccount]:
+    from demo_data.scenarios.services import SERVICES_ACCOUNTS
     from demo_data.scenarios.staff import STAFF_ACCOUNTS
 
-    return [*STAFF_ACCOUNTS, *PUBLISHING_ACCOUNTS, *INTERNSHIP_ACCOUNTS]
+    return [*STAFF_ACCOUNTS, *SERVICES_ACCOUNTS, *PUBLISHING_ACCOUNTS, *INTERNSHIP_ACCOUNTS]
 
 
 # Accounts created by ``seed_multition --demo``. The demo seed creates them with the same password as
