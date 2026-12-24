@@ -29,7 +29,11 @@ def send_invoice_receipt(invoice: PublishingFeeInvoice, *, method: str = 'Paysta
         paid_at=invoice.paid_at,
         method=method,
         payer_name=author.full_name or author.email,
-        extra_lines=(f'Invoice     : {invoice.invoice_number}', f'Manuscript  : {invoice.manuscript.title[:120]}'),
+        extra_lines=(
+            f'Journal     : {invoice.manuscript.journal.title}',
+            f'Invoice     : {invoice.invoice_number}',
+            f'Manuscript  : {invoice.manuscript.title[:120]}',
+        ),
     )
     notify_user(
         author,
@@ -44,7 +48,8 @@ def start_invoice_checkout(invoice: PublishingFeeInvoice, *, payer_email: str, c
     """Begin a Paystack checkout for an unpaid invoice. Returns the shared checkout dict."""
     if not invoice.is_payable:
         return {'mode': 'not_payable', 'error': f'Invoice {invoice.invoice_number} has nothing to pay.'}
-    reference = paystack_core.new_reference('publishing')
+    manuscript, journal = invoice.manuscript, invoice.manuscript.journal
+    reference = paystack_core.new_reference('publishing', journal.code)
     res = paystack_core.initialize_checkout(
         kind='publishing',
         reference=reference,
@@ -54,8 +59,15 @@ def start_invoice_checkout(invoice: PublishingFeeInvoice, *, payer_email: str, c
         callback_url=callback_url,
         metadata={
             'invoice_number': invoice.invoice_number,
-            'manuscript_number': invoice.manuscript.manuscript_number,
+            'manuscript_number': manuscript.manuscript_number,
             'fee_type': invoice.fee_type,
+            'journal': journal.code,
+        },
+        details={
+            'Journal': journal.title,
+            'Fee': invoice.get_fee_type_display(),
+            'Paper number': manuscript.manuscript_number,
+            'Invoice': invoice.invoice_number,
         },
     )
     if res.get('mode') in {'live', 'sandbox'}:

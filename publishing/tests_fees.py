@@ -37,7 +37,7 @@ SUBMISSION, PUBLICATION = FeeRule.Kind.PAPER_SUBMISSION, FeeRule.Kind.PAPER_PUBL
 
 def event(reference, minor, *, name='charge.success', currency='USD', **metadata):
     return ChargeEvent(
-        event=name, reference=reference, amount_minor=minor, currency=currency, event_id=f'evt-{name}-{reference}',
+        event=name, reference=reference, amount_minor=minor, currency=currency, event_id=f'evt-{name}-{reference}-{minor}',
         metadata=metadata,
     )
 
@@ -129,6 +129,69 @@ class PublicationFeeTests(PaperCase):
             self.assertNotContains(page, word)
         self.assertFalse(PublicationRecord.objects.get(manuscript=paper).is_published)
         self.assertTrue(AuditEvent.objects.filter(action='publishing.fee.publication_blocked').exists())
+
+    def test_a_hold_that_appears_before_the_publish_transaction_shows_a_message_not_an_error(self):
+        producer = make_user()
+        grant(producer, PRODUCTION_EDITOR, self.journal)
+        paper = self.accepted()
+        fees.record_outside_payment(paper.fee_invoices.get(), reference='BANK-PUB-1', actor=self.finance)
+        PublicationRecord.objects.create(
+            manuscript=paper, journal=self.journal, article_number='A3', author_proof_status='approved'
+        )
+
+        def refund_during_pdf(pub_record, *_args, **_kwargs):
+            Invoice.objects.filter(manuscript=paper, fee_type=Invoice.FeeType.PUBLICATION_APC).update(
+                status=Invoice.Status.REFUNDED
+            )
+
+        self.client.force_login(producer)
+        url = reverse('publishing:production_manage', args=[paper.manuscript_number])
+        with mock.patch('publishing.portal_views.finalize_official_publication_pdf', side_effect=refund_during_pdf), \
+                mock.patch('publishing.services.fees.publication_is_held', wraps=fees.publication_is_held) as held:
+            page = self.client.post(url, {'action': 'publish_official'}, follow=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, fees.PUBLICATION_HOLD)
+        self.assertTrue(any(call.kwargs.get('lock') is True for call in held.call_args_list))
+        self.assertFalse(PublicationRecord.objects.get(manuscript=paper).is_published)
+        paper.refresh_from_db()
+        self.assertNotEqual(paper.status, S.PUBLISHED)
+        self.assertTrue(AuditEvent.objects.filter(
+            action='publishing.fee.publication_blocked', resource_id=paper.manuscript_number
+        ).exists())
+
+    def test_publication_fee_uses_the_rule_at_the_moment_of_acceptance(self):
+        from datetime import timedelta
+
+        accepted_at = timezone.now() - timedelta(days=5)
+        older = self.rule
+        FeeRule.objects.filter(pk=older.pk).update(
+            starts_at=accepted_at - timedelta(days=10),
+            ends_at=accepted_at + timedelta(days=1),
+        )
+        approved_rule(PUBLICATION, self.journal, '900.00')
+        paper = self.paper(status=S.ACCEPTED, accepted_at=accepted_at)
+        invoice = fees.charge_publication(paper, actor=self.chief)
+        self.assertEqual((invoice.amount, invoice.fee_rule), (Decimal('250.00'), older))
+
+    def test_issue_by_hand_refuses_negative_amounts_and_currencies_without_rate(self):
+        paper = self.accepted()
+        paper.fee_invoices.all().delete()
+        with self.assertRaises(ValidationError):
+            fees.issue_by_hand(
+                paper, fee_type=Invoice.FeeType.PUBLICATION_APC, amount=Decimal('-10.00'), currency='USD',
+                actor=self.finance,
+            )
+        with override_settings(PAYSTACK_CHARGE_CURRENCY='KES', PAYSTACK_FX_RATES={'USD:KES': '129'}):
+            with self.assertRaises(ValidationError):
+                fees.issue_by_hand(
+                    paper, fee_type=Invoice.FeeType.PUBLICATION_APC, amount=Decimal('50.00'), currency='EUR',
+                    actor=self.finance,
+                )
+            created = fees.issue_by_hand(
+                paper, fee_type=Invoice.FeeType.PUBLICATION_APC, amount=Decimal('50.00'), currency='usd',
+                actor=self.finance,
+            )
+        self.assertEqual((created.amount, created.currency), (Decimal('50.00'), 'USD'))
 
     def test_a_free_rule_leaves_a_settled_record_and_holds_nothing(self):
         approved_rule(PUBLICATION, self.journal, '0.00')
@@ -228,15 +291,37 @@ class PaperPaymentTests(PaperCase):
         self.assertEqual(self.invoice.status, 'waived')
         self.assertEqual(self.issues(), [('late', 'PUB-PAY-1')])
 
+    def test_a_second_payment_stays_open_until_all_of_it_went_back(self):
+        handle_charge_event(event('PUB-PAY-1', 10000))
+        handle_charge_event(event('PUB-PAY-0', 10000, invoice_number=self.invoice.invoice_number))
+        still_open = PaymentIssue.objects.filter(kind='duplicate', resolved_at__isnull=True)
+        for minor, left in ((3000, True), (7000, False)):
+            handle_charge_event(event(
+                'PUB-PAY-0', minor, name='refund.processed', invoice_number=self.invoice.invoice_number,
+            ))
+            self.assertEqual(still_open.exists(), left)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, 'paid')
+
+    def test_a_payment_for_an_invoice_settled_without_a_reference_is_reported(self):
+        PublishingFeeInvoice.objects.filter(pk=self.invoice.pk).update(status='paid')
+        self.assertTrue(handle_charge_event(event('PUB-PAY-1', 10000))[0])
+        self.assertEqual(self.issues(), [('duplicate', 'PUB-PAY-1')])
+
     def test_a_refund_after_publishing_leaves_the_article_public(self):
         handle_charge_event(event('PUB-PAY-1', 10000))
         make_publication(self.paper_)
         handle_charge_event(event('PUB-PAY-1', 5000, name='refund.processed'))
         self.invoice.refresh_from_db()
         self.assertEqual(self.invoice.status, 'paid')  # Only a part came back.
-        handle_charge_event(event('PUB-PAY-1', 10000, name='refund.processed'))
+        handle_charge_event(event('PUB-PAY-1', 5000, name='refund.processed'))  # The same message again.
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, 'paid')
+        handle_charge_event(event('PUB-PAY-1', 4999, name='refund.processed'))
+        handle_charge_event(event('PUB-PAY-1', 1, name='refund.processed'))
         self.invoice.refresh_from_db()
         self.assertEqual(self.invoice.status, 'refunded')
+        self.assertFalse(PaymentIssue.objects.filter(kind='partly_refunded', resolved_at__isnull=True).exists())
         self.assertTrue(PublicationRecord.objects.get(manuscript=self.paper_).is_published)
 
     def test_a_refund_before_publishing_puts_the_paper_on_hold_again(self):
@@ -268,6 +353,47 @@ class PaperPaymentTests(PaperCase):
         self.assertFalse(fees.publication_is_held(self.paper_))
         self.invoice.refresh_from_db()
         self.assertEqual((self.invoice.status, self.invoice.charged_amount), ('waived', Decimal('100.00')))
+
+    def test_older_fee_webhook_recognises_known_payment_after_refund(self):
+        import hashlib
+        import hmac
+        import json
+
+        from publishing.services.lifecycle import verify_and_record_fee_webhook
+
+        secret = 'test-publishing-webhook-secret'
+
+        def send(payload):
+            body = json.dumps(payload).encode('utf-8')
+            sig = hmac.new(secret.encode('utf-8'), body, hashlib.sha256).hexdigest()
+            return verify_and_record_fee_webhook(body, sig, secret)
+
+        invoice, dup, _ = send({
+            'event_id': 'pub-evt-1', 'invoice_number': self.invoice.invoice_number,
+            'event_type': 'payment.succeeded', 'external_reference': 'EXT-REF-1',
+            'amount': '100.00', 'currency': 'USD',
+        })
+        self.assertEqual((invoice.pk, dup), (self.invoice.pk, False))
+        invoice, dup, _ = send({
+            'event_id': 'pub-evt-2', 'invoice_number': self.invoice.invoice_number,
+            'event_type': 'payment.refunded', 'external_reference': 'RFD-REF-1',
+            'refund_reason': 'Requested',
+        })
+        self.assertEqual((invoice.status, dup), (Invoice.Status.REFUNDED, False))
+        invoice, dup, _ = send({
+            'event_id': 'pub-evt-3', 'invoice_number': self.invoice.invoice_number,
+            'event_type': 'payment.succeeded', 'external_reference': 'EXT-REF-1',
+            'amount': '100.00', 'currency': 'USD',
+        })
+        self.assertEqual((invoice.pk, dup, invoice.status), (self.invoice.pk, True, Invoice.Status.REFUNDED))
+        self.assertEqual(self.issues(), [])
+        invoice, dup, _ = send({
+            'event_id': 'pub-evt-4', 'invoice_number': self.invoice.invoice_number,
+            'event_type': 'payment.succeeded', 'external_reference': 'EXT-REF-OTHER',
+            'amount': '100.00', 'currency': 'USD',
+        })
+        self.assertEqual((invoice, dup), (None, False))
+        self.assertEqual(self.issues(), [('late', 'EXT-REF-OTHER')])
 
 
 class SubmissionFeeTests(PaperCase):
@@ -318,6 +444,22 @@ class SubmissionFeeTests(PaperCase):
         transition_manuscript_status(paper, S.WITHDRAWN, actor=self.author)
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, Invoice.Status.VOID)
+
+    def test_withdrawing_a_waiting_paper_gives_its_discount_code_back(self):
+        from payments.models import DiscountCode
+
+        code = DiscountCode.objects.create(code='PAPER25', percent_off=25, max_uses=1, one_use_per_person=True)
+        paper, invoice = self.held()
+        self.assertTrue(apply_discount_code(invoice, 'PAPER25', payer_user=self.author)[0])
+        code.refresh_from_db()
+        self.assertEqual(code.times_used, 1)
+        transition_manuscript_status(paper, S.WITHDRAWN, actor=self.author)
+        code.refresh_from_db()
+        self.assertEqual(code.times_used, 0)
+        self.assertFalse(events_visible_to(self.editor).filter(action='payments.discount_code.released').exists())
+        self.assertTrue(events_visible_to(self.finance).filter(action='payments.discount_code.released').exists())
+        _paper2, invoice2 = self.held()
+        self.assertTrue(apply_discount_code(invoice2, 'PAPER25', payer_user=self.author)[0])
 
     def test_sending_twice_makes_one_invoice(self):
         paper, invoice = self.held()

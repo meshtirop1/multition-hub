@@ -29,6 +29,7 @@ import hmac
 import importlib
 import json
 import logging
+import re
 import secrets
 from dataclasses import dataclass, field
 import time
@@ -38,7 +39,9 @@ from urllib import parse as urllib_parse
 from urllib import request as urllib_request
 
 from django.conf import settings
+from django.core.signing import BadSignature, Signer
 from django.utils import timezone
+from django.utils.text import slugify
 
 logger = logging.getLogger(__name__)
 
@@ -119,14 +122,48 @@ def to_minor(amount: Decimal) -> int:
     return int((Decimal(amount) * Decimal('100')).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
-def new_reference(kind: str) -> str:
-    prefix = KIND_PREFIX[kind]
-    return f'{prefix}{timezone.now():%Y%m%d}-{secrets.token_hex(5).upper()}'
+def new_reference(kind: str, code: str = '') -> str:
+    """``code`` is a short name the payer knows, such as the code of a journal. Paystack shows the reference."""
+    known = re.sub(r'[^A-Z0-9]', '', code.upper())[:24]
+    return f'{KIND_PREFIX[kind]}{known and known + "-"}{timezone.now():%Y%m%d}-{secrets.token_hex(5).upper()}'
 
 
-# A payment checked against a rate from its own metadata may use a rate at most this far below the
-# configured one. Metadata is written by our server at checkout, so this only guards against a
-# transaction created elsewhere (for example with the public key) carrying a made-up rate.
+def _signed_text(reference: str, metadata: dict) -> str:
+    return json.dumps([reference, sorted((name, str(value)) for name, value in metadata.items())])
+
+
+def sign_metadata(reference: str, metadata: dict) -> dict:
+    """
+    Anybody can start a payment with our public key and write what they like into its metadata. The signature
+    shows that this server wrote these entries, for this reference.
+    """
+    signature = Signer(salt='payments.metadata').signature(_signed_text(reference, metadata))
+    return {**metadata, 'signed_names': ','.join(sorted(metadata)), 'signature': signature}
+
+
+def trusted_metadata(reference: str, metadata) -> dict:
+    """The entries that this server wrote for this payment. Empty when the signature is missing or wrong."""
+    if not isinstance(metadata, dict) or not metadata.get('signed_names'):
+        return {}
+    ours = {name: metadata.get(name) for name in str(metadata['signed_names']).split(',')}
+    try:
+        Signer(salt='payments.metadata').unsign(f'{_signed_text(reference, ours)}:{metadata.get("signature")}')
+    except BadSignature:
+        logger.warning('The metadata of payment %s was not written by this server.', reference)
+        return {}
+    return ours
+
+
+def named_fields(details: dict[str, str]) -> list[dict[str, str]]:
+    """Details in the form that Paystack lists by name on the payment in its dashboard."""
+    return [
+        {'display_name': label, 'variable_name': slugify(label).replace('-', '_'), 'value': str(value)[:200]}
+        for label, value in details.items()
+        if value
+    ]
+
+
+# A payment may use the exchange rate from its own checkout, but one at most this far below the rate of today.
 FX_RATE_FLOOR = Decimal('0.90')
 
 
@@ -262,9 +299,11 @@ def initialize_checkout(
     currency: str,
     callback_url: str = '',
     metadata: dict | None = None,
+    details: dict[str, str] | None = None,
 ) -> dict:
     """
-    Start a checkout. Returns a dict with ``mode``:
+    Start a checkout. ``details`` says in words what is paid for, for whoever reads the payment at Paystack.
+    Never put a paper's title or anything else confidential in it. Returns a dict with ``mode``:
     - 'live': redirect the payer to ``authorization_url``.
     - 'sandbox': local development only; settle with ``simulate_sandbox_success``.
     - 'unavailable': no live key and not in local development. Nothing was created at Paystack.
@@ -301,6 +340,9 @@ def initialize_checkout(
             }
         return {'mode': 'unavailable', 'error': 'Online payment is not configured on this server yet.'}
 
+    meta = sign_metadata(reference, meta)
+    if details:
+        meta['custom_fields'] = named_fields(details)
     payload = {
         'email': email,
         'amount': amount_minor,
@@ -477,9 +519,15 @@ def _handler_for(kind: str):
 
 def dispatch(event: ChargeEvent, request=None) -> tuple[bool, str, bool]:
     """Route an event to its flow handler. Returns ``(ok, message, routed)``."""
+    from payments.refunds import total_refunded, was_refunded
+
     kind = resolve_kind(event.reference, event.metadata)
     if not kind:
         return True, f'Reference {event.reference} does not belong to any Multition payment flow; ignored.', False
+    if event.event == 'refund.processed':
+        total_refunded(event)
+    elif event.event == 'charge.success' and was_refunded(event):
+        return True, f'Payment {event.reference} was already refunded, so it was not counted.', True
     ok, message = _handler_for(kind)(event, request)
     return ok, message, True
 
@@ -488,7 +536,6 @@ def event_from_webhook(payload: dict) -> ChargeEvent:
     """Normalize a Paystack webhook payload (charge.* or refund.*) into a ChargeEvent."""
     event_type = str(payload.get('event') or '')
     data = payload.get('data') or {}
-    metadata = data.get('metadata') if isinstance(data.get('metadata'), dict) else {}
     if event_type.startswith('refund.'):
         # Refund payloads carry the original charge under transaction_reference / transaction.reference.
         txn = data.get('transaction') if isinstance(data.get('transaction'), dict) else {}
@@ -504,7 +551,7 @@ def event_from_webhook(payload: dict) -> ChargeEvent:
         amount_minor=int(amount) if amount is not None else None,
         currency=str(data.get('currency') or '').upper(),
         event_id=event_id[:100],
-        metadata=metadata or {},
+        metadata=trusted_metadata(reference.strip(), data.get('metadata')),
     )
 
 
@@ -527,6 +574,7 @@ def process_webhook(raw_body: bytes, signature_header: str, request=None, paysta
             return 400, {'status': 'rejected', 'detail': f'Paystack API verification failed for {event.reference}.'}
         event.amount_minor = verified.get('amount_minor', event.amount_minor)
         event.currency = verified.get('currency') or event.currency
+        event.metadata = trusted_metadata(event.reference, verified.get('metadata')) or event.metadata
         event.verified_via_api = True
 
     ok, message, _routed = dispatch(event, request=request)
@@ -553,7 +601,7 @@ def confirm_reference(reference: str, request=None) -> tuple[bool, str]:
         amount_minor=verified.get('amount_minor'),
         currency=verified.get('currency', ''),
         event_id=f'charge.success:{verified.get("id") or reference}',
-        metadata=verified.get('metadata') or {},
+        metadata=trusted_metadata(reference, verified.get('metadata')),
         verified_via_api=True,
     )
     ok, message, routed = dispatch(event, request=request)

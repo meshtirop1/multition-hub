@@ -11,7 +11,7 @@ before fee rules (``set_fees_apply`` off) are never charged automatically. See d
 from __future__ import annotations
 
 import functools
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
@@ -19,7 +19,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from payments import paystack
+from payments import discounts, paystack
+from payments.fee_rules import check_currency
 from payments.fees import FeeQuote, journal_fees
 from payments.issues import Kind, close_refund_due, record_issue
 from payments.refunds import RefundOutcome, refund_payment
@@ -129,7 +130,7 @@ def charge_publication(manuscript: Manuscript, *, actor=None) -> PublishingFeeIn
     """The paper was accepted. Nothing happens without a rule, or for a paper from before fee rules."""
     if not manuscript.set_fees_apply:
         return None
-    quote = journal_fees(manuscript.journal).publication
+    quote = journal_fees(manuscript.journal, at=manuscript.accepted_at).publication
     if quote is None:
         return None
     invoice, created = _create_once(manuscript, FeeType.PUBLICATION_APC, quote)
@@ -148,14 +149,21 @@ def issue_by_hand(
     S = Manuscript.Status
     if fee_type == FeeType.PUBLICATION_APC and manuscript.status in (*Manuscript.UNDECIDED, S.REJECTED, S.WITHDRAWN):
         raise ValidationError('A publication fee is charged only for an accepted paper.')
-    invoice, created = _create_once(manuscript, fee_type, FeeQuote(amount, currency.upper()))
+    try:
+        amount = Decimal(amount)
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValidationError('Write a valid amount.') from None
+    if not amount.is_finite() or amount < 0:
+        raise ValidationError('The amount cannot be negative.')
+    currency = check_currency(currency)
+    invoice, created = _create_once(manuscript, fee_type, FeeQuote(amount, currency))
     if not created:
         raise ValidationError(f'This paper already has invoice {invoice.invoice_number} for this fee.')
     _audit_charge(invoice, actor, request)
     return invoice
 
 
-def publication_is_held(manuscript: Manuscript) -> bool:
+def publication_is_held(manuscript: Manuscript, *, lock: bool = False) -> bool:
     """
     Whether an open publication fee stops this paper from being published.
 
@@ -164,6 +172,8 @@ def publication_is_held(manuscript: Manuscript) -> bool:
     invoices = PublishingFeeInvoice.objects.filter(
         manuscript=manuscript, fee_type=FeeType.PUBLICATION_APC, charge_key__isnull=False
     ).exclude(status=Status.VOID)
+    if lock:
+        invoices = invoices.select_for_update()
     states = set(invoices.values_list('status', flat=True))
     if states:
         return Status.UNPAID in states or not states & {Status.PAID, Status.WAIVED}
@@ -174,7 +184,7 @@ def publication_is_held(manuscript: Manuscript) -> bool:
 
 
 def require_no_publication_hold(manuscript: Manuscript) -> None:
-    if publication_is_held(manuscript):
+    if publication_is_held(manuscript, lock=transaction.get_connection().in_atomic_block):
         raise ValidationError(PUBLICATION_HOLD, code='publication_hold')
 
 
@@ -241,6 +251,8 @@ def _start_checks(version_pk) -> None:
 
 def close_fees_of_stopped_paper(manuscript: Manuscript, *, actor=None) -> None:
     """The paper was rejected or withdrawn. Open invoices are cancelled, and finance hears about a paid one."""
+    from publishing.services.payments import discount_key
+
     rejected = manuscript.status == Manuscript.Status.REJECTED
     open_ones = PublishingFeeInvoice.objects.select_for_update().filter(manuscript=manuscript, status=Status.UNPAID)
     if rejected:
@@ -248,6 +260,7 @@ def close_fees_of_stopped_paper(manuscript: Manuscript, *, actor=None) -> None:
     for invoice in open_ones:
         invoice.status = Status.VOID
         invoice.save(update_fields=['status', 'updated_at'])
+        discounts.release(discount_key(invoice), actor=actor)
         log_audit_event(
             action='publishing.fee.cancelled', resource_type='fee_invoice', resource_id=invoice.invoice_number,
             actor=actor if getattr(actor, 'is_authenticated', False) else None,

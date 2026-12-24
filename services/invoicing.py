@@ -10,13 +10,14 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from payments import discounts, paystack
 from payments.models import DiscountCode
 from payments.receipts import Receipt
+from payments.refunds import total_refunded
 from services.access_rules import CLIENT_MONEY, MANAGE_INVOICES, need, step
 from services.models import Milestone, ServiceCheckout, ServiceInvoice, ServiceInvoiceLine
 from services.notifications import record, tell_client, tell_staff
@@ -40,7 +41,7 @@ def raise_invoice(milestone: Milestone, *, by, request=None) -> ServiceInvoice |
         return None
     engagement = milestone.engagement
     service_request = engagement.request
-    if milestone.invoices.exclude(status=Status.VOID).exists():
+    if milestone.invoices.exclude(status__in=ServiceInvoice.REISSUABLE).exists():
         raise StepRefused('This milestone already has an invoice.')
     invoice = ServiceInvoice.objects.create(
         engagement=engagement,
@@ -74,14 +75,22 @@ def _locked(**lookup) -> ServiceInvoice | None:
     )
 
 
+def may_reissue(invoice: ServiceInvoice) -> bool:
+    """Whether a new invoice can be made for this invoice's milestone."""
+    return (
+        invoice.status in ServiceInvoice.REISSUABLE
+        and not invoice.milestone.invoices.exclude(status__in=ServiceInvoice.REISSUABLE).exists()
+    )
+
+
 @step
 def reissue(invoice: ServiceInvoice, *, by, request=None) -> ServiceInvoice | None:
-    """A new invoice for a milestone whose invoice was cancelled, for example to correct a mistake."""
+    """A new invoice for a milestone whose invoice was cancelled or refunded."""
     need(by, MANAGE_INVOICES, invoice, request=request)
-    lock(invoice.engagement.request)  # A milestone can have several cancelled invoices, so one of them is not enough.
+    lock(invoice.engagement.request)  # A milestone can have several closed invoices, so one of them is not enough.
     invoice = _locked(pk=invoice.pk)
-    if invoice.status != Status.VOID:
-        raise StepRefused('Cancel this invoice before you make a new one.')
+    if invoice.status not in ServiceInvoice.REISSUABLE:
+        raise StepRefused('Only a cancelled or refunded invoice can be replaced.')
     milestone = invoice.milestone
     milestone.engagement = invoice.engagement
     return raise_invoice(milestone, by=by, request=request)
@@ -152,6 +161,7 @@ def start_checkout(invoice: ServiceInvoice, *, by, callback_url: str, request=No
         currency=invoice.currency,
         callback_url=callback_url,
         metadata={'invoice_number': invoice.number},
+        details={'Invoice': invoice.number},
     )
     if result['mode'] in ('live', 'sandbox'):
         ServiceCheckout.objects.create(invoice=invoice, reference=result['reference'], amount=invoice.total)
@@ -234,13 +244,14 @@ def _charged(invoice, checkout, event, request) -> tuple[bool, str]:
 
 
 def _refunded(invoice, checkout, event, request) -> tuple[bool, str]:
+    refunded = total_refunded(event)
     if invoice.status != Status.PAID or invoice.payment_reference != event.reference:
-        if checkout.unmatched_minor is not None and (event.amount_minor or 0) >= checkout.unmatched_minor:
+        if checkout.unmatched_minor is not None and (refunded is None or refunded >= checkout.unmatched_minor):
             checkout.unmatched_minor = None  # All of it went back, so the client can pay again.
             checkout.save(update_fields=['unmatched_minor'])
         _record('extra_payment_refunded', invoice, request=request, payment=event.reference)
         return True, f'Refund noted. Invoice {invoice.number} stays as it is.'
-    if event.amount_minor is not None and Decimal(event.amount_minor) / 100 < (invoice.paid_amount or 0):
+    if refunded is not None and refunded < paystack.to_minor(invoice.paid_amount or 0):
         _tell_finance_once(invoice, event, request, 'partial_refund', 'Partial refund', (
             'A part of a payment was refunded. The invoice stays paid.'
         ))
@@ -288,11 +299,29 @@ def _tell_paid(invoice) -> None:
 def record_bank_payment(invoice: ServiceInvoice, *, bank_reference: str, by, request=None) -> ServiceInvoice:
     """Finance saw the whole amount on the bank account."""
     need(by, MANAGE_INVOICES, invoice, request=request)
+    reference = (bank_reference or '').strip()
+    if not reference:
+        raise StepRefused('Write the reference from the bank statement.')
+    if len(reference) > 80:
+        raise StepRefused('The bank reference can be at most 80 characters long.')
     invoice = _locked(pk=invoice.pk)
-    move(
-        invoice, Status.PAID, paid_at=timezone.now(), payment_method=ServiceInvoice.Method.BANK,
-        payment_reference=bank_reference, paid_amount=invoice.total, paid_currency=invoice.currency, settled_by=by,
-    )
+    if (
+        ServiceInvoice.objects.filter(
+            payment_method=ServiceInvoice.Method.BANK,
+            payment_reference__iexact=reference,
+        )
+        .exclude(pk=invoice.pk)
+        .exists()
+    ):
+        raise StepRefused('This bank reference was already used for another invoice.')
+    try:
+        with transaction.atomic():
+            move(
+                invoice, Status.PAID, paid_at=timezone.now(), payment_method=ServiceInvoice.Method.BANK,
+                payment_reference=reference, paid_amount=invoice.total, paid_currency=invoice.currency, settled_by=by,
+            )
+    except IntegrityError:
+        raise StepRefused('This bank reference was already used for another invoice.') from None
     _record('invoice_paid_by_bank', invoice, by=by, request=request, total=str(invoice.total))
     _tell_paid(invoice)
     return invoice
@@ -304,6 +333,7 @@ def void_invoice(invoice: ServiceInvoice, *, reason: str, by, request=None) -> S
     need(by, MANAGE_INVOICES, invoice, request=request)
     invoice = _locked(pk=invoice.pk)
     move(invoice, Status.VOID, note=reason, settled_by=by)
+    discounts.release(discount_key(invoice), actor=by, request=request)
     _record('invoice_cancelled', invoice, by=by, request=request)
     tell_client(
         invoice.engagement.request, 'Invoice cancelled', 'We cancelled an invoice. You do not have to pay it.',

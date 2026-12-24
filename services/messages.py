@@ -6,6 +6,7 @@ from security_ops.dlp import scan_text_for_phi
 from services.access_rules import OPEN_WORK, TAKE_PART, WORK_ON_PROJECT, need, step
 from services.models import Message, ServiceRequest
 from services.notifications import record, tell_client, tell_staff
+from services.requests import lock
 from services.states import StepRefused
 
 CLOSED = (ServiceRequest.Status.DECLINED, ServiceRequest.Status.WITHDRAWN)
@@ -22,6 +23,7 @@ def why_closed(service_request) -> str:
 @step
 def send_message(service_request, body: str, *, by, from_client: bool, request=None) -> Message:
     need(by, TAKE_PART if from_client else WORK_ON_PROJECT, service_request, request=request)
+    service_request = lock(service_request)
     if reason := why_closed(service_request):
         raise StepRefused(reason)
     if found := scan_text_for_phi(body):

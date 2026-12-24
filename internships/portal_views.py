@@ -103,12 +103,14 @@ from internships.services.workflows import (
     build_csv_export,
     build_pdf_summary_report,
     build_xlsx_export,
+    can_withdraw_application,
     compute_weighted_score,
     issue_internship_offer,
     issue_official_certificate,
     notify_ims_user,
     revoke_certificate,
     validate_ims_upload,
+    withdraw_application,
 )
 from multition.form_ids import own_ids
 from multition.query_values import id_or_none, sent_object_or_404
@@ -498,20 +500,10 @@ def applicant_application_detail_view(request, application_number: str):
             return redirect('internships:applicant_application_detail', application_number=app.application_number)
 
         elif action == 'withdraw_application':
-            if app.status not in {InternshipApplication.Status.ACCEPTED, InternshipApplication.Status.REJECTED, InternshipApplication.Status.WITHDRAWN}:
-                with transaction.atomic():
-                    # Fresh, so that a payment that arrives now is not lost.
-                    app = InternshipApplication.objects.select_for_update().get(pk=app.pk)
-                    app.status = InternshipApplication.Status.WITHDRAWN
-                    app.save(update_fields=['status', 'updated_at'])
-                log_audit_event(
-                    action='internships.application.withdrawn',
-                    resource_type='internship_application',
-                    resource_id=app.application_number,
-                    actor=request.user,
-                    request=request,
-                )
+            if withdraw_application(app, actor=request.user, request=request):
                 messages.info(request, f'Application {app.application_number} has been withdrawn.')
+            else:
+                messages.error(request, 'This application cannot be withdrawn in its current status.')
             return redirect('internships:applicant_application_detail', application_number=app.application_number)
 
     return render(
@@ -524,6 +516,7 @@ def applicant_application_detail_view(request, application_number: str):
             'documents': app.documents.all(),
             'payment_mode': payment_mode,
             'fee_discount': discounts.redemption_for(fee_discount_key(app)),
+            'can_withdraw': app.applicant_id == request.user.pk and can_withdraw_application(app),
             **_ims_nav_context(request.user),
         },
     )

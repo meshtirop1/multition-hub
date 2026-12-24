@@ -177,6 +177,49 @@ def redeem(
     return redemption
 
 
+def release(target_key: str, *, actor=None, request=None) -> bool:
+    """Give back a discount code applied to an unpaid fee that was cancelled. Returns whether one was released."""
+    key = target_key[:140]
+    if actor is not None and not getattr(actor, 'is_authenticated', True):
+        actor = None
+
+    with transaction.atomic():
+        code_id = (
+            DiscountRedemption.objects.filter(target_key=key)
+            .values_list('code_id', flat=True)
+            .first()
+        )
+        if code_id is None:
+            return False
+        # Lock the code before the redemption, matching redeem(), so concurrent requests cannot deadlock.
+        code = DiscountCode.objects.select_for_update().get(pk=code_id)
+        redemption = (
+            DiscountRedemption.objects.select_for_update()
+            .filter(target_key=key, code=code)
+            .first()
+        )
+        if redemption is None:
+            return False
+        redemption_id = str(redemption.pk)
+        redemption.delete()
+        DiscountCode.objects.filter(pk=code.pk, times_used__gt=0).update(times_used=F('times_used') - 1)
+
+    from accounts.audit import log_audit_event
+
+    log_audit_event(
+        action='payments.discount_code.released',
+        resource_type='discount_redemption',
+        resource_id=redemption_id,
+        actor=actor,
+        request=request,
+        metadata={
+            'code': code.code,
+            'target': key,
+        },
+    )
+    return True
+
+
 def describe(redemption: DiscountRedemption) -> str:
     """Short note for waiver reasons, receipts and messages."""
     if redemption.percent_off >= 100:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from payments import paystack as paystack_core
+from payments.models import PaymentRefund
 
 
 @dataclass
@@ -13,6 +14,26 @@ class RefundOutcome:
     refund_reference: str = ''
     mode: str = ''  # 'paystack' | 'sandbox' | 'manual'
     error: str = ''
+
+
+def total_refunded(event: paystack_core.ChargeEvent) -> int | None:
+    """Write this refund down, once, and say how much of the payment has come back. None means all of it."""
+    PaymentRefund.objects.get_or_create(
+        event_id=event.event_id or f'{event.reference}:{event.amount_minor}',
+        defaults={'reference': event.reference, 'amount_minor': event.amount_minor},
+    )
+    return _total(event.reference)
+
+
+def _total(reference: str) -> int | None:
+    parts = PaymentRefund.objects.filter(reference=reference).values_list('amount_minor', flat=True)
+    return None if None in parts else sum(parts)
+
+
+def was_refunded(charge: paystack_core.ChargeEvent) -> bool:
+    """Whether all of this payment went back. Paystack may tell us about the payment after the refund."""
+    total = _total(charge.reference)
+    return total is None or 0 < (charge.amount_minor or 0) <= total
 
 
 def refund_payment(*, reference: str, paid_via_paystack: bool, reason: str) -> RefundOutcome:

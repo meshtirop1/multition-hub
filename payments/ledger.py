@@ -134,14 +134,16 @@ def _publishing_entries(viewer) -> list[LedgerEntry]:
         PublishingFeeInvoice.Status.REFUNDED: REFUNDED,
     }
     rows = []
-    for inv in PublishingFeeInvoice.objects.exclude(manuscript__in=left_out).select_related('manuscript__submitting_author'):
+    for inv in PublishingFeeInvoice.objects.exclude(manuscript__in=left_out).select_related(
+        'manuscript__submitting_author', 'manuscript__journal'
+    ):
         author = inv.manuscript.submitting_author
         rows.append(
             LedgerEntry(
                 flow='publishing',
                 reference=inv.invoice_number,
                 party=(author.email if author else ''),
-                description=f'{inv.get_fee_type_display()} for {inv.manuscript.manuscript_number}',
+                description=f'{inv.get_fee_type_display()} for {inv.manuscript.manuscript_number}, {inv.manuscript.journal.title}',
                 amount=inv.amount,
                 currency=inv.currency,
                 status=status_map.get(inv.status, CLOSED),

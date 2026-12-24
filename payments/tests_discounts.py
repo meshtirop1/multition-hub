@@ -12,6 +12,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import AuditEvent
 from deployments.billing import apply_discount_code as apply_partner_discount
 from deployments.models import ClientDeployment, DeploymentInvoice, InvoiceLineItem
 from internships.models import InternshipApplication
@@ -154,6 +155,38 @@ class CodeRulesTests(TestCase):
         response = self.client.post(url, {'action': 'apply_discount_code', 'discount_code': 'NOTYOURS'})
         self.assertEqual(response.status_code, 403)
         self.assertFalse(DiscountRedemption.objects.exists())
+
+    def test_releasing_a_discount_code_frees_the_use_and_is_idempotent(self):
+        code = DiscountCode.objects.create(code='REUSE1', percent_off=20, max_uses=1, one_use_per_person=True)
+        discounts.redeem(
+            raw_code='REUSE1',
+            scope=DiscountCode.AppliesTo.SERVICE_INVOICE,
+            target_key='service_invoice:SRV-INV-1',
+            target_label='Invoice 1',
+            amount=Decimal('100.00'),
+            currency='USD',
+            payer_email=self.applicant.email,
+            payer_user=self.applicant,
+        )
+        code.refresh_from_db()
+        self.assertEqual(code.times_used, 1)
+        self.assertTrue(discounts.release('service_invoice:SRV-INV-1', actor=self.applicant))
+        self.assertFalse(discounts.release('service_invoice:SRV-INV-1', actor=self.applicant))
+        code.refresh_from_db()
+        self.assertEqual(code.times_used, 0)
+        self.assertFalse(DiscountRedemption.objects.exists())
+        self.assertTrue(AuditEvent.objects.filter(action='payments.discount_code.released', metadata__code='REUSE1').exists())
+        redemption = discounts.redeem(
+            raw_code='REUSE1',
+            scope=DiscountCode.AppliesTo.SERVICE_INVOICE,
+            target_key='service_invoice:SRV-INV-2',
+            target_label='Invoice 2',
+            amount=Decimal('100.00'),
+            currency='USD',
+            payer_email=self.applicant.email,
+            payer_user=self.applicant,
+        )
+        self.assertEqual(redemption.final_amount, Decimal('80.00'))
 
 
 class ResearchFeeDiscountTests(TestCase):

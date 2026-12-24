@@ -155,6 +155,15 @@ class HospitalMultiLayerSecurityAndRecoveryTests(TestCase):
         benign_from_attacker = self.client.get('/', REMOTE_ADDR='198.51.100.22')
         self.assertEqual(benign_from_attacker.status_code, 403)
 
+    def test_a_zero_character_is_refused_before_it_reaches_the_database(self):
+        for answer in (
+            self.client.get('/research/?q=a%00b'),
+            self.client.get('/api/v1/health/?q=%00'),
+            self.client.post('/', 'note=a%00b', content_type='application/x-www-form-urlencoded'),
+        ):
+            self.assertEqual(answer.status_code, 400)
+        self.assertFalse(SecurityIncident.objects.exists())
+
     def test_login_brute_force_lockout_and_security_headers(self):
         login_url = reverse('accounts:login')
         for _ in range(5):

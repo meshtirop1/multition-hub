@@ -61,7 +61,9 @@ def check_waiting_files() -> int:
     from services.models import ProjectFile
 
     waiting = ProjectFile.objects.filter(
-        check_status=ProjectFile.Check.WAITING, uploaded_at__lt=timezone.now() - RECHECK_AFTER
+        check_status=ProjectFile.Check.WAITING,
+        removed_at__isnull=True,
+        uploaded_at__lt=timezone.now() - RECHECK_AFTER,
     ).order_by('uploaded_at').values_list('pk', flat=True)[:50]
     for file_id in waiting:
         check_file.delay(str(file_id))

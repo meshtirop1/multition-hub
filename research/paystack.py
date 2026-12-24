@@ -24,6 +24,7 @@ from accounts.audit import log_audit_event
 from payments import discounts
 from payments import paystack as paystack_core
 from payments.models import DiscountCode
+from payments.refunds import total_refunded
 from research.models import FeeRule, ManuscriptSubmission, PaymentTransaction
 
 
@@ -166,6 +167,7 @@ def initialize_paystack_transaction(
             'submission_code': tx.submission.submission_code,
             'fee_type': tx.fee_type,
         },
+        details={'Fee': tx.get_fee_type_display(), 'Submission': tx.submission.submission_code},
     )
     if res.get('mode') in {'live', 'sandbox'}:
         tx.paystack_reference = res.get('reference') or tx.reference
@@ -286,6 +288,10 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                     return True, f'Refund already recorded for {tx.reference} (idempotent).'
                 if tx.status != PaymentTransaction.Status.PAID:
                     return True, f'Refund for {tx.reference} acknowledged; transaction was not paid ({tx.status}).'
+                refunded = total_refunded(event)
+                same_currency = event.currency == (tx.currency or 'USD').upper()
+                if same_currency and refunded is not None and refunded < paystack_core.to_minor(tx.amount_usd):
+                    return True, f'Partial refund for {tx.reference} noted; it still counts as paid.'
                 tx.status = PaymentTransaction.Status.REFUNDED
                 tx.refunded_at = timezone.now()
                 if event_id:

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.access import can
 from services.access_rules import APPROVE_QUOTE, CLIENT_MONEY, DECIDE, HANDLE_REQUEST, WRITE_QUOTE, need, step
-from services.models import Engagement, Milestone, Quote, QuoteMilestone, ServiceRequest
+from services.models import MAX_MONEY, Engagement, Milestone, Quote, QuoteMilestone, ServiceRequest
 from services.notifications import client_people, record, tell_client, tell_staff
 from services.requests import lock
 from services.states import StepRefused, move
@@ -50,9 +50,12 @@ def save_draft(service_request, *, quote: Quote | None = None, details: dict, mi
         quote = Quote.objects.get(pk=quote.pk, request=service_request)
         if quote.status != Status.DRAFT:
             raise StepRefused('Only a draft can be changed. Take the quote back, or write a new version.')
+    total = sum((milestone['amount'] for milestone in milestones), Decimal('0.00'))
+    if total > MAX_MONEY:
+        raise StepRefused(f'The total of the milestones cannot be more than {MAX_MONEY:,.2f}.')
     for name in ('currency', 'terms', 'valid_until', 'payment_days'):
         setattr(quote, name, details[name])
-    quote.total = sum((milestone['amount'] for milestone in milestones), Decimal('0.00'))
+    quote.total = total
     quote.save()
     quote.writers.add(by)
     quote.milestones.all().delete()

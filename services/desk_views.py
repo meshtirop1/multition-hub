@@ -399,8 +399,7 @@ def invoice_view(request, pk):
     return render(request, 'services/desk/invoice.html', {
         'invoice': invoice,
         'may_manage': can(request.user, MANAGE_INVOICES, invoice),
-        'may_reissue': invoice.status == ServiceInvoice.Status.VOID
-        and not invoice.milestone.invoices.exclude(status=ServiceInvoice.Status.VOID).exists(),
+        'may_reissue': invoicing.may_reissue(invoice),
         'forms': shown_again,
         'bank_form': forms.BankPaymentForm(),
         'void_form': forms.ReasonForm(),

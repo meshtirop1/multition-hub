@@ -1185,6 +1185,10 @@ def reviewer_evaluate_view(request, review_id):
             messages.info(request, 'Review invitation declined. Thank you for letting the editorial office know.')
             return redirect('publishing:reviewer_dashboard')
 
+        if review.status == PeerReview.Status.ASSIGNED:
+            messages.error(request, 'Accept the invitation first and say whether you have a conflict of interest.')
+            return redirect('publishing:reviewer_evaluate', review_id=review.pk)
+
         form = PeerReviewSubmissionForm(request.POST, instance=review)
         if form.is_valid():
             rev = form.save(commit=False)
@@ -1994,37 +1998,78 @@ def production_manage_view(request, manuscript_number):
                     request, 'Somebody on the author list says they did not write this paper. An editor-in-chief settles that first.'
                 )
                 return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
-            if fees.publication_is_held(ms):
-                log_audit_event(
-                    action='publishing.fee.publication_blocked',
-                    resource_type='manuscript',
-                    resource_id=ms.manuscript_number,
-                    outcome=AuditEvent.Outcome.DENIED,
-                    request=request,
-                )
-                messages.error(request, fees.PUBLICATION_HOLD)
-                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
             if not pub_record.final_pdf_file:
+                if fees.publication_is_held(ms):
+                    log_audit_event(
+                        action='publishing.fee.publication_blocked',
+                        resource_type='manuscript',
+                        resource_id=ms.manuscript_number,
+                        outcome=AuditEvent.Outcome.DENIED,
+                        request=request,
+                    )
+                    messages.error(request, fees.PUBLICATION_HOLD)
+                    return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
                 finalize_official_publication_pdf(
                     pub_record,
                     request.user,
                     change_summary='Initial official public archival release.',
                 )
-            if not pub_record.publication_date:
-                pub_record.publication_date = timezone.now().date()
-            with transaction.atomic():
-                pub_record.is_published = True
-                pub_record.published_at = timezone.now()
-                pub_record.save(update_fields=['publication_date', 'is_published', 'published_at', 'updated_at'])
+            already_published = False
+            try:
+                with transaction.atomic():
+                    locked_ms = (
+                        Manuscript.objects.select_for_update(of=('self',))
+                        .select_related('journal', 'submitting_author')
+                        .get(pk=ms.pk)
+                    )
+                    locked_pub = (
+                        PublicationRecord.objects.select_for_update(of=('self',))
+                        .select_related('journal')
+                        .get(pk=pub_record.pk)
+                    )
+                    if locked_pub.is_published or locked_ms.status in {Manuscript.Status.PUBLISHED, Manuscript.Status.RETRACTED}:
+                        already_published = True
+                    else:
+                        if locked_ms.status != ms.status:
+                            raise StatusChangedError()
+                        if locked_pub.author_proof_status not in PROOF_CLEARED_STATUSES:
+                            raise ValidationError(_proof_gate_message(locked_pub))
+                        if locked_ms.has_open_authorship_question:
+                            raise ValidationError(
+                                'Somebody on the author list says they did not write this paper. An editor-in-chief settles that first.'
+                            )
+                        fees.require_no_publication_hold(locked_ms)
+                        if not locked_pub.publication_date:
+                            locked_pub.publication_date = timezone.now().date()
+                        locked_pub.manuscript = locked_ms
+                        locked_pub.is_published = True
+                        locked_pub.published_at = timezone.now()
+                        locked_pub.save(update_fields=['publication_date', 'is_published', 'published_at', 'updated_at'])
 
-                ms.published_at = pub_record.published_at
-                transition_manuscript_status(
-                    ms,
-                    Manuscript.Status.PUBLISHED,
-                    actor=request.user,
-                    reason=f'Officially published as {pub_record.article_number}.',
-                    extra_update_fields=['published_at'],
-                )
+                        locked_ms.published_at = locked_pub.published_at
+                        transition_manuscript_status(
+                            locked_ms,
+                            Manuscript.Status.PUBLISHED,
+                            actor=request.user,
+                            reason=f'Officially published as {locked_pub.article_number}.',
+                            extra_update_fields=['published_at'],
+                        )
+                        ms, pub_record = locked_ms, locked_pub
+            except ValidationError as exc:
+                if getattr(exc, 'code', None) == 'publication_hold' or fees.PUBLICATION_HOLD in exc.messages:
+                    log_audit_event(
+                        action='publishing.fee.publication_blocked',
+                        resource_type='manuscript',
+                        resource_id=ms.manuscript_number,
+                        outcome=AuditEvent.Outcome.DENIED,
+                        request=request,
+                    )
+                for msg in exc.messages:
+                    messages.error(request, msg)
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            if already_published:
+                messages.info(request, f'Article {pub_record.article_number} has already been released; nothing was republished.')
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
             cache.delete_many(['pub:home_stats:v1', 'pub:repo_years:v1'])
 
             if ms.journal.doi_prefix and crossref_is_connected():

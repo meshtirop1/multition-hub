@@ -103,6 +103,7 @@
       {% if show_fee_invoices and fee_invoices %}
         <article class="pub-card" id="fees" style="margin-bottom: 1.4rem;">
           <h2>Fees &amp; Invoices</h2>
+          <p>You pay for your paper in <strong>{{ manuscript.journal.title }}</strong>. Payment references of this journal contain <span class="font-mono">{{ manuscript.journal.code }}</span>.</p>
           <p class="text-muted text-small">
             Payments are processed by Paystack. Card and mobile-money details never touch Multition servers.
             Fees never influence editorial or peer-review decisions.

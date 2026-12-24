@@ -16,7 +16,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.core.cache import cache
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.utils import timezone
 
@@ -122,7 +122,7 @@ def record_ip_strike(ip_address: str | None, *, reason: str) -> bool:
 def _block_response(request, detail: str, status: int = 403):
     if request.path.startswith('/api/'):
         return JsonResponse({'detail': detail, 'request_id': getattr(request, 'request_id', '')}, status=status)
-    return HttpResponseForbidden(detail)
+    return HttpResponse(detail, status=status)
 
 
 class SecurityHeadersAndCSPHeadersMiddleware:
@@ -192,6 +192,8 @@ class HospitalWAFAndDLPMiddleware:
 
         # 1. Inspect URL path and query string for WAF signatures
         decoded_target = unquote(f'{request.path}?{request.META.get("QUERY_STRING", "")}')
+        if '\x00' in decoded_target:
+            return self._zero_character(request)
         waf_hit = self._match_waf(decoded_target)
 
         # 2. Inspect POST/PUT/PATCH text payloads (skipping multipart binary uploads & signed webhooks)
@@ -208,7 +210,10 @@ class HospitalWAFAndDLPMiddleware:
                 except Exception:
                     body_text = ''
                 if body_text:
-                    waf_hit = self._match_waf(unquote(body_text))
+                    decoded_body = unquote(body_text)
+                    if '\x00' in decoded_body:
+                        return self._zero_character(request)
+                    waf_hit = self._match_waf(decoded_body)
 
         if waf_hit:
             rule_id, label = waf_hit
@@ -285,6 +290,11 @@ class HospitalWAFAndDLPMiddleware:
                     )
 
         return self.get_response(request)
+
+    @staticmethod
+    def _zero_character(request):
+        """No browser sends it, and PostgreSQL answers a query that contains it with an error."""
+        return _block_response(request, 'This request contains a character that is not allowed.', status=400)
 
     @staticmethod
     def _match_waf(text: str) -> tuple[str, str] | None:

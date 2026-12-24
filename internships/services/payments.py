@@ -56,6 +56,11 @@ def start_application_fee_checkout(app: InternshipApplication, *, callback_url: 
             'application_number': app.application_number,
             'opportunity': app.opportunity.reference_number,
         },
+        details={
+            'Internship': app.opportunity.title,
+            'Fee': 'Application fee',
+            'Application': app.application_number,
+        },
     )
     if res.get('mode') in {'live', 'sandbox'}:
         app.paystack_reference = res.get('reference') or reference

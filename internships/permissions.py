@@ -23,8 +23,16 @@ def hidden_audit_events(person) -> Q:
     """Events of applications that wait for their fee. Only finance knows about those."""
     if person.has_workspace_permission('can_access_finance'):
         return Q(pk__in=[])
-    waiting = InternshipApplication.objects.exclude(pk__in=InternshipApplication.objects.received().order_by().values('pk'))
-    return Q(action__startswith='internships.', resource_id__in=waiting.order_by().values('application_number'))
+    waiting = InternshipApplication.objects.exclude(
+        pk__in=InternshipApplication.objects.received().order_by().values('pk')
+    )
+    numbers = list(waiting.order_by().values_list('application_number', flat=True))
+    if not numbers:
+        return Q(pk__in=[])
+    targets = [f'internship_application:{number}' for number in numbers]
+    return (Q(action__startswith='internships.') | Q(action__startswith='payments.')) & (
+        Q(resource_id__in=numbers) | Q(metadata__record__in=numbers) | Q(metadata__target__in=targets)
+    )
 
 
 def get_or_create_ims_profile(user) -> InternshipProfile:
