@@ -20,6 +20,7 @@ from payments.receipts import Receipt
 from services.access_rules import CLIENT_MONEY, MANAGE_INVOICES, need, step
 from services.models import Milestone, ServiceCheckout, ServiceInvoice, ServiceInvoiceLine
 from services.notifications import record, tell_client, tell_staff
+from services.requests import lock
 from services.states import StepRefused, move
 
 Status = ServiceInvoice.Status
@@ -72,6 +73,7 @@ def _locked(**lookup) -> ServiceInvoice | None:
 def reissue(invoice: ServiceInvoice, *, by, request=None) -> ServiceInvoice | None:
     """A new invoice for a milestone whose invoice was cancelled, for example to correct a mistake."""
     need(by, MANAGE_INVOICES, invoice, request=request)
+    lock(invoice.engagement.request)  # A milestone can have several cancelled invoices, so one of them is not enough.
     invoice = _locked(pk=invoice.pk)
     if invoice.status != Status.VOID:
         raise StepRefused('Cancel this invoice before you make a new one.')

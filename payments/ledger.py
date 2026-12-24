@@ -216,7 +216,7 @@ def _deployment_entries(viewer) -> list[LedgerEntry]:
     return rows
 
 
-def _service_entries() -> list[LedgerEntry]:
+def _service_entries(viewer) -> list[LedgerEntry]:
     from services.models import ServiceInvoice
 
     status_map = {

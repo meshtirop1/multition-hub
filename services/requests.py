@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import timedelta
 
 from django.core.exceptions import ValidationError
@@ -142,13 +143,24 @@ def withdraw(service_request, *, reason: str = '', by, request=None) -> ServiceR
 # ------------------------------------------------------------------------------ opening the client space
 
 
+@contextmanager
+def _nobody_was_faster():
+    """Names and email addresses are unique in the database, so of two people who add the same one, one is told."""
+    try:
+        with transaction.atomic():
+            yield
+    except IntegrityError:
+        raise StepRefused('A colleague added this client at the same moment. Open the page again.') from None
+
+
 def _client_account(service_request) -> tuple[User, bool]:
     """The account of the person who asked, made if there is none. Returns ``(user, is_new)``."""
     user = User.objects.filter(email__iexact=service_request.contact_email).first()
     if user is None:
-        return User.objects.create_user(
-            email=service_request.contact_email, full_name=service_request.contact_name, portal=WORKSPACE
-        ), True
+        with _nobody_was_faster():
+            return User.objects.create_user(
+                email=service_request.contact_email, full_name=service_request.contact_name, portal=WORKSPACE
+            ), True
     if not user.is_active or user.portal != WORKSPACE:
         raise StepRefused(
             'This email address belongs to an account that cannot use the client space. '
@@ -185,9 +197,10 @@ def open_client_space(service_request, *, organization_name: str = '', organizat
                 'There is already an organization with this name. Choose another name, or ask a group administrator '
                 'to connect the request to it.'
             )
-        organization = PartnerOrganization.objects.create(
-            name=name, country=service_request.country, institution_type=PartnerOrganization.InstitutionType.OTHER
-        )
+        with _nobody_was_faster():
+            organization = PartnerOrganization.objects.create(
+                name=name, country=service_request.country, institution_type=PartnerOrganization.InstitutionType.OTHER
+            )
     elif not organization.is_active:
         raise StepRefused('This organization is switched off.')
     elif str(organization.pk) not in ids_with(user, DECIDE, 'client') and not by.is_superuser:

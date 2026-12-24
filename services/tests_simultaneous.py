@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.db import close_old_connections
 from django.test import TransactionTestCase, skipUnlessDBFeature
 
+from accounts.models import User
 from services import invoicing, projects, quotes, requests
 from services.models import Deliverable, Engagement, Quote, ServiceInvoice, ServiceRequest
 from services.states import StepRefused
@@ -70,6 +71,26 @@ class SimultaneousTests(World, TransactionTestCase):
         steps = [lambda: projects.accept_delivery(Deliverable.objects.get(pk=delivery.pk), by=self.owner)] * 2
         self.assertEqual(self.together(*steps), ['done', 'refused'])
         self.assertEqual(ServiceInvoice.objects.count(), 1)
+
+    def test_a_cancelled_invoice_is_replaced_once(self):
+        invoice = projects.accept_delivery(self.delivered(), by=self.owner)
+        invoicing.void_invoice(invoice, reason='x', by=self.finance)
+        steps = [lambda: invoicing.reissue(ServiceInvoice.objects.get(pk=invoice.pk), by=self.finance)] * 2
+        self.assertEqual(self.together(*steps), ['done', 'refused'])
+
+    def test_two_requests_of_one_new_client_make_one_account(self):
+        records = [
+            requests.take(requests.send_request(
+                self.offering, submission_key=uuid.uuid4(), details=request_details()
+            )[0], by=self.coordinator)
+            for _ in range(2)
+        ]
+        steps = [
+            lambda record=record: requests.open_client_space(record, organization_name='Same Name', by=self.coordinator)
+            for record in records
+        ]
+        self.assertEqual(self.together(*steps), ['done', 'refused'])
+        self.assertEqual(User.objects.filter(email='ann@client.example').count(), 1)
 
     def test_a_bank_payment_is_recorded_once(self):
         invoice = projects.accept_delivery(self.delivered(), by=self.owner)

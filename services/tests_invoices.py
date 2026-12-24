@@ -247,11 +247,11 @@ class FinanceTests(InvoiceTestCase):
 
     def test_the_ledger_shows_service_invoices(self):
         invoice = self.invoice()
-        entry = build_ledger(LedgerFilters(flow='services'))[0]
+        entry = build_ledger(LedgerFilters(flow='services'), self.superuser)[0]
         self.assertEqual((entry.reference, entry.amount, entry.status), (invoice.number, invoice.total, 'outstanding'))
         self.checkout(invoice)
         self.pay()
-        self.assertEqual(build_ledger(LedgerFilters(flow='services'))[0].status, 'paid')
+        self.assertEqual(build_ledger(LedgerFilters(flow='services'), self.superuser)[0].status, 'paid')
 
     def test_payment_needs_the_owner(self):
         invoice = self.invoice()
