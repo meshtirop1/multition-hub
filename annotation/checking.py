@@ -19,7 +19,7 @@ from annotation.batches import MIN_TEST_ITEMS
 from annotation.content import content_of
 from annotation.guides import current_guide
 from annotation.models import AnnotationProject, Annotator, Item, Label
-from annotation.notifications import record
+from annotation.notifications import record, tell_annotators
 from annotation.projects import is_stopped, locked
 from annotation.states import StepRefused
 from annotation.work import unseen_tests, finish
@@ -105,6 +105,7 @@ def resume(annotator: Annotator, *, by, request=None) -> Annotator:
     annotator.paused_at, annotator.pause_note = None, ''
     annotator.save(update_fields=['status', 'counts_from', 'paused_at', 'pause_note'])
     record('annotator_resumed', project, by=by, request=request, annotator=str(annotator.pk))
+    tell_annotators(project, [annotator.person], 'You can go on', 'A checker looked at your work. You can go on labelling.')
     return annotator
 
 
@@ -134,4 +135,5 @@ def allow_another_try(annotator: Annotator, *, by, request=None) -> Annotator:
     annotator.status, annotator.attempt, annotator.test_size = Annotator.Status.TESTING, annotator.attempt + 1, 0
     annotator.save(update_fields=['status', 'attempt', 'test_size'])
     record('another_try_allowed', project, by=by, request=request, annotator=str(annotator.pk))
+    tell_annotators(project, [annotator.person], 'You can take the test again', 'A checker gave you another try.')
     return annotator

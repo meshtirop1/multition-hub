@@ -12,11 +12,12 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
+from accounts.access import role_holders
 from annotation import answers, content
-from annotation.access_rules import RUN, need, settle_action, step
+from annotation.access_rules import LABEL, RUN, need, settle_action, step
 from annotation.guides import current_guide, refuse_dropped_labels
-from annotation.models import AnnotationProject, Batch, Item, Label
-from annotation.notifications import record, tell
+from annotation.models import AnnotationProject, Annotator, Batch, Item, Label
+from annotation.notifications import record, tell, tell_annotators
 from annotation.projects import locked
 from annotation.states import StepRefused, move
 from security_ops import malware
@@ -202,6 +203,13 @@ def open_batch(batch: Batch, *, by, request=None) -> Batch:
         Item.objects.filter(pk__in=once[start:start + 500]).update(labels_wanted=1)
     move(batch, Batch.Status.OPEN, opened_at=timezone.now())
     record('batch_opened', project, by=by, request=request, batch=batch.number, items=len(work), labelled_twice=twice)
+    stopped = Annotator.objects.filter(
+        project=project, status__in=(Annotator.Status.FAILED, Annotator.Status.PAUSED)
+    ).values('person')
+    tell_annotators(
+        project, role_holders(LABEL, project).exclude(pk__in=stopped), 'There is work for you',
+        'New items are ready to be labelled.',
+    )
     return batch
 
 

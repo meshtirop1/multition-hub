@@ -20,7 +20,7 @@ from annotation.access_rules import (
 )
 from annotation.models import AnnotationProject
 from annotation.neutral import refuse_client_names
-from annotation.notifications import record
+from annotation.notifications import record, tell_annotators
 from annotation.states import StepRefused
 from services.access_rules import is_client
 from services.files import lacks_agreement
@@ -161,6 +161,9 @@ def add_member(project: AnnotationProject, email: str, role: str, *, by, request
             'This person cannot label here. They know the project from another role, or they are an intern without '
             'a running placement or in a project that is not open to interns.'
         )
+    tell_annotators(
+        project, [person], 'You can label in a project', 'Read the label guide first. Then a short test comes.'
+    )
     return person
 
 
