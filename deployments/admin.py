@@ -89,12 +89,38 @@ class RegisteredEdgeDeviceAdmin(admin.ModelAdmin):
     search_fields = ('device_id', 'device_name', 'hardware_fingerprint', 'deployment__organization_name')
 
 
+class RiskFilter(admin.SimpleListFilter):
+    """Only completed jobs: the others are stored as low, which is not a result."""
+
+    title = 'risk'
+    parameter_name = 'risk'
+
+    def lookups(self, request, model_admin):
+        return InferenceJob.RiskTier.choices
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(status=InferenceJob.Status.COMPLETED, risk_tier=self.value())
+        return queryset
+
+
 @admin.register(InferenceJob)
 class InferenceJobAdmin(admin.ModelAdmin):
-    list_display = ('reference_code', 'deployment', 'package', 'status', 'risk_tier', 'risk_score', 'clinician_disposition', 'latency_ms', 'created_at')
-    list_filter = ('status', 'risk_tier', 'modality', 'clinician_disposition')
+    list_display = ('reference_code', 'deployment', 'package', 'status', 'risk', 'score', 'clinician_disposition', 'latency_ms', 'created_at')
+    list_filter = ('status', RiskFilter, 'modality', 'clinician_disposition')
     search_fields = ('reference_code', 'external_study_ref', 'deployment__organization_name')
     readonly_fields = ('reference_code', 'input_fingerprint', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms')
+
+    @admin.display(ordering='risk_score')
+    def risk(self, obj):
+        return obj.result['risk_tier']
+
+    @admin.display(ordering='risk_score')
+    def score(self, obj):
+        return obj.result['risk_score']
+
+    def get_exclude(self, request, obj=None):
+        return () if obj and obj.has_result else ('risk_tier', 'risk_score', 'confidence_score')
 
 
 class InvoiceLineItemInline(admin.TabularInline):

@@ -47,6 +47,10 @@ client.submit_feedback(
 )
 ```
 
+## Runs without a result
+
+`risk_tier`, `risk_score` and `confidence_score` are `None` until the `status` is `completed`. This is so for a run sent with `run_async=True`, for a failed run and in the `inference.failed` webhook. `get_fhir_report()` and `submit_feedback()` then raise `MultitionApiError` with status `409`.
+
 ## Readings that cannot be used
 
 A reading that is not a finite number, or that cannot be measured at all, is refused. `predict()` raises `MultitionApiError` with status `400`. Leave out a reading that was not measured, or send `None`: the report then names it in `report["clinical_report"]["readings_not_given"]` and its metric is `None`. `readings_not_scored` names readings that were sent but did not count, and `unknown_fields_count` is the number of fields with a name we do not know, such as a misspelled one.

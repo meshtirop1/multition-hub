@@ -222,9 +222,7 @@ def dispatch_signed_webhook(job) -> bool:
         'reference_code': job.reference_code,
         'external_study_ref': job.external_study_ref,
         'package_code': job.package.code,
-        'risk_tier': job.risk_tier,
-        'risk_score': job.risk_score,
-        'confidence_score': job.confidence_score,
+        **job.result,
         'summary': (job.labelled_report or {}).get('summary', ''),
     }
     signature_header, _ts = sign_webhook_payload(job.deployment.webhook_secret or '', envelope)
@@ -334,7 +332,7 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
         'job_id': str(job.id),
         'reference_code': job.reference_code,
         'status': job.status,
-        'risk_tier': job.risk_tier,
+        'risk_tier': job.result['risk_tier'],
     }
 
 

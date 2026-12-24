@@ -308,10 +308,12 @@ Calls made with a sandbox key and staff sandbox runs use no quota and are never 
 | `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota, artifact SHA-256 & `for_sale` | `200`, `401`, `403`, `429` |
 | `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400` (also for [readings that cannot be used](#readings-what-is-accepted)), `401`, `402` (quota), `403` (unlicensed/not for sale with a live key/IP/DLP), `429` |
 | `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
-| `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
-| `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
+| `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404`, `409` (no result) |
+| `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404`, `409` (no result) |
 | `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding. Send `signature_hex` from the license file to get the license details and the reason for a refusal; without it the answer is only `valid` | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
 | `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400` (missing field, device cannot be registered, or `offline_inferences_since_last_sync` is not a whole number from 0 to 10000000; nothing is changed), `401`, `403` (limit/quarantined/mismatch) |
+
+Until an analysis has the status `completed`, `risk_tier`, `risk_score` and `confidence_score` are `null` in every answer, also in the `inference.failed` webhook. The FHIR export and the feedback call then answer `409` with the `status`.
 
 ### What we store
 

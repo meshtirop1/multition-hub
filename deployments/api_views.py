@@ -158,9 +158,7 @@ def _serialize_job(
         'demonstration': job.is_demonstration,
         'modality': job.modality,
         'external_study_ref': job.external_study_ref,
-        'risk_tier': job.risk_tier,
-        'risk_score': job.risk_score,
-        'confidence_score': job.confidence_score,
+        **job.result,
         'latency_ms': job.latency_ms,
         'clinician_disposition': job.clinician_disposition,
         'clinical_report': clinical_report,
@@ -171,6 +169,13 @@ def _serialize_job(
     if include_fhir:
         data['fhir_diagnostic_report'] = fhir_report
     return data
+
+
+def _no_result(job: InferenceJob) -> Response:
+    return Response(
+        {'detail': f'This analysis has no result. Its status is {job.status}.', 'status': job.status},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 class LicensedModelsCatalogApiView(APIView):
@@ -356,7 +361,8 @@ class InferenceSubmitApiView(APIView):
                 'client_code': deployment.client_code,
                 'package_code': package.code,
                 'reference_code': job.reference_code,
-                'risk_tier': job.risk_tier,
+                'status': job.status,
+                'risk_tier': job.result['risk_tier'],
                 'async': run_async,
             },
         )
@@ -397,6 +403,8 @@ class InferenceFhirExportApiView(APIView):
             return err
 
         job = get_object_or_404(InferenceJob, pk=job_id, deployment=api_key.deployment)
+        if not job.has_result:
+            return _no_result(job)
         return Response(job.labelled_fhir, content_type='application/fhir+json')
 
 
@@ -413,6 +421,8 @@ class InferenceClinicianFeedbackApiView(APIView):
             return err
 
         job = get_object_or_404(InferenceJob, pk=job_id, deployment=api_key.deployment)
+        if not job.has_result:
+            return _no_result(job)
         body = request.data if isinstance(request.data, dict) else {}
         disposition = str(body.get('disposition') or '').strip().lower()
         valid_dispositions = {choice[0] for choice in InferenceJob.ClinicianDisposition.choices} - {'pending'}

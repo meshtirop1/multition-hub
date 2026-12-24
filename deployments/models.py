@@ -763,7 +763,19 @@ class InferenceJob(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.reference_code} ({self.package.code} / {self.risk_tier})'
+        return f'{self.reference_code} ({self.package.code} / {self.result["risk_tier"] or self.status})'
+
+    # The database starts every job at tier "low" and score 0, which mean nothing before the analysis has
+    # completed. Every answer, page, webhook and log therefore reads them through these two properties.
+    @property
+    def has_result(self) -> bool:
+        return self.status == self.Status.COMPLETED
+
+    @property
+    def result(self) -> dict:
+        """The risk tier and the scores, each None until the analysis has completed."""
+        names = ('risk_tier', 'risk_score', 'confidence_score')
+        return {name: getattr(self, name) if self.has_result else None for name in names}
 
     # Jobs stored before the demonstration labels existed still carry the old wording, so every place
     # that shows a report reads it through these properties.
