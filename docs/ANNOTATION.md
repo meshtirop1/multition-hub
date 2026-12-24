@@ -48,11 +48,16 @@ An annotator never learns the client, the farm, the other answer, or which items
 - `annotation.work` gives out a `Task` and the content, nothing else. Its id belongs to the label of this person, so two people cannot find out that they had the same item by comparing addresses.
 - Saving an answer to a hidden check does exactly what saving a first answer does. It is compared up to ten minutes later by a task that runs by the clock, and a pause comes from there.
 - The own score and the number of accepted items change once a night, and appear after ten finished ordinary items. Hidden checks count in both like any other item.
+- A question about a hidden check gets the same answer as any other question, counts towards the limit below, and stops counting when a checker decides a question that came later.
 - When the time for an item runs out, the answer is refused for all items alike.
 - Names, guides and texts are refused when they hold the name of the client, its contact person, the address or the reference. This finds whole names only, so somebody still has to look.
 - The audit log and the export of personal data leave out what would show a check.
 
 What we cannot prevent: people who sit together and compare pictures.
+
+## Questions for a checker
+
+Somebody who is not sure sends the item to a checker, and it does not count against them. With ten questions still waiting for a checker a person has to choose an answer or wait. Otherwise somebody could look through many items without labelling any. A question counts for three days at most, so a project whose checkers are away does not stand still.
 
 ## Never a third label
 

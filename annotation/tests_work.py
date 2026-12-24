@@ -224,6 +224,44 @@ class AnswerStepTests(AnnotationTestCase):
         a.refresh_from_db()
         self.assertIsNone(a.score, 'it does not count against the person who asked')
 
+    def ask(self, project, *people, claim=None):
+        labels = []
+        for person in people:
+            labels.append((claim or self.claim_work)(project, person))
+            work.ask_checker(labels[-1], by=person)
+        return labels
+
+    def test_with_ten_questions_waiting_a_person_has_to_answer_or_wait(self):
+        project = self.running(items=5, hidden=2)
+        with mock.patch('annotation.work.MOST_QUESTIONS', 3):
+            hidden = self.ask(project, self.anna, claim=self.claim_hidden)[0]
+            first = self.ask(project, self.anna, self.anna)[0]
+            for claim in (self.claim_hidden, self.claim_work):
+                with transaction.atomic():
+                    label = claim(project, self.anna)
+                    with self.assertRaisesMessage(StepRefused, work.TOO_MANY_QUESTIONS):
+                        work.ask_checker(label, by=self.anna)
+                    transaction.set_rollback(True)
+            self.ask(project, self.ben)  # Everybody has their own limit.
+            self.answer(project, self.anna, RUST)
+            # The oldest question is about the hidden check. Deciding the next one ends both.
+            checking.settle(first.item, RUST, by=self.checker)
+            annotator = hidden.annotator
+            self.assertEqual(work.waiting_questions(annotator).count(), 1)
+            self.ask(project, self.anna)
+
+    def test_a_question_does_not_wait_forever(self):
+        """The same time for both kinds, so the limit tells nobody which question was about a hidden check."""
+        project = self.running(items=2)
+        labels = self.ask(project, self.anna, claim=self.claim_hidden) + self.ask(project, self.anna)
+        self.assertEqual(work.waiting_questions(labels[0].annotator).count(), 2)
+        Label.objects.filter(pk__in=[row.pk for row in labels]).update(
+            saved_at=timezone.now() - work.QUESTION_WAITS + timedelta(minutes=1)
+        )
+        self.assertEqual(work.waiting_questions(labels[0].annotator).count(), 2)
+        Label.objects.filter(pk__in=[row.pk for row in labels]).update(saved_at=timezone.now() - work.QUESTION_WAITS)
+        self.assertEqual(work.waiting_questions(labels[0].annotator).count(), 0)
+
     def test_an_answer_after_the_checker_decided_is_kept_and_changes_nothing(self):
         project = self.running(items=1)
         a, b = self.claim_work(project, self.anna), self.claim_work(project, self.ben)

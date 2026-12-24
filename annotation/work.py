@@ -34,6 +34,8 @@ LONGEST_CLAIM = timedelta(hours=4)  # However often the page asks for more time.
 TEST_ITEMS = 20
 WINDOW = 40  # How many free items the next one is drawn from.
 LEAST_HIDDEN, MOST_HIDDEN = 0.05, 0.20
+MOST_QUESTIONS = 10
+QUESTION_WAITS = timedelta(days=3)  # At most. After that a question no longer counts towards the limit.
 
 STOPPED = 'This work is stopped for the moment.'
 NOT_READY = 'There is no work yet. We will tell you when it starts.'
@@ -41,6 +43,10 @@ FAILED = 'You did not pass the test. A checker can give you another try.'
 PAUSED = 'Your work in this project is paused. A checker will look at it and write to you.'
 TIME_OVER = 'The time for this one ran out, so it went back. Please take the next one.'
 ALREADY_SENT = 'You already sent an answer for this one. Please take the next one.'
+TOO_MANY_QUESTIONS = (
+    f'{MOST_QUESTIONS} of your questions still wait for a checker. Choose the answer that fits best, or wait until '
+    'a checker has decided some of them.'
+)
 
 _random = random.SystemRandom()
 
@@ -327,15 +333,36 @@ def save_label(label: Label, answer, *, by, request=None) -> None:
     # annotator could notice.
 
 
+def waiting_questions(annotator):
+    """
+    Questions of this person that no checker has decided yet.
+
+    Nobody sees a question about a hidden check, because its answer is known. It still has to count, and to stop
+    counting some time later: it is over as soon as a checker has decided a question that came after it. A checker
+    works through questions in about the order they came, so it ends when an ordinary one would.
+    """
+    later_one_decided = Label.objects.filter(
+        item__project=OuterRef('item__project'), known=False, status=Label.Status.ASKED,
+        saved_at__gt=OuterRef('saved_at'), item__settled=Item.Settled.CHECKER,
+    )
+    return Label.objects.filter(
+        Q(known=False, item__status=Item.Status.REVIEW)
+        | Q(~Exists(later_one_decided), known=True, item__status=Item.Status.DONE),
+        annotator=annotator, status=Label.Status.ASKED, saved_at__gt=timezone.now() - QUESTION_WAITS,
+    )
+
+
 @step
 def ask_checker(label: Label, *, note: str = '', by, request=None) -> None:
     """Not sure: a checker decides, and it does not count against the annotator."""
-    _annotator, label = _own_claim(label, by, request)
+    annotator, label = _own_claim(label, by, request)
     if label.status == Label.Status.ASKED:
         return
     _require_live(label)
     if label.attempt is not None:
         raise StepRefused('This is the test, so choose the answer that fits best.')
+    if waiting_questions(annotator).count() >= MOST_QUESTIONS:
+        raise StepRefused(TOO_MANY_QUESTIONS)
     label.status, label.saved_at = Label.Status.ASKED, timezone.now()
     label.note = ' '.join(note.split())[:500]
     label.by_intern = bool(intern_state(by))
