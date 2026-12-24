@@ -1,0 +1,47 @@
+{% extends base_template %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}">{% endblock %}
+{% block extra_head %}{% if numbers.waiting and not numbers.can_try_again %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <p class="app-kicker">{% if numbers.waiting %}The work goes on{% else %}Finished{% endif %}</p>
+    <h1>{{ title }}</h1>
+  </header>
+  <section class="app-page cert-page">
+    <section class="app-panel">
+      {% include "certificates/_facts.html" %}
+      <p class="cert-progress">
+        <label for="cert-progress">{{ numbers.done }} of {{ numbers.total }} done</label>
+        <progress id="cert-progress" max="{{ numbers.total }}" value="{{ numbers.done }}">{{ numbers.done }} of {{ numbers.total }}</progress>
+      </p>
+      <p>{{ numbers.issued }} issued, {{ numbers.left_out }} left out, {{ numbers.failed }} failed, {{ numbers.waiting }} waiting.</p>
+      {% if numbers.waiting and not numbers.can_try_again %}<p class="cert-detail">This page loads again every 5 seconds. You can close it, the work goes on.</p>{% endif %}
+      <menu class="app-actions">
+        {% if zip_url %}<li><a class="app-btn" href="{{ zip_url }}">Download all as ZIP</a></li>{% endif %}
+        {% if numbers.can_try_again %}
+          <li><form method="post">{% csrf_token %}<button type="submit" class="app-btn app-btn-outline">Try the open ones again</button></form></li>
+        {% endif %}
+        <li><a class="app-btn app-btn-outline" href="{{ back_url }}">Issue more</a></li>
+      </menu>
+    </section>
+    <section class="app-panel">
+      <h2>Everybody on the list</h2>
+      <ul class="cert-list">
+        {% for row in rows %}
+          <li class="cert-row">
+            <span class="cert-who"><strong>{{ row.name }}</strong><span class="cert-detail">{{ row.detail }}</span></span>
+            <span class="cert-state cert-state--{{ row.colour }}">{{ row.state|default:row.item.get_status_display }}</span>
+            {% if row.item.message %}<span class="cert-detail cert-warning">{{ row.item.message }}</span>{% endif %}
+            {% if row.number %}
+              <span class="cert-files">
+                {% if row.pdf_url %}<a class="cert-link" href="{{ row.pdf_url }}" aria-label="PDF of {{ row.name }}">PDF</a>{% endif %}
+                <a class="cert-link" href="{{ row.check_url }}">{{ row.number }}</a>
+              </span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+{% endblock %}

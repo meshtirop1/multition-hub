@@ -1942,6 +1942,7 @@ def admin_coordinator_dashboard_view(request):
     dept_filter = (request.GET.get('department') or '').strip()
     cat_filter = (request.GET.get('category') or '').strip()
     status_filter = (request.GET.get('status') or '').strip()
+    certificate_search = (request.GET.get('certificate') or '').replace('\x00', '').strip()
 
     enrollments = InternshipEnrollment.objects.select_related('intern', 'department', 'supervisor', 'mentor', 'program')
     if dept_filter:
@@ -1984,6 +1985,12 @@ def admin_coordinator_dashboard_view(request):
         status__in=[InternshipEnrollment.Status.COMPLETED, InternshipEnrollment.Status.ALUMNI]
     ).select_related('intern', 'department', 'supervisor').prefetch_related('certificates')
 
+    certificates = IssuedCertificate.objects.select_related('enrollment__intern', 'template')
+    if certificate_search:
+        certificates = certificates.filter(
+            Q(certificate_number__icontains=certificate_search) | Q(recipient_full_name__icontains=certificate_search)
+        )
+
     return render(
         request,
         'internships/portal_admin_dashboard.html',
@@ -1993,7 +2000,8 @@ def admin_coordinator_dashboard_view(request):
             'supervisor_breakdown': supervisor_breakdown,
             'enrollment_rows': enrollment_rows,
             'alumni_enrollments': alumni_enrollments[:50],
-            'certificates': IssuedCertificate.objects.select_related('enrollment__intern', 'template')[:50],
+            'certificates': certificates[:50],
+            'certificate_search': certificate_search,
             'certificate_templates': CertificateTemplate.objects.filter(is_active=True),
             'certificate_types': IssuedCertificate.CertificateType.choices,
             'departments': Department.objects.all(),

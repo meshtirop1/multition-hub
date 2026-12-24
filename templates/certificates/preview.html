@@ -1,0 +1,40 @@
+{% extends base_template %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}">{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <p class="app-kicker">Nothing is issued yet</p>
+    <h1>{{ title }}</h1>
+  </header>
+  <section class="app-page cert-page">
+    <section class="app-panel">
+      {% include "certificates/_facts.html" %}
+      {% if ready %}
+        <form method="post" action="{{ back_url }}" class="cert-confirm">
+          {% csrf_token %}
+          <input type="hidden" name="step" value="confirm">
+          {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+          <button type="submit" class="app-btn">Issue {{ ready|length }} certificate{{ ready|length|pluralize }}</button>
+          <a class="app-btn app-btn-outline" href="{{ back_url }}">Go back</a>
+        </form>
+        <p class="cert-detail">Everybody who gets a certificate is told by email.</p>
+      {% else %}
+        <p>Nobody you chose can get a certificate.</p>
+        <p><a class="app-btn app-btn-outline" href="{{ back_url }}">Go back</a></p>
+      {% endif %}
+    </section>
+    {% if ready %}
+      <section class="app-panel">
+        <h2>Gets a certificate ({{ ready|length }})</h2>
+        {% include "certificates/_people.html" with people=ready %}
+      </section>
+    {% endif %}
+    {% if left_out %}
+      <section class="app-panel">
+        <h2>Left out ({{ left_out|length }})</h2>
+        {% include "certificates/_people.html" with people=left_out %}
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

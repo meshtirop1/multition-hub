@@ -29,7 +29,8 @@
     <menu>
       {% if ims_is_supervisor %}<li><a href="{% url 'internships:supervisor_dashboard' %}" {% if 'supervisor' in un or un == 'project_workspace' %}class="is-active" aria-current="page"{% endif %}>Supervision</a></li>{% endif %}
       {% if ims_is_recruiter %}<li><a href="{% url 'internships:recruitment_dashboard' %}" {% if 'recruitment' in un or un == 'opportunity_create' or un == 'opportunity_edit' %}class="is-active" aria-current="page"{% endif %}>Recruitment</a></li>{% endif %}
-      {% if ims_is_coordinator %}<li><a href="{% url 'internships:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Programme &amp; certificates</a></li>{% endif %}
+      {% if ims_is_coordinator %}<li><a href="{% url 'internships:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Programme &amp; certificates</a></li>
+        <li><a href="{% url 'internships:bulk_certificates' %}" {% if un == 'bulk_certificates' or un == 'certificate_batch' %}class="is-active" aria-current="page"{% endif %}>Issue many certificates</a></li>{% endif %}
     </menu>
   </nav>
   {% endif %}

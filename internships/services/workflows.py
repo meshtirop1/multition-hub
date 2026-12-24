@@ -350,8 +350,15 @@ def issue_official_certificate(
     custom_title: str = '',
     base_url: str = 'https://multition.com',
     request=None,
+    replace_valid: bool = True,
 ) -> IssuedCertificate:
-    """Authorize and generate an official A4 landscape branded PDF certificate with dual signatures and QR verification."""
+    """
+    Authorize and generate an official A4 landscape branded PDF certificate with dual signatures and QR verification.
+
+    With ``replace_valid`` a valid certificate is superseded by the new one. Without it, the second one is refused.
+    """
+    # Two people who issue at the same moment take turns, so nobody ends up with two valid certificates.
+    InternshipEnrollment.objects.select_for_update().filter(pk=enrollment.pk).first()
     if enrollment.status not in {InternshipEnrollment.Status.COMPLETED, InternshipEnrollment.Status.ALUMNI} or not enrollment.completion_approved_at:
         raise ValidationError(
             'Certificates may only be issued after formal internship evaluation and completion approval.'
@@ -368,6 +375,8 @@ def issue_official_certificate(
     prev_qs = IssuedCertificate.objects.filter(enrollment=enrollment, status=IssuedCertificate.Status.VALID)
     next_version = (IssuedCertificate.objects.filter(enrollment=enrollment).count()) + 1
     if prev_qs.exists():
+        if not replace_valid:
+            raise ValidationError('Has a valid certificate already.')
         prev_qs.update(status=IssuedCertificate.Status.SUPERSEDED)
 
     sup_user = enrollment.supervisor

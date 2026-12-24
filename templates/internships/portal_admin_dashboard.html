@@ -123,6 +123,11 @@
       <section class="ims-grid-2">
         <article class="ims-card">
           <h2>Issued Certificates Registry &amp; Revocation</h2>
+          <p><a class="ims-btn ims-btn-primary" href="{% url 'internships:bulk_certificates' %}">Issue many certificates</a></p>
+          <form method="get" class="ims-form">
+            <p><label for="ad_cert">Find by name or number</label><input id="ad_cert" type="search" name="certificate" value="{{ certificate_search }}" maxlength="80"></p>
+            <p><button type="submit" class="ims-btn ims-btn-outline">Find</button></p>
+          </form>
           {% for cert in certificates %}
             <article class="ims-task-card">
               <p style="margin: 0;"><strong>{{ cert.certificate_number }}</strong> (v{{ cert.version_number }}) - {{ cert.recipient_full_name }}</p>
@@ -142,7 +147,7 @@
               {% endif %}
             </article>
           {% empty %}
-            <p>No certificates issued yet.</p>
+            <p>{% if certificate_search %}No certificate fits.{% else %}No certificates issued yet.{% endif %}</p>
           {% endfor %}
         </article>
 

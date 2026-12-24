@@ -1,0 +1,14 @@
+{# A list of people to tick. Needs people (pk, name, detail, warning) and chosen, the ids that were ticked before. #}
+<p class="cert-all" data-cert-all hidden>
+  <label><input type="checkbox" data-cert-all-box> <strong>Choose all {{ people|length }}</strong></label>
+</p>
+<ul class="cert-list">
+  {% for person in people %}
+    <li>
+      <label class="cert-person">
+        <input type="checkbox" name="chosen" value="{{ person.pk }}" {% if person.pk|stringformat:"s" in chosen %}checked{% endif %}>
+        <span><strong>{{ person.name }}</strong><span class="cert-detail">{{ person.detail }}</span>{% if person.warning %}<span class="cert-detail cert-warning">{{ person.warning }}</span>{% endif %}</span>
+      </label>
+    </li>
+  {% endfor %}
+</ul>
