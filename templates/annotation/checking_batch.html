@@ -34,6 +34,6 @@
         {% endfor %}
       </ol>
       {% if show %}{% include 'partials/pagination.html' with aria_label='Pages of items' querystring='show='|add:show %}{% else %}{% include 'partials/pagination.html' with aria_label='Pages of items' %}{% endif %}
-    {% else %}<p>There are no items here.</p>{% endif %}
+    {% else %}<p>There are no items here. Choose another list, or ask a coordinator to add files.</p>{% endif %}
   </section>
 {% endblock %}

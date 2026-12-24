@@ -13,7 +13,7 @@
     <dl class="svc-facts">
       <dt>To be labelled</dt><dd>{{ counts.work }}</dd>
       {% if batch.status != 'preparing' %}<dt>Final</dt><dd>{{ counts.work_done }}</dd><dt>With a checker</dt><dd>{{ counts.in_review }}</dd>{% endif %}
-      <dt>Known answers</dt><dd>{{ counts.tests }} for the test, {{ counts.hidden }} hidden checks</dd>
+      <dt>Known answers</dt><dd>{{ counts.tests }} for the test, {{ counts.hidden }} hidden check{{ counts.hidden|pluralize }}</dd>
       {% if counts.preparing %}<dt>Being prepared</dt><dd>{{ counts.preparing }}</dd>{% endif %}
       {% if counts.refused %}<dt>Cannot be used</dt><dd>{{ counts.refused }}</dd>{% endif %}
       {% if counts.withdrawn %}<dt>Taken out</dt><dd>{{ counts.withdrawn }}</dd>{% endif %}
@@ -90,7 +90,7 @@
         {% endfor %}
       </ul>
       {% if status %}{% include 'partials/pagination.html' with page_obj=items page_param='items' aria_label='Pages of items' querystring='status='|add:status %}{% else %}{% include 'partials/pagination.html' with page_obj=items page_param='items' aria_label='Pages of items' %}{% endif %}
-    {% else %}<p>There are no items here.</p>{% endif %}
+    {% else %}<p>There are no items here. Choose another list, or add files while the batch is being prepared.</p>{% endif %}
   </section>
 
   {% if batch.status == 'open' and is_active %}

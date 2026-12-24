@@ -1,6 +1,6 @@
-{# Needs guide. The colours are attributes of the drawing, so the page needs no inline styles for them. #}
+{# Needs guide, and top=True where no h2 comes before it. The colours are attributes of the drawing, so the page needs no inline styles for them. #}
 <p class="svc-text">{{ guide.text|linebreaksbr }}</p>
-<h3>Labels</h3>
+<{% if top %}h2{% else %}h3{% endif %}>Labels</{% if top %}h2{% else %}h3{% endif %}>
 <ul class="ann-names">
   {% for label in guide.classes.all %}
     <li>

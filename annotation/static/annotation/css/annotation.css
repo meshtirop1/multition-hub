@@ -12,6 +12,7 @@
 .ann:focus { outline: none; } /* It gets the focus so that the keys work. It is not a control. */
 .ann > * { min-width: 0; margin: 0; }
 .ann h2, .ann-title { margin: 0 0 0.6rem; font-size: 1.125rem; }
+.ann-after:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .ann-test { padding: 0.75rem 1rem; border: 1px solid var(--portal-line); border-left: 4px solid var(--division); background: var(--white); }
 :is(.ann, .ann-sides) :is(button, input, select, textarea, a, summary, [tabindex="0"]):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
 
@@ -63,6 +64,7 @@
 .ann-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .ann-sides > article { min-width: 0; margin: 0; }
 .ann-sides h3 { margin-top: 0; }
+.ann-sides .svc-meta { margin-bottom: 0.75rem; }
 .ann-sides .ann-sheet { margin-bottom: 0.75rem; }
 
 @media (min-width: 1200px) {
@@ -80,7 +82,7 @@
 .svc-form label > input[type="checkbox"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; }
 .ann-use { margin: 0 0 1rem; }
 .ann-send .btn-lg + p { margin-top: 0.75rem; }
-.ann-use legend { padding: 0; font-weight: 700; }
+.ann-use legend { margin-bottom: 0.5rem; padding: 0; font-weight: 700; }
 .ann-whole { width: 100%; margin: 0; }
 .ann-whole img { display: block; width: auto; max-width: 100%; height: auto; max-height: 80vh; }
 .ann-choose fieldset { min-width: 0; margin: 1rem 0; padding: 0; border: 0; }
