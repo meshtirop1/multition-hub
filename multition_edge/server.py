@@ -1,13 +1,19 @@
 """
 Lightweight Threading HTTP REST & HL7 FHIR R4 Server for Hospital On-Premise & OEM Edge Appliances.
 Runs completely offline inside a hospital LAN (zero PHI egress).
+
+The answer to `POST /v1/inference` is complete, readings included. Only a result without readings
+is saved, so `GET /v1/inference/<job_id>/fhir` returns less than the first answer did.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import secrets
+import sys
 import time
+import traceback
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,8 +36,34 @@ class EdgeServerConfig:
     cloud_api_key: str = ''
 
 
+class EdgeHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """Log where a request failed, without the error text, which could quote a reading."""
+        exc_type, _, tb = sys.exc_info()
+        print(f'Request failed: {exc_type.__name__}', file=sys.stderr)
+        traceback.print_tb(tb)
+
+
+def _is_loopback(host: str) -> bool:
+    try:
+        return host == 'localhost' or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def require_local_token(host: str, token: str) -> None:
+    """Raise ValueError when other machines could reach the server without a real token."""
+    token = token.strip().lower()
+    if (not token or token.startswith(('change-me', 'changeme'))) and not _is_loopback(host):
+        raise ValueError(
+            'MULTITION_EDGE_LOCAL_TOKEN is missing or still the placeholder. Set it to a long random value, '
+            'or listen on 127.0.0.1 only.'
+        )
+
+
 def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> ThreadingHTTPServer:
     """Create a configured ThreadingHTTPServer instance ready for `serve_forever()`."""
+    require_local_token(host, config.local_token)
 
     class EdgeRequestHandler(BaseHTTPRequestHandler):
         server_version = 'MultitionEdge/1.0'
@@ -192,4 +224,4 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
 
             self._send_json({'detail': 'Not found.'}, HTTPStatus.NOT_FOUND)
 
-    return ThreadingHTTPServer((host, port), EdgeRequestHandler)
+    return EdgeHTTPServer((host, port), EdgeRequestHandler)

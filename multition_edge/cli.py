@@ -10,7 +10,7 @@ import sys
 from multition_edge.engine import LocalModelRuntime
 from multition_edge.hardware import get_hardware_fingerprint
 from multition_edge.license_guard import EdgeLicenseGuard, compute_sha256
-from multition_edge.server import EdgeServerConfig, create_edge_server
+from multition_edge.server import EdgeServerConfig, create_edge_server, require_local_token
 from multition_edge.telemetry import OfflineTelemetryQueue
 
 
@@ -94,6 +94,11 @@ def main(argv: list[str] | None = None) -> int:
         valid_count = sum(1 for st in loaded if st.valid)
         if valid_count == 0:
             print(json.dumps({'error': 'Fail-closed: no valid license certificates loaded.', 'results': [s.to_dict() for s in loaded]}, indent=2), file=sys.stderr)
+            return 2
+        try:
+            require_local_token(args.host, args.local_token)
+        except ValueError as exc:
+            print(json.dumps({'error': str(exc)}, indent=2), file=sys.stderr)
             return 2
 
         cfg = EdgeServerConfig(
