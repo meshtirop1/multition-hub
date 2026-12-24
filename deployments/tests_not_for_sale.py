@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import User
+from accounts.models import Role, User, UserRoleAssignment
 from deployments.billing import (
     PackageNotForSale,
     generate_deployment_invoice,
@@ -451,6 +451,28 @@ class InvoiceTests(NotForSaleTestCase):
         oem_inv = generate_deployment_invoice(oem)
         self.assertEqual(oem_inv.active_edge_devices, 2)
         self.assertEqual(oem_inv.total_usd, Decimal('66.00'))
+
+    def test_only_finance_staff_can_settle_or_void(self):
+        call_command('seed_multition')
+        invoice = generate_deployment_invoice(self.client_dep, enforce_sale_status=False)
+        url = reverse('deployments:invoice_detail', kwargs={'pk': invoice.pk})
+        for slug, allowed in (
+            ('research-lead', False), ('ai-engineer-data-scientist', False), ('cto', False),
+            ('medical-director', False), ('ceo-managing-director', True), ('super-administrator', True),
+        ):
+            user = User.objects.create_user(email=f'{slug}@multitionhealth.com', password='StrongPassword123!')
+            UserRoleAssignment.objects.create(user=user, role=Role.objects.get(slug=slug))
+            self.client.force_login(user)
+            for action, status in (('void_invoice', 'void'), ('mark_paid', 'paid')):
+                with self.subTest(role=slug, action=action):
+                    DeploymentInvoice.objects.update(status='issued')
+                    page = self.client.get(url)
+                    self.assertEqual(page.status_code, 200)
+                    self.assertEqual('Void Invoice</button>' in page.content.decode(), allowed)
+                    response = self.client.post(url, {'action': action, 'payment_reference': 'WIRE-1'})
+                    self.assertEqual(response.status_code, 302 if allowed else 403)
+                    invoice.refresh_from_db()
+                    self.assertEqual(invoice.status, status if allowed else 'issued')
 
     def test_billing_page_explains_the_refusal(self):
         self.client.force_login(self.admin_user)

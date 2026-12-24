@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+from cryptography.exceptions import InvalidTag
 from django.contrib import messages
 from django.db.models import Sum
 from django.http import JsonResponse
@@ -16,7 +17,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.audit import log_audit_event
-from accounts.permissions import require_workspace_permission
+from accounts.models import AuditEvent
+from accounts.permissions import enforce_workspace_permission, require_workspace_permission
 from deployments.forms import (
     ClientDeploymentForm,
     IssueApiKeyForm,
@@ -387,18 +389,47 @@ def inference_sandbox_view(request):
     )
 
 
+def _open_retained_input(request, job) -> tuple[str, str]:
+    """Return (kept input, note), one of them empty. Every attempt is audited, without the input itself."""
+    pretty = note = ''
+    try:
+        pretty = json.dumps(job.read_retained_input(), indent=2)
+    except (InvalidTag, ValueError):
+        note = (
+            'The kept data cannot be opened. The encryption key may have changed or the stored copy is damaged. '
+            'Tell the server administrator.'
+        )
+    log_audit_event(
+        action='inference_retained_input_viewed',
+        resource_type='InferenceJob',
+        resource_id=str(job.id),
+        outcome=AuditEvent.Outcome.FAILURE if note else AuditEvent.Outcome.SUCCESS,
+        request=request,
+        metadata={'client_code': job.deployment.client_code, 'reference_code': job.reference_code},
+    )
+    return pretty, note
+
+
 @require_workspace_permission('can_access_research')
 def inference_report_detail_view(request, pk):
     """Detailed clinical report, multi-factor attribution breakdown, and HL7 FHIR R4 bundle viewer."""
     job = get_object_or_404(InferenceJob.objects.select_related('deployment', 'package', 'device'), pk=pk)
-    retained_input = job.read_retained_input()
+    input_pretty = input_note = ''
+    if job.has_retained_input:
+        if request.user.has_workspace_permission('can_access_restricted_documents'):
+            input_pretty, input_note = _open_retained_input(request, job)
+        else:
+            input_note = (
+                'This client asked us to keep submitted data. Your role can read the report, but not that data.'
+            )
     return render(
         request,
         'deployments/report_detail.html',
         {
             'job': job,
             'fhir_pretty': json.dumps(job.labelled_fhir, indent=2),
-            'input_pretty': json.dumps(retained_input, indent=2) if retained_input is not None else '',
+            'input_pretty': input_pretty,
+            'input_note': input_note,
         },
     )
 
@@ -461,7 +492,7 @@ def billing_hub_view(request):
 
 @require_workspace_permission('can_access_research')
 def invoice_detail_view(request, pk):
-    """View itemized deployment invoice, verify SHA-256 receipt hash, or settle manually."""
+    """View itemized deployment invoice and verify SHA-256 receipt hash. Finance staff can settle or void it."""
     from deployments.billing import mark_invoice_paid
     from deployments.models import DeploymentInvoice
 
@@ -470,6 +501,7 @@ def invoice_detail_view(request, pk):
         pk=pk,
     )
     if request.method == 'POST':
+        enforce_workspace_permission(request, 'can_access_finance', resource_type='finance')
         action = request.POST.get('action')
         if action == 'mark_paid':
             ref = (request.POST.get('payment_reference') or f'MANUAL-{invoice.invoice_number}').strip()
@@ -492,7 +524,7 @@ def invoice_detail_view(request, pk):
     return render(
         request,
         'deployments/invoice_detail.html',
-        {'invoice': invoice},
+        {'invoice': invoice, 'can_settle': request.user.has_workspace_permission('can_access_finance')},
     )
 
 

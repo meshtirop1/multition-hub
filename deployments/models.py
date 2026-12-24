@@ -765,9 +765,16 @@ class InferenceJob(models.Model):
             encrypt_text(json.dumps(payload), aad=str(self.id)) if self.deployment.keeps_inputs else None
         )
 
+    @property
+    def has_retained_input(self) -> bool:
+        return bool(self.retained_input and self.deployment.keeps_inputs)
+
     def read_retained_input(self) -> dict | None:
-        """The kept input, or None when there is none or the client's end date has passed."""
-        if not self.retained_input or not self.deployment.keeps_inputs:
+        """
+        The kept input, or None when there is none or the client's end date has passed. Raises InvalidTag or
+        ValueError when it cannot be decrypted, for example after the encryption key was changed.
+        """
+        if not self.has_retained_input:
             return None
         return json.loads(decrypt_text(self.retained_input, aad=str(self.id), require_encrypted=True))
 
