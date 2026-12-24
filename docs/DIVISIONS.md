@@ -160,7 +160,7 @@ The public design has one style sheet, `static/css/public.css`, and one script, 
 | --- | --- | --- |
 | `base_site.html` | Pages of the whole group | Group menu, group footer |
 | `base_division.html` | Any page of one division | Navy bar, division bar with its own menu, division footer |
-| `website/page_base.html` | The website's older pages: new frame, older components from `multition.css` | Group menu, group footer |
+| `website/page_base.html` | The website's other pages: about, contact, products, news, legal pages. Pass `**division_frame(division_id)` for a page of one division | Group menu, group footer |
 | `base_app.html`, `base_workspace.html`, `base_partner.html` | Signed-in pages; `static/css/portal.css` gives all of them one look | Menu at the side or top, no public header or footer |
 
 The public frames share the page head in `base_document.html`: titles, social tags and structured data. Do not extend that file directly.
@@ -269,3 +269,7 @@ Rules:
 "Sign in" opens a short list with one choice for each portal, because publishing, internships and the staff workspace keep separate accounts and sessions.
 
 "Request a service" leads to the form of the services app once the division has an active service. Until then it leads to the contact form, which files the message under the division and offers only the products of that division. It reads "Contact us" when the services module is off. `service_request_url` in `divisions/services.py` holds that address.
+
+## New texts on a site that already runs
+
+The words of the public pages live in the database, so a new default in `website/cms_defaults.py` does not reach a site that already has them. `python manage.py update_public_texts` replaces a text only where it is still the first text that we wrote (`website/public_texts.py` holds its fingerprint). Words that somebody edited in Admin stay. Try it first with `--dry-run`. `seed_multition` does the same.

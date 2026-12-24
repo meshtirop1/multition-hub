@@ -285,15 +285,12 @@ SPECTACULAR_SETTINGS = {
 # Company configuration (editable via environment until legal facts are confirmed)
 MULTITION_SITE = {
     'COMPANY_NAME': 'Multition Health Tech',
-    'TAGLINE': 'Evidence-led healthcare technology, built with responsible AI, strong engineering and collaboration.',
+    'TAGLINE': 'Journals, internships, software and AI for health, farming and transport, from Nairobi, Kenya.',
     'DOMAIN': os.environ.get('MULTITION_DOMAIN', 'multition.com'),
     'CONTACT_EMAIL': os.environ.get('MULTITION_PUBLIC_EMAIL', 'contact@multition.com'),
     'PRIVACY_EMAIL': os.environ.get('MULTITION_PRIVACY_EMAIL', 'privacy@multition.com'),
     'LOCATION': os.environ.get('MULTITION_LOCATION', 'Nairobi, Kenya'),
-    'LEGAL_STATUS_NOTE': (
-        'Planning & development build. Legal entity registration details, official leadership '
-        'listings and regulatory statuses are updated as formally confirmed.'
-    ),
+    'LEGAL_STATUS_NOTE': 'Company registration details will appear here once they are confirmed.',
 }
 
 # Paystack payment configuration (Module M14: USD publication & optional submission fees)

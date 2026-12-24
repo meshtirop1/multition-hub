@@ -150,101 +150,144 @@ PRODUCTS_SPEC = [
     {
         'slug': 'multition-cardioai',
         'name': 'Multition CardioAI',
-        'tagline': 'ECG and cardiovascular signal analysis research direction for narrow, well-defined rhythm classification tasks.',
-        'technology_area': 'Cardiovascular Signal AI',
+        'tagline': 'Research into reading ECG signals, one clearly defined heart rhythm question at a time.',
+        'technology_area': 'Heart signals',
         'maturity_stage': Product.MaturityStage.CONCEPT,
-        'claim_boundary': 'Proposed research direction only; not clinically validated or approved for diagnostic use.',
-        'problem_statement': (
-            'Access to timely specialist ECG interpretation is constrained in many healthcare settings. '
-            'Multition CardioAI is a proposed research direction investigating whether narrowly scoped signal-analysis '
-            'models can support clinician review and cardiovascular research workflows.'
+        'claim_boundary': (
+            'This is a research idea. It has not been tested for medical use and is not approved for diagnosis.'
         ),
-        'intended_users': 'Biomedical researchers and, only after rigorous validation and authorization, qualified healthcare professionals.',
-        'intended_use': 'Currently scoped strictly for retrospective research protocol design, signal-format standardization, and benchmark evaluation.',
-        'explicit_exclusions': 'Not intended for autonomous clinical diagnosis, emergency cardiac triage, patient self-diagnosis, or unsupervised treatment decisions.',
-        'inputs_spec': 'De-identified digital ECG waveform signals with documented sampling rate, lead configuration, and verified annotation schema.',
-        'processing_summary': 'Reproducible signal preprocessing, artifact quality checks, patient-level data splitting, and calibrated classification baselines.',
-        'outputs_spec': 'Research classification probabilities, calibrated uncertainty estimates, and evaluation metrics, never standalone diagnoses.',
-        'human_oversight': 'All outputs require interpretation by qualified researchers or clinicians; automated clinical action is prohibited.',
-        'evidence_summary': 'Concept stage. No clinical performance claims are published until baseline benchmarks and independent external validation are completed.',
-        'known_limitations': 'Performance across diverse recording hardware, lead noise, demographic subgroups, and comorbidities has not yet been validated.',
-        'privacy_security_summary': 'Initial research relies on properly licensed, de-identified datasets governed under documented data-use agreements and audit controls.',
-        'regulatory_status': 'Not cleared or approved as Software as a Medical Device (SaMD). A formal jurisdiction-specific regulatory assessment will precede any clinical pilot.',
+        'problem_statement': (
+            'Many hospitals wait a long time for a specialist to read an ECG. We study whether a narrow model can '
+            'help a clinician with that work.'
+        ),
+        'intended_users': 'Researchers today. Health professionals only after full testing and approval.',
+        'intended_use': 'Planning studies on ECG recordings that already exist, and comparing methods.',
+        'explicit_exclusions': (
+            'Diagnosis without a clinician, emergencies, checking your own health, or deciding on a treatment.'
+        ),
+        'inputs_spec': (
+            'ECG recordings without any name or number of a patient, with the recording speed and the leads '
+            'written down.'
+        ),
+        'processing_summary': (
+            'The signal is cleaned and checked, then a model sorts it. The same patient is never in both the '
+            'training data and the test data.'
+        ),
+        'outputs_spec': 'A probability for each rhythm and how sure the model is. Never a diagnosis.',
+        'human_oversight': 'A researcher or clinician must read every result. The software takes no medical action.',
+        'evidence_summary': 'None yet. We publish no performance figures before a test at an independent site.',
+        'known_limitations': (
+            'We do not know yet how it performs with other ECG machines, noisy signals or different groups of '
+            'patients.'
+        ),
+        'privacy_security_summary': 'Research uses licensed data without names, under a written agreement on its use.',
+        'regulatory_status': 'None. It is not approved as a medical device.',
         'is_featured': True,
         'display_order': 1,
     },
     {
         'slug': 'multition-imagingai',
         'name': 'Multition ImagingAI',
-        'tagline': 'Medical image analysis research direction focusing on one imaging modality and task at a time (e.g., MRI or CT).',
-        'technology_area': 'Medical Imaging AI',
+        'tagline': 'Research into medical pictures, one kind of scan and one question at a time.',
+        'technology_area': 'Medical pictures',
         'maturity_stage': Product.MaturityStage.CONCEPT,
-        'claim_boundary': 'Proposed research direction only; not clinically validated or approved for radiological diagnosis.',
-        'problem_statement': (
-            'Radiology workloads continue to grow faster than specialist capacity across African and global health systems. '
-            'Multition ImagingAI explores narrow, single-modality medical image analysis workflows with strict patient-level validation.'
+        'claim_boundary': (
+            'This is a research idea. It has not been tested for medical use and is not approved for diagnosis.'
         ),
-        'intended_users': 'Medical imaging researchers, academic radiology departments, and clinical validation partners.',
-        'intended_use': 'Proposed research workbench for studying single-modality, single-task segmentation or classification under institutional ethics governance.',
-        'explicit_exclusions': 'Not intended to replace radiologists, generate autonomous diagnostic reports, or process unapproved clinical patient scans.',
-        'inputs_spec': 'De-identified DICOM/NIfTI imaging studies with documented scanner metadata, acquisition protocol, and expert-verified labels.',
-        'processing_summary': 'Standardized spatial normalization, strict patient-level train/val/test separation, and reproducible baseline evaluation using Dice, IoU, and calibration metrics.',
-        'outputs_spec': 'Research segmentation masks, region highlights, and quantitative evaluation reports for expert inspection.',
-        'human_oversight': 'Mandatory review by qualified imaging specialists; all outputs are strictly informational research artifacts.',
-        'evidence_summary': 'Concept stage. Dataset governance, ethics approvals, and baseline benchmarks are required prior to publishing any quantitative results.',
-        'known_limitations': 'Domain shift across scanner vendors, acquisition protocols, and patient populations is a primary known risk requiring multi-site validation.',
-        'privacy_security_summary': 'DICOM header scrubbing, isolated storage references, least-privilege access control, and full audit trails.',
-        'regulatory_status': 'Pre-regulatory concept. Any clinical deployment would require formal SaMD regulatory review in the target jurisdiction.',
+        'problem_statement': (
+            'There are more scans to read than specialists to read them. We study whether a model with one narrow '
+            'task can help.'
+        ),
+        'intended_users': 'Researchers in medical imaging and radiology departments of universities.',
+        'intended_use': 'Studying one kind of scan and one task, with the approval of an ethics committee.',
+        'explicit_exclusions': (
+            'Replacing a radiologist, writing a report alone, or reading scans of patients without permission.'
+        ),
+        'inputs_spec': (
+            'Scans without any name or number of a patient, with the machine and the settings written down and '
+            'labels checked by an expert.'
+        ),
+        'processing_summary': (
+            'Scans are brought to the same size and scale, then a model marks an area or sorts the scan. The same '
+            'patient is never in both the training data and the test data.'
+        ),
+        'outputs_spec': 'Marked areas and a test report for an expert to look at.',
+        'human_oversight': 'An imaging specialist must look at every result.',
+        'evidence_summary': (
+            'None yet. Permission to use data, ethics approval and a first test come before any figures.'
+        ),
+        'known_limitations': (
+            'A model can fail on scans from another machine, another hospital or another group of patients.'
+        ),
+        'privacy_security_summary': (
+            'Patient details must be removed from the files first. Only named people get access, and access is '
+            'recorded.'
+        ),
+        'regulatory_status': 'None. Medical use would need approval as a medical device.',
         'is_featured': False,
         'display_order': 2,
     },
     {
         'slug': 'multition-metabolicai',
         'name': 'Multition MetabolicAI',
-        'tagline': 'Metabolic health and longitudinal risk analysis research direction built on quality-checked, bias-audited data.',
-        'technology_area': 'Longitudinal Health Analytics',
+        'tagline': 'Research into blood sugar and other long-term measurements, and what they say about risk.',
+        'technology_area': 'Long-term health data',
         'maturity_stage': Product.MaturityStage.CONCEPT,
-        'claim_boundary': 'Proposed research direction only; not validated for clinical prognosis or patient risk stratification.',
-        'problem_statement': (
-            'Chronic metabolic conditions pose growing long-term burdens on clinics and public health systems. '
-            'Multition MetabolicAI proposes structured longitudinal modeling with explicit prediction horizons and fairness controls.'
+        'claim_boundary': (
+            'This is a research idea. It has not been tested for medical use and must not be used to judge the '
+            'risk of a patient.'
         ),
-        'intended_users': 'Public health researchers, epidemiologists, and clinical research teams.',
-        'intended_use': 'Retrospective cohort modeling and research methodology development for longitudinal metabolic risk indicators.',
-        'explicit_exclusions': 'Not intended for individual treatment prescription, insurance underwriting, or unvalidated clinical risk scoring.',
-        'inputs_spec': 'Quality-audited, de-identified longitudinal tabular biomarkers and clinical metadata with documented missingness handling.',
-        'processing_summary': 'Temporal leakage prevention, explicit prediction horizon definition, calibration assessment, and demographic subgroup bias audits.',
-        'outputs_spec': 'Calibrated research risk trajectories, confidence intervals, and subgroup performance summaries.',
-        'human_oversight': 'Requires epidemiological and clinical interpretation; scores must never be presented as deterministic diagnoses.',
-        'evidence_summary': 'Concept stage. Requires governed cohort access and ethics approval before baseline modeling.',
-        'known_limitations': 'Selection bias, missing lab records, and population shift can severely impact longitudinal models if not externally validated.',
-        'privacy_security_summary': 'Strict data minimization, pseudonymization/de-identification safeguards, and Kenya Data Protection Act (2019) alignment review.',
-        'regulatory_status': 'Not a regulated clinical product. Regulatory applicability will be formally assessed if a clinical decision-support use case is selected.',
+        'problem_statement': (
+            'Diabetes and related conditions build up over years. We study how measurements over time could show '
+            'the risk earlier.'
+        ),
+        'intended_users': 'Researchers in public health and clinical research teams.',
+        'intended_use': 'Studying groups of people in data that already exists, and improving the method.',
+        'explicit_exclusions': 'Choosing a treatment, deciding about insurance, or giving a person a risk score.',
+        'inputs_spec': 'Laboratory values and clinical notes over time, without names, with missing values marked.',
+        'processing_summary': (
+            'The model may only use what was known at the time. Results are checked for each group of people.'
+        ),
+        'outputs_spec': 'Estimated risk over time, with a range, and results for each group.',
+        'human_oversight': 'A specialist must interpret the results. A score is not a diagnosis.',
+        'evidence_summary': 'None yet. Permission to use data and ethics approval come first.',
+        'known_limitations': 'Missing laboratory values, or data from people unlike yours, can make the results wrong.',
+        'privacy_security_summary': (
+            'We plan to use as little data as possible and to remove names, in line with the Data Protection Act '
+            'of Kenya.'
+        ),
+        'regulatory_status': 'None. We will check which rules apply before any medical use.',
         'is_featured': False,
         'display_order': 3,
     },
     {
         'slug': 'multition-bioai',
         'name': 'Multition BioAI',
-        'tagline': 'Computational biology and genomics research direction emphasizing reproducible pipelines and data provenance.',
-        'technology_area': 'Computational Biology & Genomics',
+        'tagline': 'Research tools for genes and other biological data, built so that others can repeat the work.',
+        'technology_area': 'Biology and genes',
         'maturity_stage': Product.MaturityStage.CONCEPT,
-        'claim_boundary': 'Proposed research direction only; not validated for clinical genetics or diagnostic interpretation.',
+        'claim_boundary': 'This is a research idea. It is not tested for genetic advice or diagnosis.',
         'problem_statement': (
-            'Biomedical and genomic research workflows require rigorous pipeline provenance, versioned datasets, and '
-            'reproducible computational tooling tailored to African genomic diversity and biological questions.'
+            'Research on genes needs exact records of data and methods, and African populations are missing from '
+            'much of the data in use today.'
         ),
-        'intended_users': 'Bioinformaticians, university research laboratories, and computational biology teams.',
-        'intended_use': 'Reproducible computational research pipelines for a clearly defined biological question and governed dataset.',
-        'explicit_exclusions': 'Not intended for clinical genetic counseling, diagnostic variant calling, or direct-to-consumer genomic reporting.',
-        'inputs_spec': 'Governed, permissioned biological or genomic research datasets with explicit license and consent provenance.',
-        'processing_summary': 'Pinned computational environments, version-controlled preprocessing lineage, deterministic seeds, and open scientific evaluation.',
-        'outputs_spec': 'Reproducible analytical summaries, candidate research hypotheses, and provenance-linked computational artifacts.',
-        'human_oversight': 'All biological interpretations require qualified domain scientists and experimental verification.',
-        'evidence_summary': 'Concept stage. Specific biological target and partner dataset selection are pending discovery.',
-        'known_limitations': 'Biological heterogeneity, batch effects, and reference-genome representation gaps require careful experimental controls.',
-        'privacy_security_summary': 'Genomic data is treated as highly sensitive; zero ingestion into general company databases and strict access controls.',
-        'regulatory_status': 'Research-only direction; clinical genomic software requires dedicated laboratory and regulatory compliance.',
+        'intended_users': 'Laboratories and research groups at universities.',
+        'intended_use': 'Answering one defined biological question with data that may be used for it.',
+        'explicit_exclusions': 'Genetic advice, diagnosis, or reports sold to private persons.',
+        'inputs_spec': 'Biological data with a licence and the consent of the people it comes from.',
+        'processing_summary': (
+            'Every step runs with fixed versions of the software, so the same data gives the same result.'
+        ),
+        'outputs_spec': 'A summary of the analysis and ideas for further experiments.',
+        'human_oversight': 'A scientist in the field must interpret the results and confirm them by experiment.',
+        'evidence_summary': 'None yet. We have not chosen the question and the data.',
+        'known_limitations': (
+            'Differences between laboratories, and gaps in reference data, can lead to wrong conclusions.'
+        ),
+        'privacy_security_summary': (
+            'Genetic data is highly sensitive. It must be kept apart from all other company data.'
+        ),
+        'regulatory_status': 'None. Medical use would need its own approval.',
         'is_featured': False,
         'display_order': 4,
     },
@@ -261,47 +304,34 @@ DEPARTMENTS_SPEC = [
 ARTICLES_SPEC = [
     {
         'slug': 'establishing-multition-health-tech-foundations',
-        'title': 'Establishing the Digital & Governance Foundations of Multition Health Tech',
+        'title': 'What we are building first',
         'category': NewsArticle.Category.ANNOUNCEMENT,
-        'summary': (
-            'An overview of how Multition Health Tech is launching with separated public, internal workspace, '
-            'and reproducible AI research systems.'
-        ),
+        'summary': 'Before any product, we are building a public website, a workspace for our team and a platform for research.',
         'body': (
-            'Multition Health Tech is being built from the ground up as a product- and research-led healthcare '
-            'technology company. Rather than rushing unvalidated claims to market, our initial engineering release '
-            'establishes three connected but separately governed systems:\n\n'
-            '1. Our public corporate website to communicate clearly, transparently label product maturity stages, '
-            'and receive institutional inquiries.\n'
-            '2. Multition Workspace to run internal projects, tasks, employee onboarding, controlled documents, '
-            'and immutable audit logs under role-based access control.\n'
-            '3. Our AI Research Platform foundation to track studies, dataset provenance, reproducible experiment '
-            'runs, model cards, and formal evaluation reports.\n\n'
-            'Our next milestone is founder discovery and institutional partner interviews to select one narrow, '
-            'high-impact healthcare AI use case backed by proper ethics governance and data access.'
+            'We do not want to promise more than we can show. So we start with three separate systems.\n\n'
+            'This website says what we do and how far each product has come. Our internal workspace holds '
+            'projects, documents and a record of who did what. Our research platform keeps the data, the '
+            'experiments and the test reports behind each model.\n\n'
+            'Next, we want to talk to hospitals and research groups and choose one narrow problem to work on. '
+            'If you have one in mind, write to us.'
         ),
         'author_name': 'Multition Health Tech',
         'published_at': date(2026, 11, 23),
     },
     {
         'slug': 'evidence-before-claims-our-ai-maturity-framework',
-        'title': 'Evidence Before Claims: How We Label and Evaluate Healthcare AI',
+        'title': 'Evidence before claims: how we label our products',
         'category': NewsArticle.Category.GOVERNANCE,
-        'summary': (
-            'Why every Multition product page discloses intended use, explicit exclusions, maturity stage, '
-            'and human-oversight requirements from day one.'
-        ),
+        'summary': 'Every product page says how far the product has come, what it must not be used for and who makes the decision.',
         'body': (
-            'Trust in medical technology begins with honesty about what a system can, and cannot, do today. '
-            'Across Multition Health Tech, every proposed capability is assigned one of six maturity stages: '
-            'Concept, Research Prototype, Internal Validation, External Validation, Controlled Pilot, or '
-            'Authorized Deployment.\n\n'
-            'Before any research prototype moves forward, our teams document a standardized Model Card, Dataset '
-            'Statement, Evaluation Report (using task-appropriate clinical metrics rather than accuracy alone), '
-            'artifact checksums, and known failure modes. Clinical decisions remain with qualified healthcare '
-            'professionals.'
+            'Trust in medical technology starts with honesty about what a system can and cannot do today.\n\n'
+            'Each of our products has one of six stages: concept, research prototype, internal validation, '
+            'external validation, controlled pilot or authorized deployment. All our medical products started '
+            'as concepts, and the product page shows the stage of today.\n\n'
+            'Before a prototype moves on, we write down what the model is for, where its data comes from, how '
+            'it was tested and where it fails. A qualified health professional always makes the medical decision.'
         ),
-        'author_name': 'Multition Governance & Research',
+        'author_name': 'Multition Health Tech',
         'published_at': date(2026, 11, 23),
     },
 ]
@@ -447,6 +477,10 @@ class Command(BaseCommand):
                 f'Verified admin-editable CMS pages ({created_pages} new pages, {created_sections} new sections).'
             )
         )
+
+        from website.public_texts import apply_new_texts
+
+        self.stdout.write(self.style.SUCCESS(f'Gave {len(apply_new_texts())} public texts their new default.'))
 
         if options['demo']:
             self._seed_demo_data(roles, departments, budget_categories, options['password'])
