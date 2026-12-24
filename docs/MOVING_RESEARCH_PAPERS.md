@@ -1,5 +1,7 @@
 # Moving old research papers into a journal
 
+Which desk does what, and the order of a release: [PAPER_DESKS.md](PAPER_DESKS.md).
+
 New papers go to the journals. Papers sent to the research desk before that finish their review there. Once such a
 paper is published, it can move into a journal. A person does this by hand with two commands. Neither runs by itself.
 
