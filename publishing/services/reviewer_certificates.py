@@ -261,10 +261,16 @@ def start_batch(batch_id, ids, *, journal, year: int, by, request=None) -> Revie
     return batch
 
 
-def try_again(batch: ReviewerCertificateBatch) -> None:
+def try_again(batch: ReviewerCertificateBatch, *, by) -> None:
+    """
+    Only for the one who started the list, because the certificates are issued in that name. Somebody else on the list
+    would otherwise issue their own.
+    """
     from publishing.tasks import issue_reviewer_certificate
 
-    batches.try_again(batch.items.all(), issue_reviewer_certificate)
+    if batch.created_by_id != by.pk:
+        raise ValidationError('Only the person who started this list can try it again. You can start a new list.')
+    batches.try_again(batch, issue_reviewer_certificate)
 
 
 def issue_line(item: ReviewerCertificateBatchItem) -> ReviewerCertificate:

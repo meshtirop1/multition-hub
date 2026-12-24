@@ -25,12 +25,19 @@ def batch_id_from(request, model):
 
 
 def retry(request, try_again: Callable[[], None]) -> None:
-    with transaction.atomic():
-        try_again()
+    try:
+        with transaction.atomic():
+            try_again()
+    except ValidationError as error:
+        report(request, error)
+        return
     messages.info(request, 'We are trying the open ones again.')
 
 
-def batch_context(batch, items, person: Callable, *, title: str, facts, zip_url: str, back_url: str, base_template: str) -> dict:
+def batch_context(
+    batch, items, person: Callable, *, title: str, facts, zip_url: str, back_url: str, base_template: str,
+    may_try_again: bool = True,
+) -> dict:
     """``person(item)`` gives name, detail, number, state and the addresses for one line of the list."""
     items = list(items)
     numbers = progress(batch, items)
@@ -49,6 +56,7 @@ def batch_context(batch, items, person: Callable, *, title: str, facts, zip_url:
         'title': title,
         'facts': facts,
         'numbers': numbers,
+        'may_try_again': may_try_again and numbers['can_try_again'],
         'rows': rows,
         'zip_url': zip_url if numbers['issued'] else '',
         'back_url': back_url,

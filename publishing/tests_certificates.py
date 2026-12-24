@@ -420,6 +420,32 @@ class IssueTests(ReviewersSetUp):
         self.assertEqual(self.issue().status, 'valid')
 
 
+    def test_only_who_started_a_list_tries_it_again_and_only_when_something_is_open(self):
+        batch = self.start(self.ada, run=False)
+        colleague = make_user()
+        grant(colleague, EDITOR_IN_CHIEF, self.journal)
+        address = reverse('publishing:certificate_batch', args=[batch.pk])
+        ReviewerCertificateBatch.objects.update(created_at=timezone.now() - timedelta(minutes=5))
+
+        def click(person):
+            self.client.force_login(person)
+            with mock.patch('publishing.tasks.issue_reviewer_certificate.delay') as sent, self.captureOnCommitCallbacks(execute=True):
+                self.assertRedirects(self.client.post(address), address, fetch_redirect_response=False)
+            return sent.call_count
+
+        self.assertNotContains(self.as_user(colleague).get(address), 'Try the open ones again')
+        self.assertContains(self.as_user(self.chief).get(address), 'Try the open ones again')
+        # The second click comes before the first one could have done its work.
+        self.assertEqual([click(colleague), click(self.chief), click(self.chief)], [0, 1, 0])
+        batch.items.update(status=Line.FAILED)
+        self.assertEqual([click(colleague), click(self.chief), click(self.chief)], [0, 1, 0])
+        batch.items.update(status=Line.ISSUED)
+        self.assertEqual(click(self.chief), 0)
+
+    def as_user(self, person):
+        self.client.force_login(person)
+        return self.client
+
 
 class SecretTests(ReviewersSetUp):
     def test_nothing_that_leaves_the_portal_names_a_paper_or_the_true_number(self):

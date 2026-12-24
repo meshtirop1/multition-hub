@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
@@ -69,12 +70,28 @@ def send(items, task) -> None:
     transaction.on_commit(start, robust=True)
 
 
-def try_again(items, task) -> None:
-    """Send the failed lines, and those that lost their task."""
+def _sent_again_key(batch) -> str:
+    return f'certificates:sent-again:{batch.pk}'
+
+
+def _may_have_lost_tasks(batch) -> bool:
+    return batch.created_at < timezone.now() - TRY_AGAIN_AFTER and not cache.get(_sent_again_key(batch))
+
+
+def try_again(batch, task) -> None:
+    """Send the failed lines, and those that lost their task. A second click soon after sends nothing twice."""
     status = CertificateBatchItemBase.Status
     with transaction.atomic():
-        items.filter(status=status.FAILED).update(status=status.WAITING, message='', finished_at=None)
-        send(items, task)
+        items = batch.items.all()
+        lines = dict(items.select_for_update().values_list('pk', 'status'))
+        again = {pk for pk, state in lines.items() if state == status.FAILED}
+        if _may_have_lost_tasks(batch):
+            again |= {pk for pk, state in lines.items() if state == status.WAITING}
+        if not again:
+            raise ValidationError('There is nothing to try again at the moment.')
+        cache.set(_sent_again_key(batch), True, TRY_AGAIN_AFTER.total_seconds())
+        items.filter(pk__in=again).update(status=status.WAITING, message='', finished_at=None)
+        send(items.filter(pk__in=again), task)
 
 
 def work_on(model, item_id, issue) -> str:
@@ -112,5 +129,5 @@ def progress(batch, items) -> dict:
         'issued': counts[status.ISSUED],
         'left_out': counts[status.LEFT_OUT],
         'failed': failed,
-        'can_try_again': bool(failed or (waiting and batch.created_at < timezone.now() - TRY_AGAIN_AFTER)),
+        'can_try_again': bool(failed or (waiting and _may_have_lost_tasks(batch))),
     }
