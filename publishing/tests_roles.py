@@ -12,6 +12,7 @@ from io import StringIO
 from django.apps import apps
 from django.contrib import admin
 from django.contrib.auth.models import Permission
+from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, override_settings
@@ -121,7 +122,10 @@ class JournalsSetUp(TestCase):
     def make_paper(cls, journal, status=Manuscript.Status.ACCEPTED, author=None, **extra):
         paper = make_manuscript(journal, author or cls.author, status=status, title=f'Paper of {journal.code}', **extra)
         version = ManuscriptVersion.objects.create(
-            manuscript=paper, version_number=1, manuscript_file='publishing/none.pdf',
+            manuscript=paper, version_number=1,
+            # Real files, so that nothing but the role check can refuse a download.
+            manuscript_file=ContentFile(b'%PDF full', 'full.pdf'),
+            anonymized_review_file=ContentFile(b'%PDF blind', 'blind.pdf'),
             file_format=ManuscriptVersion.FileFormat.PDF, uploaded_by=paper.submitting_author,
         )
         paper.report = VerificationReport.objects.create(manuscript_version=version)
@@ -196,7 +200,7 @@ class AddressTests(JournalsSetUp):
                         answer = method(address, {'action': 'record_decision', 'decision': 'accept'} if method == self.client.post else {})
                         expected = 404 if name == 'reviewer_evaluate' else 403
                         self.assertEqual(answer.status_code, expected)
-                        self.assertNotIn(self.paper.title, answer.content.decode())
+                        self.assertNotIn(self.paper.title, '' if answer.streaming else answer.content.decode())
         self.assertFalse(EditorialDecisionRecord.objects.exists())
 
     def test_visitors_are_asked_to_sign_in(self):
@@ -204,6 +208,14 @@ class AddressTests(JournalsSetUp):
             answer = self.client.get(self.paper_address(name, self.paper))
             self.assertEqual(answer.status_code, 302, name)
             self.assertIn('/login/', answer['Location'])
+
+    def test_a_file_reaches_the_right_people_in_the_right_form(self):
+        address = self.paper_address('download_manuscript_version', self.paper)
+        for user, body in ((self.person(EDITOR, self.mine), b'%PDF full'), (self.paper.review.reviewer, b'%PDF blind')):
+            self.client.force_login(user)
+            answer = self.client.get(address)
+            self.assertEqual(answer.status_code, 200)
+            self.assertEqual(b''.join(answer.streaming_content) if answer.streaming else answer.content, body)
 
     def test_the_right_people_do_get_in(self):
         """Without this, a page that refuses everybody would pass the test above."""
