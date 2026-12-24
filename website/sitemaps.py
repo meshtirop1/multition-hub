@@ -10,6 +10,7 @@ from django.urls import reverse
 from divisions.registry import providers
 from divisions.services import live_divisions, module_url, visible_modules
 from research.models import ManuscriptSubmission, ResearchCall
+from services.models import ServiceOffering
 from website.models import CareerRole, NewsArticle, Product, SitePage
 
 
@@ -65,6 +66,17 @@ class DivisionModuleSitemap(Sitemap):
 
     def location(self, item):
         return item
+
+
+class ServiceOfferingSitemap(Sitemap):
+    changefreq = 'monthly'
+    priority = 0.85
+
+    def items(self):
+        return ServiceOffering.objects.public().select_related('division')
+
+    def lastmod(self, obj):
+        return obj.updated_at
 
 
 class PortalLandingSitemap(Sitemap):

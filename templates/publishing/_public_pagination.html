@@ -1,0 +1,13 @@
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+  <nav class="mt-pagination" aria-label="Pages">
+    <p>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</p>
+    <ul>
+      {% if page_obj.has_previous %}
+        <li><a class="mt-button mt-button--outline" rel="prev" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous page</a></li>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <li><a class="mt-button mt-button--outline" rel="next" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next page</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+{% endif %}

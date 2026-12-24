@@ -486,6 +486,31 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
     }
 
 
+SUPPORTED_MODALITIES: frozenset[str] = frozenset({
+    'ecg_biosignal',
+    'glycemic_metabolic',
+    'chest_xray_dicom',
+    'clinical_lab_panel',
+    'multimodal_risk',
+})
+
+
+class UnsupportedModalityError(ValueError):
+    """Raised when an analysis request names a modality this engine does not support."""
+
+
+def validate_modality(modality: Any) -> str:
+    """Return a supported modality name or raise UnsupportedModalityError."""
+    supported = ', '.join(sorted(SUPPORTED_MODALITIES))
+    if not isinstance(modality, str) or not modality.strip():
+        raise UnsupportedModalityError(f'Modality is required. Supported modalities: {supported}.')
+    if modality not in SUPPORTED_MODALITIES:
+        raise UnsupportedModalityError(
+            f'Unsupported modality "{modality}". Supported modalities: {supported}.'
+        )
+    return modality
+
+
 def run_model_analysis(modality: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
     """
     Answer from the threshold rules for this modality.
@@ -493,14 +518,17 @@ def run_model_analysis(modality: str, payload: dict[str, Any], model_ref: str) -
     ``model_ref`` names the package's registered model. That model did not produce the answer, so the
     report says "demonstration" instead of repeating the name.
     """
-    if modality == 'ecg_biosignal':
+    validated = validate_modality(modality)
+    if validated == 'ecg_biosignal':
         result = analyze_ecg_payload(payload, model_ref)
-    elif modality == 'glycemic_metabolic':
+    elif validated == 'glycemic_metabolic':
         result = analyze_glycemic_payload(payload, model_ref)
-    elif modality == 'chest_xray_dicom':
+    elif validated == 'chest_xray_dicom':
         result = analyze_imaging_payload(payload, model_ref)
-    else:
+    elif validated in {'clinical_lab_panel', 'multimodal_risk'}:
         result = analyze_multifactor_lab_payload(payload, model_ref)
+    else:  # pragma: no cover
+        raise UnsupportedModalityError(f'Unsupported modality "{validated}".')
     result['clinical_report'] = label_demonstration_report(result['clinical_report'])
     return result
 

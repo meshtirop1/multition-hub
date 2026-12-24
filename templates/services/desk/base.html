@@ -1,0 +1,13 @@
+{% extends 'base_workspace.html' %}
+{# The menu of the service pages in the workspace. #}
+{% block page_heading %}Services{% endblock %}
+{% block content %}
+  <nav class="svc-tabs" aria-label="Services">
+    {% with here=request.resolver_match.url_name %}
+      <a href="{% url 'services:requests' %}"{% if here in 'requests request quote' %} aria-current="page"{% endif %}>Requests</a>
+      <a href="{% url 'services:invoices' %}"{% if here in 'invoices invoice' %} aria-current="page"{% endif %}>Invoices</a>
+      <a href="{% url 'services:offerings' %}"{% if 'offering' in here %} aria-current="page"{% endif %}>Services we sell</a>
+    {% endwith %}
+  </nav>
+  {% block page %}{% endblock %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'services/desk/base.html' %}
+{% load services_tags %}
+{% block title %}Service invoices{% endblock %}
+{% block page %}
+  <h2>Invoices</h2>
+  <form method="get" class="svc-filter">
+    <p><label for="status">Status</label>
+      <select class="form-control" id="status" name="status">
+        <option value="">All</option>
+        {% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></p>
+    <button type="submit" class="btn btn-outline">Show</button>
+  </form>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for invoice in page_obj %}
+        <li>
+          <a href="{% url 'services:invoice' pk=invoice.pk %}">
+            <strong>{{ invoice.number }}</strong><span>{{ invoice.billed_to }}, {% money invoice.total invoice.currency %}</span>
+            <span class="svc-meta">{{ invoice.engagement.request.reference }}, {{ invoice.engagement.request.division.name }}, due {{ invoice.due_on|date:"j M Y" }}</span>
+          </a>
+          <span class="svc-row">{% if invoice.is_overdue %}<span class="badge badge-danger">Late</span>{% endif %}{% status_badge invoice %}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with querystring=filter_query aria_label='Invoice pages' %}
+  {% else %}<p class="card">There are no invoices here.</p>{% endif %}
+{% endblock %}

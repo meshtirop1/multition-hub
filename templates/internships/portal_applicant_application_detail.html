@@ -19,20 +19,28 @@
       <section class="ims-grid-2">
         <article class="ims-card">
           <h2>Application Status &amp; Processing Fee ({{ application.fee_currency }} {{ application.fee_amount }})</h2>
-          <dl>
+          <dl style="overflow-wrap: anywhere;">
             <dt><strong>Reference Number</strong></dt><dd>{{ application.application_number }}</dd>
             <dt><strong>Applicant</strong></dt><dd>{{ application.full_legal_name }} ({{ application.email }})</dd>
             <dt><strong>Department</strong></dt><dd>{{ application.opportunity.department.name }}</dd>
-            <dt><strong>Submitted On</strong></dt><dd>{{ application.submitted_at|date:"d M Y H:i"|default:"Draft" }}</dd>
+            <dt><strong>Submitted On</strong></dt><dd>{{ application.submitted_at|date:"d M Y H:i"|default:"Not with our recruiters yet" }}</dd>
             <dt><strong>Payment Status</strong></dt><dd>{{ application.get_fee_status_display }}{% if application.payment_reference %} (Ref: {{ application.payment_reference }}){% endif %}</dd>
           </dl>
 
-          {% if not application.is_fee_cleared and application.applicant_id == request.user.pk %}
+          {% if application.opportunity.status == 'cancelled' %}
+            <aside class="ims-fee-banner"><strong>Multition cancelled this position.</strong>
+              {% if application.fee_status == 'paid' and application.status != 'withdrawn' and application.status != 'rejected' %}We will refund your application fee.{% elif application.fee_status == 'refunded' %}Your application fee was refunded.{% else %}You do not have to pay anything.{% endif %}
+            </aside>
+          {% endif %}
+          {% if application.is_fee_payable and application.applicant_id == request.user.pk %}
             <aside class="ims-fee-banner">
+              {% if application.status == 'awaiting_payment' %}
+                <p style="margin: 0 0 0.4rem;">Your application is saved. Our recruiters receive it once this fee is settled. The fee is not refunded if you are not chosen or if you withdraw. We refund it if Multition cancels the position. If you cannot pay, ask us for a waiver before you pay.</p>
+              {% endif %}
               <strong>Complete Your {{ application.fee_currency }} {{ application.fee_amount }} Application Fee</strong>
               {% include 'payments/_discount_code_form.html' with discount=fee_discount button_class='ims-btn ims-btn-outline' %}
               {% if payment_mode == 'unavailable' %}
-                <p style="margin: 0.4rem 0 0;">Online payment is not available yet. Pay directly, then record your transaction reference below for recruitment verification.</p>
+                <p style="margin: 0.4rem 0 0;">Online payment is not available yet. Pay directly, then record your transaction reference below. Finance checks it.</p>
               {% else %}
                 <p style="margin: 0.4rem 0 0;">Pay securely online with card or mobile money through Paystack. Your fee is confirmed automatically.</p>
                 {% if payment_mode == 'sandbox' %}
@@ -71,7 +79,7 @@
             {% endfor %}
           </ul>
 
-          {% if application.applicant_id == request.user.pk and application.status not in 'accepted rejected withdrawn' %}
+          {% if application.applicant_id == request.user.pk and application.status not in 'accepted rejected withdrawn draft' %}
             <form method="post" style="margin-top: 1rem;">
               {% csrf_token %}
               <input type="hidden" name="action" value="withdraw_application">

@@ -38,7 +38,7 @@ LISTS = (
     '/publishing/oai/?verb=ListRecords&metadataPrefix=oai_dc',
 )
 # Models with a division that no public page lists.
-NOT_LISTED = {'website.Inquiry', 'internships.InternshipProgram'}
+NOT_LISTED = {'website.Inquiry', 'internships.InternshipProgram', 'services.ServiceRequest'}
 
 
 class VisibilityTestCase(TestCase):

@@ -324,7 +324,20 @@
           {% csrf_token %}
           <input type="hidden" name="action" value="record_decision">
           <input type="hidden" name="seen_status" value="{{ manuscript.status }}">
+          <p class="{% if reviews_missing %}pub-callout pub-callout-warn{% else %}text-sm{% endif %}">
+            Completed reviews: <strong>{{ reviews_done }} of {{ manuscript.journal.required_reviewers_count }}</strong>.
+            {% if reviews_missing %}The paper cannot be accepted yet. You can still ask for a revision or reject it.{% endif %}
+            A review counts when it is finished with a recommendation, without a conflict of interest, by someone who is
+            neither an author nor the editor who decides.
+          </p>
           {{ decision_form.as_p }}
+          {% if reviews_missing and can_accept_without_reviews %}
+            <p>
+              <label for="review-exception">Editor-in-chief only: reason to accept with fewer reviews</label>
+              <textarea id="review-exception" name="review_exception_reason" rows="2" maxlength="1000"></textarea>
+              <span class="helptext">Leave empty for every other decision. The reason is kept with the decision and in the audit log.</span>
+            </p>
+          {% endif %}
           <button type="submit" class="pub-btn pub-btn-primary">Submit Editorial Decision &amp; Notify Author</button>
         </form>
 
@@ -335,6 +348,7 @@
               <li>
                 <strong>{{ d.get_decision_display }}</strong> by {{ d.editor }} (Round {{ d.round_number }}, {{ d.created_at|date:"Y-m-d H:i" }})<br>
                 <span class="text-sm">{{ d.decision_letter }}</span>
+                {% if d.review_exception_reason %}<br><span class="text-sm"><strong>Accepted with fewer reviews:</strong> {{ d.review_exception_reason }}</span>{% endif %}
               </li>
             {% endfor %}
           </ul>

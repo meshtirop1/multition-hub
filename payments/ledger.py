@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 
+from django.db.models import Exists, OuterRef
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -22,6 +23,7 @@ FLOW_LABELS = {
     'publishing': 'Publishing invoices',
     'internships': 'Internship fees',
     'deployments': 'Hospital & partner invoices',
+    'services': 'Invoices for services',
 }
 
 # Normalized status buckets used for filtering and totals.
@@ -148,6 +150,10 @@ def _publishing_entries(viewer) -> list[LedgerEntry]:
     return rows
 
 
+# The tab of the finance page for internship fees that lists an application with this fee status.
+_APPLICATION_TAB = {'paid': 'paid', 'waived': 'waived', 'refunded': 'refunded'}
+
+
 def _internship_entries(viewer) -> list[LedgerEntry]:
     from internships.models import InternshipApplication
 
@@ -173,10 +179,14 @@ def _internship_entries(viewer) -> list[LedgerEntry]:
                 description=f'Application fee {app.application_number} ({app.opportunity.title})',
                 amount=app.fee_amount,
                 currency=app.fee_currency,
-                status=status_map.get(app.fee_status, CLOSED),
+                # Nobody owes the fee of an application that was closed before it was paid.
+                status=CLOSED if app.is_open_but_not_owed else status_map.get(app.fee_status, CLOSED),
                 status_detail=app.get_fee_status_display(),
                 occurred_at=app.paid_at or app.submitted_at or app.created_at,
-                url=_safe_reverse('internships:recruitment_application_review', application_number=app.application_number),
+                url='' if app.is_open_but_not_owed else (
+                    f"{_safe_reverse('payments:application_fees')}"
+                    f"?show={_APPLICATION_TAB.get(app.fee_status, 'waiting')}&q={app.application_number}"
+                ),
             )
         )
     return rows
@@ -211,11 +221,45 @@ def _deployment_entries(viewer) -> list[LedgerEntry]:
     return rows
 
 
+def _service_entries(viewer) -> list[LedgerEntry]:
+    from services.access_rules import conflict
+    from services.models import ServiceCheckout, ServiceInvoice
+
+    status_map = {
+        ServiceInvoice.Status.PAID: PAID,
+        ServiceInvoice.Status.ISSUED: OUTSTANDING,
+        ServiceInvoice.Status.WAIVED: WAIVED,
+        ServiceInvoice.Status.REFUNDED: REFUNDED,
+        ServiceInvoice.Status.VOID: CLOSED,
+    }
+    return [
+        LedgerEntry(
+            flow='services',
+            reference=inv.number,
+            party=inv.billed_to,
+            description=f'{inv.milestone.title} ({inv.engagement.request.reference})',
+            amount=inv.total,
+            currency=inv.currency,
+            status=NEEDS_REVIEW if inv.unmatched and inv.is_payable else status_map.get(inv.status, CLOSED),
+            status_detail='Payment does not match' if inv.unmatched and inv.is_payable else inv.get_status_display(),
+            occurred_at=inv.paid_at or inv.issued_at,
+            url=_safe_reverse('services:invoice', pk=inv.pk),
+        )
+        # Somebody who acts for a client, or asked for the work, does not see it from this side.
+        for inv in ServiceInvoice.objects.exclude(conflict(viewer, 'engagement__request__'))
+        .select_related('milestone', 'engagement__request')
+        .annotate(unmatched=Exists(
+            ServiceCheckout.objects.filter(invoice=OuterRef('pk'), unmatched_minor__isnull=False)
+        ))
+    ]
+
+
 SOURCES = {
     'research': _research_entries,
     'publishing': _publishing_entries,
     'internships': _internship_entries,
     'deployments': _deployment_entries,
+    'services': _service_entries,
 }
 
 

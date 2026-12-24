@@ -44,6 +44,18 @@
 
           <h2>1. Journal &amp; Manuscript Metadata</h2>
           <p>{{ form.journal.label_tag }} {{ form.journal }} {{ form.journal.errors }}</p>
+          {% if journals_with_fees %}
+            <aside class="pub-callout">
+              <strong>Journals that charge a fee today</strong>
+              <ul>
+                {% for journal in journals_with_fees %}
+                  <li>{{ journal.title }}: {% if journal.fees.submission %}{{ journal.fees.submission }} to send a paper{% endif %}{% if journal.fees.submission and journal.fees.publication %}, {% endif %}{% if journal.fees.publication %}{{ journal.fees.publication }} once a paper is accepted{% endif %}.</li>
+                {% endfor %}
+              </ul>
+              The checks start when the submission fee is settled. The publication fee is the one in force on the day of
+              acceptance, and a rejected paper never pays it.
+            </aside>
+          {% endif %}
           <p>{{ form.article_type.label_tag }} {{ form.article_type }} {{ form.article_type.errors }}</p>
           <p>{{ form.title.label_tag }} {{ form.title }} {{ form.title.errors }}</p>
           <p>{{ form.abstract.label_tag }} {{ form.abstract }} {{ form.abstract.errors }}</p>

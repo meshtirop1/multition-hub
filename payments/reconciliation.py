@@ -4,7 +4,7 @@ Payment reconciliation: the safety net behind webhooks.
 Webhooks can be delayed, dropped by a proxy, or arrive while the server is down. Every run:
 
 1. Finds checkouts that were started but never confirmed (older than PAYMENT_RECONCILE_MIN_AGE_MINUTES,
-   younger than PAYMENT_CHECKOUT_EXPIRY_HOURS) across all four flows.
+   younger than PAYMENT_CHECKOUT_EXPIRY_HOURS) across all flows.
 2. In live mode, asks Paystack for each one's real status. Successful charges are settled through the
    SAME handler as the webhook, so amount/currency checks and idempotency still apply.
 3. Marks research fee checkouts abandoned beyond the expiry window as EXPIRED, so ledgers stop
@@ -44,6 +44,7 @@ def _pending_references(now) -> list[str]:
     from internships.models import InternshipApplication
     from publishing.models import PublishingFeeInvoice
     from research.models import PaymentTransaction
+    from services.models import ServiceCheckout, ServiceInvoice
 
     min_age = now - timedelta(minutes=settings.PAYMENT_RECONCILE_MIN_AGE_MINUTES)
     window_start = now - timedelta(hours=settings.PAYMENT_CHECKOUT_EXPIRY_HOURS)
@@ -82,6 +83,13 @@ def _pending_references(now) -> list[str]:
         )
         .exclude(payment_reference='')
         .values_list('payment_reference', flat=True)[:limit]
+    )
+    refs += list(
+        ServiceCheckout.objects.filter(
+            invoice__status=ServiceInvoice.Status.ISSUED, started_at__lte=min_age, started_at__gte=window_start
+        )
+        .order_by('started_at')
+        .values_list('reference', flat=True)[:limit]
     )
     return list(dict.fromkeys(refs))  # de-duplicate, keep order
 

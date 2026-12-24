@@ -161,7 +161,11 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                 return
 
             if path == '/v1/inference':
-                package_code = str(body.get('package_code') or '').strip()
+                raw_package_code = body.get('package_code')
+                if raw_package_code is not None and not isinstance(raw_package_code, str):
+                    self._send_json({'detail': 'package_code must be a string.'}, HTTPStatus.BAD_REQUEST)
+                    return
+                package_code = (raw_package_code or '').strip()
                 if not package_code:
                     self._send_json({'detail': 'package_code is required.'}, HTTPStatus.BAD_REQUEST)
                     return
@@ -185,6 +189,7 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                     result = config.runtime.run_inference(
                         package_code=package_code,
                         payload=payload,
+                        modality=body.get('modality'),
                         model_ref=lic.model_ref,
                         reference_code=ref_code,
                         external_study_ref=ext_ref,

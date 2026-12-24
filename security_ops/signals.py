@@ -20,7 +20,7 @@ GENESIS_HASH = '0' * 64
 
 @receiver(post_save, sender=AuditEvent)
 def append_audit_integrity_record(sender, instance: AuditEvent, created: bool, **kwargs):
-    if not created:
+    if kwargs.get('raw') or not created:
         return
     if AuditIntegrityRecord.objects.filter(audit_event=instance).exists():
         return

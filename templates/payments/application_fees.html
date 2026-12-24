@@ -1,0 +1,71 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Internship fees{% endblock %}
+{% block page_heading %}Internship fees{% endblock %}
+
+{% block content %}
+  {% include "payments/_finance_nav.html" %}
+  <p class="text-small text-muted">
+    Recruiters do not see an application until its fee is settled here or paid online. Refund a fee when Multition
+    cancelled the position. An applicant who was not chosen does not get the fee back.
+  </p>
+  <nav class="cluster" aria-label="Filter" style="margin-bottom: 0.75rem;">
+    {% for key, label in fee_filters.items %}
+      <a class="btn {% if show == key %}btn-navy{% else %}btn-outline{% endif %}" href="?show={{ key }}"{% if show == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form method="get" class="cluster" role="search" style="margin-bottom: 1rem;">
+    <input type="hidden" name="show" value="{{ show }}">
+    <label class="text-small">Number, name, email or payment <input class="form-control" type="search" name="q" value="{{ q }}"></label>
+    <button class="btn btn-outline">Search</button>
+  </form>
+  {% for application in page_obj %}
+    <article class="card" style="margin-bottom: 0.75rem; overflow-wrap: anywhere;">
+      <p class="cluster" style="margin: 0 0 0.35rem;">
+        <strong>{{ application.fee_currency }} {{ application.fee_amount }}</strong>
+        <span>{{ application.get_fee_status_display }}</span>
+        <span class="text-small text-muted">{{ application.fee_charged_at|default:application.created_at|date:"j M Y" }}</span>
+      </p>
+      <p class="text-small" style="margin: 0;">
+        {{ application.application_number }}: {{ application.full_legal_name }} ({{ application.email }}) for
+        {{ application.opportunity.title }}
+      </p>
+      {% if application.payment_reference %}
+        <p class="text-small" style="margin: 0.35rem 0 0;">
+          {{ application.payment_method|default:"Payment" }}, reference {{ application.payment_reference }}{% if application.paid_amount %}, received {{ application.paid_currency }} {{ application.paid_amount }}{% if application.paid_currency != application.fee_currency and application.exchange_rate %} at {{ application.exchange_rate.normalize }}{% endif %}{% endif %}
+        </p>
+      {% endif %}
+      {% if application.fee_waiver_reason %}<p class="text-small" style="margin: 0.35rem 0 0;">Waived: {{ application.fee_waiver_reason }}</p>{% endif %}
+      {% if application.is_own %}
+        <p class="text-small text-muted" style="margin: 0.35rem 0 0;">This is your own application. Another person from finance has to handle it.</p>
+      {% elif application.is_fee_payable %}
+        <form method="post" class="cluster" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="confirm">
+          <input type="hidden" name="application" value="{{ application.application_number }}">
+          <label class="text-small">Payment reference <input class="form-control" name="reference" value="{{ application.payment_reference }}" maxlength="140" required></label>
+          <button class="btn btn-primary">Full amount received</button>
+        </form>
+        <form method="post" class="cluster" style="margin-top: 0.5rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="waive">
+          <input type="hidden" name="application" value="{{ application.application_number }}">
+          <label class="text-small">Reason for a waiver <input class="form-control" name="reason" minlength="8" required></label>
+          <button class="btn btn-outline">Waive</button>
+        </form>
+      {% elif application.fee_status == 'paid' %}
+        <form method="post" class="cluster" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="refund">
+          <input type="hidden" name="application" value="{{ application.application_number }}">
+          <label class="text-small">Reason for the refund <input class="form-control" name="reason" value="{% if application.opportunity.status == 'cancelled' %}Multition cancelled the position{% endif %}" required></label>
+          <button class="btn btn-outline">Refund</button>
+        </form>
+        <p class="text-small text-muted" style="margin: 0.35rem 0 0;">A payment made online goes back through Paystack. For any other payment, send the money first and record it here.</p>
+      {% endif %}
+    </article>
+  {% empty %}
+    <p class="text-muted">Nothing here.</p>
+  {% endfor %}
+  {% with "show="|add:show as query %}{% include "payments/_pages.html" %}{% endwith %}
+{% endblock %}

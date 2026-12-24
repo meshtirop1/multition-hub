@@ -1,0 +1,84 @@
+{% extends 'services/client/base.html' %}
+{% load services_tags %}
+{% block title %}{{ record.reference }}{% endblock %}
+{% block page %}
+  <header class="svc-head">
+    <h1 class="svc-title">{{ record.service_name }}</h1>
+    <p>{{ record.organization.name }} {% if engagement %}{% status_badge engagement %}{% else %}{% status_badge record %}{% endif %}</p>
+    <p class="svc-meta">{{ record.reference }}, sent {{ record.created_at|date:"j M Y" }}{% if record.status == 'new' and record.reply_due_at %}. We will answer by {{ record.reply_due_at|date:"j M Y, H:i" }}{% endif %}</p>
+    {% if record.close_reason %}<p class="callout"><strong>Reason:</strong> {{ record.close_reason }}</p>{% endif %}
+    {% if engagement.close_reason %}<p class="callout"><strong>Reason:</strong> {{ engagement.close_reason }}</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+
+  {% if open_quote %}
+    <section class="card svc-block" id="quote">
+      <h2>Your quote</h2>
+      {% include 'services/parts/quote_body.html' with quote=open_quote %}
+      {% if record.personal_data %}<p class="callout">This work involves personal data. After you accept, both sides sign a data agreement. You can upload files once it is recorded.</p>{% endif %}
+      {% if may.decide %}
+        {% step_form 'accept-quote' 'Accept the quote' accept_form target=open_quote.pk %}
+        {% step_form 'decline-quote' 'Decline the quote' decline_form target=open_quote.pk summary='Decline this quote' look='outline' %}
+      {% else %}<p class="text-muted">An owner of your organization can accept this quote.</p>{% endif %}
+    </section>
+  {% elif record.is_open and not engagement %}
+    <section class="card svc-block"><h2>What happens now</h2><p>{% if record.status == 'new' %}We read your request and will be in touch.{% elif record.status == 'quoted' and not may.client_money %}Your organization received a quote. An owner can answer it.{% else %}We are talking about what you need. You will get a quote here.{% endif %}</p></section>
+  {% endif %}
+
+  {% if engagement %}
+    <section class="card svc-block" id="project">
+      <h2>Your project</h2>
+      <ol class="svc-milestones">
+        {% for milestone in engagement.milestones.all %}
+          <li>
+            <h3>{{ milestone.position }}. {{ milestone.title }} {% status_badge milestone %}</h3>
+            <p class="svc-text">{{ milestone.description|linebreaksbr }}</p>
+            <p class="svc-meta">{% if milestone.due_on %}Ready by {{ milestone.due_on|date:"j M Y" }}. {% endif %}{% if may.client_money %}{% money milestone.amount engagement.currency %}. {% endif %}Rounds of changes used: {{ milestone.rounds_used }} of {{ milestone.change_rounds }}.</p>
+            {% include 'services/parts/deliveries.html' with file_url='partner_portal:service_file' %}
+            {% if milestone.status == 'delivered' and engagement.status == 'active' %}
+              {% with delivery=milestone.deliverables.all.0 %}
+                {% if may.decide %}
+                  <p>When you accept, this part is finished{% if milestone.amount %} and you get the invoice for it{% endif %}.</p>
+                  {% step_form 'accept-delivery' 'Accept this delivery' target=delivery.pk %}
+                  {% if milestone.rounds_left %}{% step_form 'ask-changes' 'Ask for changes' changes_form target=delivery.pk summary='Ask for changes' look='outline' %}{% else %}<p class="text-muted">All agreed rounds of changes are used. Send us a message if something is still wrong.</p>{% endif %}
+                {% else %}<p class="text-muted">An owner of your organization can accept this delivery.</p>{% endif %}
+              {% endwith %}
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+  {% endif %}
+
+  {% if invoices %}
+    <section class="card svc-block" id="invoices">
+      <h2>Invoices</h2>
+      <ul class="svc-list">
+        {% for invoice in invoices %}
+          <li><a href="{% url 'partner_portal:service_invoice' pk=invoice.pk %}"><strong>{{ invoice.number }}</strong><span>{{ invoice.milestone.title }}, {% money invoice.total invoice.currency %}</span></a>{% status_badge invoice %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% include 'services/parts/messages.html' %}
+  {% include 'services/parts/files.html' with file_url='partner_portal:service_file' %}
+
+  <section class="card svc-block">
+    <h2>What you asked for</h2>
+    {% include 'services/parts/request_details.html' %}
+  </section>
+
+  {% if accepted_quote %}
+    <details class="card svc-block svc-fold"><summary>The quote you accepted</summary>
+      <p class="svc-meta">Accepted by {{ engagement.accepted_name }} on {{ engagement.accepted_at|date:"j F Y, H:i" }}.</p>
+      {% include 'services/parts/quote_body.html' with quote=accepted_quote %}
+    </details>
+  {% endif %}
+  {% for quote in old_quotes %}
+    <details class="card svc-block svc-fold"><summary>Quote {{ quote.version }}: {% if quote.status == 'sent' %}Expired{% else %}{{ quote.get_status_display }}{% endif %}</summary>{% include 'services/parts/quote_body.html' %}</details>
+  {% endfor %}
+  {% if record.is_open and may.decide %}
+    <section class="card svc-block"><h2>Stop</h2>{% step_form 'withdraw' 'Withdraw the request' withdraw_form summary='Withdraw this request' look='danger' %}</section>
+  {% endif %}
+{% endblock %}

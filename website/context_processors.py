@@ -16,6 +16,8 @@ APP_NAMESPACE_TO_ASSET_APP = {
     'deployments': 'deployments',
     'security_ops': 'security_ops',
     'api': 'api',
+    'services': 'services',
+    'service_pages': 'services',
 }
 
 KNOWN_ASSET_APPS = frozenset(APP_NAMESPACE_TO_ASSET_APP.values())

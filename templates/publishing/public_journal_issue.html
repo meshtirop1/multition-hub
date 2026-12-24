@@ -1,33 +1,34 @@
-{% extends "base_public.html" %}
+{% extends frame_template|default:"base_site.html" %}
+{% load static %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
+  {% include "publishing/_public_subnav.html" %}
 
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">{{ journal.code }}{% if journal.issn_electronic %} &middot; eISSN {{ journal.issn_electronic }}{% endif %}</p>
-      <h1>Volume {{ volume }}, Issue {{ issue }}{% if year %} ({{ year }}){% endif %}</h1>
-      <p class="pub-hero-lead">{{ journal.title }}</p>
-      <menu class="pub-actions">
-        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:journal_archive' journal.slug %}">All issues</a></li>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-pub-kicker">{{ journal.code }}{% if journal.issn_electronic %} &middot; eISSN {{ journal.issn_electronic }}{% endif %}</p>
+      <h1 class="mt-title">Volume {{ volume }}, Issue {{ issue }}{% if year %} ({{ year }}){% endif %}</h1>
+      <p class="mt-lead">{{ journal.title }}</p>
+      <menu class="mt-pub-actions">
+        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:journal_archive' journal.slug %}">All issues</a></li>
+        <li><a class="mt-text-link" href="{% url 'publishing:journal_detail' journal.slug %}">Journal profile</a></li>
       </menu>
     </section>
-  </header>
+  </section>
 
-  <section class="pub-section">
-    <section class="container">
-      <h2>Table of contents</h2>
-      <ol class="pub-toc" style="padding-left: 1.2rem;">
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+      <h2 class="mt-heading">Table of contents</h2>
+      <ol class="mt-pub-toc">
         {% for pub in publications %}
-          <li style="margin-bottom: 1rem;">
-            <h3 style="margin: 0 0 0.25rem;"><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
-            <p class="text-muted" style="margin: 0;">
-              {% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
-            </p>
-            <p style="margin: 0.2rem 0 0;">
-              {{ pub.manuscript.get_article_type_display }}{% if pub.page_range %} &middot; pp. {{ pub.page_range }}{% endif %}
-              {% if pub.doi and pub.doi_status == 'registered' %} &middot; <a href="https://doi.org/{{ pub.doi }}">doi:{{ pub.doi }}</a>{% endif %}
-              {% if pub.notice_type != 'none' %} &middot; <strong>{{ pub.get_notice_type_display }}</strong>{% endif %}
-              &middot; <a href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">PDF</a>
+          <li>
+            <h3 class="mt-row-title"><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
+            <p class="mt-muted">{% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            <p class="mt-pub-toc__meta">
+              <span>{{ pub.manuscript.article_type }}{% if pub.page_range %} &middot; pp. {{ pub.page_range }}{% endif %}</span>
+              {% if pub.doi and pub.doi_status == 'registered' %}<a href="https://doi.org/{{ pub.doi }}">doi:{{ pub.doi }}</a>{% endif %}
+              {% if pub.notice_type != 'none' %}<span class="mt-pub-tag {% if pub.notice_type == 'retraction' %}mt-pub-tag--danger{% else %}mt-pub-tag--warn{% endif %}">{{ pub.get_notice_type_display }}</span>{% endif %}
+              <a class="mt-text-link" href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">PDF</a>
             </p>
           </li>
         {% endfor %}

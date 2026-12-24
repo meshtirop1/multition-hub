@@ -63,13 +63,13 @@
                     {% endif %}
                   </td>
                   <td>
-                    <span class="pub-badge pub-badge-{{ ms.status }}">{{ ms.get_status_display }}</span>
+                    <span class="pub-badge pub-badge-{{ ms.status }}">{% if ms.submission_held and ms.status == 'draft' %}Waiting for the submission fee{% else %}{{ ms.get_status_display }}{% endif %}</span>
                     {% if ms.publication_record and ms.publication_record.author_proof_status == 'pending_author' %}
                       <br><span class="pub-badge pub-badge-warning">Author Proof Pending</span>
                     {% endif %}
                   </td>
                   <td>
-                    {% if ms.status == 'draft' %}
+                    {% if ms.status == 'draft' and not ms.submission_held %}
                       <a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:resume_draft' ms.manuscript_number %}">Resume Draft</a>
                     {% else %}
                       <a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:manuscript_detail' ms.manuscript_number %}">Open &amp; Reports</a>

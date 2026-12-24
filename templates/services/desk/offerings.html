@@ -1,0 +1,17 @@
+{% extends 'services/desk/base.html' %}
+{% block title %}Services we sell{% endblock %}
+{% block page %}
+  <section class="toolbar"><h2>Services we sell</h2><a class="btn btn-primary" href="{% url 'services:offering_new' %}">Add a service</a></section>
+  <p class="text-muted">Active services show on the public site of a live division whose services module is on. Until a division has one, its site keeps the texts and the contact form it has today.</p>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for offering in page_obj %}
+        <li>
+          <a href="{% url 'services:offering' pk=offering.pk %}"><strong>{{ offering.name }}</strong><span class="svc-meta">{{ offering.division.name }}</span></a>
+          {% if offering.is_active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-muted">Switched off</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with aria_label='Service pages' %}
+  {% else %}<p class="card">No service has been added yet.</p>{% endif %}
+{% endblock %}

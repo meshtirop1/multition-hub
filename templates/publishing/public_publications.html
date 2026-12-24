@@ -1,80 +1,80 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
+  {% include "publishing/_public_subnav.html" %}
 
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">Open repository</p>
-      <h1>Published articles</h1>
-      <p class="pub-hero-lead">Search peer-reviewed, open-access articles by title, author, affiliation, keyword, journal, year, article number or DOI.</p>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-pub-kicker">Open repository</p>
+      <h1 class="mt-title">Published articles</h1>
+      <p class="mt-lead">Search peer-reviewed, open-access articles by title, author, affiliation, keyword, journal, year, article number or DOI.</p>
     </section>
-  </header>
+  </section>
 
-  <section class="pub-section">
-    <section class="container">
-      <article class="pub-card" style="margin-bottom: 1.5rem;">
-        <form method="get" class="pub-form pub-search-bar">
-          <p style="margin: 0;">
-            <label for="id_q">Search</label>
-            <input id="id_q" type="text" name="q" value="{{ active_q }}" placeholder="Title, author, keyword, DOI or article number">
-          </p>
-          <p style="margin: 0;">
-            <label for="id_journal">Journal</label>
-            <select id="id_journal" name="journal">
-              <option value="">All journals</option>
-              {% for j in journals %}
-                <option value="{{ j.slug }}" {% if active_journal == j.slug %}selected{% endif %}>{{ j.code }} - {{ j.short_title|default:j.title }}</option>
-              {% endfor %}
-            </select>
-          </p>
-          <p style="margin: 0;">
-            <label for="id_year">Year</label>
-            <select id="id_year" name="year">
-              <option value="">All years</option>
-              {% for y in years %}
-                <option value="{{ y }}" {% if active_year == y|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
-              {% endfor %}
-            </select>
-          </p>
-          <p style="margin: 0;">
-            <button type="submit" class="pub-btn pub-btn-primary">Search</button>
-          </p>
-        </form>
-      </article>
+  <section class="mt-section mt-section--soft">
+    <section class="mt-wrap">
+      <form method="get" class="mt-pub-form mt-pub-search" role="search" aria-label="Search published articles">
+        <p>
+          <label for="id_q">Search</label>
+          <input id="id_q" type="text" name="q" value="{{ active_q }}" placeholder="Title, author, keyword, DOI or article number">
+        </p>
+        <p>
+          <label for="id_journal">Journal</label>
+          <select id="id_journal" name="journal">
+            <option value="">All journals</option>
+            {% for j in journals %}
+              <option value="{{ j.slug }}"{% if active_journal == j.slug %} selected{% endif %}>{{ j.code }} - {{ j.short_title|default:j.title }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        <p>
+          <label for="id_year">Year</label>
+          <select id="id_year" name="year">
+            <option value="">All years</option>
+            {% for y in years %}
+              <option value="{{ y }}"{% if active_year == y|stringformat:"s" %} selected{% endif %}>{{ y }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        <p>
+          <button type="submit" class="mt-button">Search</button>
+        </p>
+      </form>
+    </section>
+  </section>
 
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
       {% for pub in publications %}
-        <article class="pub-card" style="margin-bottom: 1.1rem;">
-          <p style="margin: 0 0 0.4rem;">
-            <span class="pub-badge pub-badge-published">{{ pub.journal.code }}</span>
-            <span class="pub-badge">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</span>
-            <span class="pub-badge">Article {{ pub.article_number }}</span>
-            <span class="pub-badge">DOI: {{ pub.display_doi }}</span>
+        <article class="mt-pub-card mt-stack">
+          <ul class="mt-pub-tags">
+            <li class="mt-pub-tag mt-pub-tag--pass">{{ pub.journal.code }}</li>
+            <li class="mt-pub-tag">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</li>
+            <li class="mt-pub-tag">Article {{ pub.article_number }}</li>
+            <li class="mt-pub-tag">DOI: {{ pub.display_doi }}</li>
             {% if pub.notice_type != 'none' %}
-              <span class="pub-badge pub-badge-fail">{{ pub.get_notice_type_display }}</span>
+              <li class="mt-pub-tag {% if pub.notice_type == 'retraction' %}mt-pub-tag--danger{% else %}mt-pub-tag--warn{% endif %}">{{ pub.get_notice_type_display }}</li>
             {% endif %}
-          </p>
-          <h2 style="margin: 0 0 0.45rem; font-size: 1.25rem;">
-            <a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a>
-          </h2>
-          <p class="text-sm text-muted" style="margin: 0 0 0.55rem;">
-            {% for a in pub.manuscript.credited_authors %}{{ a.full_name }} ({{ a.affiliation }}){% if not forloop.last %}; {% endif %}{% endfor %}
-          </p>
+          </ul>
+          <h2 class="mt-row-title"><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h2>
+          <p class="mt-muted">{% for a in pub.manuscript.credited_authors %}{{ a.full_name }} ({{ a.affiliation }}){% if not forloop.last %}; {% endif %}{% endfor %}</p>
           <p>{{ pub.manuscript.abstract|truncatewords:45 }}</p>
-          <menu class="pub-actions">
-            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">Read article</a></li>
-            <li><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">PDF</a></li>
-            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_cite_bibtex' pub.manuscript.slug %}">BibTeX</a></li>
-            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_cite_ris' pub.manuscript.slug %}">RIS</a></li>
+          <menu class="mt-pub-actions">
+            <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">Read article</a></li>
+            <li><a class="mt-button mt-button--small" href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">PDF</a></li>
+            <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_cite_bibtex' pub.manuscript.slug %}">BibTeX</a></li>
+            <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_cite_ris' pub.manuscript.slug %}">RIS</a></li>
           </menu>
         </article>
       {% empty %}
-        <article class="pub-card">
+        <article class="mt-pub-card mt-stack">
           <p>No published articles match your search filters.</p>
-          <a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:publications_repository' %}">Clear filters</a>
+          <a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:publications_repository' %}">Clear filters</a>
         </article>
       {% endfor %}
 
-      {% include "publishing/_pagination.html" %}
+      {% include "publishing/_public_pagination.html" %}
     </section>
   </section>
 {% endblock %}

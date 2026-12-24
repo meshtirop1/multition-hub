@@ -14,6 +14,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from payments import paystack as paystack_core
+from payments.issues import issues_for
 from publishing.access_rules import never_learns_who_paid
 from payments.ledger import (
     FLOW_LABELS,
@@ -76,6 +77,7 @@ def finance_overview_view(request):
             'status_labels': STATUS_LABELS,
             'flow_labels': FLOW_LABELS,
             'action_queue': action_queue,
+            'issue_count': issues_for(request.user).filter(resolved_at__isnull=True).count(),
             'payment_mode': paystack_core.payment_mode(),
             'querystring': query.urlencode(),
             'result_count': len(entries),

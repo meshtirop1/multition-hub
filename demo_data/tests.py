@@ -113,6 +113,7 @@ class SeedDemoEndToEndTests(TestCase):
             )
             for status in (
                 "draft",
+                "awaiting_payment",
                 "submitted",
                 "under_review",
                 "interview_scheduled",

@@ -1,41 +1,57 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
+  {% include "publishing/_public_subnav.html" %}
 
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">Journals</p>
-      <h1>Journals published by Multition Academic Press</h1>
-      <p class="pub-hero-lead">Each journal has its own scope, editorial board, peer-review model and branded final layout. All share one author template.</p>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-pub-kicker">Journals</p>
+      <h1 class="mt-title">Journals published by Multition Academic Press</h1>
+      <p class="mt-lead">Each journal has its own scope, editorial board, peer-review model and branded final layout. All share one author template.</p>
     </section>
-  </header>
+  </section>
 
-  <section class="pub-section">
-    <section class="container">
-      <section class="pub-grid-2">
-        {% for journal in journals %}
-          <article class="pub-card journal-card">
-            <p class="text-small text-muted" style="margin: 0;">{{ journal.code }}</p>
-            <h2><a href="{% url 'publishing:journal_detail' journal.slug %}" style="color: inherit;">{{ journal.title }}</a></h2>
-            <p>{{ journal.description }}</p>
-            <dl>
-              <dt>Scope</dt><dd>{{ journal.research_scope|truncatewords:40 }}</dd>
-              <dt>Review</dt><dd>{{ journal.get_review_model_display }}</dd>
-              <dt>Frequency</dt><dd>{{ journal.publication_frequency }}</dd>
-              {% if journal.issn_print %}<dt>ISSN</dt><dd>{{ journal.issn_print }}</dd>{% endif %}
-              {% if journal.issn_electronic %}<dt>eISSN</dt><dd>{{ journal.issn_electronic }}</dd>{% endif %}
-              <dt>Citations</dt><dd>{{ journal.citation_style }}</dd>
-            </dl>
-            <menu class="pub-actions">
-              <li><a class="pub-btn pub-btn-navy pub-btn-sm" href="{% url 'publishing:journal_detail' journal.slug %}">Journal profile</a></li>
-              <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:journal_archive' journal.slug %}">Issues</a></li>
-              {% if journal.accepts_submissions %}<li><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit a paper</a></li>{% endif %}
-            </menu>
-          </article>
-        {% empty %}
-          <p class="empty-state">No journals are open yet.</p>
-        {% endfor %}
-      </section>
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+      {% if journals %}
+        <section class="mt-columns">
+          {% for journal in journals %}
+            <article class="mt-pub-card mt-stack">
+              <p class="mt-pub-kicker">{{ journal.code }}</p>
+              <h2 class="mt-row-title"><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h2>
+              <p>{{ journal.description }}</p>
+              <dl class="mt-pub-dl">
+                <dt>Scope</dt>
+                <dd>{{ journal.research_scope|truncatewords:40 }}</dd>
+                <dt>Review</dt>
+                <dd>{{ journal.get_review_model_display }}</dd>
+                <dt>Frequency</dt>
+                <dd>{{ journal.publication_frequency }}</dd>
+                {% if journal.issn_print %}
+                  <dt>ISSN</dt>
+                  <dd>{{ journal.issn_print }}</dd>
+                {% endif %}
+                {% if journal.issn_electronic %}
+                  <dt>eISSN</dt>
+                  <dd>{{ journal.issn_electronic }}</dd>
+                {% endif %}
+                <dt>Citations</dt>
+                <dd>{{ journal.citation_style }}</dd>
+              </dl>
+              <menu class="mt-pub-actions">
+                <li><a class="mt-button mt-button--small" href="{% url 'publishing:journal_detail' journal.slug %}">Journal profile</a></li>
+                <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:journal_archive' journal.slug %}">Issues</a></li>
+                {% if journal.accepts_submissions %}
+                  <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit a paper</a></li>
+                {% endif %}
+              </menu>
+            </article>
+          {% endfor %}
+        </section>
+      {% else %}
+        <p class="mt-muted">No journals are open yet.</p>
+      {% endif %}
     </section>
   </section>
 {% endblock %}

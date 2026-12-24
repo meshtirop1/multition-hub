@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     'deployments.apps.DeploymentsConfig',
     'security_ops.apps.SecurityOpsConfig',
     'payments.apps.PaymentsConfig',
+    'services.apps.ServicesConfig',
     'reminders.apps.RemindersConfig',
     'demo_data.apps.DemoDataConfig',
     'api.apps.ApiConfig',
@@ -380,6 +381,16 @@ CELERY_TASK_ALWAYS_EAGER = os.environ.get(
 ).lower() in {'1', 'true', 'yes', 'on'}
 
 CELERY_BEAT_SCHEDULE = {
+    'nightly-close-expired-quotes': {
+        'task': 'services.tasks.expire_quotes',
+        'schedule': crontab(hour=0, minute=10),
+        'options': {'queue': 'default'},
+    },
+    'recheck-waiting-client-files': {
+        'task': 'services.tasks.check_waiting_files',
+        'schedule': crontab(minute='*/10'),
+        'options': {'queue': 'default'},
+    },
     'nightly-encrypted-backup-and-drill': {
         'task': 'security_ops.tasks.run_scheduled_backup_task',
         'schedule': crontab(hour=2, minute=0),
@@ -565,6 +576,10 @@ CSRF_COOKIE_SAMESITE = 'Lax'
 SECURE_REFERRER_POLICY = 'same-origin'
 X_FRAME_OPTIONS = 'DENY'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB non-file form payload cap
+# Files of clients are checked by a ClamAV daemon. Without one, uploads stay closed (security_ops/malware.py).
+MALWARE_SCANNER_HOST = os.environ.get('MALWARE_SCANNER_HOST', '').strip()
+MALWARE_SCANNER_PORT = int(os.environ.get('MALWARE_SCANNER_PORT', '3310'))
+MALWARE_SCAN_REQUIRED = not DEBUG
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2621440  # Stream uploads >2.5 MB to temp disk to keep worker RAM flat
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

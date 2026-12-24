@@ -1,0 +1,70 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Fees{% endblock %}
+{% block page_heading %}Fees{% endblock %}
+
+{% block content %}
+  {% if is_finance %}{% include "payments/_finance_nav.html" %}{% endif %}
+
+  <section class="card" style="margin-bottom: 1.25rem;">
+    <h2 style="margin-top: 0; font-size: 1.25rem;">How a fee is set</h2>
+    <p class="text-small" style="margin-bottom: 0;">
+      One person proposes an amount and another person from finance approves it. An approved fee is never edited:
+      close it, or approve a new one that replaces it. People who were already charged keep the amount they were shown.
+      Without an approved fee, an internship position charges the amount written on the position, and a journal
+      charges nothing automatically.
+    </p>
+  </section>
+
+  <form method="post" class="card" style="margin-bottom: 1.25rem;">
+    {% csrf_token %}
+    <h2 style="margin-top: 0; font-size: 1.25rem;">Propose a fee</h2>
+    <input type="hidden" name="action" value="propose">
+    <section class="grid grid-3" style="gap: 0.75rem; align-items: end;">
+      {% for field in form %}
+        <p style="margin: 0;">
+          <label class="text-small" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<span class="text-small" style="color: var(--danger);">{{ error }}</span>{% endfor %}
+        </p>
+      {% endfor %}
+    </section>
+    <p style="margin: 0.75rem 0 0;"><button type="submit" class="btn btn-primary">Propose</button></p>
+  </form>
+
+  <nav class="cluster" aria-label="Filter the fees" style="margin-bottom: 0.75rem;">
+    {% for key, label in rule_filters.items %}
+      <a class="btn {% if show == key %}btn-navy{% else %}btn-outline{% endif %}" href="?show={{ key }}" {% if show == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  {% for rule in page_obj %}
+    <article class="card" style="margin-bottom: 0.75rem;">
+      <p class="cluster" style="margin: 0 0 0.35rem;">
+        <strong>{% if rule.amount %}{{ rule.currency }} {{ rule.amount }}{% else %}Free{% endif %}</strong>
+        <span class="badge {% if rule.is_in_force %}badge-success{% elif rule.status == 'proposed' %}badge-warning{% else %}badge-outline{% endif %}">{{ rule.state_label }}</span>
+      </p>
+      <p style="margin: 0; overflow-wrap: anywhere;">{{ rule.get_kind_display }}: {{ rule.target }}</p>
+      <p class="text-small text-muted" style="margin: 0.35rem 0 0;">
+        From {{ rule.starts_at|date:"j M Y H:i" }}{% if rule.ends_at %} until {{ rule.ends_at|date:"j M Y H:i" }}{% endif %}.
+        {% if rule.carried_over %}Carried over from the amount in use before.{% else %}Proposed by {{ rule.proposed_by|default:"a removed account" }}{% if rule.decided_by %}, decided by {{ rule.decided_by }}{% endif %}.{% endif %}
+      </p>
+      {% if rule.note %}<p class="text-small" style="margin: 0.35rem 0 0; overflow-wrap: anywhere;">{{ rule.note }}</p>{% endif %}
+      {% if rule.can_approve or rule.can_decline or rule.can_close %}
+        <form method="post" class="cluster" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <input type="hidden" name="rule" value="{{ rule.pk }}">
+          {% if rule.can_approve %}<button class="btn btn-primary" name="action" value="approve">Approve</button>{% endif %}
+          {% if rule.can_decline %}<button class="btn btn-outline" name="action" value="decline">Decline</button>{% endif %}
+          {% if rule.can_close %}
+            <label class="text-small">Reason for closing <input class="form-control" name="reason" maxlength="300" required></label>
+            <button class="btn btn-outline" name="action" value="close">Close this fee</button>
+          {% endif %}
+        </form>
+      {% endif %}
+    </article>
+  {% empty %}
+    <p class="text-muted">No fees here.</p>
+  {% endfor %}
+  {% with "show="|add:show as query %}{% include "payments/_pages.html" %}{% endwith %}
+{% endblock %}

@@ -1,35 +1,35 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
+  {% include "publishing/_public_subnav.html" %}
 
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">Academic Governance &amp; Publishing Standards</p>
-      <h1>{{ policy_title }}</h1>
-      <p class="pub-hero-lead">
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-pub-kicker">Academic Governance &amp; Publishing Standards</p>
+      <h1 class="mt-title">{{ policy_title }}</h1>
+      <p class="mt-lead">
         Transparent, auditable publishing policies governing manuscript preparation, automated verification,
         AI &amp; similarity screening, peer review, publisher branding, and post-publication stewardship.
       </p>
     </section>
-  </header>
+  </section>
 
-  <section class="pub-section">
-    <section class="container">
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack">
       {% if policy_mode == 'guidelines' %}
-        <article class="pub-card" style="margin-bottom: 1.25rem;">
-          <h2>Step-by-Step Author Submission Workflow</h2>
-          <ol>
-            <li><strong>Download the Official DOCX Template:</strong> Visit the <a href="{% url 'publishing:author_templates' %}">Author Templates</a> page and download the Microsoft Word (.docx) template for your target journal.</li>
-            <li><strong>Format Author Information Properly:</strong> List full name, department/faculty, institutional affiliation, city, country, email address, and corresponding author designation.</li>
-            <li><strong>Prepare Figures, Tables &amp; References:</strong> Include high-resolution images (&gt;= 150 DPI), numbered captions, and complete citations matching the journal citation style.</li>
-            <li><strong>Register &amp; Upload:</strong> Create an <a href="{% url 'publishing:register' %}">Author Account</a>, submit your metadata and declarations, and upload your `.docx` (or `.pdf`) manuscript plus optional anonymized double-blind review copy.</li>
-            <li><strong>Review Automated Compliance Report:</strong> Inspect passed checks, failed checks, warnings, and recommendations, and upload corrections if required.</li>
-            <li><strong>Peer Review &amp; Official Branded Publishing:</strong> After editorial approval, our Publisher Engine applies the official journal design and releases your branded PDF.</li>
-          </ol>
-        </article>
+        <h2 class="mt-heading">Step-by-Step Author Submission Workflow</h2>
+        <ol class="mt-pub-steps">
+          <li><strong>Download the Official DOCX Template:</strong> Visit the <a href="{% url 'publishing:author_templates' %}">Author Templates</a> page and download the Microsoft Word (.docx) template for your target journal.</li>
+          <li><strong>Format Author Information Properly:</strong> List full name, department/faculty, institutional affiliation, city, country, email address, and corresponding author designation.</li>
+          <li><strong>Prepare Figures, Tables &amp; References:</strong> Include high-resolution images (&gt;= 150 DPI), numbered captions, and complete citations matching the journal citation style.</li>
+          <li><strong>Register &amp; Upload:</strong> Create an <a href="{% url 'publishing:register' %}">Author Account</a>, submit your metadata and declarations, and upload your `.docx` (or `.pdf`) manuscript plus optional anonymized double-blind review copy.</li>
+          <li><strong>Review Automated Compliance Report:</strong> Inspect passed checks, failed checks, warnings, and recommendations, and upload corrections if required.</li>
+          <li><strong>Peer Review &amp; Official Branded Publishing:</strong> After editorial approval, our Publisher Engine applies the official journal design and releases your branded PDF.</li>
+        </ol>
       {% elif policy_mode == 'editorial' %}
-        <article class="pub-card" style="margin-bottom: 1.25rem;">
-          <h2>Editorial Independence, Peer Review &amp; Human Oversight</h2>
+        <h2 class="mt-heading">Editorial Independence, Peer Review &amp; Human Oversight</h2>
+        <section class="mt-prose mt-measure">
           <p>
             Every manuscript passing structural verification enters human editorial assessment. Editors evaluate
             scope fit, methodology, compliance reports, AI screening reports, and similarity reports before assigning
@@ -40,36 +40,59 @@
             percentages, and text similarity scores are never used to automatically accept or reject a manuscript.
             All editorial decisions (Accept, Minor Revision, Major Revision, Reject) are recorded as immutable audit logs by named editors.
           </p>
-        </article>
+        </section>
       {% else %}
-        <article class="pub-card" style="margin-bottom: 1.25rem;">
-          <h2>Research Integrity, AI Transparency &amp; Similarity Ethics</h2>
-          <ul>
-            <li><strong>AI-Generated Content Disclosure:</strong> Authors must declare any AI-assisted proofreading, grammar editing, or technical assistance. Because AI detectors can produce false positives on technical writing and non-native English prose, flagged reports always undergo human editorial inspection rather than automated rejection.</li>
-            <li><strong>Similarity vs. Plagiarism:</strong> High text similarity does not automatically prove plagiarism, since references, standard methods terminology, and attributed quotations generate legitimate matches. Editors inspect matched passages before taking action.</li>
-            <li><strong>Human Ethics, Consent &amp; COI:</strong> Health and clinical studies require institutional ethics/IRB references, informed consent confirmations, data availability statements, and conflict-of-interest declarations.</li>
-            <li><strong>Corrections &amp; Retractions:</strong> Published errata, version updates, and formal retractions are permanently linked to the article record while preserving the historical publication trail.</li>
-          </ul>
-        </article>
+        <h2 class="mt-heading">Research Integrity, AI Transparency &amp; Similarity Ethics</h2>
+        <ul class="mt-terms">
+          <li>
+            <h3>AI-Generated Content Disclosure</h3>
+            <p>Authors must declare any AI-assisted proofreading, grammar editing, or technical assistance. Because AI detectors can produce false positives on technical writing and non-native English prose, flagged reports always undergo human editorial inspection rather than automated rejection.</p>
+          </li>
+          <li>
+            <h3>Similarity vs. Plagiarism</h3>
+            <p>High text similarity does not automatically prove plagiarism, since references, standard methods terminology, and attributed quotations generate legitimate matches. Editors inspect matched passages before taking action.</p>
+          </li>
+          <li>
+            <h3>Human Ethics, Consent &amp; COI</h3>
+            <p>Health and clinical studies require institutional ethics/IRB references, informed consent confirmations, data availability statements, and conflict-of-interest declarations.</p>
+          </li>
+          <li>
+            <h3>Corrections &amp; Retractions</h3>
+            <p>Published errata, version updates, and formal retractions are permanently linked to the article record while preserving the historical publication trail.</p>
+          </li>
+        </ul>
       {% endif %}
+    </section>
+  </section>
 
-      <h2>Journal-Specific Policies</h2>
-      <section class="pub-grid-2">
-        {% for journal in journals %}
-          <article class="pub-card">
-            <h3><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h3>
-            <p class="text-sm"><strong>Review Model:</strong> {{ journal.get_review_model_display }} | <strong>Citations:</strong> {{ journal.citation_style }}</p>
-            {% if policy_mode == 'guidelines' %}
-              <p>{{ journal.author_guidelines }}</p>
-            {% elif policy_mode == 'editorial' %}
-              <p>{{ journal.editorial_policy }}</p>
-            {% else %}
-              <p>{{ journal.publication_ethics }}</p>
-              <p class="text-sm"><strong>AI Policy:</strong> {{ journal.ai_policy_statement }}</p>
-            {% endif %}
-          </article>
-        {% endfor %}
-      </section>
+  <section class="mt-section mt-section--soft">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+      <h2 class="mt-heading">Journal-Specific Policies</h2>
+      {% if journals %}
+        <ul class="mt-rows">
+          {% for journal in journals %}
+            <li>
+              <h3 class="mt-row-title"><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h3>
+              <section class="mt-stack">
+                {% if policy_mode == 'guidelines' %}
+                  <p>{{ journal.author_guidelines }}</p>
+                {% elif policy_mode == 'editorial' %}
+                  <p>{{ journal.editorial_policy }}</p>
+                {% else %}
+                  <p>{{ journal.publication_ethics }}</p>
+                  <p><strong>AI Policy:</strong> {{ journal.ai_policy_statement }}</p>
+                {% endif %}
+              </section>
+              <ul class="mt-facts">
+                <li><strong>Review Model:</strong> {{ journal.get_review_model_display }}</li>
+                <li><strong>Citations:</strong> {{ journal.citation_style }}</li>
+              </ul>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="mt-muted">No journals are listed yet.</p>
+      {% endif %}
     </section>
   </section>
 {% endblock %}

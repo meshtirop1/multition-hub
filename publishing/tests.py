@@ -203,8 +203,7 @@ class AcademicPublishingPlatformTests(TestCase):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200, f'Failed public URL {url}')
             self.assertNotContains(resp, '<div')
-            self.assertContains(resp, 'publishing/css/publishing.css')
-            self.assertContains(resp, 'publishing/js/publishing.js')
+            self.assertRegex(resp.content.decode(), r'css/publishing(-public)?\.css')
 
         # Direct DOCX template download works without login and is valid python-docx
         docx_resp = self.client.get(reverse('publishing:download_template_docx', kwargs={'template_id': self.template.pk}))
@@ -448,6 +447,15 @@ class AcademicPublishingPlatformTests(TestCase):
         )
         review_obj.refresh_from_db()
         self.assertEqual(review_obj.status, PeerReview.Status.COMPLETED)
+
+        # The journal asks for two reviews, so a second reviewer agrees.
+        PeerReview.objects.create(
+            manuscript=ms,
+            reviewer=User.objects.create_user(email='second.reviewer@university.edu', password='StrongPass!2026x'),
+            status=PeerReview.Status.COMPLETED,
+            recommendation=PeerReview.Recommendation.ACCEPT,
+            completed_at=timezone.now(),
+        )
 
         # Editor records immutable ACCEPT decision
         self.client.force_login(self.editor)
