@@ -56,11 +56,19 @@
                 <strong class="font-mono">{{ cert.license_key }}</strong> ({{ cert.package.code }})
                 <section class="text-muted">{{ cert.get_license_type_display }} &middot; Grace: {{ cert.offline_grace_days }}d</section>
               </section>
-              <a href="{% url 'partner_portal:license_download' pk=cert.pk %}" class="btn btn-outline btn-sm">Download .json</a>
+              {% if cert.needs_reissue %}
+                <span class="text-xs">Being renewed: ask Multition for the new file</span>
+              {% else %}
+                <a href="{% url 'partner_portal:license_download' pk=cert.pk %}" class="btn btn-outline btn-sm">Download .json</a>
+              {% endif %}
             </section>
           {% empty %}
             <p class="text-xs text-muted">No portable on-premise or hardware certificates issued for this deployment.</p>
           {% endfor %}
+          {% if license_public_key and dep.licenses.all %}
+            <p class="text-xs text-muted" style="margin: 0;">Multition public key. Set it as <code class="font-mono">MULTITION_LICENSE_PUBLIC_KEY</code> on your server or device so it can check these licenses offline:</p>
+            <p class="font-mono text-xs" style="margin: 0.25rem 0 0; overflow-wrap: anywhere;">{{ license_public_key }}</p>
+          {% endif %}
 
           <h3 style="font-size: 1rem; margin: 0.9rem 0 0.5rem;">Enrolled Hardware / Edge Units ({{ dep.devices.count }})</h3>
           {% for dev in dep.devices.all %}

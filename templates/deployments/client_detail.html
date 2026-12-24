@@ -145,6 +145,8 @@
                 <td class="text-xs">
                   {% if cert.revoked_at %}
                     <span class="badge badge-danger">Revoked</span>
+                  {% elif cert.needs_reissue %}
+                    <span class="badge badge-warning">Needs reissue</span>
                   {% elif cert.expires_at %}
                     {{ cert.expires_at|date:"Y-m-d" }} ({{ cert.offline_grace_days }}d grace)
                   {% else %}
@@ -167,6 +169,13 @@
           </tbody>
         </table>
       </section>
+
+      {% if license_public_key %}
+        <p class="text-xs text-muted" style="margin: 0.75rem 0 0;">Public key for clients to check these licenses (<code class="font-mono">MULTITION_LICENSE_PUBLIC_KEY</code>). It is safe to share:</p>
+        <p class="font-mono text-xs" style="margin: 0.25rem 0 0; overflow-wrap: anywhere;">{{ license_public_key }}</p>
+      {% else %}
+        <p class="text-xs" style="margin: 0.75rem 0 0;"><span class="badge badge-warning">Signing key not set</span> Licenses cannot be issued or checked until the server administrator sets <code class="font-mono">MULTITION_LICENSE_PRIVATE_KEY</code>.</p>
+      {% endif %}
 
       <h3 style="font-size: 0.98rem; margin: 1rem 0 0.5rem;">Issue Signed Offline/Online License Certificate</h3>
       <form method="post">

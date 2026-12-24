@@ -8,16 +8,22 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import secrets
 from typing import Any
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.conf import settings
 from django.utils import timezone
 
 
-def _get_license_signing_secret() -> bytes:
-    raw = getattr(settings, 'MULTITION_LICENSE_SIGNING_KEY', '') or settings.SECRET_KEY
-    return hashlib.sha256(f'multition-license-v1:{raw}'.encode('utf-8')).digest()
+LICENSE_SIGNATURE_ALG = 'Ed25519'
+LICENSE_SCHEMA = 'multition-license-v2'
+
+
+class LicenseSigningUnavailable(RuntimeError):
+    """The licence private key is missing or unreadable, so nothing can be signed."""
 
 
 def canonical_json(payload: dict[str, Any]) -> str:
@@ -25,22 +31,51 @@ def canonical_json(payload: dict[str, Any]) -> str:
     return json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
 
 
+def generate_license_keypair() -> tuple[str, str]:
+    """Return a new (private_key_hex, public_key_hex) pair."""
+    key = Ed25519PrivateKey.generate()
+    return key.private_bytes_raw().hex(), key.public_key().public_bytes_raw().hex()
+
+
+def _load_license_private_key() -> Ed25519PrivateKey:
+    raw = (getattr(settings, 'MULTITION_LICENSE_PRIVATE_KEY', '') or '').strip()
+    if not raw:
+        raise LicenseSigningUnavailable('MULTITION_LICENSE_PRIVATE_KEY is not set.')
+    if not re.fullmatch(r'[0-9a-fA-F]{64}', raw):
+        raise LicenseSigningUnavailable('MULTITION_LICENSE_PRIVATE_KEY must be 64 hexadecimal characters.')
+    return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(raw))
+
+
+def get_license_public_key_hex() -> str:
+    """The key clients check licences with. It cannot sign anything. Empty when no private key is set."""
+    try:
+        return _load_license_private_key().public_key().public_bytes_raw().hex()
+    except LicenseSigningUnavailable:
+        return ''
+
+
 def sign_license_payload(payload: dict[str, Any]) -> str:
-    """Produce a hex HMAC-SHA256 signature over canonical license claims."""
-    digest = hmac.new(
-        _get_license_signing_secret(),
-        canonical_json(payload).encode('utf-8'),
-        hashlib.sha256,
-    ).hexdigest()
-    return digest
+    """Produce a hex Ed25519 signature over canonical license claims."""
+    return _load_license_private_key().sign(canonical_json(payload).encode('utf-8')).hex()
 
 
 def verify_license_payload(payload: dict[str, Any], signature_hex: str) -> bool:
-    """Constant-time cryptographic verification of a license certificate."""
-    if not signature_hex or not isinstance(payload, dict):
+    """
+    Check a license against our own key. The algorithm and key are fixed here and are never read from
+    the license, and anything missing, malformed or in the old shared-secret format is refused.
+    """
+    if not isinstance(payload, dict) or payload.get('schema') != LICENSE_SCHEMA:
         return False
-    expected = sign_license_payload(payload)
-    return hmac.compare_digest(expected, signature_hex.strip().lower())
+    signature = str(signature_hex or '').strip()
+    if not re.fullmatch(r'[0-9a-fA-F]{128}', signature):
+        return False
+    try:
+        _load_license_private_key().public_key().verify(
+            bytes.fromhex(signature), canonical_json(payload).encode('utf-8')
+        )
+    except (InvalidSignature, LicenseSigningUnavailable):
+        return False
+    return True
 
 
 def generate_api_key_material(environment: str = 'live') -> tuple[str, str, str]:

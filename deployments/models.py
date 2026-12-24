@@ -21,8 +21,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from deployments.licensing import (
+    LICENSE_SCHEMA,
+    LICENSE_SIGNATURE_ALG,
     generate_api_key_material,
     generate_webhook_secret,
+    get_license_public_key_hex,
     sign_license_payload,
     verify_license_payload,
 )
@@ -347,7 +350,7 @@ class ModelLicenseCertificate(models.Model):
     revoked_at = models.DateTimeField(null=True, blank=True)
     revocation_reason = models.CharField(max_length=220, blank=True)
     payload_json = models.JSONField(default=dict, blank=True)
-    signature_hex = models.CharField(max_length=64, blank=True)
+    signature_hex = models.CharField(max_length=128, blank=True)
     issued_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -364,7 +367,7 @@ class ModelLicenseCertificate(models.Model):
 
     def build_canonical_claims(self) -> dict:
         return {
-            'schema': 'multition-license-v1',
+            'schema': LICENSE_SCHEMA,
             'license_key': self.license_key,
             'client_code': self.deployment.client_code,
             'organization': self.deployment.organization_name,
@@ -389,15 +392,34 @@ class ModelLicenseCertificate(models.Model):
     def verify_cryptographic_signature(self) -> bool:
         return verify_license_payload(self.payload_json, self.signature_hex)
 
+    @property
+    def is_old_format(self) -> bool:
+        """Signed with the retired shared secret (or never signed), so no client can accept it any more."""
+        return (self.payload_json or {}).get('schema') != LICENSE_SCHEMA
+
+    @property
+    def needs_reissue(self) -> bool:
+        """
+        True when a license still in use was not signed with the current key. Revoked and expired ones
+        stay as they are, and while no key is set only the old format can be recognised.
+        """
+        if self.revoked_at or (self.expires_at and self.expires_at <= timezone.now()):
+            return False
+        return self.is_old_format or bool(get_license_public_key_hex() and not self.verify_cryptographic_signature())
+
     def check_entitlement(self, hardware_fingerprint: str = '') -> tuple[bool, str]:
-        if not self.verify_cryptographic_signature():
-            return False, 'Cryptographic license signature mismatch (possible tampering).'
         if self.revoked_at is not None:
             return False, f'License revoked ({self.revocation_reason or "administrative action"}).'
-        if not self.deployment.is_operational:
-            return False, f'Client deployment is {self.deployment.get_status_display()}.'
         if self.expires_at and self.expires_at <= timezone.now():
             return False, 'Rental or trial license has expired.'
+        if self.is_old_format:
+            return False, 'This license uses the old signature format and must be reissued by Multition.'
+        if not get_license_public_key_hex():
+            return False, 'Licenses cannot be checked right now. Please contact Multition support.'
+        if not self.verify_cryptographic_signature():
+            return False, 'Cryptographic license signature mismatch (possible tampering).'
+        if not self.deployment.is_operational:
+            return False, f'Client deployment is {self.deployment.get_status_display()}.'
         if self.hardware_binding and hardware_fingerprint != self.hardware_binding:
             return False, 'Hardware fingerprint does not match the bound hospital server or medical device.'
         return True, 'Valid license entitlement.'
@@ -405,10 +427,10 @@ class ModelLicenseCertificate(models.Model):
     def export_portable_bundle(self) -> dict:
         return {
             'certificate': self.payload_json,
-            'signature_alg': 'HMAC-SHA256',
+            'signature_alg': LICENSE_SIGNATURE_ALG,
             'signature_hex': self.signature_hex,
             'verify_endpoint': '/api/v1/deployments/licenses/verify/',
-            'status': 'revoked' if self.revoked_at else ('expired' if (self.expires_at and self.expires_at <= timezone.now()) else 'active'),
+            'status': 'revoked' if self.revoked_at else 'reissue_required' if self.needs_reissue else ('expired' if (self.expires_at and self.expires_at <= timezone.now()) else 'active'),
         }
 
 

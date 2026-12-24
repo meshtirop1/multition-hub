@@ -5,6 +5,7 @@ Supports local development out of the box with SQLite and environment-driven
 configuration for staging/production (PostgreSQL, secure cookies, TLS headers).
 """
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -428,6 +429,12 @@ MULTITION_BACKUP_ENCRYPTION_KEY = os.environ.get(
     'MULTITION_BACKUP_ENCRYPTION_KEY',
     MULTITION_DATA_ENCRYPTION_KEY,
 ).strip()
+# Offline model licenses are signed with an Ed25519 private key that never leaves this server; clients get
+# only the public key. Development derives a throwaway key. In production an empty value means licenses
+# cannot be issued or checked until one is set (manage.py generate_license_keys).
+MULTITION_LICENSE_PRIVATE_KEY = os.environ.get('MULTITION_LICENSE_PRIVATE_KEY', '').strip()
+if DEBUG and not MULTITION_LICENSE_PRIVATE_KEY:
+    MULTITION_LICENSE_PRIVATE_KEY = hashlib.sha256(f'multition-dev-license-key:{SECRET_KEY}'.encode()).hexdigest()
 BACKUP_STORAGE_DIR = os.environ.get('BACKUP_STORAGE_DIR', str(BASE_DIR / 'backups'))
 BACKUP_RETENTION_COUNT = int(os.environ.get('BACKUP_RETENTION_COUNT', '30'))
 # Off-site disaster-recovery copies (any S3-compatible store: AWS S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO).
