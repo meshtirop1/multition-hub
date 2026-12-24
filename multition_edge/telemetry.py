@@ -84,6 +84,13 @@ class OfflineTelemetryQueue:
             )
             conn.execute(
                 """
+                CREATE INDEX IF NOT EXISTS idx_local_runs_unsynced
+                ON local_runs (synced)
+                WHERE synced = 0
+                """
+            )
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS sync_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     synced_at TEXT NOT NULL,

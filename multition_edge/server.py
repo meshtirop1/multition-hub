@@ -8,6 +8,7 @@ is saved, so `GET /v1/inference/<job_id>/fhir` returns less than the first answe
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import json
 import secrets
@@ -19,7 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from multition_edge.engine import LocalModelRuntime
+from multition_edge.engine import LocalModelRuntime, UnsupportedModalityError
 from multition_edge.license_guard import EdgeLicenseGuard
 from multition_edge.telemetry import OfflineTelemetryQueue
 
@@ -53,8 +54,8 @@ def _is_loopback(host: str) -> bool:
 
 def require_local_token(host: str, token: str) -> None:
     """Raise ValueError when other machines could reach the server without a real token."""
-    token = token.strip().lower()
-    if (not token or token.startswith(('change-me', 'changeme'))) and not _is_loopback(host):
+    cleaned = (token or '').strip().lower()
+    if (not cleaned or cleaned.startswith(('change-me', 'changeme'))) and not _is_loopback(host):
         raise ValueError(
             'MULTITION_EDGE_LOCAL_TOKEN is missing or still the placeholder. Set it to a long random value, '
             'or listen on 127.0.0.1 only.'
@@ -82,14 +83,15 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
             self.wfile.write(raw)
 
         def _check_local_auth(self) -> bool:
-            if not config.local_token:
+            expected = (config.local_token or '').strip()
+            if not expected:
                 return True
             supplied = (self.headers.get('X-Edge-Token') or '').strip()
             if not supplied:
                 auth = (self.headers.get('Authorization') or '').strip()
                 if auth.lower().startswith('bearer '):
                     supplied = auth[7:].strip()
-            if supplied != config.local_token:
+            if not hmac.compare_digest(supplied.encode('utf-8'), expected.encode('utf-8')):
                 self._send_json({'detail': 'Invalid or missing X-Edge-Token for hospital LAN edge appliance.'}, HTTPStatus.UNAUTHORIZED)
                 return False
             return True
@@ -143,12 +145,19 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
             if not self._check_local_auth():
                 return
             path = self.path.split('?', 1)[0].rstrip('/')
-            content_len = int(self.headers.get('Content-Length') or 0)
+            try:
+                content_len = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                self._send_json({'detail': 'Invalid Content-Length header.'}, HTTPStatus.BAD_REQUEST)
+                return
             raw_body = self.rfile.read(min(content_len, 5 * 1024 * 1024)) if content_len > 0 else b'{}'
             try:
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
             except ValueError:
                 self._send_json({'detail': 'Invalid JSON body.'}, HTTPStatus.BAD_REQUEST)
+                return
+            if not isinstance(body, dict):
+                self._send_json({'detail': 'Request body must be a JSON object.'}, HTTPStatus.BAD_REQUEST)
                 return
 
             if path == '/v1/inference':
@@ -161,7 +170,9 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                     self._send_json({'detail': f'License rejected: {lic.reason}', 'license': lic.to_dict()}, HTTPStatus.FORBIDDEN)
                     return
 
-                payload = body.get('payload') or {}
+                payload = body.get('payload')
+                if payload is None:
+                    payload = {}
                 if not isinstance(payload, dict):
                     self._send_json({'detail': 'payload must be a JSON object.'}, HTTPStatus.BAD_REQUEST)
                     return
@@ -170,13 +181,18 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                 job_id = f'edge-{secrets.token_hex(8)}'
                 ref_code = f'EDGE-{secrets.token_hex(4).upper()}'
                 ext_ref = str(body.get('external_study_ref') or '').strip()[:120]
-                result = config.runtime.run_inference(
-                    package_code=package_code,
-                    payload=payload,
-                    model_ref=lic.model_ref,
-                    reference_code=ref_code,
-                    external_study_ref=ext_ref,
-                )
+                try:
+                    result = config.runtime.run_inference(
+                        package_code=package_code,
+                        payload=payload,
+                        model_ref=lic.model_ref,
+                        reference_code=ref_code,
+                        external_study_ref=ext_ref,
+                        license_status=lic,
+                    )
+                except UnsupportedModalityError as exc:
+                    self._send_json({'detail': str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
                 latency_ms = max(1, int((time.perf_counter() - started) * 1000))
                 config.telemetry.record_local_run(
                     job_id=job_id,

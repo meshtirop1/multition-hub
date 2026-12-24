@@ -385,8 +385,11 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
             self.assertEqual(len(loaded), 1)
             self.assertTrue(loaded[0].valid)
 
-            art_ok, _ = guard.verify_package_artifact('PKG-CARDIO-ECG-01', onnx_sha)
+            # The appliance runs model_bundle.json, so only that file's checksum may pass.
+            art_ok, _ = guard.verify_package_artifact('PKG-CARDIO-ECG-01', manifest['artifacts']['bundle_sha256'])
             self.assertTrue(art_ok)
+            art_ok, _ = guard.verify_package_artifact('PKG-CARDIO-ECG-01', onnx_sha)
+            self.assertFalse(art_ok)
 
             telemetry = OfflineTelemetryQueue(tmp / 'edge_telemetry.sqlite3')
             cfg = EdgeServerConfig(

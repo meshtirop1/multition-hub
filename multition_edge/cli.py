@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import sys
@@ -28,8 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ver.add_argument('--public-key', default=os.environ.get('MULTITION_LICENSE_PUBLIC_KEY', ''), help='Multition public key (64 hex characters).')
     p_ver.add_argument('--fingerprint', default='', help='Override hardware fingerprint.')
 
-    p_art = sub.add_parser('verify-artifact', help='Compute or verify SHA-256 checksum of an ONNX/JSON model artifact.')
-    p_art.add_argument('artifact_file', help='Path to model.onnx or model_bundle.json.')
+    p_art = sub.add_parser('verify-artifact', help='Compute or verify SHA-256 checksum of a model_bundle.json artifact.')
+    p_art.add_argument('artifact_file', help='Path to model_bundle.json (or another local artifact file).')
     p_art.add_argument('--expected-sha256', default='', help='Expected SHA-256 hex digest.')
 
     p_srv = sub.add_parser('serve', help='Run offline hospital LAN REST + HL7 FHIR R4 inference server.')
@@ -66,7 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == 'verify-artifact':
         actual = compute_sha256(args.artifact_file)
         if args.expected_sha256:
-            ok = actual.lower() == args.expected_sha256.strip().lower()
+            expected = args.expected_sha256.strip().lower()
+            ok = hmac.compare_digest(actual.lower().encode('utf-8'), expected.encode('utf-8'))
             print(json.dumps({'file': args.artifact_file, 'sha256': actual, 'matches': ok}, indent=2))
             return 0 if ok else 3
         print(actual)
@@ -95,8 +97,9 @@ def main(argv: list[str] | None = None) -> int:
         if valid_count == 0:
             print(json.dumps({'error': 'Fail-closed: no valid license certificates loaded.', 'results': [s.to_dict() for s in loaded]}, indent=2), file=sys.stderr)
             return 2
+        local_token = (args.local_token or '').strip()
         try:
-            require_local_token(args.host, args.local_token)
+            require_local_token(args.host, local_token)
         except ValueError as exc:
             print(json.dumps({'error': str(exc)}, indent=2), file=sys.stderr)
             return 2
@@ -107,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             license_guard=guard,
             runtime=LocalModelRuntime(artifact_dir=args.artifact_dir),
             telemetry=OfflineTelemetryQueue(args.db_path),
-            local_token=args.local_token,
+            local_token=local_token,
             cloud_base_url=args.cloud_url,
             cloud_api_key=args.cloud_api_key,
         )
