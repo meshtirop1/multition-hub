@@ -37,6 +37,7 @@ from deployments.models import (
     ModelLicenseCertificate,
     RegisteredEdgeDevice,
 )
+from deployments.readings import ReadingsRefused, read_readings
 from deployments.tasks import execute_inference_job, queue_inference_job
 
 
@@ -283,6 +284,12 @@ class InferenceSubmitApiView(APIView):
                     )
         except UnsupportedModalityError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Before the call is counted, billed or stored. The answer names the readings, never their values.
+        try:
+            read_readings(validated_modality, payload_data)
+        except ReadingsRefused as exc:
+            return Response({'detail': str(exc), 'fields': exc.fields}, status=status.HTTP_400_BAD_REQUEST)
 
         external_study_ref = str(body.get('external_study_ref') or body.get('encounter_id') or '').strip()[:120]
         device = None

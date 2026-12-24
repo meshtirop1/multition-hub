@@ -45,6 +45,7 @@ from deployments.models import (
     ModelPackage,
     RegisteredEdgeDevice,
 )
+from deployments.readings import ReadingsRefused, read_readings
 from deployments.tasks import execute_inference_job
 
 DEPLOYMENTS_PER_PAGE = 20
@@ -117,6 +118,10 @@ SANDBOX_PRESETS = {
         },
     },
 }
+
+
+def _refuse_json_constant(name: str):
+    raise ValueError('NaN and Infinity are not valid JSON.')
 
 
 @require_workspace_permission('can_access_research')
@@ -435,9 +440,13 @@ def inference_sandbox_view(request):
                 response_status = 400
             else:
                 try:
-                    parsed_payload = json.loads(payload_text)
+                    parsed_payload = json.loads(payload_text, parse_constant=_refuse_json_constant)
                     if not isinstance(parsed_payload, dict):
                         raise ValueError('Payload must be a JSON object.')
+                    read_readings(selected_package.modality, parsed_payload)
+                except ReadingsRefused as exc:
+                    messages.error(request, str(exc))
+                    response_status = 400
                 except (ValueError, RecursionError):
                     # Messages are kept in the session, so never repeat what was submitted.
                     messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')

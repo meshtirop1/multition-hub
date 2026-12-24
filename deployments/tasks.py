@@ -27,6 +27,7 @@ from deployments.engine import (
 )
 from deployments.licensing import canonical_json, fingerprint_payload, sign_webhook_payload
 from deployments.limits import release_monthly_quota
+from deployments.readings import ReadingsRefused, read_readings
 from deployments.webhooks import UnsafeWebhookUrl, WebhookDeliveryFailed, post_webhook
 from security_ops.crypto import decrypt_text, encrypt_text
 
@@ -63,6 +64,17 @@ def _fail_job(job, message: str) -> None:
         release_monthly_quota(job.deployment_id, prior_units, at=job.created_at)
 
 
+def _refuse_unusable_readings(job, payload: dict) -> bool:
+    """Fail a job whose readings cannot be used, before anything is kept. Only their names are recorded."""
+    try:
+        read_readings(job.modality, payload)
+    except ReadingsRefused as exc:
+        logger.warning('Inference job %s refused: unusable readings %s', job.reference_code, ', '.join(exc.fields))
+        _fail_job(job, str(exc))
+        return True
+    return False
+
+
 def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
     """
     Run the analysis and store the result and a fingerprint of the input, never the input itself.
@@ -82,6 +94,8 @@ def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
             job.modality,
         )
         _fail_job(job, str(exc))
+        return None
+    if _refuse_unusable_readings(job, payload):
         return None
 
     try:
@@ -163,6 +177,8 @@ def queue_inference_job(job, payload: dict) -> None:
             job.modality,
         )
         _fail_job(job, str(exc))
+        return
+    if _refuse_unusable_readings(job, payload):
         return
 
     try:

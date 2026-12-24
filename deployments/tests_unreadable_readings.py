@@ -442,3 +442,153 @@ class SameAnswerTests(EngineReadingsTestCase):
                                 self.assertAlmostEqual(mine, other, 1, metric)
                             else:
                                 self.assertEqual(mine, other, metric)
+
+
+class HostedApiTests(PayloadPrivacyTestCase):
+    def setUp(self):
+        super().setUp()
+        self.deployment.monthly_call_quota = 1
+        self.deployment.save()
+        make_sellable(self, self.packages['ecg_biosignal'], self.admin)
+        _key, self.live_key = DeploymentApiKey.issue_key(
+            deployment=self.deployment, name='Live', environment='live', rate_limit_per_minute=1000
+        )
+
+    def post_text(self, text):
+        return self.api.post(
+            '/api/v1/deployments/inference/', text, content_type='application/json', HTTP_X_MULTITION_KEY=self.live_key
+        )
+
+    @override_settings(CELERY_TASK_ALWAYS_EAGER=True)
+    def test_refused_before_it_is_counted_or_stored(self):
+        self.opt_in()
+        payload = {'heart_rate_bpm': 'ZEBRA-7731', 'qtc_ms': 98765.4}
+        for run_async in (False, True):
+            body = {'package_code': self.packages['ecg_biosignal'].code, 'payload': payload, 'async': run_async}
+            with (
+                self.subTest(run_async=run_async),
+                self.assertNoLogs('deployments', 'DEBUG'),
+                mock.patch('deployments.api_views.reserve_monthly_quota') as reserve,
+            ):
+                response = self.post_text(json.dumps(body))
+                reserve.assert_not_called()
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json()['fields'], ['heart_rate_bpm', 'qtc_ms'])
+            self.assertIn('heart_rate_bpm must be a number', response.json()['detail'])
+            self.assertNotIn('ZEBRA', response.content.decode())
+            self.assertNotIn('98765', response.content.decode())
+        self.assertFalse(InferenceJob.objects.exists())
+        self.assertFalse(AuditEvent.objects.filter(action='clinical_inference_executed').exists())
+        self.assertEqual(self.deployment.current_month_usage(), 0)
+        self.assertNotStored(['ZEBRA-7731', '98765'])
+        cache.clear()
+        body['payload'] = {'heart_rate_bpm': 80}
+        self.assertEqual(self.post_text(json.dumps(body)).status_code, 201)
+
+    def test_every_modality_refuses_through_the_api(self):
+        for modality, name in FIRST_READING.items():
+            for run_async in (False, True):
+                response = self.submit(modality, {**COMPLETE[modality], name: 0}, **{'async': run_async})
+                self.assertEqual((response.status_code, response.json()['fields']), (400, [name]))
+                response = self.submit(modality, {}, **{'async': run_async})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(name, response.json()['fields'])
+        self.assertFalse(InferenceJob.objects.exists())
+
+    def test_nan_and_infinity_in_the_body_are_refused(self):
+        code = self.packages['ecg_biosignal'].code
+        for word in ('NaN', 'Infinity', '-Infinity', '1e999'):
+            for name in ('heart_rate_bpm', 'rr_intervals_ms'):
+                value = word if name == 'heart_rate_bpm' else f'[800, 810, {word}]'
+                response = self.post_text(f'{{"package_code": "{code}", "payload": {{"{name}": {value}}}}}')
+                self.assertEqual(response.status_code, 400, word)
+        self.assertFalse(InferenceJob.objects.exists())
+
+    def test_the_stored_report_and_webhook_summary_name_what_was_not_given(self):
+        job_id = self.submit('ecg_biosignal', {'heart_rate_bpm': 137.4}).json()['job_id']
+        saved = self.api.get(f'/api/v1/deployments/inference/{job_id}/').json()
+        self.assertIn('qtc_ms', saved['clinical_report']['readings_not_given'])
+        self.assertIn('qtc_ms', InferenceJob.objects.get().labelled_report['summary'])
+        self.assertIn('qtc_ms', saved['fhir_diagnostic_report']['extension'][1]['valueString'])
+
+    def test_a_job_that_skips_the_api_fails_and_keeps_no_reading(self):
+        self.opt_in()
+        for start in (execute_inference_job, queue_inference_job):
+            with (
+                self.subTest(start=start.__name__),
+                self.assertLogs('deployments.tasks', 'WARNING') as logs,
+                mock.patch('deployments.tasks.run_inference_job_task.delay') as delay,
+            ):
+                job = self.new_job()
+                start(job, {'heart_rate_bpm': 'ZEBRA-7731'})
+                delay.assert_not_called()
+            job.refresh_from_db()
+            self.assertEqual((job.status, job.billable_units), ('failed', 0))
+            self.assertIn('heart_rate_bpm', job.error_message)
+            self.assertIsNone(job.retained_input)
+            self.assertIn('heart_rate_bpm', '\n'.join(logs.output))
+            self.assertNotIn('ZEBRA', '\n'.join(logs.output))
+        self.assertNotStored(['ZEBRA-7731'])
+
+    def test_the_sandbox_explains_the_refusal(self):
+        self.client.force_login(self.admin)
+
+        def run(text):
+            package, client = self.packages['ecg_biosignal'].pk, self.deployment.pk
+            form = {'package_id': package, 'client_id': client, 'payload_json': text}
+            return self.client.post(reverse('deployments:sandbox'), form)
+
+        response = run('{"heart_rate_bpm": "ZEBRA-7731"}')
+        self.assertContains(response, 'heart_rate_bpm must be a number from 10 to 400', status_code=400)
+        self.assertContains(run('{}'), 'Send at least one of: heart_rate_bpm, rr_intervals_ms', status_code=400)
+        self.assertContains(run('{"heart_rate_bpm": NaN}'), 'must be a valid JSON object')
+        self.assertContains(run('{"heart_rate_bpm": 80, "note": Infinity}'), 'must be a valid JSON object')
+        self.assertFalse(InferenceJob.objects.exists())
+        self.assertNotStored(['ZEBRA-7731'])
+        self.assertContains(run('{"heart_rate_bpm": 80}'), 'Not given, so a reference value was used: rr_intervals_ms')
+
+
+class EdgeServerTests(SimpleTestCase):
+    def test_refused_with_400_and_nothing_recorded(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        telemetry = OfflineTelemetryQueue(Path(folder.name) / 'edge.sqlite3')
+        license_ok = SimpleNamespace(valid=True, model_ref='')
+        config = EdgeServerConfig(
+            device_id='EDGE', hardware_fingerprint='HW', runtime=LocalModelRuntime(), telemetry=telemetry,
+            license_guard=SimpleNamespace(authorize_package=lambda code: license_ok),
+        )  # fmt: skip
+        server = create_edge_server('127.0.0.1', 0, config)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f'http://127.0.0.1:{server.server_address[1]}'
+
+        def post(payload_text):
+            body = f'{{"package_code": "PKG-CARDIO-ECG-01", "payload": {payload_text}}}'.encode()
+            try:
+                with urllib_request.urlopen(f'{base}/v1/inference', data=body, timeout=10) as response:
+                    return response.status, json.load(response)
+            except urllib_error.HTTPError as exc:
+                return exc.code, json.load(exc)
+
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                for value in ('"ZEBRA"', '0', '1e999', 'true', '"nan"'):
+                    code, answer = post(f'{{"heart_rate_bpm": {value}}}')
+                    self.assertEqual((code, answer['fields']), (400, ['heart_rate_bpm']), value)
+                    self.assertNotIn('ZEBRA', json.dumps(answer))
+                for value in ('NaN', 'Infinity', '-Infinity'):
+                    self.assertEqual(post(f'{{"heart_rate_bpm": {value}}}')[0], 400, value)
+                    self.assertEqual(post(f'{{"heart_rate_bpm": 80, "note": {value}}}')[0], 400, value)
+                self.assertEqual(post('{}')[0], 400)
+                self.assertEqual(telemetry.total_count(), 0)
+
+                code, answer = post('{"heart_rate_bpm": 80}')
+                self.assertEqual(code, 201)
+                with urllib_request.urlopen(base + answer['fhir_url'], timeout=10) as response:
+                    saved = json.load(response)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertIn('qtc_ms', saved['extension'][1]['valueString'])
+        self.assertNotIn('ZEBRA', output.getvalue())
