@@ -34,6 +34,7 @@ from deployments.tasks import execute_inference_job, queue_inference_job
 from deployments.tests_not_for_sale import make_sellable
 from deployments.tests_payload_privacy import PayloadPrivacyTestCase
 from deployments.views import SANDBOX_PRESETS
+from multition.testing import EdgeAnalysisOn
 from multition_edge.engine import PACKAGE_MODALITY_MAP, LocalModelRuntime
 from multition_edge.server import EdgeServerConfig, create_edge_server
 from multition_edge.telemetry import OfflineTelemetryQueue
@@ -96,7 +97,7 @@ def everything_said(result: dict) -> str:
 
 
 @override_settings(CLINICAL_ANALYSIS_ENABLED=True)
-class EngineReadingsTestCase(SimpleTestCase):
+class EngineReadingsTestCase(EdgeAnalysisOn, SimpleTestCase):
     def on_both(self):
         return list(ENGINES.values())
 
@@ -434,7 +435,8 @@ class NotScoredTests(EngineReadingsTestCase):
             'chest_xray_dicom': ['suspicious_nodule_mm'],
             'clinical_lab_panel': ['ldl_mmol_l', 'hba1c_pct'],
         }.items():
-            result = edge(modality, COMPLETE[modality])
+            # Small enough for the interim limit on nodules, beyond which the edge counts them too.
+            result = edge(modality, {**COMPLETE[modality], **({'suspicious_nodule_mm': 7} if modality == 'chest_xray_dicom' else {})})
             report, fhir = result['clinical_report'], result['fhir_diagnostic_report']
             self.assertEqual(report['readings_not_scored'], names)
             self.assertIn(f'Sent but not used in the score: {", ".join(names)}.', report['summary'])
@@ -736,7 +738,7 @@ class HostedApiTests(PayloadPrivacyTestCase):
         self.assertContains(run('{"heart_rate_bpm": 80}'), 'Not given, so a reference value was used: rr_intervals_ms')
 
 
-class EdgeServerTests(SimpleTestCase):
+class EdgeServerTests(EdgeAnalysisOn, SimpleTestCase):
     def test_refused_with_400_and_nothing_recorded(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

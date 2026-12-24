@@ -31,7 +31,7 @@ flowchart LR
 ### Technical Data Minimization Enforced in Code
 - **De-Identification Gate (`security_ops/middleware.py`)**: `HospitalWAFAndDLPMiddleware` inspects inbound API/inference requests in `block` mode (`SECURITY_DLP_MODE=block`), rejecting raw Kenya National ID patterns, phone numbers, email PII, and unmasked patient identifiers before persistence.
 - **No Raw Patient Identity Fields**: `InferenceJob` stores only a pseudonymized `external_study_ref` (e.g. `ENC-2026-0091`), the analysis result and a keyed fingerprint of the input. The submitted measurements are not stored unless the client opts in to retention.
-- **On-Premise Zero-PHI Guarantee**: Hospitals running `multition_edge/` keep all physiological payloads and FHIR reports strictly on their local LAN. The appliance does not store the submitted readings or the study reference, only a result without them; optional heartbeat sync transmits only device ID, hardware fingerprint, firmware version, and integer inference count.
+- **On-Premise Zero-PHI Guarantee**: Hospitals running `multition_edge/` keep all physiological payloads and FHIR reports strictly on their local LAN. The appliance does not store the submitted readings or the study reference, only a result without them; optional heartbeat sync transmits only device ID, hardware fingerprint, firmware version, integer inference count, and the number and signature of each license.
 - **Payment Card Isolation**: Paystack handles all card and mobile money credentials directly; Multition servers never receive or store PAN/CVV data.
 
 ---

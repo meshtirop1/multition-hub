@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import statistics
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,17 +25,21 @@ from typing import Any
 
 from multition_edge.license_guard import LicenseStatus
 from multition_edge.readings import (
-    ABOVE_RANGE_ACTION,
-    ABOVE_RANGE_LOWEST_SCORE,
-    ABOVE_RANGE_TEXT,
+    ANALYSIS_PAUSED_MESSAGE,
     OTHER_FORMS,
     READINGS,
-    above_range_factor,
+    AnalysisPaused,
     note_extensions,
     nothing_reached_factor,
     read_readings,
     scan_label,
 )
+
+
+def analysis_is_on() -> bool:
+    """CLINICAL_ANALYSIS_ENABLED of this device. No clinician has confirmed the rules, so it is off unless set."""
+    return os.environ.get('CLINICAL_ANALYSIS_ENABLED', '').strip().lower() in {'1', 'true', 'yes', 'on'}
+
 
 CLINICAL_SAFETY_NOTICE = (
     'Assistive analysis output generated offline by a governed Multition Health Tech Edge Appliance. '
@@ -214,6 +219,8 @@ class LocalModelRuntime:
         external_study_ref: str = '',
         license_status: LicenseStatus | None = None,
     ) -> dict[str, Any]:
+        if not analysis_is_on():
+            raise AnalysisPaused(ANALYSIS_PAUSED_MESSAGE)
         if not isinstance(package_code, str) or not package_code.strip():
             raise UnsupportedModalityError('package_code is required.')
         if not isinstance(payload, dict):
@@ -314,6 +321,8 @@ class LocalModelRuntime:
             else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.04, 0.98), 4)
+        risk_score = readings.lowest_score(risk_score)  # with trained weights too: they were never checked this far out
+        factors = [*readings.limit_factors(), *factors]
         not_scored = (
             self._not_in_trained_model(package_code, 'ecg_biosignal') if ml_prob is not None else ('pr_interval_ms',)
         )
@@ -390,14 +399,12 @@ class LocalModelRuntime:
             else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.05, 0.98), 4)
-        high_glucose = readings.high_glucose()
-        if high_glucose:  # with trained weights too, because they were never checked on glucose this high
-            risk_score = max(risk_score, ABOVE_RANGE_LOWEST_SCORE)
-            factors.insert(0, above_range_factor(high_glucose))
+        risk_score = readings.lowest_score(risk_score)
+        factors = [*readings.limit_factors(), *factors]
         if ml_prob is not None:
             not_scored = self._not_in_trained_model(package_code, 'glycemic_metabolic')
         else:
-            not_scored = ('bmi', 'fasting_glucose_mmol') if series and not readings.high_fasting() else ('bmi',)
+            not_scored = ('bmi', 'fasting_glucose_mmol') if series else ('bmi',)
         tier = _tier(risk_score)
         return {
             'risk_score': risk_score,
@@ -409,7 +416,7 @@ class LocalModelRuntime:
                     f'Edge MetabolicAI Assessment: TIR {tir:.1f}%, Mean {mean_g:.1f} mmol/L, Risk {tier.upper()}.'
                     if series
                     else f'Edge MetabolicAI Assessment: no glucose series given, Risk {tier.upper()}.'
-                ) + (f' {ABOVE_RANGE_TEXT}' if high_glucose else ''),
+                ),
                 'model_reference': model_ref,
                 'metrics': {
                     'time_in_range_pct': tir if series else None,
@@ -418,7 +425,6 @@ class LocalModelRuntime:
                     'glycemic_variability_cv_pct': round(cv_pct, 1) if series else None,
                     'hba1c_pct': readings.metric('hba1c_pct', hba1c),
                 },
-                **({'recommended_clinical_actions': [ABOVE_RANGE_ACTION]} if high_glucose else {}),
                 'risk_factors': factors or [nothing_reached_factor(f'TIR {tir:.1f}%' if series else readings.measured(('fasting_glucose_mmol', f'Fasting {fasting:.1f} mmol/L'), ('hba1c_pct', f'HbA1c {hba1c:.1f}%')))],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
             }, not_scored=not_scored),
@@ -435,6 +441,8 @@ class LocalModelRuntime:
 
         factors = []
         score = 0.07
+        if snr < 16.0:
+            factors.append({'factor': 'Image Quality Gate Warning', 'measured': f'SNR {snr:.1f} dB', 'impact': 0.12, 'direction': 'quality_warn'})
         if pneumo >= 0.45:
             score += 0.55
             factors.append({'factor': 'Pneumothorax Triage Signal', 'measured': f'p={pneumo:.2f}', 'impact': 0.55, 'direction': 'risk_up'})
@@ -448,7 +456,8 @@ class LocalModelRuntime:
             score += 0.20
             factors.append({'factor': 'Pleural Effusion Signal', 'measured': f'p={effusion:.2f}', 'impact': 0.20, 'direction': 'risk_up'})
 
-        risk_score = round(_clamp(score, 0.04, 0.99), 4)
+        factors = [*readings.limit_factors(), *factors]
+        risk_score = round(_clamp(readings.lowest_score(score), 0.04, 0.99), 4)
         tier = _tier(risk_score)
         return {
             'risk_score': risk_score,
@@ -491,7 +500,8 @@ class LocalModelRuntime:
         if sbp >= 145.0:
             score += 0.16
             factors.append({'factor': 'Hypertensive SBP', 'measured': f'{sbp:.0f} mmHg', 'impact': 0.16, 'direction': 'risk_up'})
-        risk_score = round(_clamp(score, 0.04, 0.98), 4)
+        factors = [*readings.limit_factors(), *factors]
+        risk_score = round(_clamp(readings.lowest_score(score), 0.04, 0.98), 4)
         tier = _tier(risk_score)
         return {
             'risk_score': risk_score,

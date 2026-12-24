@@ -8,9 +8,11 @@ import json
 import os
 import sys
 
+from multition_edge.cloud_sync import sync_with_multition
 from multition_edge.engine import LocalModelRuntime
 from multition_edge.hardware import get_hardware_fingerprint
 from multition_edge.license_guard import EdgeLicenseGuard, compute_sha256
+from multition_edge.license_state import LicenseState
 from multition_edge.server import EdgeServerConfig, create_edge_server, require_local_token
 from multition_edge.telemetry import OfflineTelemetryQueue
 
@@ -45,7 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     p_srv.add_argument('--cloud-url', default=os.environ.get('MULTITION_CLOUD_URL', ''))
     p_srv.add_argument('--cloud-api-key', default=os.environ.get('MULTITION_CLOUD_API_KEY', ''))
 
-    p_sync = sub.add_parser('sync', help='Sync queued offline inference counters (zero PHI) to Multition Cloud.')
+    p_sync = sub.add_parser('sync', help='Send the number of runs (zero PHI) to Multition and check the licenses.')
+    p_sync.add_argument('--license-dir', default=os.environ.get('MULTITION_EDGE_LICENSE_DIR', './licenses'))
+    p_sync.add_argument('--public-key', default=os.environ.get('MULTITION_LICENSE_PUBLIC_KEY', ''), help='Multition public key (64 hex characters).')
     p_sync.add_argument('--db-path', default=os.environ.get('MULTITION_EDGE_TELEMETRY_DB', './edge_telemetry.sqlite3'))
     p_sync.add_argument('--device-id', default=os.environ.get('MULTITION_EDGE_DEVICE_ID', 'EDGE-HOSP-NODE-01'))
     p_sync.add_argument('--cloud-url', default=os.environ.get('MULTITION_CLOUD_URL', 'http://127.0.0.1:8000'))
@@ -75,15 +79,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == 'sync':
-        queue = OfflineTelemetryQueue(args.db_path)
-        res = queue.sync_to_cloud(
+        guard = EdgeLicenseGuard(
+            public_key=args.public_key,
+            hardware_fingerprint=get_hardware_fingerprint(),
+            state=LicenseState.beside(args.db_path),
+        )
+        not_loaded = [st.reason for st in guard.load_license_dir(args.license_dir) if not st.valid]
+        res = sync_with_multition(
+            OfflineTelemetryQueue(args.db_path),
+            guard,
             cloud_base_url=args.cloud_url,
             api_key=args.cloud_api_key,
             device_id=args.device_id,
-            hardware_fingerprint=get_hardware_fingerprint(),
         )
+        if not_loaded:
+            res['licenses_not_loaded'] = not_loaded
         print(json.dumps(res, indent=2))
-        return 0
+        all_valid = 'device_refused' not in res and set(res['licenses'].values()) == {'valid'}
+        return 0 if all_valid else 2
 
     if args.command == 'serve':
         fp = get_hardware_fingerprint()
@@ -91,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
             public_key=args.public_key,
             hardware_fingerprint=fp,
             artifact_dir=args.artifact_dir,
+            state=LicenseState.beside(args.db_path),
         )
         loaded = guard.load_license_dir(args.license_dir)
         valid_count = sum(1 for st in loaded if st.valid)

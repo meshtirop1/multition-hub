@@ -22,6 +22,7 @@ must not be used as clinical thresholds.
 from __future__ import annotations
 
 import math
+import operator
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,7 +31,18 @@ NOTE_FHIR_URLS = {
     'readings_not_given': 'https://multition.com/fhir/StructureDefinition/readings-not-given',
     'readings_not_scored': 'https://multition.com/fhir/StructureDefinition/readings-not-scored',
     'unknown_fields_count': 'https://multition.com/fhir/StructureDefinition/unknown-fields-count',
+    'readings_beyond_limits': 'https://multition.com/fhir/StructureDefinition/readings-beyond-limits',
+    'readings_without_limit': 'https://multition.com/fhir/StructureDefinition/readings-without-limit',
 }
+
+
+ANALYSIS_PAUSED_MESSAGE = (
+    'The analysis of health readings is paused, so there is no result. Please have a clinician judge the readings.'
+)
+
+
+class AnalysisPaused(RuntimeError):
+    """CLINICAL_ANALYSIS_ENABLED is off, in the hosted service or on the edge appliance."""
 
 
 class ReadingsRefused(ValueError):
@@ -160,24 +172,95 @@ FASTING_NO_UNIT_LIMIT = 35
 # With mg/dL, a value up to this in the field named for mmol/L is more likely to be mmol/L.
 FASTING_MMOL_NAME_LIMIT = 30
 
-# INTERIM LIMITS FOR HIGH GLUCOSE, NOT CONFIRMED BY A CLINICIAN (HAZ-08 in docs/regulatory/PPB_SAMD_READINESS_ANNEX.md).
-# Until a clinician decides, glucose above range is never below the tier "elevated". There is no finer grading.
-# Source: Battelino T, et al. Clinical targets for continuous glucose monitoring data interpretation. Diabetes Care
-# 2019;42(8):1593-1603, doi:10.2337/dci19-0028, table 3, adults with type 1 or type 2 diabetes: less than 25% of the
-# readings above 10.0 mmol/L. The table has no target for one fasting value, so that one uses the top of the range.
-GLUCOSE_HIGH = 10.0  # mmol/L
-GLUCOSE_HIGH_PERCENT = 25
-# One reading this high in a series is enough. The table allows up to 5% of them, which would hide one reading of 33
-# among many. Source: CDC, About Diabetic Ketoacidosis (page of May 15, 2024), https://www.cdc.gov/diabetes/about/
-# diabetic-ketoacidosis.html: people with diabetes should test for ketones at 250 mg/dL or above.
-GLUCOSE_VERY_HIGH = 250 / MG_DL_PER_MMOL_L  # 13.9 mmol/L
-ABOVE_RANGE_LOWEST_SCORE = 0.42  # where the tier "elevated" starts in both engines
-ABOVE_RANGE_TEXT = 'Glucose is above range, and these rules do not score how severe it is.'
-ABOVE_RANGE_ACTION = 'Glucose is above range: a clinician should review this person promptly.'
+@dataclass(frozen=True)
+class Limit:
+    """At or beyond ``value``, as ``sign`` says, a reading is named and the tier is at least "elevated"."""
 
-# Shown when no rule reacts. The rules have no limit for many dangerous values, such as a very low blood
-# pressure, so no report may call the readings normal, within range or routine.
+    reading: str
+    sign: str
+    value: float
+    source: str
+    read: str = '2026-12-24'  # when we opened and read the source
+    percent: int = 0  # in a list, this share of the items must be beyond the value; 0 means that one item is enough
+
+    @property
+    def side(self) -> str:
+        return 'Above' if '>' in self.sign else 'Below'
+
+    def reached(self, measured: Any) -> bool:
+        items = measured if isinstance(measured, list) else [measured]
+        beyond = sum(COMPARE[self.sign](item, self.value) for item in items)
+        return beyond > 0 and beyond * 100 >= self.percent * len(items)
+
+
+COMPARE = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
+
+# INTERIM LIMITS, NOT CONFIRMED BY A CLINICIAN (HAZ-08 and HAZ-09 in docs/regulatory/PPB_SAMD_READINESS_ANNEX.md).
+# Until a clinician decides, a reading beyond a limit is never below the tier "elevated". There is no finer grading.
+# Only a limit whose source was opened and read is here.
+NEWS2 = 'Royal College of Physicians, National Early Warning Score (NEWS) 2, 2017, chart 1, a score of 3'
+CGM_TARGETS = 'Battelino T, et al. Diabetes Care 2019;42(8):1593-1603, doi:10.2337/dci19-0028, table 3'
+CDC_KETOACIDOSIS = 'CDC, About Diabetic Ketoacidosis, May 15, 2024: test for ketones at 250 mg/dL or above'
+SHORT_QT = 'Cleveland Clinic Journal of Medicine 2020;87(7):398: short below 350 ms in men and 360 ms in women'
+LONG_QT = 'Drew BJ, et al. Prevention of torsade de pointes in hospital settings, AHA/ACCF 2010, PMC3057430'
+CDC_BMI = 'CDC, Adult BMI Categories: class 3 obesity'
+KDIGO = 'KDIGO 2024 Clinical Practice Guideline for CKD, table 2: G5, kidney failure'
+CRP_NICE = 'NICE CG191, as given by the Royal College of Physicians, April 27, 2017: offer antibiotics above 100 mg/L'
+FLEISCHNER = 'Fleischner Society 2017, as given in American Family Physician, March 2023, table 5: solid nodules over 8 mm'
+LIMITS = (
+    # The table has no target for one fasting value, so that one uses the top of the range.
+    Limit('fasting_glucose_mmol', '>', 10.0, CGM_TARGETS),
+    Limit('glucose_readings_24h', '>', 10.0, CGM_TARGETS, percent=25),
+    # The table allows up to 5% of the readings above 13.9 mmol/L, which would hide one reading of 33 among many.
+    Limit('glucose_readings_24h', '>=', 250 / MG_DL_PER_MMOL_L, CDC_KETOACIDOSIS),
+    Limit('fasting_glucose_mmol', '<', 3.0, CGM_TARGETS),
+    Limit('glucose_readings_24h', '<', 3.0, CGM_TARGETS),
+    Limit('systolic_bp_mmhg', '<=', 90, NEWS2),
+    Limit('systolic_bp_mmhg', '>=', 220, NEWS2),
+    Limit('heart_rate_bpm', '<=', 40, NEWS2),
+    Limit('heart_rate_bpm', '>=', 131, NEWS2),
+    Limit('resting_hr_bpm', '<=', 40, NEWS2),
+    Limit('resting_hr_bpm', '>=', 131, NEWS2),
+    Limit('spo2_pct', '<=', 91, NEWS2),
+    # A request does not say whether the person is a man or a woman, so the more careful limit is used.
+    Limit('qtc_ms', '<', 360, SHORT_QT),
+    Limit('qtc_ms', '>', 500, LONG_QT),
+    Limit('bmi', '>=', 40, CDC_BMI),
+    Limit('egfr_ml_min', '<', 15, KDIGO),
+    Limit('crp_mg_l', '>', 100, CRP_NICE),
+    Limit('suspicious_nodule_mm', '>', 8, FLEISCHNER),
+)
+LIMIT_LABELS = {
+    'fasting_glucose_mmol': 'Glucose',
+    'glucose_readings_24h': 'Glucose',
+    'systolic_bp_mmhg': 'Systolic Blood Pressure',
+    'heart_rate_bpm': 'Heart Rate',
+    'resting_hr_bpm': 'Resting Heart Rate',
+    'spo2_pct': 'Oxygen Saturation',
+    'qtc_ms': 'QTc Interval',
+    'bmi': 'BMI',
+    'egfr_ml_min': 'eGFR',
+    'crp_mg_l': 'CRP',
+    'suspicious_nodule_mm': 'Nodule Size',
+}
+LIMIT_LOWEST_SCORE = 0.42  # where the tier "elevated" starts in both engines
+NOT_SCORED_SUFFIX = ' (severity not scored)'
+
+# Dangerous sides for which neither the rules nor the table above have a limit, because no source was found or the
+# clinical owner has to choose one. The report names them whenever the reading was given.
+WITHOUT_LIMIT = {
+    'pr_interval_ms': 'low',
+    'qrs_duration_ms': 'low',
+    'hba1c_pct': 'low',
+    'bmi': 'low',
+    'cardiothoracic_ratio': 'low',
+    'egfr_ml_min': 'high',
+    'ldl_mmol_l': 'low',
+}
+
+# Shown when no rule reacts. The rules have no limit for some dangerous values, so no report may call the readings normal, within range or routine.
 NOTHING_REACHED = 'No Limit Reached in These Rules'
+NOTHING_REACHED_NOTE = 'No limit of these rules was reached, which does not mean that the person is well.'
 
 IMAGING_READINGS = {
     'cardiothoracic_ratio': Number(0.1, 1, '', reference=0.46, main=True),
@@ -227,6 +310,9 @@ class Readings:
     def given(self, name: str) -> bool:
         return name not in self.not_given
 
+    def _judged(self, name: str) -> bool:
+        return name in self.values and self.given(name)
+
     def metric(self, name: str, value: Any) -> Any:
         """``value`` for the report's metrics, or None when the reading behind it was not given."""
         return value if self.given(name) else None
@@ -235,27 +321,66 @@ class Readings:
         """The text of each part whose reading was given, so a reference value is never quoted as measured."""
         return ', '.join(text for name, text in parts if self.given(name)) or 'Not given'
 
-    def high_fasting(self) -> bool:
-        return self.given('fasting_glucose_mmol') and self['fasting_glucose_mmol'] > GLUCOSE_HIGH
+    def _limits_reached(self) -> list[Limit]:
+        return [limit for limit in LIMITS if self._judged(limit.reading) and limit.reached(self._value(limit))]
 
-    def high_glucose(self) -> str:
-        """What was measured above range, or an empty text. See the interim limits above."""
-        parts = []
-        series = self['glucose_readings_24h'] or []
-        if series:
-            percent = sum(item > GLUCOSE_HIGH for item in series) * 100 / len(series)
-            if percent >= GLUCOSE_HIGH_PERCENT or max(series) >= GLUCOSE_VERY_HIGH:
-                parts.append(f'{percent:.1f}% above {GLUCOSE_HIGH} mmol/L (max {max(series):.1f} mmol/L)')
-        if self.high_fasting():
-            parts.append(f'Fasting {self["fasting_glucose_mmol"]:.1f} mmol/L')
-        return ', '.join(parts)
+    def _value(self, limit: Limit) -> Any:
+        """The reading, or the heart rate by the intervals if only that one is beyond the limit."""
+        value = self[limit.reading]
+        if limit.reading == 'heart_rate_bpm' and self._judged('rr_intervals_ms') and not limit.reached(value):
+            return 60000.0 * len(self['rr_intervals_ms']) / sum(self['rr_intervals_ms'])
+        return value
+
+    def limit_factors(self) -> list[dict[str, Any]]:
+        """One factor for each reading, and side, that is beyond an interim limit."""
+        measured: dict[str, list[str]] = {}
+        for limit in self._limits_reached():
+            texts = measured.setdefault(f'{LIMIT_LABELS[limit.reading]} {limit.side} Range', [])
+            if (text := self._limit_text(limit)) not in texts:
+                texts.append(text)
+        return [
+            {
+                'factor': f'{name}{NOT_SCORED_SUFFIX}',
+                'measured': ', '.join(texts),
+                'impact': LIMIT_LOWEST_SCORE,  # the score is never below it
+                'direction': 'risk_up',
+                'detail': f'{_as_sentence(name)}, and these rules do not score how severe it is.',
+            }
+            for name, texts in measured.items()
+        ]
+
+    def _limit_text(self, limit: Limit) -> str:
+        value = self._value(limit)
+        if limit.reading == 'fasting_glucose_mmol':
+            return f'Fasting {value:.1f} mmol/L'
+        if isinstance(value, list):
+            if limit.side == 'Below':
+                return f'min {min(value):.1f} mmol/L'
+            percent = sum(item > 10.0 for item in value) * 100 / len(value)
+            return f'{percent:.1f}% above 10.0 mmol/L (max {max(value):.1f} mmol/L)'
+        unit = next(table[limit.reading].unit for table in READINGS.values() if limit.reading in table)
+        return f'{round(value, 1):g}{"" if unit == "%" else " "}{unit}'
+
+    def lowest_score(self, score: float) -> float:
+        """The score, raised to the start of "elevated" when a reading is beyond an interim limit."""
+        return max(score, LIMIT_LOWEST_SCORE) if self._limits_reached() else score
 
     def add_notes(self, report: dict[str, Any], not_scored: tuple[str, ...] = ()) -> dict[str, Any]:
         """
         Copy a report and say, there and in its summary, which readings were not given and which were sent but
-        did not count. ``not_scored`` names the readings of this modality that the engine's score does not use.
+        did not count, are beyond an interim limit or have no limit. ``not_scored`` names the readings of this
+        modality that the engine's score does not use.
         """
         summary = report['summary']
+        factors = report['risk_factors']
+        if not any(factor['direction'] == 'risk_up' for factor in factors):
+            summary = f'{summary} {NOTHING_REACHED_NOTE}'
+        beyond = [_as_sentence(factor['factor']) for factor in self.limit_factors()]
+        if beyond:
+            action = f'{" and ".join(beyond)}: a clinician should review this person promptly.'
+            report = {**report, 'recommended_clinical_actions': [action, *report.get('recommended_clinical_actions', [])]}
+            counted = {limit.reading for limit in self._limits_reached()}
+            not_scored = tuple(name for name in not_scored if name not in counted)
         if self.rate_from_intervals:
             summary = f'{summary} heart_rate_bpm was worked out from rr_intervals_ms.'
             if 'heart_rate_bpm' not in not_scored:
@@ -264,20 +389,18 @@ class Readings:
         notes = {
             'readings_not_given': list(self.not_given),
             'readings_not_scored': ignored,
+            'readings_beyond_limits': beyond,
+            'readings_without_limit': [f'very {side} {name}' for name, side in WITHOUT_LIMIT.items() if self._judged(name)],
             'unknown_fields_count': self.unknown_fields,
         }
         report = {**report, **{key: value for key, value in notes.items() if value}}
         return {**report, 'summary': f'{summary}{notes_text(report)}'}
 
 
-def above_range_factor(measured: str) -> dict[str, Any]:
-    return {
-        'factor': 'Glucose Above Range (severity not scored)',
-        'measured': measured,
-        'impact': 0.34,  # what lifts the 0.08 that every glycemic score starts with to ABOVE_RANGE_LOWEST_SCORE
-        'direction': 'risk_up',
-        'detail': ABOVE_RANGE_TEXT,
-    }
+def _as_sentence(name: str) -> str:
+    """"Glucose is above range" from the name of a factor."""
+    label, side, _range = name.removesuffix(NOT_SCORED_SUFFIX).rsplit(' ', 2)
+    return f'{label} is {side.lower()} range'
 
 
 def nothing_reached_factor(measured: str) -> dict[str, Any]:
@@ -286,7 +409,7 @@ def nothing_reached_factor(measured: str) -> dict[str, Any]:
         'measured': measured,
         'impact': 0.02,
         'direction': 'neutral',
-        'detail': 'These rules have no limit for many dangerous values, so this does not mean that the person is well.',
+        'detail': 'These rules have no limit for some dangerous values, so this does not mean that the person is well.',
     }
 
 
@@ -300,6 +423,10 @@ def notes_text(report: dict[str, Any]) -> str:
     if count := report.get('unknown_fields_count'):
         text += ' 1 field with an unknown name was' if count == 1 else f' {count} fields with unknown names were'
         text += ' ignored.'
+    for sentence in report.get('readings_beyond_limits', []):
+        text += f' {sentence}, and these rules do not score how severe it is.'
+    if names := report.get('readings_without_limit'):
+        text += f' No limit in these rules for: {", ".join(names)}.'
     return text
 
 
