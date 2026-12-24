@@ -121,7 +121,7 @@ class PaymentTests(InvoiceTestCase):
         self.assertEqual((invoice.paid_amount, invoice.paid_currency), (Decimal('100.00'), 'USD'))
         self.assertEqual(AuditEvent.objects.filter(action='services.invoice_paid').count(), 1)
         self.assertEqual(len(mail.outbox), sent)
-        self.assertFalse(any('100' in message.body for message in mail.outbox))
+        self.assertFalse(any('100.00' in message.body or 'USD' in message.body for message in mail.outbox))
 
     def test_too_little_or_the_wrong_currency_settles_nothing(self):
         invoice = self.invoice()
