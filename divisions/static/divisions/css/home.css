@@ -83,7 +83,18 @@
 .mt-map, .mt-road { --second: color-mix(in srgb, var(--division) 35%, #FFD29A); }
 .mt-hero--above-map > .mt-wrap { padding-block-end: 1.5rem; }
 .mt-hero--above-map .mt-lead { max-width: 36.25rem; }
-.mt-hero > .mt-map { height: max(14rem, 31.25vw); }
+.mt-street { position: relative; height: clamp(20rem, 34.375vw, 48rem); overflow: hidden; }
+.mt-street > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
+.mt-street > canvas, .mt-street__buttons, .mt-street.is-live > svg { display: none; }
+.mt-street.is-live > canvas { display: block; }
+.mt-street.is-live > .mt-street__buttons { position: absolute; right: 1rem; bottom: 1rem; display: flex; gap: 0.5rem; margin: 0; }
+.mt-street button { min-width: 6.5rem; min-height: 44px; padding: 0.5rem 1rem; border: 2px solid var(--mt-white); border-radius: 3px; background: var(--mt-navy); color: var(--mt-white); font: 700 1rem var(--mt-font); cursor: pointer; }
+.mt-street button:hover { background: var(--division); }
+.mt-street button:focus-visible { outline: 3px solid var(--mt-white); outline-offset: 2px; }
+@media print {
+  .mt-street.is-live > svg { display: block; }
+  .mt-street.is-live > :is(canvas, .mt-street__buttons) { display: none; }
+}
 .mt-map__lines { fill: none; stroke-width: 14; stroke-linejoin: round; }
 .mt-map__main { stroke: var(--division); }
 .mt-map__second { stroke: var(--mt-navy); }
