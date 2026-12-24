@@ -63,6 +63,15 @@
               </tr>
             </thead>
             <tbody>
+              {% for release, gate in releases_to_sign %}
+                <tr>
+                  <td><a href="{{ release.get_absolute_url }}"><strong>Sign the AI release {{ release.package.name }}, {{ release.label }}: {{ gate.name }}</strong></a></td>
+                  <td class="font-mono text-xs">{{ release.package.code }}</td>
+                  <td><span class="badge badge-muted">Signature</span></td>
+                  <td><span class="badge badge-info">Your turn</span></td>
+                  <td class="text-xs text-muted">-</td>
+                </tr>
+              {% endfor %}
               {% for task in my_tasks %}
                 <tr>
                   <td><a href="{{ task.get_absolute_url }}"><strong>{{ task.title }}</strong></a></td>
@@ -72,7 +81,7 @@
                   <td class="text-xs text-muted">{{ task.due_date|date:"M j"|default:"-" }}</td>
                 </tr>
               {% empty %}
-                <tr><td colspan="5" class="text-muted text-small">No open tasks assigned to you.</td></tr>
+                {% if not releases_to_sign %}<tr><td colspan="5" class="text-muted text-small">No open tasks assigned to you.</td></tr>{% endif %}
               {% endfor %}
             </tbody>
           </table>

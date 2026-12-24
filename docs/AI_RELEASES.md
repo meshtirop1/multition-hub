@@ -20,6 +20,7 @@ Nothing can go live yet. The stages "runs beside the live one", "limited use" an
 - A refusal or a stop ends the release for good. A correction is a new release with a new label.
 - Releases, signatures and checks are only added. Nobody changes or deletes them, also not in the admin.
 - Every signature compares the checksum of the file with that of its model version in the AI model registry. "Approved" also needs that version to be approved there.
+- Who can sign the open gate gets an email and a notification, and sees the release under **My Open Tasks** on the dashboard. The mail names the release and links to it, nothing more. The list does not depend on the mail (`gates.waiting_for`).
 
 ## Kinds of data
 
