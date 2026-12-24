@@ -42,6 +42,7 @@ A person with separate accounts for the publishing portal and the workspace need
 | Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_editors`, `grant_roles` |
 | Division manager `division-manager` | division, group | `accounts.grant_roles`, `payments.propose_fees`, `view_reports`, `grant_editors`, `grant_roles` |
 | Service roles: coordinator, finance officer, project member, client owner, client reviewer | division, project, client | See [SERVICES.md](SERVICES.md). A division manager also has the service actions listed there |
+| AI roles: model engineer, model tester, research lead, clinical signer | division | See [AI_RELEASES.md](AI_RELEASES.md). A division manager also has the actions listed there |
 
 | Action | Means |
 | --- | --- |

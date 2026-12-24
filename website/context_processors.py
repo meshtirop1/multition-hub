@@ -18,6 +18,7 @@ APP_NAMESPACE_TO_ASSET_APP = {
     'api': 'api',
     'services': 'services',
     'service_pages': 'services',
+    'ai_cloud': 'services',  # Its pages use the same parts.
 }
 
 KNOWN_ASSET_APPS = frozenset(APP_NAMESPACE_TO_ASSET_APP.values())

@@ -135,6 +135,7 @@ class ApplicationBackupCoverageAndRestoreTests(TestCase):
             'reminders',
             'security_ops',
             'services',
+            'ai_cloud',
         }
         self.assertTrue(expected_data_apps <= included_set)
         self.assertEqual(included[0], 'accounts')

@@ -1,0 +1,18 @@
+{% extends 'base_workspace.html' %}
+{% load services_tags %}
+{% block title %}Register a release{% endblock %}
+{% block page_heading %}Register a release{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'ai_cloud:releases' %}">Back to all releases</a></p>
+  {% include 'services/parts/mistake.html' %}
+  <section class="card svc-block">
+    <h2>The test model</h2>
+    <p>Puts the rows of a small table in order by a fixed formula: {{ formula }}. It is not medical and learned from no data. It can never go live.</p>
+    {% step_form 'test-model' 'Register the test model' test_form %}
+  </section>
+  <section class="card svc-block">
+    <h2>A model file</h2>
+    <p>The model version has to be in the <a class="svc-file-link" href="{% url 'research:models_list' %}">AI model registry</a>, with the SHA-256 of this file as its checksum. Nothing of a release can be changed later. A correction is a new release.</p>
+    {% step_form 'file' 'Register this file' file_form %}
+  </section>
+{% endblock %}

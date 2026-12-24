@@ -62,6 +62,7 @@ urlpatterns = [
     path('workspace/security-ops/', include('security_ops.urls')),
     path('workspace/payments/', include('payments.urls')),
     path('workspace/services/', include('services.urls')),
+    path('workspace/ai/', include('ai_cloud.urls')),
     path('workspace/', include('workspace.urls')),
     path('', include('research.public_urls')),
     path('', include('website.urls')),

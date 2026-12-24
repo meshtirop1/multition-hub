@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     'security_ops.apps.SecurityOpsConfig',
     'payments.apps.PaymentsConfig',
     'services.apps.ServicesConfig',
+    'ai_cloud.apps.AiCloudConfig',
     'reminders.apps.RemindersConfig',
     'demo_data.apps.DemoDataConfig',
     'api.apps.ApiConfig',
@@ -580,6 +581,11 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB non-file form payload ca
 MALWARE_SCANNER_HOST = os.environ.get('MALWARE_SCANNER_HOST', '').strip()
 MALWARE_SCANNER_PORT = int(os.environ.get('MALWARE_SCANNER_PORT', '3310'))
 MALWARE_SCAN_REQUIRED = not DEBUG
+# Where the runtime for AI models listens, see docs/MODEL_RUNTIME.md. Empty: no release can be checked. "stand-in"
+# opens no model file and only lets the pages be tried. No gate can be passed on it.
+AI_RUNTIME = os.environ.get('AI_RUNTIME', '').strip()
+# A developer's computer cannot shut the runtime in. Everywhere else a gate needs one that is.
+AI_RUNTIME_MAY_BE_OPEN = DEBUG
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2621440  # Stream uploads >2.5 MB to temp disk to keep worker RAM flat
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

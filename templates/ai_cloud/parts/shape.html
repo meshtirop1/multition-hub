@@ -1,0 +1,12 @@
+{# Needs title and lines. #}
+<h3>{{ title }}</h3>
+<section class="table-wrap" role="region" aria-label="{{ title }} fields" tabindex="0">
+  <table class="data-table svc-stack">
+    <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Limits</th><th scope="col">Needed</th></tr></thead>
+    <tbody>
+      {% for line in lines %}
+        <tr><td><strong>{{ line.name }}</strong></td><td data-label="Type">{{ line.type }}</td><td data-label="Limits">{{ line.limits|default:"None" }}</td><td data-label="Needed">{% if line.required %}Yes{% else %}No, else {{ line.default }}{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>

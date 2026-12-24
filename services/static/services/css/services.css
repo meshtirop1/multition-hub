@@ -3,6 +3,7 @@
 .svc-title { margin: 0 0 1rem; font-size: clamp(1.4rem, 1.2rem + 1vw, 1.8rem); overflow-wrap: anywhere; }
 .svc-block { margin-bottom: 1.25rem; }
 .svc-block > h2 { margin-top: 0; }
+.svc-block > .table-wrap + h3 { margin-top: 1.25rem; }
 .svc-head { margin-bottom: 1.25rem; }
 .svc-head > * { margin: 0 0 0.4rem; }
 .svc-quote > .table-wrap { margin-top: 0.75rem; }

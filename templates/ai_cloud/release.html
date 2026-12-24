@@ -1,0 +1,84 @@
+{% extends 'base_workspace.html' %}
+{% load services_tags ai_cloud_tags %}
+{% block title %}{{ release }}{% endblock %}
+{% block page_heading %}AI release{% endblock %}
+{% block content %}
+  <p><a class="svc-file-link" href="{% url 'ai_cloud:releases' %}">Back to all releases</a></p>
+  <header class="svc-head">
+    <h2>{{ release.package.name }}, {{ release.label }}</h2>
+    <p class="svc-row">{% stage_badge release %}{% if release.is_test %}<span class="badge badge-muted">Test only</span>{% endif %}</p>
+    <p class="svc-meta">{{ release }}, {{ release.package.division.name }}, registered by {{ release.registered_by }}, {{ release.registered_at|date:"j M Y, H:i" }}</p>
+    {% if ending %}<p class="callout svc-text"><strong>{% if ending.passed %}Stopped{% else %}Refused{% endif %} by {{ ending.person }}, {{ ending.created_at|date:"j M Y, H:i" }}:</strong> {{ ending.evidence|linebreaksbr }}</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+
+  {% if open_gate %}
+    <section class="card svc-block" id="next">
+      <h2>Next: {{ open_gate.name }}</h2>
+      {% if blocker %}<p class="alert alert-warning"><span>{{ blocker }}</span></p>{% endif %}
+      {% if may_sign %}
+        <p>{{ open_gate.question }}</p>
+        {% if not blocker %}{% step_form sign_step 'Sign' sign_form target=gate_target %}{% endif %}
+        {% step_form 'refuse' 'Refuse this release' why_form target=gate_target summary='Refuse' look='outline' %}
+      {% else %}
+        <p>Waiting for the role {{ open_gate.action|role_for }}{% if who %}: {{ who|join:", " }}{% endif %}.</p>
+        {% if not who %}<p>Nobody has this role now, or everybody who has it already had a part in this release.</p>{% endif %}
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="card svc-block" id="gates">
+    <h2>Gates</h2>
+    <ol class="svc-milestones">
+      {% for row in gates %}
+        <li>
+          <p class="svc-row"><strong>{{ row.rule.name }}</strong>
+            {% if not row.decision %}<span class="badge badge-{% if row.is_open %}warning{% else %}muted{% endif %}">{% if row.is_open %}Waiting{% else %}Not yet{% endif %}</span>
+            {% elif row.decision.passed %}<span class="badge badge-success">Passed</span>
+            {% else %}<span class="badge badge-danger">Refused</span>{% endif %}</p>
+          {% if row.decision %}
+            <p class="svc-meta">{{ row.decision.person }}, {{ row.decision.role }}, {{ row.decision.created_at|date:"j M Y, H:i" }}</p>
+            <p class="svc-text">{{ row.decision.evidence|linebreaksbr }}</p>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+    <p class="text-muted">{{ not_yet }}</p>
+  </section>
+
+  <section class="card svc-block" id="file">
+    <h2>The file</h2>
+    <dl class="svc-facts">
+      <dt>Last look</dt><dd>{% if check %}{{ check.get_outcome_display }}, {{ check.checked_at|date:"j M Y, H:i" }}{% else %}Not yet{% endif %}</dd>
+      {% if check.library %}<dt>Opened with</dt><dd>{{ check.library }}</dd>{% endif %}
+      {% for name, holds in walls %}<dt>{{ name }}</dt><dd>{{ holds|yesno:"Shown,Not shown" }}</dd>{% endfor %}
+      {% if check.found.operators %}<dt>Operators</dt><dd>{{ check.found.operators|join:", " }}</dd>{% endif %}
+      <dt>Size</dt><dd>{{ release.size_bytes|filesizeformat }}</dd>
+      <dt>SHA-256</dt><dd class="font-mono">{{ release.sha256 }}</dd>
+    </dl>
+    {% if is_running_open %}<p class="alert alert-warning"><span>This runtime is not shut in. That is allowed only on a developer's computer.</span></p>{% endif %}
+    {% if may_look_after and release.stage != 'stopped' %}{% step_form 'check-again' 'Check the file again' look='outline' %}{% endif %}
+  </section>
+
+  <section class="card svc-block" id="shape">
+    <h2>What it is</h2>
+    <dl class="svc-facts">
+      <dt>Intended use</dt><dd class="svc-text">{{ release.notice|linebreaksbr }}</dd>
+      {% if formula %}<dt>Formula</dt><dd>{{ formula }}</dd>{% endif %}
+      {% if release.model_version %}<dt>Model version</dt><dd><a class="svc-file-link" href="{% url 'research:model_detail' pk=release.model_version_id %}">{{ release.model_version.model_id }} {{ release.model_version.version }}</a>, {{ release.model_version.get_release_state_display }}</dd>{% endif %}
+      <dt>Most rows in one call</dt><dd>{{ release.max_rows }}</dd>
+      <dt>Time limit</dt><dd>{{ release.time_limit_ms }} ms</dd>
+      <dt>An answer may be kept for</dt><dd>{{ release.keep_result_hours }} hour{{ release.keep_result_hours|pluralize }}, encrypted</dd>
+    </dl>
+    {% include 'ai_cloud/parts/shape.html' with title='Input' lines=inputs %}
+    {% include 'ai_cloud/parts/shape.html' with title='Output' lines=outputs %}
+  </section>
+
+  {% if may_look_after and release.stage != 'stopped' %}
+    <section class="card svc-block">
+      <h2>Stop</h2>
+      <p>Everybody with a role for this release can stop it. It cannot be started again.</p>
+      {% step_form 'stop' 'Stop this release' why_form summary='Stop this release' look='outline' %}
+    </section>
+  {% endif %}
+{% endblock %}
