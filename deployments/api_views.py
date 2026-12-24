@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 
 from accounts.audit import get_client_ip, log_audit_event
 from accounts.models import AuditEvent
+from deployments.engine import UnsupportedModalityError, validate_modality
 from deployments.licensing import hash_api_key
 from deployments.limits import (
     LimitBackendUnavailable,
@@ -34,7 +35,6 @@ from deployments.models import (
     DeploymentApiKey,
     InferenceJob,
     ModelLicenseCertificate,
-    ModelPackage,
     RegisteredEdgeDevice,
 )
 from deployments.tasks import execute_inference_job, queue_inference_job
@@ -236,7 +236,13 @@ class InferenceSubmitApiView(APIView):
 
         deployment = api_key.deployment
         body = request.data if isinstance(request.data, dict) else {}
-        package_code = str(body.get('package_code') or body.get('model_code') or '').strip()
+        raw_package_code = body.get('package_code') if body.get('package_code') is not None else body.get('model_code')
+        if raw_package_code is not None and not isinstance(raw_package_code, str):
+            return Response(
+                {'detail': 'Field "package_code" must be a string.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        package_code = (raw_package_code or '').strip()
         if not package_code:
             return Response(
                 {'detail': 'Field "package_code" is required (e.g. PKG-CARDIO-ECG-01).'},
@@ -265,6 +271,18 @@ class InferenceSubmitApiView(APIView):
         payload_data = body.get('payload') or body.get('data') or {}
         if not isinstance(payload_data, dict):
             return Response({'detail': 'Field "payload" must be a JSON object.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            validated_modality = validate_modality(package.modality)
+            if 'modality' in body and body['modality'] is not None:
+                requested_modality = validate_modality(body['modality'])
+                if requested_modality != validated_modality:
+                    raise UnsupportedModalityError(
+                        f'Modality "{requested_modality}" does not match package "{package.code}" '
+                        f'(expected "{validated_modality}").'
+                    )
+        except UnsupportedModalityError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         external_study_ref = str(body.get('external_study_ref') or body.get('encounter_id') or '').strip()[:120]
         device = None

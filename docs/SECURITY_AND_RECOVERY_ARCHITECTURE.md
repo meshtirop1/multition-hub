@@ -55,7 +55,7 @@ docker compose up -d --build
 ## 3. Encrypted Data Recovery System
 
 All snapshots are stored in `BACKUP_STORAGE_DIR` (excluded from Git via `.gitignore`) as `.mlt.enc` envelopes:
-1. **Export & Compress**: Serializes relational data (`accounts`, `website`, `workspace`, `research`) and compresses via `gzip`.
+1. **Export & Compress**: Serializes the data of every project app that has tables, in an order that can be restored, and compresses via `gzip`. What is left out is listed with its reason in `security_ops/recovery.py`. A test fails when a new app is neither backed up nor listed there. Uploaded files are not in the snapshot; the off-site copy holds those.
 2. **Encrypt (AES-256-GCM)**: Encrypts using a dedicated HKDF-derived `backup` key (`MULTITION_BACKUP_ENCRYPTION_KEY`) with a random 96-bit nonce and Associated Authenticated Data (AAD) binding the snapshot label and plaintext SHA-256 digest.
 3. **Dual Checksums**: Stores both plaintext and ciphertext SHA-256 hashes + key fingerprint (`v1:...`) in `BackupSnapshot`.
 4. **Integrity Verification & Dry-Run Recovery Drills**:

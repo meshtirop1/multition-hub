@@ -82,7 +82,7 @@ def apply_retention_schedule_task(self):
     """Delete or anonymize personal data whose published retention period has ended."""
     from django.conf import settings
 
-    from security_ops.retention import apply_retention
+    from security_ops.retention import RetentionRunFailed, apply_retention
 
     if not getattr(settings, 'RETENTION_PURGE_ENABLED', True):
         return {'skipped': 'RETENTION_PURGE_ENABLED is false'}
@@ -91,8 +91,11 @@ def apply_retention_schedule_task(self):
         action='privacy.retention.applied',
         resource_type='retention_schedule',
         resource_id='daily',
+        outcome=AuditEvent.Outcome.SUCCESS if summary['ok'] else AuditEvent.Outcome.FAILURE,
         metadata=summary,
     )
+    if not summary['ok']:
+        raise RetentionRunFailed(summary)
     return summary
 
 
