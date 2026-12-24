@@ -108,10 +108,15 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def active_roles(self):
+        """
+        Workspace roles: those granted for the whole group.
+
+        The ``can_*`` switches on a role say nothing about a place, so a role granted for one journal or
+        division never turns them on. Ask ``accounts.access.can`` about records that belong to a place.
+        """
         return Role.objects.filter(
-            assignments__user=self,
-            assignments__revoked_at__isnull=True,
-        ).distinct()
+            pk__in=UserRoleAssignment.objects.live().filter(user=self, scope_type='group').values('role')
+        )
 
     @property
     def is_email_verified(self) -> bool:
@@ -184,16 +189,42 @@ class Role(models.Model):
         return self.name
 
 
+class RoleGrantQuerySet(models.QuerySet):
+    def not_ended(self):
+        """Live grants and grants that start later."""
+        return self.filter(revoked_at__isnull=True).exclude(ends_at__lte=timezone.now())
+
+    def live(self):
+        return self.not_ended().exclude(starts_at__gt=timezone.now())
+
+
 class UserRoleAssignment(models.Model):
-    """Tracks role grants, scope, and revocation history for accountability."""
+    """
+    One role granted to one person for one place, kept after it ends for accountability.
+
+    ``scope_type`` and ``scope_id`` name the place: a kind from ``accounts.role_registry`` and the key of
+    the record. Grant, change and end grants through ``accounts.role_services``, which records who did it.
+    """
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='role_assignments')
     role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name='assignments')
+    scope_type = models.CharField(
+        'kind of place',
+        max_length=20,
+        default='group',
+        help_text='What the role is granted for: the whole group, a division, a journal and so on.',
+    )
+    scope_id = models.CharField(
+        'place', max_length=64, blank=True, help_text='The key of that record. Empty for the whole group.'
+    )
     scope = models.CharField(
+        'place name',
         max_length=120,
         default='organization',
-        help_text='Scope of role (e.g. organization, department, or project code).',
+        help_text='A name or note for people to read. It gives no access by itself.',
     )
+    starts_at = models.DateTimeField('starts', null=True, blank=True, help_text='Empty means at once.')
+    ends_at = models.DateTimeField('ends', null=True, blank=True, help_text='Empty means until someone ends it.')
     assigned_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -203,13 +234,63 @@ class UserRoleAssignment(models.Model):
     )
     assigned_at = models.DateTimeField(auto_now_add=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='revoked_role_assignments',
+    )
+    note = models.CharField(max_length=300, blank=True, help_text='Why the role was granted or ended.')
+
+    objects = RoleGrantQuerySet.as_manager()
 
     class Meta:
         ordering = ['-assigned_at']
+        verbose_name = 'role grant'
+        verbose_name_plural = 'role grants'
+        indexes = [
+            models.Index(fields=['user', 'revoked_at'], name='accounts_grant_user_idx'),
+            models.Index(fields=['scope_type', 'scope_id'], name='accounts_grant_place_idx'),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(scope_type='group') & models.Q(scope_id=''))
+                | (~models.Q(scope_type='group') & ~models.Q(scope_id='')),
+                name='accounts_grant_names_its_place',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(starts_at__isnull=True)
+                | models.Q(ends_at__isnull=True)
+                | models.Q(ends_at__gt=models.F('starts_at')),
+                name='accounts_grant_ends_after_start',
+            ),
+            # Older workspace grants can exist twice, so only grants for a place are held to this.
+            models.UniqueConstraint(
+                fields=['user', 'role', 'scope_type', 'scope_id'],
+                condition=models.Q(revoked_at__isnull=True) & ~models.Q(scope_type='group'),
+                name='accounts_grant_once_per_place',
+            ),
+        ]
 
     def __str__(self):
-        status = 'revoked' if self.revoked_at else 'active'
-        return f'{self.user.email} -> {self.role.name} ({status})'
+        return f'{self.user.email} -> {self.role.name} ({self.status})'
+
+    def is_live_at(self, moment) -> bool:
+        return (
+            self.revoked_at is None
+            and (self.starts_at is None or self.starts_at <= moment)
+            and (self.ends_at is None or self.ends_at > moment)
+        )
+
+    @property
+    def status(self) -> str:
+        now = timezone.now()
+        if self.revoked_at:
+            return 'revoked'
+        if self.ends_at and self.ends_at <= now:
+            return 'expired'
+        return 'active' if self.is_live_at(now) else 'not started'
 
 
 class AuditEvent(models.Model):
