@@ -1,7 +1,7 @@
 from django.utils.functional import SimpleLazyObject
 
 from website.models import SitePage, SiteSettings
-from website.navigation import site_frame
+from website.navigation import products_url, site_frame
 from website.seo import build_base_seo
 
 APP_NAMESPACE_TO_ASSET_APP = {
@@ -67,4 +67,5 @@ def site_metadata(request):
         'APP_ASSETS': resolve_app_assets(request),
         # Built only when a template of the new public frame asks for it.
         'SITE_FRAME': SimpleLazyObject(lambda: site_frame(request)),
+        'PRODUCTS_URL': SimpleLazyObject(products_url),
     }

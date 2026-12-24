@@ -231,7 +231,7 @@ DEFAULT_PAGES = [
     {
         'slug': 'technologies',
         'nav_label': 'Solutions & Products',
-        'route_path': '/technologies/',
+        'route_path': '/health/products/',
         'display_order': 30,
         'meta_title': 'Technologies & Products | Multition Health Tech',
         'meta_description': (

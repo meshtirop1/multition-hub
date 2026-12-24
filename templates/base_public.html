@@ -46,7 +46,7 @@
       <button class="menu-button" type="button" data-nav-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button>
       <nav class="mainnav" id="primary-nav" aria-label="Main" data-nav-menu>
         <ul>
-          <li><a href="{% url 'website:technologies' %}" {% if un == 'technologies' or un == 'product_detail' %}aria-current="page"{% endif %}>Solutions</a></li>
+          {% if PRODUCTS_URL %}<li><a href="{{ PRODUCTS_URL }}" {% if un == 'product_detail' %}aria-current="page"{% endif %}>Products</a></li>{% endif %}
           <li><a href="{% url 'website:research' %}" {% if un == 'research' or ns == 'research_public' and 'paper' not in un %}aria-current="page"{% endif %}>Research</a></li>
           <li><a href="{% url 'research_public:papers_list' %}" {% if ns == 'research_public' and 'paper' in un %}aria-current="page"{% endif %}>Papers</a></li>
           <li><a href="{% url 'publishing:home' %}" {% if ns == 'publishing' %}aria-current="page"{% endif %}>Publishing</a></li>
@@ -78,7 +78,7 @@
       </address>
       <nav class="footer-links" aria-label="Site">
         <ul>
-          <li><a href="{% url 'website:technologies' %}">Solutions</a></li>
+          {% if PRODUCTS_URL %}<li><a href="{{ PRODUCTS_URL }}">Products</a></li>{% endif %}
           <li><a href="{% url 'website:research' %}">Research and governance</a></li>
           <li><a href="{% url 'research_public:papers_list' %}">Approved papers</a></li>
           <li><a href="{% url 'research_public:calls_list' %}">Open calls</a></li>

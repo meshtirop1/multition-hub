@@ -31,7 +31,7 @@
     <section class="container">
       <header class="section-title">
         <h2>{% if cms_sections.solutions %}{{ cms_sections.solutions.heading }}{% else %}What we are building{% endif %}</h2>
-        <a href="{% url 'website:technologies' %}">All product specifications</a>
+        {% if PRODUCTS_URL %}<a href="{{ PRODUCTS_URL }}">All products</a>{% endif %}
       </header>
       {% if cms_sections.solutions and cms_sections.solutions.body %}<section class="lead" style="margin-bottom: 1.5rem;">{{ cms_sections.solutions.body|render_cms_body:SITE }}</section>{% endif %}
       <ul class="rows">

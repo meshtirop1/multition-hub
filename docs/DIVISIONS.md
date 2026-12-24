@@ -60,7 +60,7 @@ register_module(
 
 The keys are `services`, `products`, `research`, `journals`, `internships`, `ai_models` and `news`. In addresses `ai_models` becomes `ai-models`.
 
-- `view` is called as `view(request, division)`. It is only called when the module is visible, so a page never opens on an empty module. Without `view`, a placeholder is shown.
+- `view` is called as `view(request, division)`. It is only called when the module is visible, so a page never opens on an empty module. Without `view`, a placeholder is shown. Pages that list records use `render_module_list`, see "Add a module list page".
 - Until an app registers a module, that module stays hidden, even when switched on. `services` is waiting for its app.
 - Division pages list a record and link to its permanent address. They never copy it.
 
@@ -129,6 +129,38 @@ def journals(request, division):          # the view named in register_module(vi
 | `extra_head` | Anything else in the head |
 | `base_css` | The older `multition.css`, for older pages only |
 
+### Add a module list page
+
+`render_module_list` in `divisions/listing.py` does what every list page needs: 20 records a page, the title, one search address for each page, the list for search engines, and a plain message when the last record has just gone.
+
+```python
+def journals(request, division):
+    return render_module_list(
+        request, division, Module.JOURNALS, 'publishing/division_journals.html',
+        records=Journal.objects.filter(division=division, is_active=True).order_by('title', 'pk'),
+        heading='Journals',
+        description='...',
+        link=lambda journal: (journal.title, journal.get_absolute_url()),   # leave out if there is no public page
+    )
+```
+
+The template extends `base_division_list.html` and fills the block `records`, looping over `page_obj`. `intro` and `after_records` are optional. Give `records` a fixed order, and fetch related rows with it so the number of queries does not grow. `partials/site/pagination.html` draws the page links and works on any page of the public design that has `page_obj` and `list_url`.
+
+| Page | What it shows |
+| --- | --- |
+| Products | The stage saved on each product. The table of stages comes from Admin, Site Pages, Solutions & Products, section group `taxonomy`. The other fields of that Site Page are no longer shown |
+| Journals | Active journals. All of them take submissions. A journal has no "in preparation" state yet |
+| Research | Public studies, without links, because a study has no public page |
+| Internships | Public positions open today, through their programme |
+| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions |
+| News | News of this division. News without a division is on `/insights/` |
+
+### Addresses that moved
+
+`/technologies/` is a permanent redirect to `/health/products/` and keeps its parameters. While Health has no published product it leads to the home page for the time being. Product pages stay at `/technologies/<slug>/`. In templates use `PRODUCTS_URL`, in code `products_url()`, never the old address.
+
+`/partner-portal/` moves to `/cloud/` when that page exists. `divisions/tests_addresses.py` proves that every public address from before divisions still works. Add a line there when an address moves.
+
 ### Components
 
 Class names start with `mt-`. The size, spacing and colour variables are at the top of `public.css`.
@@ -150,6 +182,8 @@ Class names start with `mt-`. The size, spacing and colour variables are at the 
 | `mt-cover` | Journal cover |
 | `mt-panels`, `mt-panel` | The coloured division panels |
 | `mt-notice` | A statement that must not be missed |
+| `mt-facts` | Short facts about one record |
+| `mt-row-title` | Title of a record in `mt-rows` |
 | `mt-prose` | Text from the admin, drawn with `render_cms_body` |
 | `mt-draw` | A line that draws itself once. Needs `pathLength="1"`. Stays still when reduced motion is asked for |
 

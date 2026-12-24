@@ -8,6 +8,7 @@ from website.sitemaps import (
     ApprovedPaperSitemap,
     CareerRoleSitemap,
     CustomSitePageSitemap,
+    DivisionModuleSitemap,
     InternProfileSitemap,
     InternshipOpportunitySitemap,
     NewsArticleSitemap,
@@ -28,6 +29,7 @@ admin.site.index_title = 'Platform Governance & Content Management'
 sitemaps = {
     'static': StaticWebsiteSitemap,
     'portals': PortalLandingSitemap,
+    'division-modules': DivisionModuleSitemap,
     'pages': CustomSitePageSitemap,
     'products': ProductSitemap,
     'insights': NewsArticleSitemap,
