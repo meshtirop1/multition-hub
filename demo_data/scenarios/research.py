@@ -580,6 +580,7 @@ def seed(ctx):
                 tax_rate_pct=Decimal(16),
                 notes="Pilot subscription",
                 enforce_sale_status=False,
+                open_month_sample=months_back == 0,
             )
             if final == "paid":
                 mark_invoice_paid(

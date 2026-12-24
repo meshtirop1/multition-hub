@@ -12,15 +12,45 @@
         Metered cloud API analyses, monthly rentals, perpetual model sales, and OEM hardware royalties in USD or KES with Paystack settlement.
       </p>
     </section>
+  </section>
+
+  <section class="card" style="margin-bottom: 1.5rem;">
+    <h2 style="margin-top: 0;">Bill a month</h2>
+    <p class="text-small">
+      Unless you choose another month, this bills <strong>{{ months.0|date:"F Y" }}</strong>, the last month that is over.
+      The current month can be billed when it is over. Running it again is safe: a client gets one invoice for a month.
+    </p>
     <form method="post" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0;">
       {% csrf_token %}
       <input type="hidden" name="action" value="generate_all">
+      <select aria-label="Month to bill" name="month" class="form-control" style="width: auto;">
+        {% for month in months %}<option value="{{ month|date:"Y-m" }}">{{ month|date:"F Y" }}</option>{% endfor %}
+      </select>
       <select aria-label="Currency" name="currency" class="form-control" style="width: auto;">
         <option value="USD">USD ($)</option>
         <option value="KES">KES (KSh)</option>
       </select>
-      <button type="submit" class="btn btn-primary btn-sm">Run Monthly Billing Batch</button>
+      <button type="submit" class="btn btn-primary">Bill all clients</button>
     </form>
+    {% if last_run %}
+      <h3 style="margin-bottom: 0.25rem;">Last monthly run</h3>
+      <p class="text-small text-muted" style="margin: 0;">
+        {{ last_run.created_at|date:"j M Y, H:i" }}, for {{ last_run.metadata.month }}:
+        {{ last_run.metadata.invoices_new }} new invoice(s), {{ last_run.metadata.failed|length }} failed.
+      </p>
+      {% if last_run.metadata.failed %}
+        <p class="text-small" style="margin-bottom: 0;"><strong>Could not be billed.</strong> Solve the cause, then run the same month again.</p>
+        <ul class="text-small">
+          {% for problem in last_run.metadata.failed %}<li><strong>{{ problem.client }}</strong>: {{ problem.reason }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% if last_run.metadata.to_check %}
+        <p class="text-small" style="margin-bottom: 0;"><strong>Please check</strong></p>
+        <ul class="text-small">
+          {% for problem in last_run.metadata.to_check %}<li><strong>{{ problem.client }}</strong>: {{ problem.reason }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    {% endif %}
   </section>
 
   <section class="grid grid-4" style="margin-bottom: 1.5rem;">
@@ -40,14 +70,17 @@
       <section class="text-xs text-muted">Awaiting hospital/app payment</section>
     </section>
     <section class="card">
-      <section class="text-xs text-muted" style="text-transform: uppercase;">Generate Single Client</section>
-      <form method="post" style="display: flex; gap: 0.4rem; margin-top: 0.45rem;">
+      <section class="text-xs text-muted" style="text-transform: uppercase;">Bill One Client</section>
+      <form method="post" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem;">
         {% csrf_token %}
         <input type="hidden" name="action" value="generate_single">
         <select aria-label="Client" name="client_id" class="form-control" style="font-size: 0.78rem; padding: 0.35rem;">
           {% for dep in clients %}
-            <option value="{{ dep.pk }}">{{ dep.client_code }}</option>
+            <option value="{{ dep.pk }}">{{ dep.client_code }}{% if dep.status != 'active' %} ({{ dep.get_status_display }}){% endif %}</option>
           {% endfor %}
+        </select>
+        <select aria-label="Month to bill for this client" name="month" class="form-control" style="font-size: 0.78rem; padding: 0.35rem;">
+          {% for month in months %}<option value="{{ month|date:"Y-m" }}">{{ month|date:"F Y" }}</option>{% endfor %}
         </select>
         <button type="submit" class="btn btn-outline btn-sm">Bill</button>
       </form>
@@ -105,7 +138,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="7" class="text-muted text-small">No commercial invoices generated yet. Click "Run Monthly Billing Batch" above.</td></tr>
+            <tr><td colspan="7" class="text-muted text-small">No commercial invoices generated yet. Click "Bill all clients" above.</td></tr>
           {% endfor %}
         </tbody>
       </table>
