@@ -222,11 +222,16 @@ def note_failed_refund(event: paystack.ChargeEvent, *, flow: str, record: str, r
     """
     Paystack accepted a refund first and could not finish it, so the money is still here.
 
-    This can be the payment of the fee, or a second or late payment that never settled anything.
+    This can be the payment of the fee, or a second or late payment that never settled anything. The issue may have
+    been closed when the refund was accepted, so it is opened again.
     """
-    record_event_issue(
+    issue = record_event_issue(
         event, flow=flow, kind=Kind.REFUND_DUE, record=record, request=request,
         detail='Paystack could not finish the refund. The payer still has to get the money back.',
+    )
+    PaymentIssue.objects.filter(pk=issue.pk, resolved_at__isnull=False).update(
+        resolved_at=None, resolved_by=None, resolution='',
+        detail='Paystack could not finish the refund after all. The payer still has to get the money back.',
     )
     log_audit_event(
         action='payments.refund.failed', resource_type='payment', resource_id=record, request=request,

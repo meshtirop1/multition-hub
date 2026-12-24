@@ -21,6 +21,7 @@ from payments.models import DiscountCode, DiscountRedemption, PaymentCheckout, P
 from payments.reconciliation import _pending_references, reconcile_pending_payments
 from payments.tests_refund_order import make_partner_invoice, message
 from publishing.models import PublishingFeeInvoice
+from publishing.services import fees as journal_fees
 from publishing.services import payments as journal_payments
 from research import paystack as research_payments
 from research.models import FeeRule, ManuscriptSubmission, PaymentTransaction
@@ -49,6 +50,20 @@ class JournalInvoiceTests(TestCase):
         answer = journal_payments.handle_charge_event(message(name, reference, minor, event_id, currency))
         self.invoice.refresh_from_db()
         return answer
+
+    def test_a_refund_that_fails_after_it_was_accepted_reaches_finance_again(self):
+        self.send('charge.success', 'P-1', 10000)
+        self.send('refund.failed', 'P-1', 10000, 'f1')
+        boss = make_user(is_superuser=True, is_staff=True)
+        accepted = mock.Mock(ok=True, refund_reference='RF-2', mode='paystack')
+        with mock.patch('publishing.services.fees.refund_payment', return_value=accepted):
+            journal_fees.refund(self.invoice, reason='The paper was withdrawn.', actor=boss)
+        self.assertEqual(issues(), {(Kind.REFUND_DUE, 'P-1', False)})
+        self.send('refund.failed', 'P-1', 10000, 'f2')
+        issue = PaymentIssue.objects.get()
+        self.assertEqual((issue.resolved_at, issue.resolved_by, issue.resolution), (None, None, ''))
+        self.send('refund.processed', 'P-1', 10000, 'r1')
+        self.assertEqual((self.invoice.status, issues()), ('refunded', {(Kind.REFUND_DUE, 'P-1', False)}))
 
     def test_the_extra_money_goes_back_and_the_invoice_stays_paid(self):
         self.send('charge.success', 'P-1', 15000)
