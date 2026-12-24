@@ -26,6 +26,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+from multition.plain_text import without_control_characters
 from publishing.models import ExternalProviderConfig, PublicationRecord
 from publishing.seo import article_license_name, license_url
 
@@ -135,7 +136,7 @@ def normalize_orcid(value: str) -> str:
 def _sub(parent, tag, text=None, ns=CR_NS, **attrs):
     element = ET.SubElement(parent, f'{{{ns}}}{tag}', {k: str(v) for k, v in attrs.items()})
     if text is not None:
-        element.text = str(text)
+        element.text = without_control_characters(str(text))
     return element
 
 

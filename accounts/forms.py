@@ -5,7 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from accounts.portals import WORKSPACE, can_sign_in
 from accounts.models import Role, User
 from accounts.role_registry import roles
-from multition.plain_text import refuse_control_characters
+from multition.plain_text import refuse_addresses, refuse_control_characters
 
 
 class WorkspaceLoginForm(forms.Form):
@@ -59,7 +59,7 @@ class WorkspaceLoginForm(forms.Form):
 class InviteUserForm(forms.Form):
     email = forms.EmailField(widget=forms.EmailInput(attrs={'class': 'form-control'}))
     full_name = forms.CharField(
-        max_length=150, widget=forms.TextInput(attrs={'class': 'form-control'}), validators=[refuse_control_characters]
+        max_length=150, widget=forms.TextInput(attrs={'class': 'form-control'}), validators=[refuse_control_characters, refuse_addresses]
     )
     role = forms.ModelChoiceField(
         queryset=Role.objects.none(),

@@ -29,6 +29,7 @@ from security_ops.recovery import (
 from security_ops.offsite import is_configured as offsite_is_configured
 from security_ops.scanner import run_vulnerability_scan
 from security_ops.signals import verify_audit_chain
+from security_ops.visibility import incidents_visible_to
 
 
 @require_workspace_permission('can_view_audit_logs')
@@ -38,7 +39,7 @@ def security_center_view(request):
     open_findings = VulnerabilityFinding.objects.filter(
         status__in=[VulnerabilityFinding.Status.OPEN, VulnerabilityFinding.Status.ACKNOWLEDGED]
     )
-    open_incidents = SecurityIncident.objects.exclude(status=SecurityIncident.Status.RESOLVED)[:12]
+    open_incidents = incidents_visible_to(request.user).exclude(status=SecurityIncident.Status.RESOLVED)[:12]
     recent_backups = BackupSnapshot.objects.all()[:6]
     active_ip_blocks = IPBlockRule.objects.filter(is_active=True)[:10]
     chain_count = AuditIntegrityRecord.objects.count()
@@ -57,7 +58,7 @@ def security_center_view(request):
             'critical_open_count': open_findings.filter(severity=VulnerabilityFinding.Severity.CRITICAL).count(),
             'high_open_count': open_findings.filter(severity=VulnerabilityFinding.Severity.HIGH).count(),
             'open_incidents': open_incidents,
-            'open_incidents_count': SecurityIncident.objects.exclude(
+            'open_incidents_count': incidents_visible_to(request.user).exclude(
                 status=SecurityIncident.Status.RESOLVED
             ).count(),
             'recent_backups': recent_backups,
@@ -254,7 +255,7 @@ def restore_backup_view(request, snapshot_id):
 
 @require_workspace_permission('can_view_audit_logs')
 def incidents_view(request):
-    incidents = SecurityIncident.objects.select_related('resolved_by').all()[:100]
+    incidents = incidents_visible_to(request.user).select_related('resolved_by')[:100]
     ip_rules = IPBlockRule.objects.select_related('created_by').all()[:50]
     return render(
         request,
@@ -270,7 +271,7 @@ def incidents_view(request):
 @require_workspace_permission('can_view_audit_logs')
 @require_http_methods(['POST'])
 def update_incident_view(request, incident_id):
-    incident = get_object_or_404(SecurityIncident, pk=incident_id)
+    incident = get_object_or_404(incidents_visible_to(request.user), pk=incident_id)
     new_status = request.POST.get('status', '').strip()
     valid_statuses = {c[0] for c in SecurityIncident.Status.choices}
     if new_status in valid_statuses:

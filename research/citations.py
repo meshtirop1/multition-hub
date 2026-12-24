@@ -9,6 +9,7 @@ import re
 
 import segno
 
+from multition.plain_text import bibtex_text, ris_file
 from research.models import LiteratureReference, ManuscriptSubmission
 
 
@@ -32,8 +33,8 @@ def build_paper_bibtex(sub: ManuscriptSubmission) -> str:
     authors_joined = ' and '.join(sub.author_list()) or sub.corresponding_email
     lines = [
         f'@article{{{key},',
-        f'  title = {{{sub.title}}},',
-        f'  author = {{{authors_joined}}},',
+        f'  title = {{{bibtex_text(sub.title)}}},',
+        f'  author = {{{bibtex_text(authors_joined)}}},',
         f'  journal = {{Multition Research Institute Approved Papers}},',
         f'  year = {{{year}}},',
         f'  note = {{Submission {sub.submission_code}; License {sub.license_spdx}}},',
@@ -41,7 +42,7 @@ def build_paper_bibtex(sub: ManuscriptSubmission) -> str:
     if sub.public_doi:
         lines.append(f'  doi = {{{sub.public_doi}}},')
     if sub.keywords:
-        lines.append(f'  keywords = {{{sub.keywords}}},')
+        lines.append(f'  keywords = {{{bibtex_text(sub.keywords)}}},')
     lines.append('}')
     return '\n'.join(lines) + '\n'
 
@@ -58,7 +59,7 @@ def build_paper_ris(sub: ManuscriptSubmission) -> str:
         [
             'JO  - Multition Research Institute Approved Papers',
             f'PY  - {year}',
-            f'AB  - {sub.abstract.replace(chr(10), " ")}',
+            f'AB  - {sub.abstract}',
         ]
     )
     if sub.public_doi:
@@ -66,16 +67,16 @@ def build_paper_ris(sub: ManuscriptSubmission) -> str:
     for kw in [k.strip() for k in sub.keywords.split(',') if k.strip()]:
         lines.append(f'KW  - {kw}')
     lines.append('ER  - ')
-    return '\n'.join(lines) + '\n'
+    return ris_file(lines)
 
 
 def build_literature_bibtex(ref: LiteratureReference) -> str:
     key = _cite_key(ref.pmid or 'ref', ref.year, ref.title)
     lines = [
         f'@article{{{key},',
-        f'  title = {{{ref.title}}},',
-        f'  author = {{{ref.authors}}},',
-        f'  journal = {{{ref.journal or "Preprint"}}},',
+        f'  title = {{{bibtex_text(ref.title)}}},',
+        f'  author = {{{bibtex_text(ref.authors)}}},',
+        f'  journal = {{{bibtex_text(ref.journal) or "Preprint"}}},',
         f'  year = {{{ref.year}}},',
     ]
     if ref.doi:

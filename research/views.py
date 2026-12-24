@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
+from multition.csv_cells import safe_cell
 from multition.form_ids import own_ids
 from multition.query_values import sent_object_or_404
 from payments.fee_rules import is_finance
@@ -320,13 +321,10 @@ def datasets_export_csv_view(request):
     for ds in Dataset.objects.all():
         writer.writerow(
             [
-                ds.dataset_id,
-                ds.name,
-                ds.source,
-                ds.modality,
+                *map(safe_cell, (ds.dataset_id, ds.name, ds.source, ds.modality)),
                 ds.record_count or '',
                 ds.access_class,
-                ds.license_terms,
+                safe_cell(ds.license_terms),
                 ds.permission_status,
                 ds.deidentified_confirmed,
                 ds.irb_ethics_verified,

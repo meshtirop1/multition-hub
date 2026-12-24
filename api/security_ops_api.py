@@ -21,6 +21,7 @@ from security_ops.models import (
 from security_ops.recovery import create_encrypted_backup, run_recovery_drill, verify_backup_snapshot
 from security_ops.scanner import run_vulnerability_scan
 from security_ops.signals import verify_audit_chain
+from security_ops.visibility import incidents_visible_to
 
 
 class VulnerabilityFindingSerializer(serializers.ModelSerializer):
@@ -220,6 +221,9 @@ class SecurityIncidentViewSet(viewsets.ModelViewSet):
     filterset_fields = ['category', 'severity', 'status', 'blocked']
     http_method_names = ['get', 'patch', 'head', 'options']
 
+    def get_queryset(self):
+        return incidents_visible_to(self.request.user)
+
 
 @extend_schema(responses={200: OpenApiTypes.OBJECT})
 @api_view(['GET'])
@@ -234,7 +238,7 @@ def security_posture_summary_view(request):
             'posture_score': latest_scan.posture_score if latest_scan else None,
             'latest_scan_at': latest_scan.started_at.isoformat() if latest_scan else None,
             'audit_chain': chain,
-            'open_incidents': SecurityIncident.objects.exclude(status=SecurityIncident.Status.RESOLVED).count(),
+            'open_incidents': incidents_visible_to(request.user).exclude(status=SecurityIncident.Status.RESOLVED).count(),
             'open_findings': VulnerabilityFinding.objects.filter(status=VulnerabilityFinding.Status.OPEN).count(),
             'latest_verified_backup': {
                 'id': str(latest_backup.id),

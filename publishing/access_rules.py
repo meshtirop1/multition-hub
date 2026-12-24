@@ -140,6 +140,28 @@ def _events_about(papers, keys=()) -> Q:
     return about
 
 
+def _papers_with_secret_authors(person):
+    """Papers this person reviews without knowing who wrote them."""
+    from publishing.models import Manuscript, PeerReview
+    from publishing.permissions import author_names_visible
+
+    return Manuscript.objects.filter(
+        pk__in=PeerReview.objects.filter(reviewer=person).values('manuscript')
+    ).exclude(pk__in=Manuscript.objects.filter(author_names_visible(person)).values('pk'))
+
+
+def hidden_incidents(person) -> Q:
+    """A refused request on a journal page shows who was there: the reviewer of a paper, or its author."""
+    from accounts.models import User
+    from publishing.models import Manuscript, PeerReview
+
+    reviews = PeerReview.objects.filter(manuscript__in=Manuscript.objects.filter(written_by(person)))
+    people = User.objects.filter(
+        Q(pk__in=reviews.values('reviewer')) | Q(pk__in=_papers_with_secret_authors(person).values('submitting_author'))
+    ).exclude(pk=person.pk)
+    return Q(request_path__startswith='/publishing/', actor_email__in=people.order_by().values('email'))
+
+
 def hidden_audit_events(person) -> Q:
     """Events that would tell an author who reviews their paper, a reviewer who wrote it, or an editor who paid."""
     from publishing.models import (
@@ -149,7 +171,6 @@ def hidden_audit_events(person) -> Q:
         ReviewerCertificate,
         ReviewerCertificateBatch,
     )
-    from publishing.permissions import author_names_visible
 
     papers = Manuscript.objects.filter(written_by(person))
     reviews = PeerReview.objects.filter(manuscript__in=papers)
@@ -164,9 +185,7 @@ def hidden_audit_events(person) -> Q:
         for pk in model.objects.filter(closed).order_by().values_list('pk', flat=True)
     ])
     # And whatever happened to a paper may name its author, also what the author did with a file or an invoice.
-    masked = Manuscript.objects.filter(
-        pk__in=PeerReview.objects.filter(reviewer=person).values('manuscript')
-    ).exclude(pk__in=Manuscript.objects.filter(author_names_visible(person)).values('pk'))
+    masked = _papers_with_secret_authors(person)
     invoices = list(
         PublishingFeeInvoice.objects.filter(manuscript__in=masked).values_list('invoice_number', flat=True)
     )
@@ -232,6 +251,9 @@ def register() -> None:
     from publishing import models
 
     hide_events(hidden_audit_events)
+    from security_ops.visibility import hide_incidents
+
+    hide_incidents(hidden_incidents)
     register_place('journal', label='Journal', model=models.Journal, parent='division', parent_path='division')
     register_subject(models.Manuscript, place='journal', path='journal', limits=_paper_limits, own=_own_papers)
     for model in (

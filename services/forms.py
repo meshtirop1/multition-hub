@@ -5,7 +5,7 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from multition.plain_text import refuse_control_characters
+from multition.plain_text import refuse_addresses, refuse_control_characters
 from services.access_rules import MANAGE_OFFERINGS
 from services.files import ACCEPT, MAX_FILES_AT_ONCE
 from services.models import (
@@ -378,7 +378,7 @@ class BankPaymentForm(forms.Form):
 
 class ColleagueForm(forms.Form):
     email = forms.EmailField(label='Email of your colleague', max_length=254)
-    full_name = forms.CharField(label='Full name', max_length=120, validators=[refuse_control_characters])
+    full_name = forms.CharField(label='Full name', max_length=120, validators=[refuse_control_characters, refuse_addresses])
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

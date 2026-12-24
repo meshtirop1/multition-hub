@@ -20,6 +20,7 @@ from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
 from divisions.services import division_frame
 from multition.query_values import year_or_none
 from payments.fees import journal_fees
+from multition.plain_text import bibtex_text, ris_file
 from publishing import seo as article_seo
 from publishing.forms import AuthorRegistrationForm
 from publishing.full_text import article_sections, word_count
@@ -568,14 +569,14 @@ def article_cite_bibtex_view(request, slug):
     if elsewhere := to_its_address(request, pub.journal):
         return elsewhere
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
-    authors_bib = ' and '.join(a.full_name for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author or '')
+    authors_bib = ' and '.join(bibtex_text(a.full_name) for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author or '')
     cite_key = f'{pub.journal.code.lower()}{year}{pub.article_number.lower()}'
     doi_line = f'  doi = {{{pub.doi}}},\n' if (pub.doi_status == PublicationRecord.DOIStatus.REGISTERED and pub.doi) else ''
     content = (
         f'@article{{{cite_key},\n'
-        f'  title = {{{pub.manuscript.title}}},\n'
+        f'  title = {{{bibtex_text(pub.manuscript.title)}}},\n'
         f'  author = {{{authors_bib}}},\n'
-        f'  journal = {{{pub.journal.title}}},\n'
+        f'  journal = {{{bibtex_text(pub.journal.title)}}},\n'
         f'  volume = {{{pub.volume}}},\n'
         f'  number = {{{pub.issue}}},\n'
         f'  pages = {{{pub.page_range or pub.article_number}}},\n'
@@ -613,7 +614,7 @@ def article_cite_ris_view(request, slug):
     if pub.doi_status == PublicationRecord.DOIStatus.REGISTERED and pub.doi:
         lines.append(f'DO  - {pub.doi}')
     lines.append('ER  -')
-    resp = HttpResponse('\r\n'.join(lines) + '\r\n', content_type='application/x-research-info-systems; charset=utf-8')
+    resp = HttpResponse(ris_file(lines, '\r\n'), content_type='application/x-research-info-systems; charset=utf-8')
     resp['Content-Disposition'] = f'attachment; filename="{pub.article_number}.ris"'
     return resp
 

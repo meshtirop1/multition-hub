@@ -227,7 +227,7 @@ class JournalSiteMiddleware:
         if name == 'www':
             return HttpResponsePermanentRedirect(same_page, preserve_request=not reads)
         slug = Journal.objects.public().filter(subdomain=name).values_list('slug', flat=True).first()
-        first = request.path_info.split('/')[1]
+        first = request.path_info[1:].split('/')[0]
         if slug and (first in OWN_PAGES or first == f'{settings.INDEXNOW_KEY}.txt'):
             request.journal_site, request.journal_host = slug, f'{name}.{domain}'
             request.urlconf = site_urls(slug)

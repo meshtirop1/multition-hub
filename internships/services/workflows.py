@@ -46,6 +46,7 @@ from internships.permissions import get_or_create_ims_profile
 from internships.services.documents_pdf import build_certificate_pdf_bytes, build_offer_letter_pdf_bytes
 from multition.addresses import main_url
 from multition.certificates.drawing import can_print
+from multition.csv_cells import safe_cell
 from multition.plain_text import without_control_characters
 
 ALLOWED_APPLICATION_EXTENSIONS = {'.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg'}
@@ -650,7 +651,7 @@ def build_csv_export(headers: list[str], rows: list[list]) -> bytes:
     writer = csv.writer(buf)
     writer.writerow(headers)
     for row in rows:
-        writer.writerow([str(v) if v is not None else '' for v in row])
+        writer.writerow([v if isinstance(v, (int, float, Decimal)) else safe_cell(v) for v in row])
     return buf.getvalue().encode('utf-8-sig')
 
 
@@ -671,7 +672,7 @@ def build_xlsx_export(sheet_name: str, headers: list[str], rows: list[list]) -> 
         cells = []
         for c_idx, val in enumerate(r_vals):
             ref = f'{_col_letter(c_idx)}{r_idx}'
-            escaped = xml_escape(str(val))
+            escaped = xml_escape(without_control_characters(str(val)))
             cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{escaped}</t></is></c>')
         sheet_rows_xml.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
 

@@ -6,6 +6,7 @@ from django.contrib.syndication.views import Feed
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from multition.plain_text import one_line
 from publishing.journal_sites import to_its_address
 from publishing.models import Journal, PublicationRecord
 from publishing.seo import shown_title
@@ -28,7 +29,7 @@ class JournalFeed(Feed):
         return journal.get_absolute_url()
 
     def description(self, journal):
-        return journal.description
+        return one_line(journal.description)
 
     def items(self, journal):
         return (
@@ -39,19 +40,19 @@ class JournalFeed(Feed):
         )
 
     def item_title(self, article):
-        return shown_title(article)
+        return one_line(shown_title(article))
 
     def item_description(self, article):
-        return article.manuscript.abstract
+        return one_line(article.manuscript.abstract)
 
     def item_link(self, article):
         return article.get_absolute_url()
 
     def item_author_name(self, article):
-        return ', '.join(author.full_name for author in article.manuscript.credited_authors)
+        return one_line(', '.join(author.full_name for author in article.manuscript.credited_authors))
 
     def item_categories(self, article):
-        return article.manuscript.keyword_list()
+        return [one_line(word) for word in article.manuscript.keyword_list()]
 
     def item_pubdate(self, article):
         if article.publication_date:

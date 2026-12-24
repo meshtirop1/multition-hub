@@ -331,6 +331,7 @@ def verify_certificate_detail_view(request, certificate_number: str):
             'queried_number': queried,
             'page_seo': {
                 'title': f'Certificate Verification: {queried} | Multition Health Tech',
+                'robots': 'noindex, nofollow',  # It names a person. Only who has the number should find it.
                 'description': f'Official online verification record for Multition Health Tech certificate {queried}.',
             },
         },

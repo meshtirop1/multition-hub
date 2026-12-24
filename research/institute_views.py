@@ -13,6 +13,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
+from multition.csv_cells import safe_cell
 from multition.form_ids import own_ids
 from multition.query_values import id_or_none, sent_object_or_404
 from publishing.models import Journal
@@ -1156,14 +1157,14 @@ def payments_export_csv_view(request):
                 tx.reference,
                 tx.submission.submission_code,
                 tx.fee_type,
-                tx.payer_email,
+                safe_cell(tx.payer_email),
                 tx.amount_usd,
                 tx.currency,
                 tx.status,
                 tx.verified_via_api,
-                tx.waiver_reason,
+                safe_cell(tx.waiver_reason),
                 tx.paid_at.isoformat() if tx.paid_at else '',
-                tx.refund_reference,
+                safe_cell(tx.refund_reference),
                 tx.refunded_at.isoformat() if tx.refunded_at else '',
             ]
         )

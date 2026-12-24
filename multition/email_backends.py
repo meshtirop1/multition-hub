@@ -14,6 +14,7 @@ way out, so all mail looks consistent without touching each call site:
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.mail.backends.console import EmailBackend as ConsoleBackend
@@ -26,6 +27,24 @@ from django.utils.safestring import mark_safe
 URL_RE = re.compile(r'https?://\S+')
 LABEL_LINE = re.compile(r'^\s*([A-Za-z][\w /&().-]{0,28}?)\s+:\s(.*)$')
 LINK_STYLE = 'style="color:#0B6668;text-decoration:underline;word-break:break-all;" '
+
+
+def _own_host(host: str) -> bool:
+    main = urlsplit(settings.SITE_BASE_URL).hostname or settings.MULTITION_SITE.get('DOMAIN', '')
+    journals = settings.JOURNAL_SITES_DOMAIN.partition(':')[0]
+    return bool(re.fullmatch(r'[a-z0-9.-]+', host)) and (host == main or bool(journals) and host.endswith(f'.{journals}'))
+
+
+def _button_address(text: str) -> str:
+    """The first address of our own site. An email can quote names and titles, and those must not choose the button."""
+    for found in URL_RE.findall(text):
+        address = found.rstrip('.,)')
+        try:
+            if _own_host(urlsplit(address).hostname or ''):
+                return address
+        except ValueError:  # Not an address at all, such as http://[
+            continue
+    return ''
 
 
 def _paragraph(lines: list[str]) -> str:
@@ -80,7 +99,6 @@ def render_branded_html(subject: str, body: str) -> str:
     prefix = getattr(settings, 'EMAIL_SUBJECT_PREFIX', '') or ''
     clean_subject = subject[len(prefix):] if prefix and subject.startswith(prefix) else subject
     site = getattr(settings, 'MULTITION_SITE', {})
-    first_url = URL_RE.search(body or '')
     return render_to_string(
         'emails/branded.html',
         {
@@ -88,7 +106,7 @@ def render_branded_html(subject: str, body: str) -> str:
             'body_html': mark_safe(body_to_html(body or '')),
             'site': site,
             'site_url': (getattr(settings, 'SITE_BASE_URL', '') or f'https://{site.get("DOMAIN", "")}').rstrip('/'),
-            'primary_url': first_url.group(0).rstrip('.,)') if first_url else '',
+            'primary_url': _button_address(body or ''),
         },
     )
 

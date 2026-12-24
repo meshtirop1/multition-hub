@@ -14,7 +14,7 @@ from pypdf import PdfReader
 
 from accounts.models import User
 from accounts.portals import PUBLISHING, WORKSPACE, email_taken_message
-from multition.plain_text import refuse_control_characters
+from multition.plain_text import refuse_addresses, refuse_control_characters
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -87,7 +87,7 @@ def validate_manuscript_upload(uploaded_file) -> str:
 
 
 class AuthorRegistrationForm(forms.Form):
-    full_name = forms.CharField(max_length=150, label='Full Name', validators=[refuse_control_characters])
+    full_name = forms.CharField(max_length=150, label='Full Name', validators=[refuse_control_characters, refuse_addresses])
     email = forms.EmailField(label='Institutional or Academic Email')
     password1 = forms.CharField(widget=forms.PasswordInput, label='Password (minimum 10 characters)')
     password2 = forms.CharField(widget=forms.PasswordInput, label='Confirm Password')
@@ -121,7 +121,7 @@ class AuthorRegistrationForm(forms.Form):
 
 
 class AuthorProfileForm(forms.ModelForm):
-    full_name = forms.CharField(max_length=150, label='Full Name', validators=[refuse_control_characters])
+    full_name = forms.CharField(max_length=150, label='Full Name', validators=[refuse_control_characters, refuse_addresses])
 
     class Meta:
         model = AuthorProfile
