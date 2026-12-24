@@ -132,7 +132,8 @@ def _require_second_person(rule: FeeRule, person, request, action: str) -> None:
 
 def approve(rule: FeeRule, person, *, request=None) -> FeeRule:
     """
-    Put a proposed rule to work and close the rule it replaces at the moment the new one starts.
+    Put a proposed rule to work and close the rule it replaces at the moment the new one starts. A rule with
+    an end only takes over for that time.
 
     A start in the past becomes now: an approval never changes what was already charged.
     """
@@ -150,7 +151,7 @@ def approve(rule: FeeRule, person, *, request=None) -> FeeRule:
             opportunity=rule.opportunity_id, journal=rule.journal_id,
         )
         for other in others:
-            if other.ends_at and other.ends_at <= rule.starts_at:
+            if other.ends_at and other.ends_at <= max(rule.starts_at, other.starts_at):
                 continue
             if other.starts_at >= rule.starts_at:
                 if rule.ends_at and rule.ends_at <= other.starts_at:
@@ -158,6 +159,8 @@ def approve(rule: FeeRule, person, *, request=None) -> FeeRule:
                 raise ValidationError(
                     'Another approved fee already starts later. Close that one first, or end this one before it starts.'
                 )
+            if rule.ends_at and (other.ends_at is None or other.ends_at > rule.ends_at):
+                continue  # A fee for a limited time. The newest rule counts, and afterwards the old one again.
             _end(other, person, rule.starts_at, request, reason=f'Replaced by fee rule {rule.pk}')
         rule.status = FeeRule.Status.APPROVED
         rule.decided_by = person
@@ -206,7 +209,7 @@ def close(rule: FeeRule, person, *, reason: str, request=None) -> FeeRule:
     with transaction.atomic():
         rule = _lock(rule)
         now = timezone.now()
-        if rule.status != FeeRule.Status.APPROVED or (rule.ends_at and rule.ends_at <= now):
+        if rule.status != FeeRule.Status.APPROVED or rule.is_over:
             raise ValidationError('This fee is not in use any more.')
         _end(rule, person, now, request, reason=reason.strip()[:300])
     return rule

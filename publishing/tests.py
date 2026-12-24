@@ -431,20 +431,23 @@ class AcademicPublishingPlatformTests(TestCase):
         self.assertNotContains(eval_resp, 'Meshack Tirop')
         self.assertNotContains(eval_resp, 'author1@university.edu')
 
-        # Reviewer submits Accept recommendation
-        self.client.post(
-            reverse('publishing:reviewer_evaluate', kwargs={'review_id': review_obj.pk}),
-            {
-                'recommendation': PeerReview.Recommendation.ACCEPT,
-                'score_originality': 5,
-                'score_methodology': 5,
-                'score_clarity': 4,
-                'score_significance': 5,
-                'comments_to_author': 'Strong methodological rigor and transparent validation splits.',
-                'confidential_comments_to_editor': 'Recommended for acceptance after copyediting.',
-                'coi_confirmed_none': 'on',
-            },
-        )
+        # A review counts only from somebody who accepted the invitation and answered about conflicts of interest.
+        evaluate = reverse('publishing:reviewer_evaluate', kwargs={'review_id': review_obj.pk})
+        evaluation = {
+            'recommendation': PeerReview.Recommendation.ACCEPT,
+            'score_originality': 5,
+            'score_methodology': 5,
+            'score_clarity': 4,
+            'score_significance': 5,
+            'comments_to_author': 'Strong methodological rigor and transparent validation splits.',
+            'confidential_comments_to_editor': 'Recommended for acceptance after copyediting.',
+            'coi_confirmed_none': 'on',
+        }
+        self.client.post(evaluate, evaluation)
+        review_obj.refresh_from_db()
+        self.assertEqual(review_obj.status, PeerReview.Status.ASSIGNED)
+        self.client.post(evaluate, {'action': 'accept_invitation', 'coi_confirmed_none': 'on'})
+        self.client.post(evaluate, evaluation)
         review_obj.refresh_from_db()
         self.assertEqual(review_obj.status, PeerReview.Status.COMPLETED)
 

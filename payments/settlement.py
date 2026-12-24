@@ -17,6 +17,7 @@ from accounts.audit import log_audit_event
 from payments import paystack
 from payments.issues import Kind, record_event_issue, was_refunded_first
 from payments.models import PaymentIssue
+from payments.refunds import total_refunded
 
 OPEN, PAID, REFUNDED, CLOSED = 'open', 'paid', 'refunded', 'closed'
 
@@ -46,11 +47,11 @@ def decide_charge(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decisi
     def note(kind, detail):
         record_event_issue(event, flow=fee.flow, kind=kind, record=fee.record, detail=detail, request=request)
 
-    same_payment = not fee.paid_reference or fee.paid_reference == event.reference
+    same_payment = bool(fee.paid_reference) and fee.paid_reference == event.reference
     if fee.state == PAID:
         if same_payment:
             return Decision(False, True, f'{fee.record} already paid (idempotent).')
-        note(Kind.DUPLICATE, f'Already paid with {fee.paid_reference}. Refund this second payment.')
+        note(Kind.DUPLICATE, f'Already paid with {fee.paid_reference or "another payment"}. Refund this second payment.')
         return Decision(False, True, f'{fee.record} was already paid. Finance will return the second payment.')
     if fee.state == REFUNDED and same_payment:
         return Decision(False, True, f'{fee.record} was paid and refunded before; charge acknowledged without change.')
@@ -71,13 +72,16 @@ def decide_charge(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decisi
 
 def decide_refund(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decision:
     """Whether a refund that Paystack finished closes the fee as refunded."""
-    others = PaymentIssue.objects.filter(
+    refunded = total_refunded(event)
+    open_issues = PaymentIssue.objects.filter(
         flow=fee.flow, record=fee.record, reference=event.reference, resolved_at__isnull=True,
-        kind__in=(Kind.DUPLICATE, Kind.LATE, Kind.MISMATCH),
     )
-    if fee.paid_reference != event.reference and others.update(
-        resolved_at=timezone.now(), resolution='Paystack confirmed the refund.'
-    ):
+    others = open_issues.filter(kind__in=(Kind.DUPLICATE, Kind.LATE, Kind.MISMATCH))
+    if fee.paid_reference != event.reference and others:
+        for issue in others:
+            if refunded is None or refunded >= paystack.to_minor(issue.amount or 0):
+                issue.resolved_at, issue.resolution = timezone.now(), 'Paystack confirmed the refund.'
+                issue.save(update_fields=['resolved_at', 'resolution'])
         return Decision(False, True, f'Refund of payment {event.reference} recorded. {fee.record} did not change.')
     if fee.state == REFUNDED:
         return Decision(False, True, f'Refund for {fee.record} acknowledged; it was refunded already.')
@@ -89,12 +93,15 @@ def decide_refund(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decisi
             detail='Paystack refunded a payment that was never recorded here. Nothing changed.',
         )
         return Decision(False, True, f'Refund for {fee.record} acknowledged; no payment was recorded.')
-    if event.amount_minor is not None and event.amount_minor < _paid_minor(fee, event):
+    if refunded is not None and refunded < _paid_minor(fee, event):
         record_event_issue(
             event, flow=fee.flow, kind=Kind.PARTLY_REFUNDED, record=fee.record, request=request,
             detail='Only a part was refunded, so the fee still counts as paid.',
         )
         return Decision(False, True, f'Partial refund for {fee.record} recorded; it still counts as paid.')
+    open_issues.filter(kind=Kind.PARTLY_REFUNDED).update(
+        resolved_at=timezone.now(), resolution='Paystack refunded the rest.'
+    )
     return Decision(True, True, '')
 
 

@@ -38,7 +38,7 @@ LOCMEM = {'EMAIL_BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}
 
 def event(reference, minor, *, name='charge.success', currency='USD', **metadata):
     return ChargeEvent(
-        event=name, reference=reference, amount_minor=minor, currency=currency, event_id=f'evt-{name}-{reference}',
+        event=name, reference=reference, amount_minor=minor, currency=currency, event_id=f'evt-{name}-{reference}-{minor}',
         metadata=metadata,
     )
 

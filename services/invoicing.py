@@ -17,6 +17,7 @@ from accounts.audit import log_audit_event
 from payments import discounts, paystack
 from payments.models import DiscountCode
 from payments.receipts import Receipt
+from payments.refunds import total_refunded
 from services.access_rules import CLIENT_MONEY, MANAGE_INVOICES, need, step
 from services.models import Milestone, ServiceCheckout, ServiceInvoice, ServiceInvoiceLine
 from services.notifications import record, tell_client, tell_staff
@@ -243,13 +244,14 @@ def _charged(invoice, checkout, event, request) -> tuple[bool, str]:
 
 
 def _refunded(invoice, checkout, event, request) -> tuple[bool, str]:
+    refunded = total_refunded(event)
     if invoice.status != Status.PAID or invoice.payment_reference != event.reference:
-        if checkout.unmatched_minor is not None and (event.amount_minor or 0) >= checkout.unmatched_minor:
+        if checkout.unmatched_minor is not None and (refunded is None or refunded >= checkout.unmatched_minor):
             checkout.unmatched_minor = None  # All of it went back, so the client can pay again.
             checkout.save(update_fields=['unmatched_minor'])
         _record('extra_payment_refunded', invoice, request=request, payment=event.reference)
         return True, f'Refund noted. Invoice {invoice.number} stays as it is.'
-    if event.amount_minor is not None and Decimal(event.amount_minor) / 100 < (invoice.paid_amount or 0):
+    if refunded is not None and refunded < paystack.to_minor(invoice.paid_amount or 0):
         _tell_finance_once(invoice, event, request, 'partial_refund', 'Partial refund', (
             'A part of a payment was refunded. The invoice stays paid.'
         ))

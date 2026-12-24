@@ -10,7 +10,7 @@ Open **Workspace, Finance, Fees**.
 
 1. One person proposes an amount for a programme, a single position or a journal, with a reason. Finance proposes everywhere. The manager of a division proposes for the journals and programmes of that division.
 2. Another person from finance approves it. Nobody approves their own proposal, not even a superuser, and the database refuses it too.
-3. The rule counts from its start, or from the approval when that is later. It closes the rule it replaces at that moment.
+3. The rule counts from its start, or from the approval when that is later. It closes the rule it replaces at that moment. A rule with an end only takes over for that time: afterwards the older rule counts again.
 
 A rule is never edited or deleted. Close it with a reason and propose a new one. One person may close a rule, because closing never sets a new amount.
 
