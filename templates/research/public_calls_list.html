@@ -1,44 +1,62 @@
-{% extends "base_public.html" %}
-{% load cms_tags %}
+{% extends "base_site.html" %}
+{% load cms_tags static %}
 
-{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Open Calls for Researchers | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+{% block title %}{% if cms_page and cms_page.meta_title %}{{ cms_page.meta_title }}{% else %}Open Calls for Researchers | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ page_seo.description|default:SITE.TAGLINE }}{% endif %}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 
 {% block content %}
-  <header class="page-hero">
-    <section class="container">
-      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1>{{ cms_page.headline|default:"Open calls for researchers and submissions" }}</h1>
-      <section class="lead">{% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Join our fellowships, computational and wet-lab tracks or peer-review panels, or submit original research for validation and publication.</p>{% endif %}</section>
-      <menu class="hero-actions">
-        <li><a href="{% url 'research_public:submit_manuscript' %}" class="btn btn-primary">Submit an abstract</a></li>
-        <li><a href="{% url 'research_public:papers_list' %}" class="btn btn-outline">Approved papers</a></li>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      {% if cms_page and cms_page.eyebrow %}<p class="mt-res-kicker">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1 class="mt-title">{{ cms_page.headline|default:"Open calls for researchers and submissions" }}</h1>
+      <section class="mt-lead mt-prose">{% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Join our fellowships, computational and wet-lab tracks or peer-review panels, or submit original research for validation and publication.</p>{% endif %}</section>
+      <menu class="mt-res-actions">
+        <li><a href="{% url 'research_public:submit_manuscript' %}" class="mt-button">Submit an abstract</a></li>
+        <li><a href="{% url 'research_public:papers_list' %}" class="mt-button mt-button--outline">Approved papers</a></li>
       </menu>
     </section>
-  </header>
+  </section>
 
-  <section class="section">
-    <section class="container">
-      <section class="grid-2">
-        {% for call in calls %}
-          <article class="card" style="display: flex; flex-direction: column;">
-            <p class="cluster-between" style="margin: 0 0 0.75rem;"><span class="badge badge-teal">{{ call.get_call_type_display }}</span>{% if call.deadline %}<time class="text-small text-muted">Closes {{ call.deadline|date:"j M Y" }}</time>{% endif %}</p>
-            <h2 style="font-size: var(--step-2); font-family: var(--font-sans);">{{ call.title }}</h2>
-            <p class="card-meta">{{ call.field }} &middot; {{ call.get_review_mode_display }}</p>
-            <p class="text-muted">{{ call.description }}</p>
-            <p class="text-small text-muted">Submission fee USD {{ call.submission_fee_usd }} &middot; Publication fee USD {{ call.publication_fee_usd }} &middot; waivers available</p>
-            <p style="margin-top: auto; margin-bottom: 0;">
-              {% if call.call_type == 'abstract_call' %}
-                <a href="{% url 'research_public:submit_manuscript' %}?call={{ call.slug }}" class="btn btn-primary">Submit to this call</a>
-              {% else %}
-                <a href="{% url 'research_public:call_apply' slug=call.slug %}" class="btn btn-primary">Apply</a>
-              {% endif %}
-            </p>
-          </article>
-        {% empty %}
-          <p class="empty-state" style="grid-column: 1 / -1;">No calls are open right now. Please check back soon.</p>
-        {% endfor %}
-      </section>
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+      {% if calls %}
+        <ul class="mt-rows">
+          {% for call in calls %}
+            <li>
+              <section class="mt-stack">
+                <ul class="mt-res-tags">
+                  <li class="mt-res-tag mt-res-tag--accent">{{ call.get_call_type_display }}</li>
+                </ul>
+                <h2 class="mt-row-title">{{ call.title }}</h2>
+                <p class="mt-muted">{{ call.field }} &middot; {{ call.get_review_mode_display }}</p>
+              </section>
+              <section class="mt-stack">
+                <p>{{ call.description }}</p>
+                <menu class="mt-res-actions">
+                  {% if call.call_type == 'abstract_call' %}
+                    <li><a href="{% url 'research_public:submit_manuscript' %}?call={{ call.slug }}" class="mt-button mt-button--small">Submit to this call</a></li>
+                  {% else %}
+                    <li><a href="{% url 'research_public:call_apply' slug=call.slug %}" class="mt-button mt-button--small">Apply</a></li>
+                  {% endif %}
+                </menu>
+              </section>
+              <ul class="mt-facts">
+                <li>Submission fee USD {{ call.submission_fee_usd }}</li>
+                <li>Publication fee USD {{ call.publication_fee_usd }}</li>
+                <li>Waivers available</li>
+                {% if call.deadline %}
+                  <li>Closes <time datetime="{{ call.deadline|date:'Y-m-d' }}">{{ call.deadline|date:"j M Y" }}</time></li>
+                {% endif %}
+              </ul>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <article class="mt-res-panel mt-stack">
+          <p class="mt-muted">No calls are open right now. Please check back soon.</p>
+        </article>
+      {% endif %}
     </section>
   </section>
 {% endblock %}

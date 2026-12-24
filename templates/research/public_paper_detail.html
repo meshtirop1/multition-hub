@@ -1,7 +1,9 @@
-{% extends "base_public.html" %}
+{% extends frame_template|default:"base_site.html" %}
+{% load static %}
 
 {% block title %}{{ paper.title }} | Approved Papers Library{% endblock %}
 {% block meta_description %}{{ paper.abstract|truncatechars:160 }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 
 {% block extra_head %}
   <meta name="citation_title" content="{{ paper.title }}">
@@ -14,80 +16,94 @@
 {% endblock %}
 
 {% block content %}
-  <article>
-    <header class="page-hero">
-      <section class="container">
-        <ol class="breadcrumbs"><li><a href="{% url 'research_public:papers_list' %}">Approved papers</a></li><li>{{ paper.field }}</li>{% if request.user.is_staff %}<li><a href="{% url 'admin:research_manuscriptsubmission_change' paper.pk %}">Edit in admin</a></li>{% endif %}</ol>
-        <p class="cluster" style="margin-bottom: 1rem;">
-          <span class="badge badge-teal">{{ paper.field }}</span>
-          <span class="badge badge-success badge-dot">Peer-reviewed &middot; {{ paper.passed_validations_count }}/6 Checks Passed</span>
-          <span class="badge badge-outline">{{ paper.license_spdx }} &middot; {{ paper.version_label }}</span>
-        </p>
-        <h1 style="max-width: 30ch;">{{ paper.title }}</h1>
-        <p class="lead">{{ paper.authors_text|linebreaksbr }}</p>
-        <p class="doc-meta">
-          <span>Code <span class="font-mono">{{ paper.submission_code }}</span></span>
-          <span>Approved {{ paper.approved_at|date:"j M Y"|default:"-" }}</span>
-          <span>Published {{ paper.published_at|date:"j M Y" }}</span>
-          {% if paper.doi %}<span>DOI <strong class="font-mono">{{ paper.doi }}</strong></span>{% endif %}
-        </p>
-        {% if paper.notice_type != 'none' %}
-          <aside class="notice" style="margin-top: 1.25rem;"><span><strong>{{ paper.get_notice_type_display }} (record preserved):</strong> {{ paper.notice_text }}</span></aside>
-        {% endif %}
-      </section>
-    </header>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <nav aria-label="Breadcrumb">
+        <ol class="mt-res-breadcrumbs">
+          <li><a href="{% url 'research_public:papers_list' %}">Approved papers</a></li>
+          <li aria-current="page">{{ paper.field }}</li>
+          {% if request.user.is_staff %}<li><a href="{% url 'admin:research_manuscriptsubmission_change' paper.pk %}" rel="nofollow">Edit in admin</a></li>{% endif %}
+        </ol>
+      </nav>
+      <ul class="mt-res-tags">
+        <li class="mt-res-tag mt-res-tag--accent">{{ paper.field }}</li>
+        <li class="mt-res-tag mt-res-tag--solid">Peer-reviewed &middot; {{ paper.passed_validations_count }}/6 Checks Passed</li>
+        <li class="mt-res-tag">{{ paper.license_spdx }} &middot; {{ paper.version_label }}</li>
+      </ul>
+      <h1 class="mt-title">{{ paper.title }}</h1>
+      <p class="mt-lead">{{ paper.authors_text|linebreaksbr }}</p>
+      <ul class="mt-res-meta">
+        <li>Code <span class="mt-res-mono">{{ paper.submission_code }}</span></li>
+        <li>Approved {{ paper.approved_at|date:"j M Y"|default:"-" }}</li>
+        <li>Published <time datetime="{{ paper.published_at|date:'Y-m-d' }}">{{ paper.published_at|date:"j M Y" }}</time></li>
+        {% if paper.doi %}<li>DOI <strong class="mt-res-mono">{{ paper.doi }}</strong></li>{% endif %}
+      </ul>
+      {% if paper.notice_type != 'none' %}
+        <aside class="mt-notice mt-res-notice--strong" role="note">
+          <p><strong>{{ paper.get_notice_type_display }} (record preserved):</strong> {{ paper.notice_text }}</p>
+        </aside>
+      {% endif %}
+    </section>
+  </section>
 
-    <section class="section">
-      <section class="container sidebar-layout">
-        <section>
-          <section class="prose" id="paper-abstract">
-            <h2>Abstract</h2>
-            <p style="white-space: pre-line;">{{ paper.abstract }}</p>
-            {% if paper.keywords %}<p class="text-small text-muted"><strong>Keywords:</strong> {{ paper.keywords }}</p>{% endif %}
-          </section>
-
-          <section id="paper-validation" style="margin-top: 2.5rem;">
-            <h2 style="font-size: var(--step-3);">Validation audit</h2>
-            <p class="text-muted">Checks recorded by the editorial and reproducibility desk before publication.</p>
-            <section class="table-wrap">
-              <table class="data-table">
-                <thead><tr><th>Check</th><th>Detail</th><th>Status</th></tr></thead>
-                <tbody>
-                  {% for chk in validation_checks %}
-                    <tr>
-                      <td><strong>{{ chk.label }}</strong></td>
-                      <td>{{ chk.detail }}</td>
-                      <td><span class="badge {% if chk.passed %}badge-success{% else %}badge-warning{% endif %}">{% if chk.passed %}Passed{% else %}Pending{% endif %}</span></td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </section>
-          </section>
-
-          <section id="paper-transparency" style="margin-top: 2.5rem;">
-            <h2 style="font-size: var(--step-3);">Ethics, data &amp; reproducibility</h2>
-            <dl class="spec-list">
-              <dt>Ethics &amp; consent</dt><dd>{{ paper.ethics_statement|default:"Verified during institutional editorial screening." }}</dd>
-              <dt>Data availability</dt><dd>{{ paper.data_availability_statement|default:"Governed under study DUA and catalogue metadata." }}</dd>
-              <dt>Code &amp; pipeline</dt><dd>{{ paper.code_availability_statement|default:"Pinned container workflow run verified on platform." }}{% if paper.linked_workflow_run %}<br><span class="font-mono text-xs">Verified run: {{ paper.linked_workflow_run.run_id }} ({{ paper.linked_workflow_run.pipeline.name }})</span>{% endif %}</dd>
-              <dt>Competing interests</dt><dd>{{ paper.coi_declaration }}</dd>
-            </dl>
-          </section>
+  <section class="mt-section">
+    <section class="mt-wrap mt-res-detail-grid">
+      <article class="mt-stack mt-stack--loose">
+        <section class="mt-stack" id="paper-abstract">
+          <h2 class="mt-heading">Abstract</h2>
+          <p class="mt-res-abstract mt-measure">{{ paper.abstract }}</p>
+          {% if paper.keywords %}<p class="mt-muted mt-measure"><strong>Keywords:</strong> {{ paper.keywords }}</p>{% endif %}
         </section>
 
-        <aside class="sticky-aside" id="paper-cite">
-          <section class="card">
-            <h3>Download &amp; cite</h3>
-            <menu class="stack" style="--stack-gap: 0.5rem;">
-              {% if paper.pdf_url %}<li><a href="{{ paper.pdf_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-block">Download PDF</a></li>{% endif %}
-              <li><a href="{% url 'research_public:paper_bibtex' slug=paper.slug %}" class="btn btn-outline btn-block">BibTeX (.bib)</a></li>
-              <li><a href="{% url 'research_public:paper_ris' slug=paper.slug %}" class="btn btn-outline btn-block">RIS (.ris)</a></li>
-            </menu>
-            <pre class="text-xs" style="background: var(--gray-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem; margin: 1rem 0 0; white-space: pre-wrap; word-break: break-word;">{{ bibtex_preview }}</pre>
-          </section>
-        </aside>
-      </section>
+        <section class="mt-stack" id="paper-validation">
+          <h2 class="mt-heading">Validation audit</h2>
+          <p class="mt-muted">Checks recorded by the editorial and reproducibility desk before publication.</p>
+          <table class="mt-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Check</th>
+                <th scope="col" role="columnheader">Detail</th>
+                <th scope="col" role="columnheader">Status</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {% for chk in validation_checks %}
+                <tr role="row">
+                  <th scope="row" role="rowheader">{{ chk.label }}</th>
+                  <td role="cell" data-label="Detail">{{ chk.detail }}</td>
+                  <td role="cell" data-label="Status">
+                    <span class="mt-res-tag {% if chk.passed %}mt-res-tag--solid{% else %}mt-res-tag--soft{% endif %}">{% if chk.passed %}Passed{% else %}Pending{% endif %}</span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+
+        <section class="mt-stack" id="paper-transparency">
+          <h2 class="mt-heading">Ethics, data &amp; reproducibility</h2>
+          <dl class="mt-res-dl">
+            <dt>Ethics &amp; consent</dt>
+            <dd>{{ paper.ethics_statement|default:"Verified during institutional editorial screening." }}</dd>
+            <dt>Data availability</dt>
+            <dd>{{ paper.data_availability_statement|default:"Governed under study DUA and catalogue metadata." }}</dd>
+            <dt>Code &amp; pipeline</dt>
+            <dd>{{ paper.code_availability_statement|default:"Pinned container workflow run verified on platform." }}{% if paper.linked_workflow_run %}<br><span class="mt-res-mono">Verified run: {{ paper.linked_workflow_run.run_id }} ({{ paper.linked_workflow_run.pipeline.name }})</span>{% endif %}</dd>
+            <dt>Competing interests</dt>
+            <dd>{{ paper.coi_declaration }}</dd>
+          </dl>
+        </section>
+      </article>
+
+      <aside class="mt-res-panel mt-stack" id="paper-cite">
+        <h2 class="mt-row-title">Download &amp; cite</h2>
+        <menu class="mt-res-actions mt-res-actions--stack">
+          {% if paper.pdf_url %}<li><a href="{{ paper.pdf_url }}" target="_blank" rel="noopener" class="mt-button mt-res-button-full">Download PDF</a></li>{% endif %}
+          <li><a href="{% url 'research_public:paper_bibtex' slug=paper.slug %}" class="mt-button mt-button--outline mt-res-button-full">BibTeX (.bib)</a></li>
+          <li><a href="{% url 'research_public:paper_ris' slug=paper.slug %}" class="mt-button mt-button--outline mt-res-button-full">RIS (.ris)</a></li>
+        </menu>
+        <pre class="mt-res-pre">{{ bibtex_preview }}</pre>
+      </aside>
     </section>
-  </article>
+  </section>
 {% endblock %}

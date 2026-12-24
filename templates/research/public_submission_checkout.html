@@ -1,107 +1,141 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
 
 {% block title %}Submission {{ submission.submission_code }} &amp; Paystack Checkout{% endblock %}
 {% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block canonical_url %}{% url 'research_public:submission_checkout' code=submission.submission_code %}{% endblock %}
+{% block og_url %}{% url 'research_public:submission_checkout' code=submission.submission_code %}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 
 {% block content %}
-  <header class="page-hero">
-    <section class="container">
-      <h1>{{ submission.title }}</h1>
-      <p class="cluster" style="margin-top: 1rem;">
-        <span class="badge badge-outline font-mono">{{ submission.submission_code }}</span>
-        <span class="badge badge-navy">{{ submission.get_status_display }}</span>
-        <span class="badge badge-teal">{{ submission.passed_validations_count }}/6 validations</span>
-      </p>
-      <p class="text-small text-muted" style="margin: 1rem 0 0;">This page is private. Anyone with its link can see your submission status, so keep the link to yourself.</p>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <ul class="mt-res-tags">
+        <li class="mt-res-tag mt-res-mono">{{ submission.submission_code }}</li>
+        <li class="mt-res-tag mt-res-tag--strong">{{ submission.get_status_display }}</li>
+        <li class="mt-res-tag mt-res-tag--accent">{{ submission.passed_validations_count }}/6 validations</li>
+      </ul>
+      <h1 class="mt-title">{{ submission.title }}</h1>
+      <p class="mt-muted mt-measure">This page is private. Anyone with its link can see your submission status, so keep the link to yourself.</p>
     </section>
-  </header>
+  </section>
 
-  <section class="section">
-    <section class="container sidebar-layout">
-      <section>
+  <section class="mt-section">
+    <section class="mt-wrap mt-res-detail-grid">
+      <section class="mt-stack mt-stack--loose">
         {% if payments_unavailable %}
-          <aside class="notice" style="margin-bottom: 1.5rem;" role="status">
-            <span><strong>Online payment is not available yet.</strong> To pay a fee or request a waiver, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> with your submission code <span class="font-mono">{{ submission.submission_code }}</span>.</span>
+          <aside class="mt-notice mt-res-notice--strong" role="status">
+            <p><strong>Online payment is not available yet.</strong> To pay a fee or request a waiver, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> with your submission code <span class="mt-res-mono">{{ submission.submission_code }}</span>.</p>
           </aside>
         {% endif %}
         {% if is_sandbox %}
-          <aside class="callout" style="margin-bottom: 1.5rem;" role="note">
-            <strong>Local development sandbox.</strong> No live Paystack key is configured, so checkouts are simulated and no money moves. This mode cannot run when DEBUG is off.
+          <aside class="mt-notice mt-res-notice--soft" role="note">
+            <p><strong>Local development sandbox.</strong> No live Paystack key is configured, so checkouts are simulated and no money moves. This mode cannot run when DEBUG is off.</p>
           </aside>
         {% endif %}
 
-        <section class="grid-2">
-          <article class="card">
-            <p class="card-kicker">Abstract submission fee</p>
-            <p class="stat-value" style="margin: 0 0 0.75rem;">${{ sub_fee_amt }} <span class="text-small text-muted">USD</span></p>
+        <section class="mt-res-fee-grid">
+          <article class="mt-res-panel mt-stack">
+            <h2 class="mt-res-kicker">Abstract submission fee</h2>
+            <p class="mt-res-amount">${{ sub_fee_amt }} <span class="mt-res-currency">USD</span></p>
             {% if sub_fee_ok %}
-              <span class="badge badge-success badge-dot">Paid, waived or free</span>
+              <p><span class="mt-res-tag mt-res-tag--solid">Paid, waived or free</span></p>
             {% else %}
-              <p><span class="badge badge-warning">Due before peer review</span></p>
+              <p><span class="mt-res-tag mt-res-tag--soft">Due before peer review</span></p>
               {% if not payments_unavailable %}
                 <form method="post">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="init_paystack">
                   <input type="hidden" name="fee_type" value="abstract_submission">
-                  <button type="submit" class="btn btn-primary btn-block">Pay ${{ sub_fee_amt }} USD via Paystack</button>
+                  <button type="submit" class="mt-button mt-res-button-full">Pay ${{ sub_fee_amt }} USD via Paystack</button>
                 </form>
               {% endif %}
-              {% include 'payments/_discount_code_form.html' with discount=sub_fee_discount hidden_name='fee_type' hidden_value='abstract_submission' %}
+              {% if sub_fee_discount %}
+                <p class="mt-res-discount-applied">
+                  Discount code <strong class="mt-res-mono">{{ sub_fee_discount.code.code }}</strong> applied:
+                  {{ sub_fee_discount.percent_off }}% off (was {{ sub_fee_discount.currency }} {{ sub_fee_discount.original_amount }}).
+                </p>
+              {% else %}
+                <form method="post" class="mt-res-form mt-res-discount-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="apply_discount_code">
+                  <input type="hidden" name="fee_type" value="abstract_submission">
+                  <p class="mt-res-discount-form__field">
+                    <label for="id_discount_code_abstract">Have a discount code?</label>
+                    <input id="id_discount_code_abstract" type="text" name="discount_code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" required class="mt-res-code-input">
+                  </p>
+                  <button type="submit" class="mt-button mt-button--outline mt-button--small">Apply code</button>
+                </form>
+              {% endif %}
             {% endif %}
           </article>
 
-          <article class="card">
-            <p class="card-kicker">Publication fee (after acceptance)</p>
-            <p class="stat-value" style="margin: 0 0 0.75rem;">${{ pub_fee_amt }} <span class="text-small text-muted">USD</span></p>
+          <article class="mt-res-panel mt-stack">
+            <h2 class="mt-res-kicker">Publication fee (after acceptance)</h2>
+            <p class="mt-res-amount">${{ pub_fee_amt }} <span class="mt-res-currency">USD</span></p>
             {% if pub_fee_ok %}
-              <span class="badge badge-success badge-dot">Paid or waived: publication unlocked</span>
+              <p><span class="mt-res-tag mt-res-tag--solid">Paid or waived: publication unlocked</span></p>
             {% else %}
-              <p><span class="badge badge-warning">Needed to publish</span></p>
+              <p><span class="mt-res-tag mt-res-tag--soft">Needed to publish</span></p>
               {% if not payments_unavailable %}
                 <form method="post">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="init_paystack">
                   <input type="hidden" name="fee_type" value="publication_fee">
-                  <button type="submit" class="btn btn-primary btn-block">Pay ${{ pub_fee_amt }} USD via Paystack</button>
+                  <button type="submit" class="mt-button mt-res-button-full">Pay ${{ pub_fee_amt }} USD via Paystack</button>
                 </form>
               {% endif %}
-              {% include 'payments/_discount_code_form.html' with discount=pub_fee_discount hidden_name='fee_type' hidden_value='publication_fee' %}
+              {% if pub_fee_discount %}
+                <p class="mt-res-discount-applied">
+                  Discount code <strong class="mt-res-mono">{{ pub_fee_discount.code.code }}</strong> applied:
+                  {{ pub_fee_discount.percent_off }}% off (was {{ pub_fee_discount.currency }} {{ pub_fee_discount.original_amount }}).
+                </p>
+              {% else %}
+                <form method="post" class="mt-res-form mt-res-discount-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="apply_discount_code">
+                  <input type="hidden" name="fee_type" value="publication_fee">
+                  <p class="mt-res-discount-form__field">
+                    <label for="id_discount_code_publication">Have a discount code?</label>
+                    <input id="id_discount_code_publication" type="text" name="discount_code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" required class="mt-res-code-input">
+                  </p>
+                  <button type="submit" class="mt-button mt-button--outline mt-button--small">Apply code</button>
+                </form>
+              {% endif %}
             {% endif %}
           </article>
         </section>
 
-        <section class="card" style="margin-top: 1.5rem;">
-          <h2 style="font-size: 1.25rem; font-family: var(--font-sans);">Payments &amp; receipts</h2>
-          <ul class="media-list">
+        <section class="mt-res-panel mt-stack">
+          <h2 class="mt-row-title">Payments &amp; receipts</h2>
+          <ul class="mt-res-receipts">
             {% for tx in payments %}
-              <li>
-                <p class="cluster-between" style="margin: 0;">
-                  <span><strong class="font-mono text-small">{{ tx.reference }}</strong> &middot; {{ tx.get_fee_type_display }}</span>
-                  <span class="badge {% if tx.status == 'paid' or tx.status == 'waived' %}badge-success{% elif tx.status == 'failed' or tx.status == 'expired' %}badge-danger{% else %}badge-warning{% endif %}">{{ tx.get_status_display }}</span>
-                </p>
-                <p class="text-small">USD {{ tx.amount_usd }} &middot; {{ tx.payer_email }}</p>
+              <li class="mt-stack">
+                <section class="mt-res-receipt-head">
+                  <span><strong class="mt-res-mono">{{ tx.reference }}</strong> &middot; {{ tx.get_fee_type_display }}</span>
+                  <span class="mt-res-tag {% if tx.status == 'paid' or tx.status == 'waived' %}mt-res-tag--solid{% elif tx.status == 'failed' or tx.status == 'expired' %}mt-res-tag--strong{% else %}mt-res-tag--soft{% endif %}">{{ tx.get_status_display }}</span>
+                </section>
+                <p class="mt-muted">USD {{ tx.amount_usd }} &middot; {{ tx.payer_email }}</p>
                 {% if is_sandbox and tx.status == 'pending' %}
-                  <form method="post" style="margin: 0.25rem 0 0;">
+                  <form method="post">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="sandbox_confirm_webhook">
                     <input type="hidden" name="reference" value="{{ tx.reference }}">
-                    <button type="submit" class="btn btn-outline btn-sm">Simulate successful payment (local sandbox)</button>
+                    <button type="submit" class="mt-button mt-button--outline mt-button--small">Simulate successful payment (local sandbox)</button>
                   </form>
                 {% endif %}
               </li>
             {% empty %}
-              <li class="text-muted">No payments yet.</li>
+              <li class="mt-muted">No payments yet.</li>
             {% endfor %}
           </ul>
         </section>
       </section>
 
-      <aside class="sticky-aside">
-        <section class="card card-surface">
-          <h3>Secure payments</h3>
-          <p class="text-small text-muted">Card and mobile-money details are entered on Paystack, never on our servers. Payments are confirmed with Paystack before anything is unlocked, and you get an emailed receipt.</p>
-          <p class="text-small text-muted" style="margin: 0;">Authors from low-income countries, students and invited authors can ask for a waiver before paying.</p>
-        </section>
+      <aside class="mt-res-panel mt-res-panel--soft mt-stack">
+        <h2 class="mt-row-title">Secure payments</h2>
+        <p class="mt-muted">Card and mobile-money details are entered on Paystack, never on our servers. Payments are confirmed with Paystack before anything is unlocked, and you get an emailed receipt.</p>
+        <p class="mt-muted">Authors from low-income countries, students and invited authors can ask for a waiver before paying.</p>
       </aside>
     </section>
   </section>

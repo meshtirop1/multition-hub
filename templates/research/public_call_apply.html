@@ -1,26 +1,61 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load research_form_tags static %}
 
 {% block title %}Apply: {{ call.title }} | {{ SITE.COMPANY_NAME }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 
 {% block content %}
-  <header class="page-hero">
-    <section class="container">
-      <ol class="breadcrumbs"><li><a href="{% url 'research_public:calls_list' %}">Open calls</a></li><li>Apply</li></ol>
-      <p style="margin-bottom: 0.75rem;"><span class="badge badge-teal">{{ call.get_call_type_display }}</span></p>
-      <h1>{{ call.title }}</h1>
-      <p class="lead">{{ call.description }}</p>
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <nav aria-label="Breadcrumb">
+        <ol class="mt-res-breadcrumbs">
+          <li><a href="{% url 'research_public:calls_list' %}">Open calls</a></li>
+          <li aria-current="page">Apply</li>
+        </ol>
+      </nav>
+      <ul class="mt-res-tags">
+        <li class="mt-res-tag mt-res-tag--accent">{{ call.get_call_type_display }}</li>
+        <li class="mt-res-tag">{{ call.field }}</li>
+        {% if call.deadline %}
+          <li class="mt-res-tag">Closes <time datetime="{{ call.deadline|date:'Y-m-d' }}">{{ call.deadline|date:"j M Y" }}</time></li>
+        {% endif %}
+      </ul>
+      <h1 class="mt-title">{{ call.title }}</h1>
+      <p class="mt-lead">{{ call.description }}</p>
     </section>
-  </header>
+  </section>
 
-  <section class="section">
-    <section class="container-narrow">
-      <article class="card">
-        <h2 style="font-size: var(--step-3);">Your application</h2>
-        <p class="text-muted">Include your ORCID iD, affiliation, research focus, a CV link and two referees. Shortlisted candidates go through structured screening before onboarding.</p>
-        <form method="post">
+  <section class="mt-section">
+    <section class="mt-wrap">
+      <article class="mt-res-panel mt-res-narrow mt-stack">
+        <h2 class="mt-heading">Your application</h2>
+        <p class="mt-muted">Include your ORCID iD, affiliation, research focus, a CV link and two referees. Shortlisted candidates go through structured screening before onboarding.</p>
+        <form method="post" class="mt-res-form mt-stack">
           {% csrf_token %}
-          {% include "partials/form_generic.html" %}
-          <button type="submit" class="btn btn-primary btn-lg">Submit application</button>
+          {% if form.non_field_errors %}
+            <p class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</p>
+          {% endif %}
+          {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+          {% for field in form.visible_fields %}
+            {% if field.widget_type == 'checkbox' %}
+              <p class="mt-res-field">
+                <label class="mt-res-check" for="{{ field.id_for_label }}">
+                  {{ field|render_res_field }}
+                  <span>{{ field.label }}{% if field.field.required %}<span class="mt-res-required" aria-hidden="true"> *</span>{% endif %}</span>
+                </label>
+                {% if field.help_text %}<span class="mt-res-help" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</span>{% endif %}
+                {% if field.errors %}<span class="mt-res-error alert alert-danger" id="{{ field.id_for_label }}_error" role="alert">{{ field.errors|join:", " }}</span>{% endif %}
+              </p>
+            {% else %}
+              <p class="mt-res-field">
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="mt-res-required" aria-hidden="true"> *</span>{% endif %}</label>
+                {{ field|render_res_field }}
+                {% if field.help_text %}<span class="mt-res-help" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</span>{% endif %}
+                {% if field.errors %}<span class="mt-res-error alert alert-danger" id="{{ field.id_for_label }}_error" role="alert">{{ field.errors|join:", " }}</span>{% endif %}
+              </p>
+            {% endif %}
+          {% endfor %}
+          <button type="submit" class="mt-button">Submit application</button>
         </form>
       </article>
     </section>
