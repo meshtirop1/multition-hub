@@ -90,7 +90,7 @@ class WallTests(unittest.TestCase):
             listener = socket.socket(socket.AF_UNIX)
             listener.bind(path)
             listener.listen(16)
-            os.chmod(path, 0o777)
+            os.chmod(path, 0o777)  # nosec B103 - Open on purpose: only the walls may keep the runtime out.
             cls.listeners.append(listener)
         cls.number = 0
 

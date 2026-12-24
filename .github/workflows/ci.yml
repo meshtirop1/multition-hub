@@ -294,6 +294,8 @@ jobs:
       - name: Start it under systemd
         run: |
           sudo cp docker/systemd/model-runtime.service docker/systemd/model-runtime.socket /etc/systemd/system/
+          # The machines of GitHub give this setting to every program. The runtime refuses each one it does not know.
+          sudo sed -i '/^\[Service\]/a UnsetEnvironment=SGX_AESM_ADDR' /etc/systemd/system/model-runtime.service
           systemd-analyze verify /etc/systemd/system/model-runtime.service
           sudo systemctl daemon-reload
           sudo systemctl start model-runtime.socket
