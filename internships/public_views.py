@@ -28,6 +28,7 @@ from internships.models import (
     IssuedCertificate,
 )
 from internships.permissions import (
+    can_open_opportunity,
     get_or_create_ims_profile,
     is_ims_coordinator,
     is_ims_recruitment_officer,
@@ -53,19 +54,13 @@ def _smart_portal_redirect(user):
 
 def internship_home_view(request):
     featured_opportunities = (
-        InternshipOpportunity.objects.filter(
-            status=InternshipOpportunity.Status.PUBLISHED,
-            visibility=InternshipOpportunity.Visibility.PUBLIC,
-        )
+        InternshipOpportunity.objects.public()
         .select_related('department', 'program')
         .order_by('-created_at')[:6]
     )
     stats = {
-        'open_opportunities': InternshipOpportunity.objects.filter(
-            status=InternshipOpportunity.Status.PUBLISHED,
-            visibility=InternshipOpportunity.Visibility.PUBLIC,
-        ).count(),
-        'departments': Department.objects.count(),
+        'open_opportunities': InternshipOpportunity.objects.public().count(),
+        'departments': Department.objects.public().count(),
         'active_interns': InternshipEnrollment.objects.filter(
             status__in=[InternshipEnrollment.Status.ONBOARDING, InternshipEnrollment.Status.ACTIVE]
         ).count(),
@@ -114,11 +109,7 @@ def internship_home_view(request):
 
 
 def opportunities_list_view(request):
-    qs = InternshipOpportunity.objects.filter(
-        visibility=InternshipOpportunity.Visibility.PUBLIC
-    ).exclude(
-        status__in=[InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED]
-    ).select_related('department', 'program')
+    qs = InternshipOpportunity.objects.listed().select_related('department', 'program__division')
 
     q = (request.GET.get('q') or '').strip()
     dept_id = (request.GET.get('department') or '').strip()
@@ -157,7 +148,7 @@ def opportunities_list_view(request):
         'internships/public_opportunities.html',
         {
             'opportunities': qs,
-            'departments': Department.objects.all(),
+            'departments': Department.objects.public(),
             'categories': InternshipCategory.choices,
             'arrangements': InternshipOpportunity.WorkArrangement.choices,
             'statuses': [
@@ -185,11 +176,10 @@ def opportunities_list_view(request):
 
 def opportunity_detail_view(request, slug: str):
     opportunity = get_object_or_404(
-        InternshipOpportunity.objects.select_related('department', 'program', 'assigned_recruitment_officer', 'default_supervisor'),
+        InternshipOpportunity.objects.select_related('department', 'program__division', 'assigned_recruitment_officer', 'default_supervisor'),
         slug=slug,
     )
-    is_recruiter = request.user.is_authenticated and is_ims_recruitment_officer(request.user)
-    if opportunity.status in (InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED) and not is_recruiter:
+    if not can_open_opportunity(request.user, opportunity):
         raise Http404('This opportunity is not available.')
     invite_code = (request.GET.get('code') or '').strip()
     invite_valid = True
@@ -203,6 +193,7 @@ def opportunity_detail_view(request, slug: str):
     indexable = (
         opportunity.status == InternshipOpportunity.Status.PUBLISHED
         and opportunity.visibility == InternshipOpportunity.Visibility.PUBLIC
+        and opportunity.is_in_public_division
     )
     jsonld_blocks = []
     if indexable:
@@ -223,8 +214,10 @@ def opportunity_detail_view(request, slug: str):
                 '@type': 'Place',
                 'address': {'@type': 'PostalAddress', 'addressLocality': 'Nairobi', 'addressCountry': 'KE'},
             },
-            'industry': 'Health technology',
         }
+        division = opportunity.program.division if opportunity.program else None
+        if division is not None and division.is_regulated:
+            posting['industry'] = 'Health technology'
         if opportunity.department_id:
             posting['occupationalCategory'] = opportunity.department.name
         if opportunity.open_date:

@@ -7,7 +7,7 @@ from website.models import NewsArticle, Product
 
 
 def products(request, division):
-    records = Product.objects.filter(division=division, is_published=True)
+    records = Product.objects.public().filter(division=division)
     authorized = records.filter(maturity_stage=Product.MaturityStage.AUTHORIZED).exists()
     return render_module_list(
         request,
@@ -34,7 +34,8 @@ def news(request, division):
         division,
         Module.NEWS,
         'website/division_news.html',
-        records=NewsArticle.objects.filter(division=division, is_published=True)
+        records=NewsArticle.objects.public()
+        .filter(division=division)
         .defer('body')
         .order_by('-published_at', '-created_at', 'pk'),
         heading='News',

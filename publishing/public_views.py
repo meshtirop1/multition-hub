@@ -32,7 +32,7 @@ from publishing.services.template_generator import generate_and_attach_template_
 
 
 def publishing_home_view(request):
-    journals = list(Journal.objects.filter(is_active=True).order_by('-is_featured', 'title'))
+    journals = list(Journal.objects.public().select_related('division').order_by('-is_featured', 'title'))
     recent_publications = (
         PublicationRecord.objects.filter(is_published=True)
         .select_related('manuscript', 'journal', 'brand_template')
@@ -43,11 +43,7 @@ def publishing_home_view(request):
         stats = {
             'journals_count': len(journals),
             'published_count': PublicationRecord.objects.filter(is_published=True).count(),
-            'templates_count': (
-                JournalAuthorTemplate.objects.filter(is_active=True)
-                .filter(Q(is_universal=True) | Q(journal__is_active=True))
-                .count()
-            ),
+            'templates_count': JournalAuthorTemplate.objects.public().count(),
             'authors_count': AuthorProfile.objects.count(),
         }
         cache.set('pub:home_stats:v1', stats, timeout=60)
@@ -70,7 +66,7 @@ def publishing_home_view(request):
 
 
 def journals_list_view(request):
-    journals = Journal.objects.filter(is_active=True).prefetch_related('author_templates', 'publications')
+    journals = Journal.objects.public().select_related('division')
     return render(
         request,
         'publishing/public_journals.html',
@@ -85,8 +81,8 @@ def journals_list_view(request):
 
 
 def journal_detail_view(request, slug):
-    journal = get_object_or_404(Journal, slug=slug, is_active=True)
-    active_template = journal.active_author_template
+    journal = get_object_or_404(Journal.objects.public().select_related('division'), slug=slug)
+    active_template = journal.active_author_template if journal.accepts_submissions else None
     publications = (
         PublicationRecord.objects.filter(journal=journal, is_published=True)
         .select_related('manuscript', 'brand_template')
@@ -123,7 +119,7 @@ def _natural_key(value: str):
 
 def journal_archive_view(request, slug):
     """Every published volume and issue of a journal, newest first."""
-    journal = get_object_or_404(Journal, slug=slug, is_active=True)
+    journal = get_object_or_404(Journal.objects.public(), slug=slug)
     rows = (
         PublicationRecord.objects.filter(journal=journal, is_published=True)
         .values('volume', 'issue')
@@ -152,7 +148,7 @@ def journal_archive_view(request, slug):
 
 def journal_issue_view(request, slug, volume, issue):
     """Table of contents for one issue."""
-    journal = get_object_or_404(Journal, slug=slug, is_active=True)
+    journal = get_object_or_404(Journal.objects.public(), slug=slug)
     publications = list(
         PublicationRecord.objects.filter(journal=journal, is_published=True, volume=volume, issue=issue)
         .select_related('manuscript')
@@ -181,12 +177,11 @@ def journal_issue_view(request, slug, volume, issue):
 
 def author_templates_view(request):
     templates_qs = (
-        JournalAuthorTemplate.objects.filter(is_active=True)
-        .filter(Q(is_universal=True) | Q(journal__is_active=True))
+        JournalAuthorTemplate.objects.public()
         .select_related('journal', 'formatting_rules')
         .order_by('-is_universal', 'journal__title', '-created_at')
     )
-    active_journals = Journal.objects.filter(is_active=True).order_by('-is_featured', 'title')
+    active_journals = Journal.objects.accepting_submissions().order_by('-is_featured', 'title')
     return render(
         request,
         'publishing/public_templates.html',
@@ -202,10 +197,7 @@ def author_templates_view(request):
 
 
 def download_template_docx_view(request, template_id):
-    tpl = get_object_or_404(
-        JournalAuthorTemplate.objects.filter(is_active=True).filter(Q(is_universal=True) | Q(journal__is_active=True)),
-        pk=template_id,
-    )
+    tpl = get_object_or_404(JournalAuthorTemplate.objects.public(), pk=template_id)
     if not tpl.docx_file:
         generate_and_attach_template_files(tpl, overwrite=False)
     if not tpl.docx_file:
@@ -226,10 +218,7 @@ def download_template_docx_view(request, template_id):
 
 
 def download_template_pdf_view(request, template_id):
-    tpl = get_object_or_404(
-        JournalAuthorTemplate.objects.filter(is_active=True).filter(Q(is_universal=True) | Q(journal__is_active=True)),
-        pk=template_id,
-    )
+    tpl = get_object_or_404(JournalAuthorTemplate.objects.public(), pk=template_id)
     if not tpl.guidelines_pdf_file:
         generate_and_attach_template_files(tpl, overwrite=False)
     if not tpl.guidelines_pdf_file:
@@ -279,7 +268,7 @@ def publications_repository_view(request):
     params = request.GET.copy()
     params.pop('page', None)
 
-    journals = Journal.objects.filter(is_active=True)
+    journals = Journal.objects.public()
     years = cache.get('pub:repo_years:v1')
     if years is None:
         years = [
@@ -530,7 +519,7 @@ def article_cite_ris_view(request, slug):
 
 
 def author_guidelines_view(request):
-    journals = Journal.objects.filter(is_active=True).prefetch_related('author_templates__formatting_rules')
+    journals = Journal.objects.accepting_submissions()
     return render(
         request,
         'publishing/public_policies.html',
@@ -547,7 +536,7 @@ def author_guidelines_view(request):
 
 
 def editorial_policies_view(request):
-    journals = Journal.objects.filter(is_active=True)
+    journals = Journal.objects.public()
     return render(
         request,
         'publishing/public_policies.html',
@@ -564,7 +553,7 @@ def editorial_policies_view(request):
 
 
 def publication_ethics_view(request):
-    journals = Journal.objects.filter(is_active=True)
+    journals = Journal.objects.public()
     return render(
         request,
         'publishing/public_policies.html',

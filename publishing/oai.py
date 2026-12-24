@@ -265,7 +265,7 @@ def _handle(request, params: dict) -> HttpResponse:
             raise OAIError('badResumptionToken', 'ListSets does not use resumption tokens.')
         root, _ = _envelope(request, params)
         sets = ET.SubElement(root, f'{{{OAI_NS}}}ListSets')
-        for journal in Journal.objects.filter(is_active=True).order_by('code'):
+        for journal in Journal.objects.public().order_by('code'):
             s = ET.SubElement(sets, f'{{{OAI_NS}}}set')
             ET.SubElement(s, f'{{{OAI_NS}}}setSpec').text = f'journal:{journal.code}'
             ET.SubElement(s, f'{{{OAI_NS}}}setName').text = journal.title

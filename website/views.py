@@ -172,8 +172,8 @@ def product_detail_view(request, slug):
 
 
 def research_public_view(request):
-    public_studies = ResearchStudy.objects.filter(is_public=True)
-    public_publications = Publication.objects.filter(is_public=True)
+    public_studies = ResearchStudy.objects.public()
+    public_publications = Publication.objects.public()
     cms_ctx = get_cms_context('research')
     seo_ctx = _cms_page_seo(
         request,
@@ -198,7 +198,7 @@ def partnerships_view(request):
     initial = {}
     product_slug = request.GET.get('product')
     if product_slug:
-        prod = Product.objects.filter(slug=product_slug, is_published=True).first()
+        prod = Product.objects.public().filter(slug=product_slug).first()
         if prod:
             initial['related_product'] = prod
 
@@ -302,7 +302,7 @@ def career_detail_view(request, slug):
 
 def insights_list_view(request):
     category = request.GET.get('category', '').strip()
-    articles = NewsArticle.objects.filter(is_published=True)
+    articles = NewsArticle.objects.public()
     if category:
         articles = articles.filter(category=category)
     cms_ctx = get_cms_context('insights')
@@ -334,8 +334,8 @@ def insights_list_view(request):
 
 
 def insight_detail_view(request, slug):
-    article = get_object_or_404(NewsArticle, slug=slug, is_published=True)
-    recent_articles = NewsArticle.objects.filter(is_published=True).exclude(pk=article.pk)[:3]
+    article = get_object_or_404(NewsArticle.objects.public(), slug=slug)
+    recent_articles = NewsArticle.objects.public().exclude(pk=article.pk)[:3]
     seo_ctx = build_page_seo_bundle(
         request,
         title=f'{article.title} | Multition Health Tech',

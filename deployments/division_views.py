@@ -9,7 +9,7 @@ from divisions.registry import Module
 def models(request, division):
     # Prices, descriptions and the pilot stage of a package read like an offer, so the page leaves them out and
     # shows only what the sale check and the runtime list say. Packages have no public page to link to.
-    packages = ModelPackage.objects.filter(division=division, is_active=True)
+    packages = ModelPackage.objects.public().filter(division=division)
     return render_module_list(
         request,
         division,

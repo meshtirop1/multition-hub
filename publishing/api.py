@@ -186,7 +186,7 @@ class ScopedPeerReviewSerializer(serializers.ModelSerializer):
 
 
 class PublicJournalViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Journal.objects.filter(is_active=True)
+    queryset = Journal.objects.public()
     serializer_class = PublicJournalSerializer
     permission_classes = [permissions.AllowAny]
     lookup_field = 'slug'
@@ -195,9 +195,7 @@ class PublicJournalViewSet(viewsets.ReadOnlyModelViewSet):
 
 class PublicTemplateViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = (
-        JournalAuthorTemplate.objects.filter(is_active=True)
-        .filter(Q(is_universal=True) | Q(journal__is_active=True))
-        .select_related('journal', 'formatting_rules')
+        JournalAuthorTemplate.objects.public().select_related('journal', 'formatting_rules')
     )
     serializer_class = PublicTemplateSerializer
     permission_classes = [permissions.AllowAny]

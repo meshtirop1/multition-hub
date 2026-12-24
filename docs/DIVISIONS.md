@@ -54,6 +54,33 @@ In tests, `multition.testing.health_division()` returns the Health division. Aft
 
 An internship position takes its division from its programme. A position without a programme belongs to no division page.
 
+## What visitors may see
+
+Records of a division that is not live are not public. Records without a division are. The rule is written once, in `divisions/visibility.py`, and every public page, form, sitemap, feed and API starts from `Model.objects.public()`:
+
+```python
+class DatasetQuerySet(DivisionRecordQuerySet):
+    division_path = 'project__division'          # leave out when the model has its own "division"
+
+    def public(self):
+        return self.in_public_division().filter(is_published=True)
+
+class Dataset(models.Model):
+    ...
+    objects = DatasetQuerySet.as_manager()       # no migration needed
+```
+
+For one record in hand use `is_public_division(division)`. Staff pages and a person's own records keep using `objects.filter(...)`. A test in `divisions/tests_visibility.py` fails until a new model with a division has `public()`. Add the new pages and a record to the test that walks the public addresses there too.
+
+What was given to the world stays, also when a division goes back to draft:
+
+| Stays | Because |
+| --- | --- |
+| Published articles, their files and issues, and the pages of a journal that has any | Papers and DOIs are permanent. The journal takes no new papers: `Journal.objects.accepting_submissions()` |
+| Research publications with the status "published" | The same |
+| Certificates, their verification and the public page of an intern who holds a valid one | A certificate can always be verified |
+| What authors, applicants and interns already have in their portals | It is theirs. An author can edit a saved draft, but not submit it while the journal is closed |
+
 ## Plug a module in
 
 Each module app has a `division_modules.py`, called from its `AppConfig.ready`:
@@ -169,7 +196,7 @@ def journals(request, division):          # the view named in register_module(vi
 def journals(request, division):
     return render_module_list(
         request, division, Module.JOURNALS, 'publishing/division_journals.html',
-        records=Journal.objects.filter(division=division, is_active=True).order_by('title', 'pk'),
+        records=Journal.objects.public().filter(division=division).order_by('title', 'pk'),
         heading='Journals',
         description='...',
         link=lambda journal: (journal.title, journal.get_absolute_url()),   # leave out if there is no public page

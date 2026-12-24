@@ -70,6 +70,7 @@ from internships.models import (
     WorkSubmission,
 )
 from internships.permissions import (
+    can_open_opportunity,
     can_access_project,
     can_access_sensitive_identity_doc,
     can_manage_enrollment_as_supervisor,
@@ -173,10 +174,7 @@ def applicant_dashboard_view(request):
     )
     enrollments = InternshipEnrollment.objects.filter(intern=request.user).select_related('department', 'supervisor')
     notifications = InternshipNotification.objects.filter(recipient=request.user)[:12]
-    open_opportunities = InternshipOpportunity.objects.filter(
-        status=InternshipOpportunity.Status.PUBLISHED,
-        visibility=InternshipOpportunity.Visibility.PUBLIC,
-    ).select_related('department')[:6]
+    open_opportunities = InternshipOpportunity.objects.public().select_related('department')[:6]
 
     return render(
         request,
@@ -194,7 +192,11 @@ def applicant_dashboard_view(request):
 
 @login_required(login_url='/internships/login/')
 def opportunity_apply_view(request, slug: str):
-    opportunity = get_object_or_404(InternshipOpportunity.objects.select_related('department', 'program'), slug=slug)
+    opportunity = get_object_or_404(
+        InternshipOpportunity.objects.select_related('department', 'program__division'), slug=slug
+    )
+    if not can_open_opportunity(request.user, opportunity):
+        raise Http404('This opportunity is not available.')
     profile = get_or_create_ims_profile(request.user)
 
     if not opportunity.is_accepting_applications:

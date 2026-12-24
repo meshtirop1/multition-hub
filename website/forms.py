@@ -82,7 +82,7 @@ class PartnershipInquiryForm(BaseInquiryForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['organization'].required = True
-        self.fields['related_product'].queryset = Product.objects.filter(is_published=True)
+        self.fields['related_product'].queryset = Product.objects.public()
         self.fields['related_product'].required = False
         self.fields['related_product'].empty_label = 'General institutional partnership'
 

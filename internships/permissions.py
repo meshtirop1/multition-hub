@@ -11,6 +11,7 @@ from internships.models import (
     InternProject,
     InternshipApplication,
     InternshipEnrollment,
+    InternshipOpportunity,
     InternshipProfile,
     InternTask,
     WorkSubmission,
@@ -71,6 +72,26 @@ def is_ims_mentor(user) -> bool:
 
 def is_ims_supervisor_or_mentor(user) -> bool:
     return is_ims_supervisor(user) or is_ims_mentor(user)
+
+
+def can_open_opportunity(user, opportunity: InternshipOpportunity) -> bool:
+    """
+    Whether a direct link to a position works. A position of a division that is not public stays open to the
+    people it already concerns: its recruiters and supervisor, and those who applied or were accepted.
+    """
+    if is_ims_recruitment_officer(user):
+        return True
+    if opportunity.status in (InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED):
+        return False
+    if opportunity.is_in_public_division:
+        return True
+    if not user or not user.is_authenticated:
+        return False
+    return (
+        user.pk in (opportunity.assigned_recruitment_officer_id, opportunity.default_supervisor_id)
+        or opportunity.applications.filter(applicant=user).exists()
+        or opportunity.enrollments.filter(intern=user).exists()
+    )
 
 
 def can_view_application(user, application: InternshipApplication) -> bool:

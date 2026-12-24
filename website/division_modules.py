@@ -5,15 +5,15 @@ from website.models import NewsArticle, Product
 
 
 def divisions_with_products():
-    return Product.objects.filter(is_published=True).order_by().values_list('division_id', flat=True).distinct()
+    return Product.objects.public().order_by().values_list('division_id', flat=True).distinct()
 
 
 def divisions_with_news():
-    return NewsArticle.objects.filter(is_published=True).order_by().values_list('division_id', flat=True).distinct()
+    return NewsArticle.objects.public().order_by().values_list('division_id', flat=True).distinct()
 
 
 def product_highlights(division_id, limit):
-    products = Product.objects.filter(is_published=True, division_id=division_id)
+    products = Product.objects.public().filter(division_id=division_id)
     return [
         Highlight(product.name, product.get_absolute_url(), product.technology_area, product.get_maturity_stage_display())
         for product in products.only('slug', 'name', 'technology_area', 'maturity_stage')[:limit]

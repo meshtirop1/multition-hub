@@ -33,7 +33,7 @@
             </section>
             <section class="row-body">
               <p>{{ journal.description|truncatewords:40 }}</p>
-              <p class="row-meta">{{ journal.get_review_model_display }} &middot; {{ journal.publication_frequency }} &middot; <a href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to this journal</a></p>
+              <p class="row-meta">{{ journal.get_review_model_display }} &middot; {{ journal.publication_frequency }}{% if journal.accepts_submissions %} &middot; <a href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to this journal</a>{% endif %}</p>
             </section>
           </li>
         {% empty %}
