@@ -6,6 +6,8 @@ from io import BytesIO
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from docx import Document
 
@@ -141,6 +143,23 @@ class CallPageTests(CallCase):
             [self.journal.slug, self.journal.review_model, '15.00', '0.00'],
         )
         self.assertIsNone(rows['undecided']['submission_fee_usd'])
+
+    def test_more_calls_need_no_more_queries(self):
+        def queries(address):
+            with CaptureQueriesContext(connection) as seen:
+                self.assertEqual(self.client.get(address).status_code, 200)
+            return len(seen)
+
+        approved_rule(FeeRule.Kind.PAPER_SUBMISSION, self.journal, '15.00')
+        self.make_call('two', self.other)
+        addresses = ('/api/v1/public/calls/', reverse('research_public:calls_list'))
+        for address in addresses:
+            queries(address)  # Fills the caches of the site.
+        with_two = [queries(address) for address in addresses]
+        for number in range(4):
+            self.make_call(f'more-{number}', make_journal(f'MORE{number}'))
+        self.assertEqual([queries(address) for address in addresses], with_two)
+        self.assertEqual(self.client.get(f'{addresses[0]}papers/').json()['submission_fee_usd'], '15.00')
 
     def new_call(self, person, **extra):
         self.client.force_login(person)

@@ -13,8 +13,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from api.permissions import CanAccessFinance, CanAccessResearch
-from payments.fees import journal_fees
-from research.calls import journal_of
+from research.calls import attach_open_journals
 from research.desk_rules import fees_hidden_from, visible_submissions
 from research.models import (
     AnalysisSession,
@@ -234,6 +233,13 @@ class ResearchGrantSerializer(serializers.ModelSerializer):
         return obj.compute_utilization_pct
 
 
+class CallListSerializer(serializers.ListSerializer):
+    """Reads the fees of all journals on the page with one query."""
+
+    def to_representation(self, data):
+        return super().to_representation(attach_open_journals(data))
+
+
 class PublicResearchCallSerializer(serializers.ModelSerializer):
     """
     The review mode and the fees are those of the journal. Without a journal, or for a call for people, the fees
@@ -245,20 +251,22 @@ class PublicResearchCallSerializer(serializers.ModelSerializer):
     submission_fee_usd = serializers.SerializerMethodField()
     publication_fee_usd = serializers.SerializerMethodField()
 
+    def to_representation(self, call):
+        if not hasattr(call, 'open_journal'):  # One call on its own.
+            attach_open_journals([call])
+        return super().to_representation(call)
+
     def get_journal(self, call) -> str | None:
-        journal = journal_of(call)
-        return journal.slug if journal else None
+        return call.open_journal.slug if call.open_journal else None
 
     def get_review_mode(self, call) -> str | None:
-        journal = journal_of(call)
-        return journal.review_model if journal else None
+        return call.open_journal.review_model if call.open_journal else None
 
     @staticmethod
     def _usd(call, kind) -> str | None:
-        journal = journal_of(call)
-        if journal is None:
+        if call.open_journal is None:
             return None
-        quote = getattr(journal_fees(journal), kind)
+        quote = getattr(call.open_journal.fees, kind)
         if quote is None:
             return '0.00'
         return f'{quote.amount:.2f}' if quote.currency == 'USD' else None
@@ -271,6 +279,7 @@ class PublicResearchCallSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ResearchCall
+        list_serializer_class = CallListSerializer
         fields = [
             'slug',
             'title',
