@@ -124,19 +124,34 @@ class LocalModelRuntime:
             return False
         return hmac.compare_digest(loaded_sha.encode('utf-8'), licensed_sha.encode('utf-8'))
 
-    def _resolve_modality(self, package_code: str, payload: dict[str, Any]) -> str:
+    def _parse_requested_modality(self, raw_modality: Any) -> str:
+        if raw_modality is None:
+            return ''
+        if not isinstance(raw_modality, str):
+            raise UnsupportedModalityError('Field "modality" must be a string.')
+        return raw_modality.strip()
+
+    def _resolve_modality(
+        self,
+        package_code: str,
+        payload: dict[str, Any],
+        *,
+        modality: Any = None,
+    ) -> str:
+        named = self._parse_requested_modality(modality)
         mapped_modality = PACKAGE_MODALITY_MAP.get(package_code)
         if mapped_modality is not None:
+            # The payload may have a "modality" of its own, such as CR or DX in an X-ray. It means something else.
+            if named and named != mapped_modality:
+                raise UnsupportedModalityError(
+                    f'Modality "{named}" does not match package "{package_code}" (expected "{mapped_modality}").'
+                )
             return mapped_modality
 
-        raw_modality = payload.get('modality')
-        if raw_modality is None:
-            requested_modality = ''
-        elif isinstance(raw_modality, str):
-            requested_modality = raw_modality.strip()
-        else:
-            raise UnsupportedModalityError('Field "modality" must be a string.')
-
+        in_payload = self._parse_requested_modality(payload.get('modality'))
+        if named and in_payload and named != in_payload:
+            raise UnsupportedModalityError('Conflicting modality values supplied in request and payload.')
+        requested_modality = named or in_payload
         if not requested_modality:
             raise UnsupportedModalityError(
                 f'Unknown package code "{package_code}". Supply a supported modality: '
@@ -176,15 +191,18 @@ class LocalModelRuntime:
         *,
         package_code: str,
         payload: dict[str, Any],
+        modality: str | None = None,
         model_ref: str = '',
         reference_code: str = '',
         external_study_ref: str = '',
         license_status: LicenseStatus | None = None,
     ) -> dict[str, Any]:
-        pkg_code = str(package_code or '').strip()
-        if not pkg_code:
+        if not isinstance(package_code, str) or not package_code.strip():
             raise UnsupportedModalityError('package_code is required.')
-        modality = self._resolve_modality(pkg_code, payload)
+        if not isinstance(payload, dict):
+            raise UnsupportedModalityError('payload must be a JSON object.')
+        pkg_code = package_code.strip()
+        resolved_modality = self._resolve_modality(pkg_code, payload, modality=modality)
         use_trained = self._bundle_is_validated(pkg_code, license_status)
         effective_ref = (
             model_ref
@@ -192,16 +210,16 @@ class LocalModelRuntime:
             or f'{pkg_code} (Edge Offline)'
         )
 
-        if modality == 'ecg_biosignal':
+        if resolved_modality == 'ecg_biosignal':
             res = self._analyze_ecg(pkg_code, payload, effective_ref, use_trained=use_trained)
-        elif modality == 'glycemic_metabolic':
+        elif resolved_modality == 'glycemic_metabolic':
             res = self._analyze_glycemic(pkg_code, payload, effective_ref, use_trained=use_trained)
-        elif modality == 'chest_xray_dicom':
+        elif resolved_modality == 'chest_xray_dicom':
             res = self._analyze_imaging(payload, effective_ref)
-        elif modality in {'clinical_lab_panel', 'multimodal_risk'}:
+        elif resolved_modality in {'clinical_lab_panel', 'multimodal_risk'}:
             res = self._analyze_lab(payload, effective_ref)
         else:
-            raise UnsupportedModalityError(f'Unsupported modality "{modality}".')
+            raise UnsupportedModalityError(f'Unsupported modality "{resolved_modality}".')
 
         validated = use_trained and res['inference_engine'] == TRAINED_ENGINE
         res['demonstration'] = not validated
@@ -217,13 +235,13 @@ class LocalModelRuntime:
             external_study_ref=external_study_ref,
             package_code=pkg_code,
             model_ref=effective_ref,
-            modality=modality,
+            modality=resolved_modality,
             risk_score=res['risk_score'],
             risk_tier=res['risk_tier'],
             confidence_score=res['confidence_score'],
             clinical_report=res['clinical_report'],
         )
-        res['modality'] = modality
+        res['modality'] = resolved_modality
         res['fhir_diagnostic_report'] = fhir
         return res
 

@@ -1,6 +1,6 @@
 import json
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from security_ops.retention import apply_retention
 
@@ -12,4 +12,8 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true', help='Show what would be removed without changing anything.')
 
     def handle(self, *args, **options):
-        self.stdout.write(json.dumps(apply_retention(dry_run=options['dry_run']), indent=2))
+        summary = apply_retention(dry_run=options['dry_run'])
+        self.stdout.write(json.dumps(summary, indent=2))
+        if not summary.get('ok', True):
+            failed = ', '.join(sorted((summary.get('errors') or {}).keys()))
+            raise CommandError(f'Retention cleanup failed for: {failed}.')
