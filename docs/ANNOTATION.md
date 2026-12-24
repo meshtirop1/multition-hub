@@ -2,7 +2,7 @@
 
 People label the images or texts of a client, and the numbers show how good the labels are. The code is in `annotation/`. Quotes, contract, files, deliveries and invoices stay in `services/`, see [SERVICES.md](SERVICES.md).
 
-This describes the rules and the steps. The pages, the export and the demo data are not built yet.
+This describes the rules and the steps. The pages for annotators and checkers are built. The pages for managers and clients, the export and the demo data are not built yet.
 
 ## The way of an item
 
@@ -53,7 +53,24 @@ An annotator never learns the client, the farm, the other answer, or which items
 - Names, guides and texts are refused when they hold the name of the client, its contact person, the address or the reference. This finds whole names only, so somebody still has to look.
 - The audit log and the export of personal data leave out what would show a check. The export says so in fixed words for each kind of record, never for a single one.
 
-What we cannot prevent: people who sit together and compare pictures.
+What we cannot prevent: people who sit together and compare pictures. The time a save takes can also differ by a few milliseconds, because an answer that completes an item is compared at once.
+
+## The pages
+
+| Address | For |
+| --- | --- |
+| `/workspace/labelling/` | Annotators with a workspace account: my work, the screen, the label guide, the own numbers |
+| `/internships/portal/labelling/` | The same views for accounts of the internship portal, with the session of that portal. Nothing for checkers, managers or clients is served there |
+| `/workspace/checking/` | Checkers and clinicians: what waits, in the order it came, both answers without names, the annotators |
+
+- A picture or text comes only from its own view, and only to the person who holds the item at that moment. It is sent with `private, no-store` and `nosniff`, without a file name. A text is sent as `text/plain` and put on the page as plain characters.
+- These pages have a stricter content security policy than the rest of the site: scripts, pictures and connections only from our own address, no inline script, no `data:` and no `blob:`. It is in `annotation/pages.py`.
+- `annotation.tests_pages` compares every response for an ordinary item with the one for a hidden check. A change that makes them differ fails there.
+- The pages show numbers and never amounts of money.
+
+**Drawing.** Mouse, pen and finger draw, move and resize. "Move the picture" scrolls a picture that was made larger. Without drawing, "Add a box" with the number fields and buttons does the same. Keys: the number of a label, N for a new box, arrows to move, Shift and arrows to resize, Delete, Escape, Ctrl and Z.
+
+**Work that was not sent.** Every change is kept in the `sessionStorage` of the tab under the random id of the label. It is removed when the answer is saved and when the person signs out by hand. After an automatic sign-out it stays in the tab, so that somebody can sign in and go on. Closing the tab removes it. Sending the same answer twice is safe, so the page can repeat it when the connection broke before the reply came.
 
 ## Questions for a checker
 
@@ -84,6 +101,8 @@ Both use the items with two saved answers, as they were before any checker saw t
 ## Limits
 
 JPEG and PNG with 8 bits for each colour, up to 40 million pixels. Texts in UTF-8 up to 20 000 letters, one text in each file. An image has 2000 boxes at most. DICOM-SEG and video are not part of this.
+
+Files are chosen one by one or several at once. A zip file cannot become items. We keep our own copy of each item until its file is removed from the client space.
 
 Boxes are whole pixels of the image the right way up. When the camera stored an image turned, `Item.source_orientation` says how, because the original of the client may still be turned.
 
