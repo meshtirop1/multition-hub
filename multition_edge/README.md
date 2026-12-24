@@ -5,7 +5,7 @@ Turnkey offline clinical AI inference appliance designed for hospital LANs, radi
 ## Key Properties
 
 - **Zero Outbound PHI**: Patient physiological data and HL7 FHIR R4 reports stay strictly inside the hospital LAN.
-- **Fail-Closed Cryptographic Licensing**: Verifies HMAC-SHA256 `.json` license bundles, expiry dates, perpetual entitlements, and TPM/CPU hardware fingerprints completely offline.
+- **Fail-Closed Cryptographic Licensing**: Verifies Ed25519-signed `.json` license bundles with Multition's public key, expiry dates, perpetual entitlements, and TPM/CPU hardware fingerprints completely offline.
 - **Artifact SHA-256 Integrity**: Verifies local ONNX and JSON model artifacts before inference.
 - **Zero-PHI Telemetry Queue**: Buffers aggregate inference counters in local SQLite (`edge_telemetry.sqlite3`) and syncs non-PHI heartbeats to `/api/v1/deployments/devices/heartbeat/` only when configured and online.
 
@@ -20,7 +20,7 @@ A trained `model_bundle.json` answers only when one is present for the package (
 python -m multition_edge fingerprint
 
 # 2. Verify a downloaded license file offline
-python -m multition_edge verify-license ./MHT-LIC-2026-OEMECG01.json --secret "$MULTITION_LICENSE_SIGNING_KEY"
+python -m multition_edge verify-license ./MHT-LIC-2026-OEMECG01.json --public-key "$MULTITION_LICENSE_PUBLIC_KEY"
 
 # 3. Verify ONNX/JSON model artifact digest
 python -m multition_edge verify-artifact ./ml_pipelines/artifacts/PKG-CARDIO-ECG-01/model.onnx --expected-sha256 "<hex>"
@@ -28,6 +28,12 @@ python -m multition_edge verify-artifact ./ml_pipelines/artifacts/PKG-CARDIO-ECG
 # 4. Serve local Hospital LAN REST + HL7 FHIR R4 API
 python -m multition_edge serve --port 8090 --license-dir ./edge_licenses --artifact-dir ./ml_pipelines/artifacts
 ```
+
+## Public Key
+
+Set `MULTITION_LICENSE_PUBLIC_KEY` (or pass `--public-key`) to the key shown beside your license download in the Partner Portal. It can only check licenses, not create them, so it is safe to store on the appliance. Without it every license is refused and `serve` does not start. Licenses in the old format are also refused: download the reissued file.
+
+Requires the `cryptography` package, which the Docker image already includes.
 
 ## Local Endpoints
 

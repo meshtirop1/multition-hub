@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from deployments.licensing import LicenseSigningUnavailable
 from deployments.models import (
     ClientDeployment,
     DeploymentApiKey,
@@ -20,6 +21,14 @@ from deployments.models import (
 )
 from deployments.tasks import execute_inference_job
 from research.models import ModelVersion, PartnerOrganization
+
+
+def _sign_if_possible(cert: ModelLicenseCertificate) -> None:
+    """Without a license key the sample stays unsigned, which reads as needing reissue."""
+    try:
+        cert.sign_and_save()
+    except LicenseSigningUnavailable:
+        pass
 
 
 def seed_deployments_demo() -> dict[str, int]:
@@ -223,8 +232,8 @@ def seed_deployments_demo() -> dict[str, int]:
             'expires_at': None,
         },
     )
-    if created or not oem_cert.signature_hex:
-        oem_cert.sign_and_save()
+    if created or oem_cert.needs_reissue:
+        _sign_if_possible(oem_cert)
 
     hosp_cert, created_h = ModelLicenseCertificate.objects.get_or_create(
         license_key='MHT-LIC-2026-HOSPXR01',
@@ -238,8 +247,8 @@ def seed_deployments_demo() -> dict[str, int]:
             'expires_at': timezone.now() + timedelta(days=335),
         },
     )
-    if created_h or not hosp_cert.signature_hex:
-        hosp_cert.sign_and_save()
+    if created_h or hosp_cert.needs_reissue:
+        _sign_if_possible(hosp_cert)
 
     # Register sample medical hardware devices
     RegisteredEdgeDevice.objects.update_or_create(

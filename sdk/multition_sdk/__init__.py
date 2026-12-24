@@ -4,7 +4,6 @@ from multition_sdk.client import MultitionClient
 from multition_sdk.crypto import (
     canonical_json,
     compute_file_sha256,
-    derive_license_signing_key,
     verify_artifact_sha256,
     verify_offline_license,
     verify_webhook_signature,
@@ -28,7 +27,6 @@ __all__ = [
     'MultitionLicenseError',
     'canonical_json',
     'compute_file_sha256',
-    'derive_license_signing_key',
     'verify_artifact_sha256',
     'verify_offline_license',
     'verify_webhook_signature',

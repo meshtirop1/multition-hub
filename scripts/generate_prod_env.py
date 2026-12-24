@@ -17,7 +17,8 @@ from pathlib import Path
 def render_prod_env(*, domain: str, email: str) -> str:
     clean_domain = domain.strip().lower().removeprefix('https://').removeprefix('http://').rstrip('/')
     django_secret = secrets.token_urlsafe(64)
-    license_key = secrets.token_hex(32)
+    # An Ed25519 private key is any 32 random bytes, so this script needs no extra packages.
+    license_private_key = secrets.token_hex(32)
     data_key = secrets.token_hex(32)
     backup_key = secrets.token_hex(32)
     pg_pass = secrets.token_urlsafe(32)
@@ -42,7 +43,8 @@ MULTITION_PUBLIC_EMAIL={email}
 MULTITION_PRIVACY_EMAIL=privacy@{clean_domain}
 
 # Cryptographic keys (independent 256-bit secrets)
-MULTITION_LICENSE_SIGNING_KEY={license_key}
+# Signs offline licenses. Never give it to a client: they get the public key shown beside each license.
+MULTITION_LICENSE_PRIVATE_KEY={license_private_key}
 MULTITION_DATA_ENCRYPTION_KEY={data_key}
 MULTITION_BACKUP_ENCRYPTION_KEY={backup_key}
 

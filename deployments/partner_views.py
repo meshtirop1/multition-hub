@@ -17,6 +17,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from deployments.billing import apply_discount_code, discount_key, initialize_invoice_paystack_checkout
+from deployments.licensing import get_license_public_key_hex
 from deployments.models import ClientDeployment, DeploymentInvoice, InferenceJob, ModelLicenseCertificate
 from research.partner_views import _require_partner_portal, get_active_partner_grants
 from payments import paystack as paystack_core
@@ -46,6 +47,7 @@ def partner_integrations_view(request):
             'recent_jobs': recent_jobs,
             'recent_invoices': recent_invoices,
             'base_url': request.build_absolute_uri('/').rstrip('/'),
+            'license_public_key': get_license_public_key_hex(),
         },
     )
 

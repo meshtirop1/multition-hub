@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_ver = sub.add_parser('verify-license', help='Verify a signed .json license bundle offline.')
     p_ver.add_argument('license_file', help='Path to downloaded MHT-LIC-*.json license file.')
-    p_ver.add_argument('--secret', default=os.environ.get('MULTITION_LICENSE_SIGNING_KEY', ''), help='License signing key.')
+    p_ver.add_argument('--public-key', default=os.environ.get('MULTITION_LICENSE_PUBLIC_KEY', ''), help='Multition public key (64 hex characters).')
     p_ver.add_argument('--fingerprint', default='', help='Override hardware fingerprint.')
 
     p_art = sub.add_parser('verify-artifact', help='Compute or verify SHA-256 checksum of an ONNX/JSON model artifact.')
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     p_srv.add_argument('--artifact-dir', default=os.environ.get('MULTITION_EDGE_ARTIFACT_DIR', './artifacts'))
     p_srv.add_argument('--db-path', default=os.environ.get('MULTITION_EDGE_TELEMETRY_DB', './edge_telemetry.sqlite3'))
     p_srv.add_argument('--device-id', default=os.environ.get('MULTITION_EDGE_DEVICE_ID', 'EDGE-HOSP-NODE-01'))
-    p_srv.add_argument('--secret', default=os.environ.get('MULTITION_LICENSE_SIGNING_KEY', ''))
+    p_srv.add_argument('--public-key', default=os.environ.get('MULTITION_LICENSE_PUBLIC_KEY', ''), help='Multition public key (64 hex characters).')
     p_srv.add_argument('--local-token', default=os.environ.get('MULTITION_EDGE_LOCAL_TOKEN', ''))
     p_srv.add_argument('--cloud-url', default=os.environ.get('MULTITION_CLOUD_URL', ''))
     p_srv.add_argument('--cloud-api-key', default=os.environ.get('MULTITION_CLOUD_API_KEY', ''))
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == 'verify-license':
         fp = get_hardware_fingerprint(args.fingerprint)
-        guard = EdgeLicenseGuard(signing_secret=args.secret, hardware_fingerprint=fp)
+        guard = EdgeLicenseGuard(public_key=args.public_key, hardware_fingerprint=fp)
         status = guard.load_license_file(args.license_file)
         print(json.dumps(status.to_dict(), indent=2))
         return 0 if status.valid else 2
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == 'serve':
         fp = get_hardware_fingerprint()
         guard = EdgeLicenseGuard(
-            signing_secret=args.secret,
+            public_key=args.public_key,
             hardware_fingerprint=fp,
             artifact_dir=args.artifact_dir,
         )

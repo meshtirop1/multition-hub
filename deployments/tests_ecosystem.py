@@ -31,7 +31,7 @@ from deployments.billing import (
     initialize_invoice_paystack_checkout,
     mark_invoice_paid,
 )
-from deployments.licensing import sign_webhook_payload
+from deployments.licensing import get_license_public_key_hex, sign_webhook_payload
 from deployments.models import (
     ClientDeployment,
     DeploymentInvoice,
@@ -330,12 +330,12 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
         cert.sign_and_save()
         bundle = cert.export_portable_bundle()
 
-        signing_secret = getattr(settings, 'MULTITION_LICENSE_SIGNING_KEY', '') or settings.SECRET_KEY
-        ok, _msg = verify_offline_license(bundle, signing_secret, hardware_fingerprint=hw_fp, expected_package_code='PKG-CARDIO-ECG-01')
+        public_key = get_license_public_key_hex()
+        ok, _msg = verify_offline_license(bundle, public_key, hardware_fingerprint=hw_fp, expected_package_code='PKG-CARDIO-ECG-01')
         self.assertTrue(ok)
 
         # Wrong hardware rejected
-        bad_hw, _ = verify_offline_license(bundle, signing_secret, hardware_fingerprint='CLONED-SERVER-99')
+        bad_hw, _ = verify_offline_license(bundle, public_key, hardware_fingerprint='CLONED-SERVER-99')
         self.assertFalse(bad_hw)
 
         # Expired rental license rejected
@@ -346,7 +346,7 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
             expires_at=timezone.now() - timedelta(days=2),
         )
         expired_cert.sign_and_save()
-        ok_exp, reason_exp = verify_offline_license(expired_cert.export_portable_bundle(), signing_secret)
+        ok_exp, reason_exp = verify_offline_license(expired_cert.export_portable_bundle(), public_key)
         self.assertFalse(ok_exp)
         self.assertIn('expired', reason_exp.lower())
 
@@ -376,9 +376,8 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
                 encoding='utf-8',
             )
 
-            signing_secret = getattr(settings, 'MULTITION_LICENSE_SIGNING_KEY', '') or settings.SECRET_KEY
             guard = EdgeLicenseGuard(
-                signing_secret=signing_secret,
+                public_key=get_license_public_key_hex(),
                 hardware_fingerprint=hw_fp,
                 artifact_dir=tmp / 'artifacts',
             )
@@ -514,6 +513,7 @@ class ProductionCiGuardsAndRegulatoryPackTests(TestCase):
         self.assertIn('MULTITION_ENABLE_API_DOCS=false', env_text)
         self.assertIn('SECURITY_DLP_MODE=block', env_text)
         self.assertIn('SECURITY_ENFORCE_PRIVILEGED_MFA=true', env_text)
+        self.assertRegex(env_text, r'(?m)^MULTITION_LICENSE_PRIVATE_KEY=[0-9a-f]{64}$')
         self.assertIn('DJANGO_CSRF_TRUSTED_ORIGINS=https://multitionhealth.com', env_text)
 
     def test_kenya_regulatory_and_pilot_pack_present_and_clean(self):

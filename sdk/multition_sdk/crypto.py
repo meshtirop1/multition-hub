@@ -1,7 +1,7 @@
 """
 Cryptographic verification utilities for Multition webhooks, offline license certificates,
 and model artifact SHA-256 integrity checks.
-Matches `deployments/licensing.py` byte-for-byte with zero third-party dependencies.
+License checks need only Multition's public key, which cannot be used to create a license.
 """
 
 from __future__ import annotations
@@ -9,10 +9,16 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+LICENSE_SCHEMA = 'multition-license-v2'
 
 
 def canonical_json(payload: dict[str, Any]) -> str:
@@ -20,9 +26,27 @@ def canonical_json(payload: dict[str, Any]) -> str:
     return json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
 
 
-def derive_license_signing_key(raw_secret: str) -> bytes:
-    """Derive the 256-bit license signing key matching `deployments.licensing._get_license_signing_secret`."""
-    return hashlib.sha256(f'multition-license-v1:{raw_secret}'.encode('utf-8')).digest()
+def _verify_license_signature(claims: dict[str, Any], signature_hex: str, public_key: str) -> tuple[bool, str]:
+    """
+    Check the Ed25519 signature on license claims with the public key set on this machine.
+    The algorithm is fixed: nothing inside the license can choose another one or supply its own key.
+    """
+    key_hex = str(public_key or '').strip()
+    if not key_hex:
+        return False, 'No Multition public key is configured, so the license cannot be checked.'
+    if not re.fullmatch(r'[0-9a-fA-F]{64}', key_hex):
+        return False, 'The configured Multition public key is not valid: expected 64 hexadecimal characters.'
+    if claims.get('schema') != LICENSE_SCHEMA:
+        return False, 'This license uses an old or unknown format. Ask Multition to reissue it.'
+    if not re.fullmatch(r'[0-9a-fA-F]{128}', signature_hex):
+        return False, 'The license signature is malformed.'
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key_hex)).verify(
+            bytes.fromhex(signature_hex), canonical_json(claims).encode('utf-8')
+        )
+    except (InvalidSignature, ValueError):
+        return False, 'License signature check failed: it was not issued by Multition or has been changed.'
+    return True, ''
 
 
 def verify_webhook_signature(
@@ -74,7 +98,7 @@ def verify_webhook_signature(
 
 def verify_offline_license(
     bundle: dict[str, Any],
-    signing_secret: str,
+    public_key: str,
     *,
     hardware_fingerprint: str = '',
     expected_package_code: str = '',
@@ -82,20 +106,20 @@ def verify_offline_license(
 ) -> tuple[bool, str]:
     """
     Verify a downloaded Multition portable license bundle (.json) completely offline.
-    Checks HMAC-SHA256 signature, status, expiration, hardware binding, and package code.
+    `public_key` is the Multition public key shown beside your license download.
+    Checks Ed25519 signature, status, expiration, hardware binding, and package code.
     """
     if not isinstance(bundle, dict) or 'certificate' not in bundle or 'signature_hex' not in bundle:
         return False, 'Malformed license bundle: missing certificate or signature_hex.'
 
     claims = bundle['certificate']
-    signature_hex = str(bundle.get('signature_hex') or '').strip().lower()
+    signature_hex = str(bundle.get('signature_hex') or '').strip()
     if not isinstance(claims, dict) or not signature_hex:
         return False, 'Malformed license claims or empty signature.'
 
-    key = derive_license_signing_key(signing_secret)
-    expected_sig = hmac.new(key, canonical_json(claims).encode('utf-8'), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected_sig, signature_hex):
-        return False, 'Cryptographic HMAC-SHA256 license signature mismatch (possible tampering).'
+    signature_ok, signature_problem = _verify_license_signature(claims, signature_hex, public_key)
+    if not signature_ok:
+        return False, signature_problem
 
     if bundle.get('status') == 'revoked':
         return False, 'License certificate is marked revoked.'

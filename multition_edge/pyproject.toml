@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Turnkey offline hospital on-premise and OEM medical hardware AI edge appliance for Multition Health Tech."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["cryptography>=42"]
 
 [project.scripts]
 multition-edge = "multition_edge.cli:main"

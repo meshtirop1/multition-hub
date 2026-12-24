@@ -15,6 +15,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN groupadd --gid 10002 multition-edge \
     && useradd --uid 10002 --gid 10002 --shell /usr/sbin/nologin --create-home multition-edge
 
+# Checks the Ed25519 signature on license files
+RUN pip install --no-cache-dir "cryptography>=50.0.2"
+
 WORKDIR /app
 COPY multition_edge /app/multition_edge
 

@@ -284,12 +284,12 @@ sequenceDiagram
     participant Fleet as Fleet Heartbeat API
 
     Admin->>Certs: Issue ModelLicenseCertificate (Rent OR Buy Perpetual + optional TPM/CPU fingerprint)
-    Certs->>Certs: Canonical JSON claims + HMAC-SHA256 signature (MULTITION_LICENSE_SIGNING_KEY)
+    Certs->>Certs: Canonical JSON claims + Ed25519 signature (MULTITION_LICENSE_PRIVATE_KEY)
     Certs-->>Box: Export <LICENSE_KEY>.json + SHA-256 verified ONNX/TensorRT/TFLite weights
 
     rect rgb(247, 250, 240)
         Note over Box: 100% Offline Operation Inside Hospital LAN or Rural Clinic
-        Box->>Box: Verify HMAC-SHA256 signature locally (constant-time compare)
+        Box->>Box: Verify Ed25519 signature locally with Multition's public key
         Box->>Box: Verify host TPM/CPU hardware_fingerprint matches hardware_binding
         Box->>Box: Verify model artifact SHA-256 before decrypting weights in RAM
         Box->>Box: Run local patient scans / ECGs (zero PHI leaves hospital or device)
@@ -478,20 +478,28 @@ import hmac
 import json
 from pathlib import Path
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 def verify_offline_hardware_license(
     license_path: Path,
     model_artifact_path: Path,
     local_hardware_fingerprint: str,
-    signing_key_bytes: bytes,
+    multition_public_key_hex: str,  # shown beside the license download in the Partner Portal
 ) -> tuple[bool, str]:
     bundle = json.loads(license_path.read_text(encoding="utf-8"))
     claims = bundle["certificate"]
     signature_hex = bundle["signature_hex"]
 
-    # 1. Verify HMAC-SHA256 signature over canonical JSON claims
+    # 1. Verify Ed25519 signature over canonical JSON claims. Always use your configured key and this
+    #    algorithm, never one named inside the license file.
+    if claims.get("schema") != "multition-license-v2":
+        return False, "Old license format: ask Multition to reissue it."
     canonical = json.dumps(claims, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-    expected_sig = hmac.new(signing_key_bytes, canonical, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected_sig, signature_hex):
+    try:
+        public_key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(multition_public_key_hex))
+        public_key.verify(bytes.fromhex(signature_hex), canonical)
+    except (InvalidSignature, ValueError):
         return False, "License signature invalid (tampering detected)."
 
     # 2. Verify hardware TPM / CPU binding (if bound)
@@ -588,7 +596,7 @@ Never reuse the same secret across encryption domains. Provision four distinct 2
 1. `DJANGO_SECRET_KEY`: Session signing & CSRF protection.
 2. `MULTITION_DATA_ENCRYPTION_KEY`: Field-level data encryption inside the database.
 3. `MULTITION_BACKUP_ENCRYPTION_KEY`: Dedicated AES-256-GCM key for encrypted disaster recovery snapshots.
-4. `MULTITION_LICENSE_SIGNING_KEY`: Dedicated HMAC-SHA256 key for signing hospital on-premise & OEM hardware license certificates.
+4. `MULTITION_LICENSE_PRIVATE_KEY`: Ed25519 private key for signing hospital on-premise & OEM hardware license certificates. It never leaves the Multition server; clients receive only the public key.
 
 ### 12.2 Operational CLI Commands
 
@@ -618,7 +626,7 @@ uv run python manage.py test --verbosity=2
 ### 12.4 Pre-Production Go-Live Checklist
 - [ ] `DJANGO_DEBUG=false` and `DJANGO_SECURE_SSL_REDIRECT=true` behind TLS 1.3 termination
 - [ ] `MULTITION_ENABLE_API_DOCS=false` verified (`/api/v1/docs/` returns `404`)
-- [ ] All four cryptographic keys (`DJANGO_SECRET_KEY`, `MULTITION_DATA_ENCRYPTION_KEY`, `MULTITION_BACKUP_ENCRYPTION_KEY`, `MULTITION_LICENSE_SIGNING_KEY`) rotated from defaults
+- [ ] All four cryptographic keys (`DJANGO_SECRET_KEY`, `MULTITION_DATA_ENCRYPTION_KEY`, `MULTITION_BACKUP_ENCRYPTION_KEY`, `MULTITION_LICENSE_PRIVATE_KEY`) rotated from defaults
 - [ ] `SECURITY_WAF_ENABLED=true`, `SECURITY_DLP_ENABLED=true`, `SECURITY_DLP_MODE=block`, `SECURITY_ENFORCE_PRIVILEGED_MFA=true`
 - [ ] Off-site encrypted backup replication enabled for `multition_backups` volume
 - [ ] All `35+` automated tests passing (`accounts`, `website`, `workspace`, `research`, `deployments`, `security_ops`, `api`) and `0` `<div>` tags across all `21` public templates

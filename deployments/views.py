@@ -23,6 +23,7 @@ from deployments.forms import (
     IssueLicenseForm,
     RegisterDeviceForm,
 )
+from deployments.licensing import LicenseSigningUnavailable, get_license_public_key_hex
 from deployments.models import (
     ClientDeployment,
     DeploymentApiKey,
@@ -211,7 +212,15 @@ def client_detail_view(request, pk):
                     expires_at=expires_at,
                     issued_by=request.user,
                 )
-                cert.sign_and_save()
+                try:
+                    cert.sign_and_save()
+                except LicenseSigningUnavailable:
+                    messages.error(
+                        request,
+                        'No license was issued because the license signing key is not set up on this server. '
+                        'Ask the server administrator to set MULTITION_LICENSE_PRIVATE_KEY, then try again.',
+                    )
+                    return redirect('deployments:client_detail', pk=deployment.pk)
                 if not deployment.licensed_packages.filter(pk=cd['package'].pk).exists():
                     deployment.licensed_packages.add(cd['package'])
                 log_audit_event(
@@ -260,6 +269,7 @@ def client_detail_view(request, pk):
             'recent_jobs': deployment.inference_jobs.select_related('package')[:15],
             'month_usage': month_usage,
             'quota_pct': quota_pct,
+            'license_public_key': get_license_public_key_hex(),
         },
     )
 
