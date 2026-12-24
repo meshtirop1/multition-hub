@@ -8,6 +8,14 @@ from django.utils import timezone
 
 
 class Department(models.Model):
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='departments',
+        help_text='Leave empty for a department that serves the whole Multition group.',
+    )
     name = models.CharField(max_length=120, unique=True)
     code = models.CharField(max_length=24, unique=True)
     manager = models.ForeignKey(

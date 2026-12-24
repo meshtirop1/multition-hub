@@ -23,7 +23,8 @@ from workspace.models import (
 
 @admin.register(Department)
 class DepartmentAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'manager', 'cost_center')
+    list_display = ('code', 'name', 'division', 'manager', 'cost_center')
+    list_filter = ('division',)
     search_fields = ('code', 'name')
 
 

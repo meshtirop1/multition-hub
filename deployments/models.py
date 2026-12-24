@@ -83,6 +83,11 @@ class ModelPackage(models.Model):
         CLINICAL_ASSISTIVE = 'clinical_assistive', 'Clinician-Assistive (Oversight Required)'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        related_name='model_packages',
+    )
     code = models.CharField(max_length=48, unique=True, help_text='e.g. PKG-CARDIO-ECG-01')
     slug = models.SlugField(max_length=80, unique=True)
     name = models.CharField(max_length=160)

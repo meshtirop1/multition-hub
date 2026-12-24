@@ -20,6 +20,7 @@ class ResearchStudyForm(forms.ModelForm):
         labels = {'study_id': 'Study ID'}
         model = ResearchStudy
         fields = [
+            'division',
             'study_id',
             'title',
             'product_line',
@@ -35,6 +36,7 @@ class ResearchStudyForm(forms.ModelForm):
             'is_public',
         ]
         widgets = {
+            'division': forms.Select(attrs={'class': 'form-control'}),
             'study_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'STD-CARDIO-001'}),
             'title': forms.TextInput(attrs={'class': 'form-control'}),
             'product_line': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Multition CardioAI'}),

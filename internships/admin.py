@@ -55,8 +55,8 @@ class InternshipProfileAdmin(admin.ModelAdmin):
 
 @admin.register(InternshipProgram)
 class InternshipProgramAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'department', 'default_category', 'default_application_fee', 'fee_currency', 'attendance_required', 'is_active')
-    list_filter = ('default_category', 'attendance_required', 'is_active', 'department')
+    list_display = ('code', 'name', 'division', 'department', 'default_category', 'default_application_fee', 'fee_currency', 'attendance_required', 'is_active')
+    list_filter = ('division', 'default_category', 'attendance_required', 'is_active', 'department')
     search_fields = ('code', 'name')
 
 

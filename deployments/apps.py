@@ -7,4 +7,6 @@ class DeploymentsConfig(AppConfig):
     verbose_name = 'Clinical AI Model Distribution, Licensing & Inference'
 
     def ready(self):
-        from deployments import checks  # noqa: F401
+        from deployments import checks, division_modules  # noqa: F401
+
+        division_modules.register()

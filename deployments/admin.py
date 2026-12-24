@@ -14,9 +14,9 @@ from deployments.models import (
 
 @admin.register(ModelPackage)
 class ModelPackageAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'modality', 'release_tag', 'artifact_format', 'monthly_rent_usd', 'perpetual_buy_usd', 'oem_per_device_usd', 'is_for_sale', 'sale_allowed', 'is_active')
-    list_filter = ('is_for_sale', 'modality', 'artifact_format', 'regulatory_stage', 'is_active')
-    list_select_related = ('model_version',)
+    list_display = ('code', 'name', 'division', 'modality', 'release_tag', 'artifact_format', 'monthly_rent_usd', 'perpetual_buy_usd', 'oem_per_device_usd', 'is_for_sale', 'sale_allowed', 'is_active')
+    list_filter = ('division', 'is_for_sale', 'modality', 'artifact_format', 'regulatory_stage', 'is_active')
+    list_select_related = ('model_version', 'division')
     search_fields = ('code', 'name', 'slug')
     prepopulated_fields = {'slug': ('name',)}
     readonly_fields = ('why_not_for_sale',)

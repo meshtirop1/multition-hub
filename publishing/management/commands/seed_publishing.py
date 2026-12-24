@@ -11,6 +11,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt, RGBColor
 
 from accounts.models import User
+from divisions.models import Division
 from publishing.models import (
     AuthorProfile,
     EditorialDecisionRecord,
@@ -395,9 +396,11 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         # 1. Seed Journals
+        health = Division.objects.get(slug='health')
         j1, _ = Journal.objects.get_or_create(
             code='MJCMAI',
             defaults={
+                'division': health,
                 'slug': 'multition-journal-cardiovascular-metabolic-ai',
                 'title': 'Multition Journal of Cardiovascular & Metabolic AI',
                 'short_title': 'Multition J. CardioMetab. AI',
@@ -449,6 +452,7 @@ class Command(BaseCommand):
         j2, _ = Journal.objects.get_or_create(
             code='MJBECI',
             defaults={
+                'division': health,
                 'slug': 'multition-journal-biomedical-engineering-clinical-informatics',
                 'title': 'Multition Journal of Biomedical Engineering & Clinical Informatics',
                 'short_title': 'Multition J. Biomed. Eng. Inform.',
@@ -500,6 +504,7 @@ class Command(BaseCommand):
         j3, _ = Journal.objects.get_or_create(
             code='MJDEMR',
             defaults={
+                'division': health,
                 'slug': 'multition-journal-diabetes-endocrinology-metabolic-research',
                 'title': 'Multition Journal of Diabetes, Endocrinology & Metabolic Research',
                 'short_title': 'Multition J. Diabetes Metab. Res.',

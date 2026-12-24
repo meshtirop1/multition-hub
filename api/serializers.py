@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from accounts.models import AuditEvent
+from divisions.models import Division
 from research.models import (
     Dataset,
     EvaluationReport,
@@ -90,9 +91,11 @@ class PublicInquiryCreateSerializer(serializers.ModelSerializer):
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
+    division = serializers.SlugRelatedField(slug_field='slug', queryset=Division.objects.all(), allow_null=True, required=False)
+
     class Meta:
         model = Department
-        fields = ['id', 'code', 'name', 'manager', 'cost_center', 'description']
+        fields = ['id', 'code', 'name', 'division', 'manager', 'cost_center', 'description']
 
 
 class EmployeeSerializer(serializers.ModelSerializer):
@@ -207,6 +210,7 @@ class DocumentSerializer(serializers.ModelSerializer):
 
 
 class ResearchStudySerializer(serializers.ModelSerializer):
+    division = serializers.SlugRelatedField(slug_field='slug', queryset=Division.objects.all())
     pi_email = serializers.EmailField(source='principal_investigator.email', read_only=True)
 
     class Meta:
@@ -214,6 +218,7 @@ class ResearchStudySerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'study_id',
+            'division',
             'title',
             'product_line',
             'objective',

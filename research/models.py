@@ -22,6 +22,11 @@ class ResearchStudy(models.Model):
         PAUSED = 'paused', 'Paused / Archived'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        related_name='research_studies',
+    )
     study_id = models.CharField(max_length=40, unique=True, help_text='e.g. STD-CARDIO-001')
     title = models.CharField(max_length=200)
     product_line = models.CharField(

@@ -142,7 +142,7 @@ class PublicInquiryCreateView(generics.CreateAPIView):
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
-    queryset = Department.objects.all()
+    queryset = Department.objects.select_related('division')
     serializer_class = DepartmentSerializer
     search_fields = ['code', 'name']
 
@@ -238,7 +238,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
 
 class ResearchStudyViewSet(viewsets.ModelViewSet):
     permission_classes = [CanAccessResearch]
-    queryset = ResearchStudy.objects.select_related('principal_investigator').all()
+    queryset = ResearchStudy.objects.select_related('principal_investigator', 'division').all()
     serializer_class = ResearchStudySerializer
     filterset_fields = ['status', 'product_line', 'is_public']
     search_fields = ['study_id', 'title', 'objective']
@@ -405,7 +405,7 @@ class PartnerStudyViewSet(viewsets.ReadOnlyModelViewSet):
         if getattr(self, 'swagger_fake_view', False) or not self.request.user.is_authenticated:
             return ResearchStudy.objects.none()
         study_ids = get_active_partner_grants(self.request.user).values_list('study_id', flat=True)
-        return ResearchStudy.objects.select_related('principal_investigator').filter(id__in=study_ids).distinct()
+        return ResearchStudy.objects.select_related('principal_investigator', 'division').filter(id__in=study_ids).distinct()
 
 
 class PartnerReviewNoteViewSet(viewsets.ModelViewSet):

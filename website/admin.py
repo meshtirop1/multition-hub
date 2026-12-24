@@ -129,8 +129,8 @@ class PageSectionAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('name', 'technology_area', 'maturity_stage', 'is_featured', 'is_published', 'display_order')
-    list_filter = ('maturity_stage', 'is_featured', 'is_published')
+    list_display = ('name', 'division', 'technology_area', 'maturity_stage', 'is_featured', 'is_published', 'display_order')
+    list_filter = ('division', 'maturity_stage', 'is_featured', 'is_published')
     search_fields = ('name', 'tagline', 'technology_area', 'problem_statement')
     prepopulated_fields = {'slug': ('name',)}
     ordering = ('display_order', 'name')
@@ -138,8 +138,8 @@ class ProductAdmin(admin.ModelAdmin):
 
 @admin.register(NewsArticle)
 class NewsArticleAdmin(admin.ModelAdmin):
-    list_display = ('title', 'category', 'author_name', 'published_at', 'is_published')
-    list_filter = ('category', 'is_published', 'published_at')
+    list_display = ('title', 'division', 'category', 'author_name', 'published_at', 'is_published')
+    list_filter = ('division', 'category', 'is_published', 'published_at')
     search_fields = ('title', 'summary', 'body')
     prepopulated_fields = {'slug': ('title',)}
 
@@ -154,7 +154,7 @@ class CareerRoleAdmin(admin.ModelAdmin):
 
 @admin.register(Inquiry)
 class InquiryAdmin(admin.ModelAdmin):
-    list_display = ('created_at', 'inquiry_type', 'full_name', 'organization', 'subject', 'status')
-    list_filter = ('inquiry_type', 'status', 'created_at')
+    list_display = ('created_at', 'division', 'inquiry_type', 'full_name', 'organization', 'subject', 'status')
+    list_filter = ('division', 'inquiry_type', 'status', 'created_at')
     search_fields = ('full_name', 'email', 'organization', 'subject', 'message')
     readonly_fields = ('created_at', 'consent_given')

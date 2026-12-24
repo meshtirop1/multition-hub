@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from accounts.models import Role, User, UserRoleAssignment
+from divisions.models import Division
 from research.models import (
     Dataset,
     EvaluationReport,
@@ -410,18 +411,26 @@ class Command(BaseCommand):
             roles[role.slug] = role
         self.stdout.write(self.style.SUCCESS(f'Seeded {len(roles)} RBAC roles.'))
 
+        # Only new rows are filed under Health, so running this again keeps a later choice made in the admin.
+        health = Division.objects.get(slug='health')
         for prod_spec in PRODUCTS_SPEC:
-            Product.objects.update_or_create(slug=prod_spec['slug'], defaults=prod_spec)
+            Product.objects.update_or_create(
+                slug=prod_spec['slug'], defaults=prod_spec, create_defaults={**prod_spec, 'division': health}
+            )
         self.stdout.write(self.style.SUCCESS(f'Seeded {len(PRODUCTS_SPEC)} proposed AI product specifications.'))
 
         departments = {}
         for dept_spec in DEPARTMENTS_SPEC:
-            dept, _ = Department.objects.update_or_create(code=dept_spec['code'], defaults=dept_spec)
+            dept, _ = Department.objects.update_or_create(
+                code=dept_spec['code'], defaults=dept_spec, create_defaults={**dept_spec, 'division': health}
+            )
             departments[dept.code] = dept
         self.stdout.write(self.style.SUCCESS(f'Seeded {len(departments)} departments.'))
 
         for art_spec in ARTICLES_SPEC:
-            NewsArticle.objects.update_or_create(slug=art_spec['slug'], defaults=art_spec)
+            NewsArticle.objects.update_or_create(
+                slug=art_spec['slug'], defaults=art_spec, create_defaults={**art_spec, 'division': health}
+            )
         self.stdout.write(self.style.SUCCESS(f'Seeded {len(ARTICLES_SPEC)} published editorial updates.'))
 
         budget_categories = {}
@@ -620,6 +629,7 @@ class Command(BaseCommand):
         study, _ = ResearchStudy.objects.get_or_create(
             study_id='STD-CARDIO-000-SYNTH',
             defaults={
+                'division': Division.objects.get(slug='health'),
                 'title': 'Synthetic Reproducibility Pipeline Verification Study',
                 'product_line': 'Multition CardioAI',
                 'objective': 'Verify end-to-end study registry, dataset metadata, experiment tracking, and model card governance using non-clinical synthetic test data.',

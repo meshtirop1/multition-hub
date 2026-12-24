@@ -33,7 +33,7 @@ from security_ops.crypto import (
 )
 from security_ops.models import BackupSnapshot, RecoveryDrillLog, SecurityIncident
 
-DEFAULT_BACKUP_APPS = ['accounts', 'website', 'workspace', 'research']
+DEFAULT_BACKUP_APPS = ['accounts', 'divisions', 'website', 'workspace', 'research']
 
 
 def get_backup_storage_dir() -> Path:

@@ -45,6 +45,7 @@ class JournalAdmin(admin.ModelAdmin):
     list_display = (
         'code',
         'title',
+        'division',
         'review_model',
         'citation_style',
         'open_access_model',
@@ -53,7 +54,7 @@ class JournalAdmin(admin.ModelAdmin):
         'is_featured',
         'is_active',
     )
-    list_filter = ('review_model', 'citation_style', 'open_access_model', 'ai_screening_enabled', 'is_active', 'is_featured')
+    list_filter = ('division', 'review_model', 'citation_style', 'open_access_model', 'ai_screening_enabled', 'is_active', 'is_featured')
     search_fields = ('code', 'title', 'issn_print', 'issn_electronic')
     prepopulated_fields = {'slug': ('title',)}
 

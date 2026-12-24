@@ -36,8 +36,8 @@ from research.models import (
 
 @admin.register(ResearchStudy)
 class ResearchStudyAdmin(admin.ModelAdmin):
-    list_display = ('study_id', 'title', 'product_line', 'principal_investigator', 'status', 'is_public')
-    list_filter = ('status', 'is_public', 'product_line')
+    list_display = ('study_id', 'title', 'division', 'product_line', 'principal_investigator', 'status', 'is_public')
+    list_filter = ('division', 'status', 'is_public', 'product_line')
     search_fields = ('study_id', 'title', 'objective')
 
 

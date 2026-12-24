@@ -50,6 +50,11 @@ class Journal(models.Model):
         HARVARD = 'Harvard', 'Harvard Author-Year'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        related_name='journals',
+    )
     code = models.CharField(max_length=24, unique=True, help_text='Short uppercase code, e.g. MJCMAI')
     slug = models.SlugField(max_length=120, unique=True)
     title = models.CharField(max_length=220)

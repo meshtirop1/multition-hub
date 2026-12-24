@@ -17,6 +17,11 @@ class Product(models.Model):
         PILOT = 'pilot', 'Controlled Pilot'
         AUTHORIZED = 'authorized', 'Authorized Deployment'
 
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        related_name='products',
+    )
     slug = models.SlugField(max_length=80, unique=True)
     name = models.CharField(max_length=120)
     tagline = models.CharField(max_length=240)
@@ -69,6 +74,15 @@ class NewsArticle(models.Model):
         EVENT = 'event', 'Event / Conference'
         GOVERNANCE = 'governance', 'Governance & Safety'
 
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_index=False,  # The indexes below start with this column.
+        related_name='news_articles',
+        help_text='Leave empty for news about the whole Multition group.',
+    )
     slug = models.SlugField(max_length=120, unique=True)
     title = models.CharField(max_length=200)
     category = models.CharField(max_length=24, choices=Category.choices, default=Category.ANNOUNCEMENT)
@@ -89,6 +103,9 @@ class NewsArticle(models.Model):
 
     class Meta:
         ordering = ['-published_at', '-created_at']
+        indexes = [
+            models.Index(fields=['division', 'is_published', '-published_at'], name='website_news_division_idx'),
+        ]
 
     def __str__(self):
         return self.title
@@ -148,6 +165,15 @@ class Inquiry(models.Model):
         RESPONDED = 'responded', 'Responded'
         ARCHIVED = 'archived', 'Archived'
 
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_index=False,  # The indexes below start with this column.
+        related_name='inquiries',
+        help_text='Empty when the message is for the whole group. Filled in from the product when one is chosen.',
+    )
     inquiry_type = models.CharField(max_length=24, choices=InquiryType.choices, default=InquiryType.GENERAL)
     full_name = models.CharField(max_length=150)
     email = models.EmailField()
@@ -177,9 +203,17 @@ class Inquiry(models.Model):
     class Meta:
         verbose_name_plural = 'Inquiries'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['division', '-created_at'], name='website_inquiry_division_idx'),
+        ]
 
     def __str__(self):
         return f'[{self.get_inquiry_type_display()}] {self.subject} - {self.full_name}'
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.division_id is None and self.related_product is not None:
+            self.division_id = self.related_product.division_id
+        super().save(*args, **kwargs)
 
 
 class SiteSettings(models.Model):

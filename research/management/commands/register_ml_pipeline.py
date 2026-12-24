@@ -17,6 +17,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from deployments.models import ModelPackage
+from divisions.models import Division
 from ml_pipelines.run_pipeline import PIPELINE_REGISTRY, run_single_pipeline
 from research.models import Dataset, EvaluationReport, ExperimentRun, ModelVersion, ResearchStudy
 
@@ -50,6 +51,7 @@ class Command(BaseCommand):
         study = ResearchStudy.objects.first()
         if not study:
             study = ResearchStudy.objects.create(
+                division=Division.objects.get(slug='health'),
                 study_id='MHT-STD-ML-001',
                 title='Reproducible Clinical AI Baseline Evaluation Study (Synthetic Cohort)',
                 objective='Concept-stage reproducible benchmarking of CardioAI and MetabolicAI ONNX baselines.',

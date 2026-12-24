@@ -20,6 +20,7 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.tasks import execute_inference_job
+from divisions.models import Division
 from research.models import ModelVersion, PartnerOrganization
 
 
@@ -136,8 +137,11 @@ def seed_deployments_demo() -> dict[str, int]:
     ]
 
     packages: dict[str, ModelPackage] = {}
+    health = Division.objects.get(slug='health')
     for spec in package_specs:
-        pkg, _ = ModelPackage.objects.update_or_create(code=spec['code'], defaults=spec)
+        pkg, _ = ModelPackage.objects.update_or_create(
+            code=spec['code'], defaults=spec, create_defaults={**spec, 'division': health}
+        )
         packages[pkg.code] = pkg
 
     partner_org = PartnerOrganization.objects.first()

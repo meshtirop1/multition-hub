@@ -8,6 +8,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from divisions.models import Division
 from internships.models import (
     CertificateTemplate,
     EvaluationCriterion,
@@ -24,22 +25,24 @@ class Command(BaseCommand):
     help = 'Seed Multition Internship Management System baseline programs, opportunities ($10 USD fee), onboarding checklist, evaluation criteria, and certificate template.'
 
     def handle(self, *args, **options):
+        health = Division.objects.get(slug='health')
         dept_ai, _ = Department.objects.get_or_create(
             code='CLAI',
-            defaults={'name': 'Clinical AI & Signal Research', 'description': 'ECG, Diabetes & Medical Imaging AI research.'},
+            defaults={'division': health, 'name': 'Clinical AI & Signal Research', 'description': 'ECG, Diabetes & Medical Imaging AI research.'},
         )
         dept_eng, _ = Department.objects.get_or_create(
             code='ENG',
-            defaults={'name': 'Platform & Clinical Software Engineering', 'description': 'Full-stack healthcare platform & edge engineering.'},
+            defaults={'division': health, 'name': 'Platform & Clinical Software Engineering', 'description': 'Full-stack healthcare platform & edge engineering.'},
         )
         dept_bio, _ = Department.objects.get_or_create(
             code='BIO',
-            defaults={'name': 'Computational Biology & Metabolic Research', 'description': 'Glycemic modeling & bioinformatics.'},
+            defaults={'division': health, 'name': 'Computational Biology & Metabolic Research', 'description': 'Glycemic modeling & bioinformatics.'},
         )
 
         prog_hybrid, _ = InternshipProgram.objects.get_or_create(
             code='MHT-FELLOW-2026',
             defaults={
+                'division': health,
                 'name': 'Multition Clinical AI & Digital Health Fellowship',
                 'department': dept_ai,
                 'description': 'Structured hybrid internship combining mentorship, weekly reporting, and real clinical AI deliverables.',
@@ -55,6 +58,7 @@ class Command(BaseCommand):
         prog_project, _ = InternshipProgram.objects.get_or_create(
             code='MHT-PROJ-2026',
             defaults={
+                'division': health,
                 'name': 'Project-Based Applied Engineering Track',
                 'department': dept_eng,
                 'description': 'Deliverable-driven remote internship evaluated strictly on approved project milestones and code quality.',

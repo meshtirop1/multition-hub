@@ -99,6 +99,11 @@ class InternshipProgram(models.Model):
         MONTHLY = 'monthly', 'Monthly'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    division = models.ForeignKey(
+        'divisions.Division',
+        on_delete=models.PROTECT,
+        related_name='internship_programs',
+    )
     code = models.CharField(max_length=32, unique=True)
     name = models.CharField(max_length=180)
     department = models.ForeignKey(
