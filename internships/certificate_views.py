@@ -119,7 +119,8 @@ def certificate_batch_view(request, batch_id):
             'detail': item.enrollment.title,
             'number': number,
             'state': item.certificate.get_status_display() if item.certificate and item.certificate.status != 'valid' else '',
-            'pdf_url': reverse('internships:download_certificate_pdf', args=[number]) if number else '',
+            'pdf_url': reverse('internships:download_certificate_pdf', args=[number])
+            if number and item.certificate.can_be_downloaded else '',
             'check_url': item.certificate.get_verification_url() if number else '',
         }
 

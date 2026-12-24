@@ -85,6 +85,8 @@ def start_batch(
         'certificate_type': certificate_type, 'template': template, 'replace_valid': replace_valid, 'created_by': by,
     })
     if not is_new:
+        if batch.created_by_id != by.pk:
+            raise ValidationError('This list was started already.')
         return batch
     ready, left_out = split(chosen_interns(ids), replace_valid=replace_valid)
     if not ready:
@@ -130,7 +132,7 @@ def issue_line(item: CertificateBatchItem) -> IssuedCertificate:
 
 
 def try_again(batch: CertificateBatch) -> None:
-    batches.try_again(batch.items.all(), issue_batch_certificate)
+    batches.try_again(batch, issue_batch_certificate)
 
 
 def valid_certificates(batch: CertificateBatch):

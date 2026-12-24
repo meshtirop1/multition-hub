@@ -5,15 +5,17 @@ import shutil
 import tempfile
 import uuid
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
+from django.core import mail
 from django.core.exceptions import ValidationError
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from accounts.models import AuditEvent
 from internships.models import (
@@ -152,6 +154,146 @@ class WorkTests(CertificatesSetUp):
         with self.assertRaises(ValidationError):
             service.chosen_interns([str(uuid.uuid4())])
         self.assertFalse(CertificateBatch.objects.exists())
+
+
+class IssueTests(CertificatesSetUp):
+    def issue(self, person=None, **extra):
+        return issue_official_certificate(enrollment=person or self.jane, issued_by=self.boss, **extra)
+
+    def test_a_number_is_too_long_to_guess_and_a_used_one_is_not_given_twice(self):
+        first = self.issue()
+        self.assertRegex(first.certificate_number, r'^MHT-CERT(-[0-9A-HJKMNP-TV-Z]{5}){4}$')
+        free = 'MHT-CERT-AAAAA-AAAAA-AAAAA-AAAAA'
+        with mock.patch('internships.models.new_intern_number', side_effect=[first.certificate_number, free]):
+            self.assertEqual(self.issue(self.omar).certificate_number, free)
+        # Another problem is not taken for a used number.
+        with mock.patch('internships.models.new_intern_number', return_value='MHT-CERT-B') as asked:
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                IssuedCertificate.objects.create(enrollment=self.jane, template=self.template, issued_by=self.boss)
+            self.assertEqual(asked.call_count, 1)
+
+    def test_a_short_number_from_earlier_is_still_known(self):
+        certificate = self.issue()
+        IssuedCertificate.objects.filter(pk=certificate.pk).update(certificate_number='MHT-CERT-2025-A1B2C3')
+        page = self.client.get(reverse('internships:verify_certificate'), {'certificate_number': 'mht-cert-2025-a1b2c3'}, follow=True)
+        self.assertContains(page, 'Jane Doe')
+
+    def test_what_cannot_be_printed_is_refused(self):
+        with self.assertRaisesMessage(ValidationError, 'title'):
+            self.issue(custom_title='Data\x07intern')
+        for name in ('Jane\x07Doe', '\u5f20\u4f1f'):
+            type(self.jane.intern).objects.filter(pk=self.jane.intern_id).update(full_name=name)
+            self.jane.intern.refresh_from_db()
+            with self.assertRaisesMessage(ValidationError, 'name has letters'):
+                self.issue()
+        self.assertFalse(IssuedCertificate.objects.exists())
+
+    def test_a_type_or_a_template_that_is_not_offered_is_refused(self):
+        old = CertificateTemplate.objects.create(name='Old', is_active=False)
+        for how in ({'certificate_type': 'nonsense'}, {'template': old}):
+            with self.subTest(how), self.assertRaises(ValidationError):
+                self.issue(**how)
+        self.client.force_login(self.boss)
+        address = reverse('internships:admin_dashboard')
+        for how in ({'certificate_type': 'nonsense'}, {'template_id': old.pk}):
+            with self.subTest(how):
+                self.client.post(address, {'action': 'issue_certificate', 'enrollment_id': self.jane.pk, **how})
+                self.assertFalse(IssuedCertificate.objects.exists())
+        self.client.post(address, {'action': 'issue_certificate', 'enrollment_id': self.jane.pk, 'template_id': self.template.pk})
+        self.assertTrue(IssuedCertificate.objects.exists())
+
+    def test_wording_with_an_unknown_placeholder_is_explained(self):
+        for wording in ('For {somebody}', 'For {recipient_name', 'For {0}', 'For {recipient_name.nothing}'):
+            CertificateTemplate.objects.filter(pk=self.template.pk).update(body_wording_template=wording)
+            with self.subTest(wording), self.assertRaisesMessage(ValidationError, 'wording of the template'):
+                self.issue()
+        self.assertFalse(IssuedCertificate.objects.exists())
+
+    def test_the_completion_is_checked_again_on_the_saved_row(self):
+        seen_before = InternshipEnrollment.objects.get(pk=self.jane.pk)
+        InternshipEnrollment.objects.filter(pk=self.jane.pk).update(
+            status=InternshipEnrollment.Status.TERMINATED, completion_approved_at=None
+        )
+        with self.assertRaisesMessage(ValidationError, 'completion approval'):
+            self.issue(seen_before)
+
+    def test_the_intern_is_told_once_the_certificate_is_saved(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            certificate = self.issue()
+            self.assertEqual(mail.outbox, [])
+        self.assertIn(certificate.certificate_number, mail.outbox[0].body)
+
+    def test_the_list_of_somebody_else_is_not_mistaken_for_the_own_one(self):
+        batch = self.start(self.jane)
+        colleague = make_user()
+        InternshipProfile.objects.create(user=colleague, is_coordinator=True)
+        with self.assertRaisesMessage(ValidationError, 'started already'):
+            service.start_batch(
+                batch.pk, [str(self.omar.pk)], certificate_type='completion', template=self.template, replace_valid=False,
+                by=colleague,
+            )
+
+    def test_a_second_click_sends_nothing_twice(self):
+        batch = self.start(self.jane, run=False)
+        CertificateBatch.objects.update(created_at=timezone.now() - timedelta(minutes=5))
+        batch.refresh_from_db()
+        self.client.force_login(self.boss)
+        address = reverse('internships:certificate_batch', args=[batch.pk])
+        with mock.patch.object(issue_batch_certificate, 'delay') as sent, self.captureOnCommitCallbacks(execute=True):
+            for _ in range(3):
+                self.client.post(address)
+        self.assertEqual(sent.call_count, 1)
+
+
+class NoLongerValidTests(CertificatesSetUp):
+    """A certificate that was revoked or replaced: people learn that it existed, but nobody gets the file."""
+
+    def setUp(self):
+        batch = self.start(self.jane, self.omar)
+        lines = self.lines(batch)
+        self.revoked, self.replaced = lines[self.jane.pk].certificate, lines[self.omar.pk].certificate
+        revoke_certificate(certificate=self.revoked, actor=self.boss, reason='A private matter')
+        self.newer = issue_official_certificate(enrollment=self.omar, issued_by=self.boss)
+        self.batch_page = reverse('internships:certificate_batch', args=[batch.pk])
+
+    def pdf(self, certificate):
+        return reverse('internships:download_certificate_pdf', args=[certificate.certificate_number])
+
+    def test_only_a_valid_file_is_handed_out_and_no_cache_keeps_it(self):
+        for person in (self.boss, self.omar.intern):
+            self.client.force_login(person)
+            answer = self.client.get(self.pdf(self.newer))
+            self.assertEqual((answer.status_code, answer['Cache-Control']), (200, 'private, no-store, max-age=0'))
+            answer.close()
+            self.assertEqual(self.client.get(self.pdf(self.replaced)).status_code, 404)
+        self.assertEqual(self.client.get(self.pdf(self.revoked)).status_code, 403)
+        self.client.force_login(self.jane.intern)
+        self.assertEqual(self.client.get(self.pdf(self.revoked)).status_code, 404)
+
+    def test_the_pages_show_the_certificate_without_a_link_to_the_file(self):
+        for person, address, gone in (
+            (self.boss, self.batch_page, (self.revoked, self.replaced)),
+            (self.boss, reverse('internships:admin_dashboard'), (self.revoked, self.replaced)),
+            (self.jane.intern, reverse('internships:intern_dashboard'), (self.revoked,)),
+            (self.omar.intern, reverse('internships:intern_dashboard'), (self.replaced,)),
+        ):
+            self.client.force_login(person)
+            page = self.client.get(address)
+            for certificate in gone:
+                with self.subTest(address=address, status=certificate.status):
+                    self.assertContains(page, certificate.certificate_number)
+                    self.assertNotContains(page, self.pdf(certificate))
+        self.assertContains(page, self.pdf(self.newer))
+
+    def test_only_the_intern_reads_the_reason(self):
+        page = self.client.get(self.revoked.get_verification_url())
+        self.assertContains(page, 'This certificate was revoked')
+        self.revoked.refresh_from_db()
+        self.assertContains(page, date_format(timezone.localtime(self.revoked.revoked_at), 'j F Y'))
+        self.assertNotContains(page, 'A private matter')
+        self.client.force_login(self.jane.intern)
+        self.assertContains(self.client.get(reverse('internships:intern_dashboard')), 'A private matter')
+        self.assertNotContains(self.client.get(self.revoked.get_verification_url()), 'A private matter')
 
 
 class PageTests(CertificatesSetUp):

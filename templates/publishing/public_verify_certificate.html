@@ -35,9 +35,10 @@
             <dt>Journal</dt><dd>{{ certificate.journal_title }}</dd>
             <dt>Year</dt><dd>{{ certificate.year }}</dd>
             <dt>Reviews</dt><dd>At least {{ reviews }}</dd>
-            {% if certificate.chief_name %}<dt>Editor-in-chief</dt><dd>{{ certificate.chief_name }}</dd>{% endif %}
+            {# An editor-in-chief does not stand on the own certificate, and somebody else issues it on another day. #}
+            {% if name and certificate.chief_name %}<dt>Editor-in-chief</dt><dd>{{ certificate.chief_name }}</dd>{% endif %}
             <dt>Publisher</dt><dd>{{ certificate.publisher_name }}</dd>
-            <dt>Issued</dt><dd>{{ certificate.issued_at|date:"j F Y" }}</dd>
+            {% if name %}<dt>Issued</dt><dd>{{ certificate.issued_at|date:"j F Y" }}</dd>{% endif %}
             <dt>Number</dt><dd class="mt-ims-mono">{{ certificate.certificate_number }}</dd>
           </dl>
           <p>We never say which papers somebody reviewed.</p>

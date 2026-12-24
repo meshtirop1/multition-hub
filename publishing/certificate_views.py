@@ -215,7 +215,7 @@ def certificate_batch_view(request, batch_id):
     batch = get_object_or_404(ReviewerCertificateBatch.objects.select_related('journal', 'created_by'), pk=batch_id)
     _enforce_issuer(request, batch, 'reviewer_certificate_batch')
     if request.method == 'POST':
-        retry(request, lambda: service.try_again(batch))
+        retry(request, lambda: service.try_again(batch, by=request.user))
         return redirect('publishing:certificate_batch', batch_id=batch.pk)
 
     def person(item):
@@ -243,6 +243,7 @@ def certificate_batch_view(request, batch_id):
             zip_url=reverse('publishing:certificate_batch_zip', args=[batch.pk]),
             back_url=_list_address(batch.journal, batch.year),
             base_template=BASE,
+            may_try_again=batch.created_by_id == request.user.pk,
         ),
         **_portal_nav_context(request.user),
     })
@@ -261,7 +262,8 @@ def certificate_batch_zip_view(request, batch_id):
     log_audit_event(
         action='publishing.reviewer_certificate_batch.downloaded', resource_type='reviewer_certificate_batch',
         resource_id=str(batch.pk), request=request,
-        metadata={'journal': batch.journal.code, 'year': batch.year, 'files': len(certificates)},
+        # Without the number of files. It is lower when a reviewer of this list downloads it.
+        metadata={'journal': batch.journal.code, 'year': batch.year},
     )
     return zip_response(f'reviewers-{batch.journal.slug}-{batch.year}.zip', (
         (

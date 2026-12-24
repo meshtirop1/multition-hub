@@ -19,7 +19,7 @@
       {% if numbers.waiting and not numbers.can_try_again %}<p class="cert-detail">This page loads again every 5 seconds. You can close it, the work goes on.</p>{% endif %}
       <menu class="app-actions">
         {% if zip_url %}<li><a class="app-btn" href="{{ zip_url }}">Download all as ZIP</a></li>{% endif %}
-        {% if numbers.can_try_again %}
+        {% if may_try_again %}
           <li><form method="post">{% csrf_token %}<button type="submit" class="app-btn app-btn-outline">Try the open ones again</button></form></li>
         {% endif %}
         <li><a class="app-btn app-btn-outline" href="{{ back_url }}">Issue more</a></li>

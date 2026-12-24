@@ -6,6 +6,7 @@ import hashlib
 import io
 from xml.sax.saxutils import escape
 
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -31,14 +32,19 @@ def build_certificate_pdf_bytes(certificate, verification_absolute_url: str) -> 
     - Unique Certificate ID and SHA-256 integrity hash
     """
     tpl = certificate.template
-    body = tpl.body_wording_template.format(
-        recipient_name=escape(certificate.recipient_full_name),
-        internship_title=escape(certificate.internship_or_project_title),
-        department_name=escape(certificate.department_name),
-        start_date=certificate.start_date.strftime('%d %B %Y'),
-        completion_date=certificate.completion_date.strftime('%d %B %Y'),
-        organization_name=escape(tpl.organization_name),
-    )
+    try:
+        body = tpl.body_wording_template.format(
+            recipient_name=escape(certificate.recipient_full_name),
+            internship_title=escape(certificate.internship_or_project_title),
+            department_name=escape(certificate.department_name),
+            start_date=certificate.start_date.strftime('%d %B %Y'),
+            completion_date=certificate.completion_date.strftime('%d %B %Y'),
+            organization_name=escape(tpl.organization_name),
+        )
+    except (AttributeError, LookupError, ValueError) as error:
+        raise ValidationError(
+            f'The wording of the template "{tpl.name}" has a word in braces that we do not know. Correct the template first.'
+        ) from error
     pdf_bytes = draw_certificate(Page(
         look=Look(
             organization_name=tpl.organization_name,

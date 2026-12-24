@@ -2113,6 +2113,8 @@ def download_certificate_pdf_view(request, certificate_number: str):
     cert = get_object_or_404(IssuedCertificate.objects.select_related('enrollment'), certificate_number=certificate_number)
     if not can_view_enrollment(request.user, cert.enrollment):
         raise PermissionDenied('Not authorized to download this certificate PDF.')
-    if not cert.pdf_file:
+    if not cert.can_be_downloaded:
         raise Http404('Certificate PDF not available.')
-    return FileResponse(cert.pdf_file.open('rb'), as_attachment=True, filename=f'{cert.certificate_number}.pdf')
+    response = FileResponse(cert.pdf_file.open('rb'), as_attachment=True, filename=f'{cert.certificate_number}.pdf')
+    response['Cache-Control'] = 'private, no-store, max-age=0'
+    return response

@@ -325,8 +325,8 @@ class PublicInternshipLookTests(TestCase):
             reverse('internships:verify_certificate_detail', kwargs={'certificate_number': self.revoked_cert.certificate_number})
         )
         self.assertEqual(revoked_resp.status_code, 200)
-        self.assertContains(revoked_resp, 'This certificate has been withdrawn')
-        self.assertContains(revoked_resp, 'Replaced after name spelling correction.')
+        self.assertContains(revoked_resp, 'This certificate was revoked')
+        self.assertNotContains(revoked_resp, 'Replaced after name spelling correction.')
         self.assertContains(revoked_resp, self.revoked_cert.pdf_sha256)
 
         missing_resp = self.client.get(

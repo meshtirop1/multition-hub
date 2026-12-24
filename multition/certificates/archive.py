@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from typing import BinaryIO
@@ -11,7 +12,7 @@ from django.http import StreamingHttpResponse
 from django.utils import timezone
 from django.utils.text import slugify
 
-CHUNK = 64 * 1024
+logger = logging.getLogger(__name__)
 
 
 class _Outbox(io.RawIOBase):
@@ -37,22 +38,25 @@ def file_name(person: str, number: str) -> str:
 
 
 def stream_zip(files: Iterable[tuple[str, Callable[[], BinaryIO]]]) -> Iterator[bytes]:
-    """``files`` gives a name and a function that opens the file. Files that are gone are listed in the ZIP."""
+    """
+    ``files`` gives a name and a function that opens the file. Each file is read before anything of it is sent, so one
+    that is gone or cannot be drawn does not damage the ZIP. MISSING.txt names those.
+    """
     outbox, missing = _Outbox(), []
     now = timezone.localtime().timetuple()[:6]
     with zipfile.ZipFile(outbox, 'w', zipfile.ZIP_STORED) as archive:
         for name, open_file in files:
             try:
-                source = open_file()
-            except OSError:
+                with open_file() as source:
+                    data = source.read()
+            except Exception:
+                logger.exception('A certificate is missing in a ZIP')
                 missing.append(name)
                 continue
-            with source, archive.open(zipfile.ZipInfo(name, now), 'w') as target:
-                while chunk := source.read(CHUNK):
-                    target.write(chunk)
-                    yield outbox.take()
+            archive.writestr(zipfile.ZipInfo(name, now), data)
+            yield outbox.take()
         if missing:
-            archive.writestr('MISSING.txt', 'These files could not be found:\n' + '\n'.join(missing) + '\n')
+            archive.writestr('MISSING.txt', 'These certificates could not be added:\n' + '\n'.join(missing) + '\n')
     yield outbox.take()
 
 

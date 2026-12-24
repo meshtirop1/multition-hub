@@ -30,10 +30,11 @@ from internships.services.workflows import (
     ALLOWED_SUBMISSION_EXTENSIONS,
     validate_ims_upload,
 )
+from multition.plain_text import refuse_control_characters
 
 
 class ApplicantRegistrationForm(forms.Form):
-    full_name = forms.CharField(max_length=150, label='Full Legal Name')
+    full_name = forms.CharField(max_length=150, label='Full Legal Name', validators=[refuse_control_characters])
     email = forms.EmailField(label='Email Address')
     phone = forms.CharField(max_length=40, required=False, label='Phone Number')
     country = forms.CharField(max_length=100, required=False, label='Country of Residence')
@@ -91,7 +92,7 @@ class IMSLoginForm(forms.Form):
 
 
 class InternshipProfileForm(forms.ModelForm):
-    full_name = forms.CharField(max_length=150, label='Full Legal Name')
+    full_name = forms.CharField(max_length=150, label='Full Legal Name', validators=[refuse_control_characters])
 
     class Meta:
         labels = {

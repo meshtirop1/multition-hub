@@ -175,8 +175,9 @@
             <article class="ims-task-card">
               <p style="margin: 0;"><strong>{{ cert.get_certificate_type_display }}</strong> ({{ cert.certificate_number }}, v{{ cert.version_number }})</p>
               <p style="margin: 0.3rem 0;"><span class="ims-badge {% if cert.status == 'valid' %}ims-badge-green{% else %}ims-badge-red{% endif %}">{{ cert.get_status_display }}</span></p>
+              {% if cert.status == 'revoked' %}<p>Revoked on {{ cert.revoked_at|date:"j F Y" }}. Reason: {{ cert.revocation_reason }}</p>{% endif %}
               <menu class="ims-actions">
-                <li><a class="ims-btn ims-btn-primary" href="{% url 'internships:download_certificate_pdf' certificate_number=cert.certificate_number %}">Download A4 PDF</a></li>
+                {% if cert.can_be_downloaded %}<li><a class="ims-btn ims-btn-primary" href="{% url 'internships:download_certificate_pdf' certificate_number=cert.certificate_number %}">Download A4 PDF</a></li>{% endif %}
                 <li><a class="ims-btn ims-btn-outline" href="{{ cert.get_verification_url }}">Public Verification Link</a></li>
               </menu>
               <details style="margin-top: 0.5rem;">

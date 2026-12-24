@@ -30,7 +30,7 @@
     {% if certificate.status == 'valid' %}
       <section class="app-panel">
         <h2>Revoke</h2>
-        <p>This cannot be undone. You can issue a new certificate afterwards.</p>
+        <p>This cannot be undone. You can issue a new certificate afterwards. It says the same number of reviews.</p>
         <form method="post" class="app-form">
           {% csrf_token %}
           <p>{{ form.reason.label_tag }}{{ form.reason }}<small>{{ form.reason.help_text }}</small>{{ form.reason.errors }}</p>

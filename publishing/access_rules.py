@@ -142,7 +142,13 @@ def _events_about(papers, keys=()) -> Q:
 
 def hidden_audit_events(person) -> Q:
     """Events that would tell an author who reviews their paper, a reviewer who wrote it, or an editor who paid."""
-    from publishing.models import Manuscript, PeerReview, PublishingFeeInvoice
+    from publishing.models import (
+        Manuscript,
+        PeerReview,
+        PublishingFeeInvoice,
+        ReviewerCertificate,
+        ReviewerCertificateBatch,
+    )
     from publishing.permissions import author_names_visible
 
     papers = Manuscript.objects.filter(written_by(person))
@@ -151,6 +157,12 @@ def hidden_audit_events(person) -> Q:
     hidden = _events_about(papers, reviews.values_list('pk', flat=True)) & (
         Q(action__startswith='publishing.review') | Q(actor__in=reviews.values('reviewer'))
     )
+    # So does a certificate for the year in which the paper was decided: who issued it, who got none, who was refused.
+    closed = _years_closed_for(person, ISSUE_CERTIFICATES)
+    hidden |= Q(resource_type__startswith='reviewer_certificate', resource_id__in=[
+        str(pk) for model in (ReviewerCertificate, ReviewerCertificateBatch)
+        for pk in model.objects.filter(closed).order_by().values_list('pk', flat=True)
+    ])
     # And whatever happened to a paper may name its author, also what the author did with a file or an invoice.
     masked = Manuscript.objects.filter(
         pk__in=PeerReview.objects.filter(reviewer=person).values('manuscript')
