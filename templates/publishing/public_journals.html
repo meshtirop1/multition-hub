@@ -19,7 +19,7 @@
           {% for journal in journals %}
             <article class="mt-pub-card mt-stack">
               <p class="mt-pub-kicker">{{ journal.code }}</p>
-              <h2 class="mt-row-title"><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h2>
+              <h2 class="mt-row-title"><a href="{% url 'publishing:journal_detail' slug=journal.slug %}">{{ journal.title }}</a></h2>
               <p>{{ journal.description }}</p>
               <dl class="mt-pub-dl">
                 <dt>Scope</dt>
@@ -40,8 +40,8 @@
                 <dd>{{ journal.citation_style }}</dd>
               </dl>
               <menu class="mt-pub-actions">
-                <li><a class="mt-button mt-button--small" href="{% url 'publishing:journal_detail' journal.slug %}">Journal profile</a></li>
-                <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:journal_archive' journal.slug %}">Issues</a></li>
+                <li><a class="mt-button mt-button--small" href="{% url 'publishing:journal_detail' slug=journal.slug %}">Journal profile</a></li>
+                <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:journal_archive' slug=journal.slug %}">Issues</a></li>
                 {% if journal.accepts_submissions %}
                   <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit a paper</a></li>
                 {% endif %}

@@ -99,6 +99,16 @@ export function start(form) {
     if (state === 'closed' || state === 'signedOut' || !task) after.hidden = false;
   }
 
+  /* The item is not with this person any more, so the page shows nothing of it. The next one is taken by hand. */
+  function gone(words) {
+    task = null;
+    ready = false;
+    editor.clear();
+    form.hidden = true;
+    after.hidden = false;
+    say(words, 'warning');
+  }
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!task || !ready || busy) return;
@@ -123,11 +133,17 @@ export function start(form) {
     if (worked) {
       worked = false;
       const { state, data } = await post(form, task.addresses.keep);
-      if (state === 'ok' && task?.id === id) task.until = data.until;
-      if (state === 'signedOut') fail(state);
+      if (task?.id !== id || busy) return;
+      if (state === 'ok') task.until = data.until;
+      else if (state === 'refused' || state === 'closed') gone(data?.message || WORDS.over);
+      else if (state === 'signedOut') fail(state);
       return;
     }
     const until = new Date(task.until);
+    if (until <= Date.now()) {
+      gone(WORDS.over);
+      return;
+    }
     if (until - Date.now() < TIME_IS_SHORT + ASK_FOR_TIME) {
       const clock = until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       say(`This one goes back at ${clock} if nothing changes. Change something or save it to keep it.`, 'warning');

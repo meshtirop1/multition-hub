@@ -15,6 +15,7 @@ from django.urls import Resolver404, resolve, reverse
 from accounts.portals import INTERNSHIPS, PORTAL_LOGIN_URLS, PUBLISHING, WORKSPACE, portal_for_path
 from divisions.registry import Module
 from divisions.services import first_module_url, live_divisions
+from publishing.journal_sites import main_site
 
 AI_CLOUD_ADDRESS = '/ai/'
 
@@ -113,6 +114,11 @@ class SiteFrame:
 
     def __init__(self, request):
         self._request = request
+
+    @cached_property
+    def home(self) -> str:
+        """The first page of Multition, also from the address of a journal, where "/" is the journal."""
+        return main_site(self._request) + reverse('website:home')
 
     @cached_property
     def menu(self) -> list[dict]:

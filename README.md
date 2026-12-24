@@ -46,6 +46,9 @@ services so each portal has records in every state:
 - **Research, partner portal and deployments**: paper submissions in every status, with
   payments pending, paid, waived, failed, expired and refunded. A partner has API keys, licences,
   devices, inference jobs and invoices in each state.
+- **Services and labelling**: sample services with requests at every step, and one labelling project
+  with drawn pictures, items in every state and a result the client can download
+  (see `docs/ANNOTATION.md`).
 - **Security and privacy**: incidents, IP rules (documentation ranges only), a scan, a verified
   backup with a recovery drill, and data subject requests, including one overdue.
 

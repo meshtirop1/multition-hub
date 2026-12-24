@@ -11,7 +11,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('publishing', '0016_move_research_papers'),
+        ('publishing', '0017_journal_subdomain'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

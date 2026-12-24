@@ -13,6 +13,7 @@ from django.utils.text import slugify
 from divisions.visibility import DivisionRecordQuerySet, in_public_division, is_public_division
 from multition.certificates.batches import CertificateBatchBase, CertificateBatchItemBase
 from multition.certificates.numbers import new_reviewer_number
+from publishing.journal_sites import validate_name_format, validate_name_not_reserved
 
 
 def default_required_sections() -> list[str]:
@@ -74,6 +75,15 @@ class Journal(models.Model):
     )
     code = models.CharField(max_length=24, unique=True, help_text='Short uppercase code, e.g. MJCMAI')
     slug = models.SlugField(max_length=120, unique=True)
+    subdomain = models.CharField(
+        'own web address',
+        max_length=40,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[validate_name_format, validate_name_not_reserved],
+        help_text='The word before the domain: health gives health.multition.com. Leave empty for none.',
+    )
     title = models.CharField(max_length=220)
     short_title = models.CharField(max_length=100, blank=True)
     tagline = models.CharField(max_length=260, blank=True)
@@ -178,6 +188,7 @@ class Journal(models.Model):
             self.slug = slugify(self.title)[:110]
         if self.code:
             self.code = self.code.strip().upper()
+        self.subdomain = self.subdomain or None  # Two journals without an address must not collide.
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
