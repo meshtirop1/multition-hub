@@ -179,10 +179,9 @@ class CommercialBillingAndPaystackTests(TestCase):
             deployment=self.app_dep,
             package=self.pkg_cgm,
             modality=self.pkg_cgm.modality,
-            input_summary={'fasting_glucose_mmol': 6.5, 'hba1c_pct': 7.0},
             billable_units=500,
         )
-        execute_inference_job(job)
+        execute_inference_job(job, {'fasting_glucose_mmol': 6.5, 'hba1c_pct': 7.0})
 
         app_inv = generate_deployment_invoice(self.app_dep, currency=DeploymentInvoice.Currency.KES)
         self.assertEqual(app_inv.metered_cloud_calls, 500)

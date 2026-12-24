@@ -67,4 +67,8 @@ with open("MHT-LIC-2026-OEMECG01.json", encoding="utf-8") as fh:
 
 The only third-party dependency is `cryptography`, used for this check.
 
+## Your data is not stored
+
+Multition does not store the `payload` you send. `predict()` returns the readings (`metrics`, `measured`, FHIR `valueString`) once, so save the report on your side. `get_job()`, `get_fhir_report()`, webhooks and jobs sent with `run_async=True` return the result without them. If one of those jobs fails, submit it again.
+
 > **Clinical Safety Notice**: No AI package is for sale yet. Hosted answers are demonstrations from fixed threshold rules, not a trained or validated model, and must not be used for diagnosis, triage or treatment. Live keys (`mht_live_`) get `403` on these packages; use a test key. Never transmit raw patient names, National IDs, or phone numbers in API payloads.

@@ -312,10 +312,9 @@ def seed_deployments_demo() -> dict[str, int]:
                 package=pkg,
                 external_study_ref=ext_ref,
                 modality=pkg.modality,
-                input_summary=payload,
                 billable_units=1,
             )
-            execute_inference_job(job)
+            execute_inference_job(job, payload)
 
     # The demo packages are not for sale, so these sample invoices skip the sale check on purpose.
     # Seed commercial billing invoices (Hospital SaaS Rent open invoice + OEM Perpetual Buy settled invoice)

@@ -205,6 +205,12 @@
           <label class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>
           {{ form.webhook_url }}
         </section>
+        <section style="margin-top: 0.75rem;">
+          <label class="text-xs" style="font-weight: 700;" for="{{ form.input_retention_until.id_for_label }}">{{ form.input_retention_until.label }}</label>
+          {{ form.input_retention_until }}
+          <p class="text-xs text-muted" style="margin: 0.25rem 0 0;">{{ form.input_retention_until.help_text }}</p>
+          {{ form.input_retention_until.errors }}
+        </section>
         <button type="submit" class="btn btn-primary" style="margin-top: 1rem;">Create Client Deployment</button>
       </form>
     </section>

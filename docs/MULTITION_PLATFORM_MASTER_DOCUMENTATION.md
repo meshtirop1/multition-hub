@@ -585,7 +585,7 @@ curl -X POST "https://platform.multitionhealth.com/api/v1/deployments/devices/he
 | **Hourly at `:15`** | `security` | `security_ops.tasks.run_vulnerability_scan_task` | Runs full 6-domain security posture scan (crypto, auth/MFA, DLP/WAF, headers, DB/backups, access hygiene) |
 | **Every `30` minutes** | `security` | `security_ops.tasks.verify_audit_chain_task` | Walks SHA-256 `AuditIntegrityRecord` chain and alerts if any record was tampered with |
 | **Daily at `03:30`** | `security` | `security_ops.tasks.enforce_retention_and_access_hygiene_task` | Auto-revokes expired `DataAccessRequest` grants and expires temporary `IPBlockRule` bans |
-| **On Demand (Async)** | `default` | `deployments.tasks.run_inference_job_task` | Runs heavy async clinical inference + dispatches HMAC-SHA256 signed hospital/app webhooks |
+| **On Demand (Async)** | `default` | `deployments.tasks.run_inference_job_task` | Runs heavy async clinical inference (the submitted data arrives encrypted in the queue message and is never stored) + dispatches HMAC-SHA256 signed hospital/app webhooks |
 
 ---
 
@@ -594,7 +594,7 @@ curl -X POST "https://platform.multitionhealth.com/api/v1/deployments/devices/he
 ### 12.1 Production Key Isolation Rules (Mandatory Separate Secrets)
 Never reuse the same secret across encryption domains. Provision four distinct 256-bit secrets via environment/secret manager:
 1. `DJANGO_SECRET_KEY`: Session signing & CSRF protection.
-2. `MULTITION_DATA_ENCRYPTION_KEY`: Field-level data encryption inside the database.
+2. `MULTITION_DATA_ENCRYPTION_KEY`: Field-level data encryption inside the database, encryption of queued analyses, and the fingerprints kept in place of submitted data. Analyses cannot run without it.
 3. `MULTITION_BACKUP_ENCRYPTION_KEY`: Dedicated AES-256-GCM key for encrypted disaster recovery snapshots.
 4. `MULTITION_LICENSE_PRIVATE_KEY`: Ed25519 private key for signing hospital on-premise & OEM hardware license certificates. It never leaves the Multition server; clients receive only the public key.
 

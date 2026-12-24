@@ -5,6 +5,9 @@ Each portal reads its own session cookie (``accounts.portals``). Django's test c
 default cookie when a test calls ``force_login`` or ``login``, so this runner makes it set the same
 session under every portal cookie name. Tests that check portal separation sign in through the real
 forms instead, which set only the cookie for that portal.
+
+It also supplies a data encryption key when none is configured. Tests run with DEBUG off, where a missing
+key is an error, and model analyses need one to fingerprint what was submitted.
 """
 
 from __future__ import annotations
@@ -48,6 +51,10 @@ def portal_aware_session(self):
 class PortalAwareRunner(DiscoverRunner):
     def setup_test_environment(self, **kwargs):
         super().setup_test_environment(**kwargs)
+        from django.conf import settings
+
+        if not settings.MULTITION_DATA_ENCRYPTION_KEY:
+            settings.MULTITION_DATA_ENCRYPTION_KEY = 'test-only-data-encryption-key'
         Client._set_login_cookies = set_login_cookies_for_every_portal
         Client.session = property(portal_aware_session)
 

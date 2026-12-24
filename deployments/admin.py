@@ -66,7 +66,7 @@ class InferenceJobAdmin(admin.ModelAdmin):
     list_display = ('reference_code', 'deployment', 'package', 'status', 'risk_tier', 'risk_score', 'clinician_disposition', 'latency_ms', 'created_at')
     list_filter = ('status', 'risk_tier', 'modality', 'clinician_disposition')
     search_fields = ('reference_code', 'external_study_ref', 'deployment__organization_name')
-    readonly_fields = ('reference_code', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms')
+    readonly_fields = ('reference_code', 'input_fingerprint', 'clinical_report', 'fhir_diagnostic_report', 'latency_ms')
 
 
 class InvoiceLineItemInline(admin.TabularInline):

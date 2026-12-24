@@ -530,17 +530,15 @@ def seed(ctx):
                 modality=ecg.modality,
                 status="queued",
                 external_study_ref=f"WARD-{i + 1:04d}",
-                input_summary=payload,
                 billable_units=1,
             )
-            execute_inference_job(job)
+            execute_inference_job(job, payload)
         InferenceJob.objects.create(
             deployment=pilot,
             package=ecg,
             modality=ecg.modality,
             status="queued",
             external_study_ref="WARD-0004",
-            input_summary={"heart_rate_bpm": 88},
         )
         InferenceJob.objects.create(
             deployment=pilot,
@@ -549,7 +547,6 @@ def seed(ctx):
             status="failed",
             external_study_ref="WARD-0005",
             error_message="Signal shorter than the 10 s minimum.",
-            input_summary={"duration_s": 4},
         )
         ctx.expect(
             InferenceJob.objects.filter(deployment=pilot, status="completed").count()

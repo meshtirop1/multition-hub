@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 
 from deployments.models import (
     PILOT_LICENSE_ONLY_MESSAGE,
@@ -30,6 +31,7 @@ class ClientDeploymentForm(forms.ModelForm):
             'monthly_contract_value_usd',
             'one_time_purchase_usd',
             'webhook_url',
+            'input_retention_until',
             'allowed_ip_cidrs',
             'contact_name',
             'contact_email',
@@ -38,8 +40,10 @@ class ClientDeploymentForm(forms.ModelForm):
             'contract_end',
             'notes',
         ]
+        labels = {'input_retention_until': 'Keep submitted data until (optional)'}
         widgets = {
             'licensed_packages': forms.CheckboxSelectMultiple(),
+            'input_retention_until': forms.DateInput(attrs={'type': 'date'}),
             'contract_start': forms.DateInput(attrs={'type': 'date'}),
             'contract_end': forms.DateInput(attrs={'type': 'date'}),
             'notes': forms.Textarea(attrs={'rows': 2}),
@@ -62,6 +66,12 @@ class ClientDeploymentForm(forms.ModelForm):
                 f'"{ClientDeployment.CommercialModel.PILOT_TRIAL.label}" or remove these packages.',
             )
         return cleaned
+
+    def clean_input_retention_until(self):
+        value = self.cleaned_data['input_retention_until']
+        if value and value <= timezone.localdate():
+            raise forms.ValidationError('Choose a date after today, or leave it empty to store no submitted data.')
+        return value
 
 
 class IssueApiKeyForm(forms.Form):

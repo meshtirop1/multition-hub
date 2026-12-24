@@ -170,6 +170,7 @@ erDiagram
         float risk_score
         json clinical_report
         json fhir_diagnostic_report
+        string input_fingerprint
         string clinician_disposition
     }
 ```
@@ -199,6 +200,7 @@ sequenceDiagram
     API->>API: Verify package is licensed & monthly quota remaining
     API->>Worker: Execute ECG / Glycemic / X-Ray / Lab model pipeline
     Worker->>Worker: Compute risk_score, risk_tier, factor drivers & HL7 FHIR R4 bundle
+    Worker->>Worker: Store the result and a keyed fingerprint of the input, never the input
     Worker->>Audit: Record clinical_inference_executed event
     API-->>Client: 201 Created (Clinical Report + HL7 FHIR R4 DiagnosticReport)
     opt Webhook Configured (Async Mode)
@@ -308,6 +310,15 @@ All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `
 | `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
 | `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
 | `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400`, `401`, `403` (limit/quarantined/mismatch) |
+
+### What we store
+
+We do not store the data you submit. For each analysis we keep the result (risk tier, score, confidence, which factors counted, recommended actions) and a keyed fingerprint that identifies the input without revealing it.
+
+- **Readings come back once.** A synchronous call returns the full report, including `metrics`, each factor's `measured` value and the FHIR `valueString`. Save it on your side. `GET /inference/<job_id>/`, the FHIR export, webhooks and asynchronous jobs return the stored report, which leaves those out. Its `summary` holds the conclusion without readings.
+- **Asynchronous jobs** cross our queue encrypted (AES-256-GCM) and are not written to the database. If a job ends as `failed`, submit it again: we have no copy to run it from.
+- **Do not put health data in `external_study_ref` or in feedback `notes`.** Those are stored as you send them.
+- **Keeping submitted data is optional.** If a client asks us in writing, staff set "Keep submitted data until" on the client, at most one year ahead. From then on we keep an encrypted copy of new submissions. It stops being readable on that date and the daily retention task deletes it. Clearing the date has the same effect. Copies inside database backups go when those backups are rotated out.
 
 ### Example Request (`POST /api/v1/deployments/inference/`)
 
