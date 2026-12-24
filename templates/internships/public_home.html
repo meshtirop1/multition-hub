@@ -10,7 +10,7 @@
     <section class="mt-wrap mt-stack">
       <p class="mt-ims-kicker">Internships and fellowships</p>
       <h1 class="mt-title">Supervised internships in clinical AI, research and healthcare software</h1>
-      <p class="mt-lead">Interns work on real projects with a named supervisor, submit versioned deliverables, receive formal evaluations, and finish with a certificate that anyone can verify online.</p>
+      <p class="mt-lead">Interns work on real projects with a named supervisor, hand in their work, receive written evaluations, and finish with a certificate that anyone can check online.</p>
       <p class="mt-notice">
         {{ stats.open_opportunities }} opportunit{{ stats.open_opportunities|pluralize:"y is,ies are" }} open across {{ stats.departments }} department{{ stats.departments|pluralize }}.
         {{ fee_sentence }} Hardship waivers are available.
@@ -54,7 +54,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="mt-muted">No opportunities are open right now. Please check back soon.</p>
+        <p class="mt-muted">No position is open today. New ones appear here. <a class="mt-text-link" href="{% url 'website:careers' %}">Tell us what you would like to do</a></p>
       {% endif %}
     </section>
   </section>
@@ -93,7 +93,7 @@
         </section>
       </section>
       <section class="mt-stack">
-        <h2 class="mt-heading">Verify a certificate</h2>
+        <h2 class="mt-heading">Check a certificate</h2>
         <p>Employers and universities can check any Multition internship certificate by its ID, or by scanning the QR code printed on it.</p>
         <form method="get" action="{% url 'internships:verify_certificate' %}" class="mt-ims-form mt-stack">
           <p>

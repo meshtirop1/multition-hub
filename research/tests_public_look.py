@@ -431,7 +431,7 @@ class PublicResearchLookTests(TestCase):
             self.assertIn(f'name="{meta_name}"', html)
         self.assertIn('"@type":"ScholarlyArticle"', html)
         self.assertIn('"@type":"BreadcrumbList"', html)
-        self.assertIn('6/6 Checks Passed', html)
+        self.assertIn('6 of 6 checks recorded', html)
         self.assertIn('class="mt-table"', html)
         self.assertIn('data-label="Detail"', html)
         self.assertIn('data-label="Status"', html)

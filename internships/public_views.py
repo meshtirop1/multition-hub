@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from django.contrib import messages
 from django.contrib.auth import login, logout
-from django.db.models import Q
+from django.core.paginator import Paginator
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.csrf import csrf_exempt
@@ -38,6 +39,8 @@ from payments.fees import attach_position_fees, open_position_fees, position_fee
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 from website.seo import safe_jsonld
 from workspace.models import Department
+
+POSITIONS_PER_PAGE = 20
 
 
 def _smart_portal_redirect(user):
@@ -87,22 +90,22 @@ def internship_home_view(request):
             'before you pay.',
         ),
         (
-            'What internship tracks are supported?',
-            'We offer Time-Based internships (fixed cohort duration), Project-Based internships (evaluated strictly on approved deliverables and milestones), and Hybrid internships (combining duration and formal project milestones).',
+            'Which kinds of internship are there?',
+            'Three. A time-based internship lasts a fixed number of weeks or months. A project-based one ends when your work is approved. A hybrid one has both a length and work to hand in.',
         ),
         (
             'Do I need a separate account after I am accepted?',
-            'No. Your single Multition account transitions seamlessly from Applicant to Intern (with full project, task, and submission workspace) and then to Alumni with lifetime access to your verified certificates.',
+            'No. You keep the same internship account, and your tasks and certificate appear in it.',
         ),
         (
-            'How are internship certificates verified?',
-            'Every approved certificate is issued in A4 landscape PDF format signed by both your Internship Supervisor and the Organization Director, carrying a unique Certificate ID and QR code linked to our public verification registry.',
+            'How does somebody check my certificate?',
+            'Each certificate has its own number and a QR code. Both lead to a page of this site that says if the certificate is real and still valid.',
         ),
     ]
     jsonld = safe_jsonld({
         '@context': 'https://schema.org',
         '@type': 'EducationalOccupationalProgram',
-        'name': 'Multition Health Tech Internship & Clinical AI Fellowship Program',
+        'name': 'Multition Health Tech Internships',
         'provider': {'@type': 'Organization', 'name': 'Multition Health Tech'},
         'programType': 'Internship',
         'offers': [
@@ -119,8 +122,8 @@ def internship_home_view(request):
             'stats': stats,
             'faqs': faqs,
             'page_seo': {
-                'title': 'Internships & Clinical AI Fellowships | Multition Health Tech',
-                'description': 'Apply for structured Time-Based, Project-Based, and Hybrid internships at Multition Health Tech with mentorship, real deliverables, and QR-verified certificates.',
+                'title': 'Internships | Multition Health Tech',
+                'description': 'Paid and unpaid internships at Multition: see the open positions, how to apply and how to check a certificate.',
                 'jsonld_blocks': [jsonld],
             },
         },
@@ -162,11 +165,23 @@ def opportunities_list_view(request):
     if duration:
         qs = qs.filter(duration_label__icontains=duration)
 
+    # Open positions first. Without the key, two positions of the same second could change places between pages.
+    is_open = When(status=InternshipOpportunity.Status.PUBLISHED, then=Value(0))
+    qs = qs.order_by(Case(is_open, default=Value(1), output_field=IntegerField()), '-created_at', 'pk')
+    page = Paginator(qs, POSITIONS_PER_PAGE).get_page(request.GET.get('page'))
+    page.object_list = attach_position_fees(page.object_list)
+    params = request.GET.copy()
+    params.pop('page', None)
+
     return render(
         request,
         'internships/public_opportunities.html',
         {
-            'opportunities': attach_position_fees(qs),
+            'opportunities': page.object_list,
+            'page_obj': page,
+            'list_url': request.path,
+            'pagination_query': params.urlencode(),
+            'is_filtered': any((q, dept_id, category, specialization, location, arrangement, status_filter, duration)),
             'departments': Department.objects.public(),
             'categories': InternshipCategory.choices,
             'arrangements': InternshipOpportunity.WorkArrangement.choices,
@@ -186,8 +201,8 @@ def opportunities_list_view(request):
                 'duration': duration,
             },
             'page_seo': {
-                'title': 'Open Internship Opportunities | Multition Health Tech',
-                'description': 'Browse and filter open clinical AI, software engineering, and metabolic research internship opportunities.',
+                'title': 'Find an internship | Multition Health Tech',
+                'description': 'Internships at Multition: the tasks, the skills, the place, the length and how to apply.',
             },
         },
     )
@@ -279,7 +294,7 @@ def verify_certificate_lookup_view(request):
             'queried_number': '',
             'page_seo': {
                 'title': 'Verify Internship Certificate | Multition Health Tech',
-                'description': 'Independently verify official Multition Health Tech internship certificates using the Certificate ID or QR code.',
+                'description': 'Type the number of a Multition internship certificate to see if it is real and still valid.',
             },
         },
     )

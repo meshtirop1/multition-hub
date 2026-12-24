@@ -286,7 +286,7 @@ class PublicPublishingNewLookTests(TestCase):
         html = resp.content.decode('utf-8')
 
         for marker in (
-            'Unified Standard',
+            'For all journals',
             f'{self.health_journal.title} ({self.health_journal.code})',
             'class="mt-table"',
             'role="table"',

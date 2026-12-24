@@ -1,9 +1,9 @@
-{% load cms_tags %}{# Interactive heart and ECG figure. Needs website.css and website.js. #}
-  <section class="section section-muted" id="home-cardio">
-    <section class="container">
-      <h2>{% if cms_sections.cardio %}{{ cms_sections.cardio.heading }}{% else %}Cardiovascular signal research{% endif %}</h2>
+{% load cms_tags %}{# Interactive heart and ECG figure. Needs figures.css and figures.js. #}
+  <section class="mt-section mt-section--soft" id="home-cardio">
+    <section class="mt-wrap mt-stack">
+      <h2 class="mt-heading">{% if cms_sections.cardio %}{{ cms_sections.cardio.heading }}{% else %}Cardiovascular signal research{% endif %}</h2>
       {% if cms_sections.cardio and cms_sections.cardio.body %}
-        <section class="lead" style="margin-bottom: 1.5rem;">{{ cms_sections.cardio.body|render_cms_body:SITE }}</section>
+        <section class="mt-prose">{{ cms_sections.cardio.body|render_cms_body:SITE }}</section>
       {% endif %}
       <figure>
       <aside class="telemetry-console trad-figure heart-modern-console" data-ecg-theme="monitor" aria-label="Interactive Modern Cardiac Pumping and Lead-II ECG Monitor">

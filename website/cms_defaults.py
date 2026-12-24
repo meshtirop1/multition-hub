@@ -7,15 +7,12 @@ and site-wide setting can be edited directly in Django Admin without overwriting
 DEFAULT_SITE_SETTINGS = {
     'company_name': 'Multition Health Tech',
     'masthead_subtitle': 'Research, software and AI for health, farming and transport',
-    'tagline': 'Evidence-led healthcare technology, built with responsible AI, strong engineering and collaboration.',
+    'tagline': 'Journals, internships, software and AI for health, farming and transport, from Nairobi, Kenya.',
     'domain': 'multition.com',
     'location': 'Nairobi, Kenya',
     'contact_email': 'contact@multition.com',
     'privacy_email': 'privacy@multition.com',
-    'legal_status_note': (
-        'Planning & development build. Legal entity registration details, official leadership '
-        'listings and regulatory statuses are updated as formally confirmed.'
-    ),
+    'legal_status_note': 'Company registration details will appear here once they are confirmed.',
     'announcement_banner': '',
 }
 
@@ -115,54 +112,54 @@ DEFAULT_PAGES = [
     # 2. ABOUT / COMPANY
     {
         'slug': 'about',
-        'nav_label': 'Company / About',
+        'nav_label': 'About',
         'route_path': '/about/',
         'display_order': 20,
         'meta_title': 'About | Multition Health Tech',
         'meta_description': (
-            'About Multition Health Tech: vision, mission, strategic clinical AI principles, and transparency governance.'
+            'Who we are, what we do in health, farming and transport, and the rules we follow when we build '
+            'software and AI.'
         ),
-        'eyebrow': 'About Multition Health Tech',
-        'headline': 'Building trustworthy healthcare AI from strong scientific and engineering foundations',
+        'eyebrow': '',
+        'headline': 'We publish research, train people and build careful software',
         'lead_paragraph': (
-            'Multition Health Tech is envisioned as a product- and research-led healthcare technology company '
-            'focused on proprietary software and AI tools for medical research, clinical workflows, and health data analysis.'
+            'Multition works from Nairobi, Kenya. We publish journals, train interns, and research and build '
+            'software and AI for health, farming and transport.'
         ),
-        'notice_title': 'Governance & Transparency Notice',
+        'notice_title': 'What we do not say',
         'notice_body': (
-            'In accordance with our commitment to publish only verified information, Multition Health Tech lists '
-            'named leadership profiles, advisory board members, institutional partnerships, and regulatory approvals '
-            'only after formal appointment, signed agreements, or official certification.'
+            'We name a partner, an adviser, a certificate or an approval by an authority only when it is signed '
+            'or issued. If you read such a claim somewhere and are not sure, ask us.'
         ),
         'sections': [
             {
                 'section_key': 'vision',
                 'group_name': 'core',
                 'display_order': 10,
-                'eyebrow': 'Vision',
-                'heading': 'Healthcare improved by responsible technology',
+                'eyebrow': '',
+                'heading': 'What we hope for',
                 'body': (
-                    'To contribute to a future in which responsible AI and digital technologies improve the '
-                    'accessibility, quality and efficiency of healthcare.'
+                    'Technology that people can check and question, and that makes health care, farming and '
+                    'transport work better for more people.'
                 ),
             },
             {
                 'section_key': 'mission',
                 'group_name': 'core',
                 'display_order': 20,
-                'eyebrow': 'Mission',
-                'heading': 'Research, engineering & rigorous validation',
+                'eyebrow': '',
+                'heading': 'What we do about it',
                 'body': (
-                    'To research, develop and responsibly deploy practical healthcare technologies through scientific '
-                    'collaboration, engineering and rigorous validation.'
+                    'We do research with others, build practical tools from it, and test them properly before '
+                    'anybody depends on them.'
                 ),
             },
             {
                 'section_key': 'principles-intro',
                 'group_name': 'intro',
                 'display_order': 25,
-                'eyebrow': 'Strategic Principles',
-                'heading': 'How we make technical and clinical decisions',
+                'eyebrow': '',
+                'heading': 'How we decide',
                 'body': '',
             },
             {
@@ -171,57 +168,53 @@ DEFAULT_PAGES = [
                 'display_order': 30,
                 'heading': 'Evidence before claims',
                 'body': (
-                    'We explicitly distinguish research concepts, prototypes, validated software, regulated medical devices, '
-                    'and commercially deployed products.'
+                    'Every product page says how far the product has come: an idea, a prototype, tested, or '
+                    'approved for use.'
                 ),
             },
             {
                 'section_key': 'principle-safety',
                 'group_name': 'principles',
                 'display_order': 40,
-                'heading': 'Patient safety first',
+                'heading': 'Patients come first',
                 'body': (
-                    'Clinical decisions remain with qualified healthcare professionals unless a product holds the required '
-                    'regulatory authorization and intended-use controls.'
+                    'A qualified health professional makes the medical decision. Our software does not.'
                 ),
             },
             {
                 'section_key': 'principle-privacy',
                 'group_name': 'principles',
                 'display_order': 50,
-                'heading': 'Privacy by design',
+                'heading': 'Privacy from the start',
                 'body': (
-                    'We collect the minimum data necessary, separate company operations from sensitive research datasets, '
-                    'and protect records throughout their lifecycle.'
+                    'We ask only for the data we need, and we keep research data apart from the rest of our '
+                    'work.'
                 ),
             },
             {
                 'section_key': 'principle-local',
                 'group_name': 'principles',
                 'display_order': 60,
-                'heading': 'Local relevance, global quality',
+                'heading': 'Made for here',
                 'body': (
-                    'We build for African healthcare environments while applying internationally recognized software '
-                    'engineering, security, and scientific evaluation standards.'
+                    'We build for hospitals, farms and roads in Africa, and test to the same standards as '
+                    'anywhere else.'
                 ),
             },
             {
                 'section_key': 'principle-ip',
                 'group_name': 'principles',
                 'display_order': 70,
-                'heading': 'Intellectual property discipline',
-                'body': (
-                    'Code, models, dataset provenance, trademarks, and research outputs are formally documented and governed.'
-                ),
+                'heading': 'Clear ownership',
+                'body': 'We agree in writing who owns the code, the models and the data of a project.',
             },
             {
                 'section_key': 'principle-interop',
                 'group_name': 'principles',
                 'display_order': 80,
-                'heading': 'Interoperability',
+                'heading': 'Works with your systems',
                 'body': (
-                    'We design versioned APIs and modular interfaces capable of integrating cleanly with approved '
-                    'institutional healthcare systems.'
+                    'We design our software so that it can exchange data with the systems you already have.'
                 ),
             },
         ],
@@ -271,104 +264,112 @@ DEFAULT_PAGES = [
     # 4. RESEARCH & INNOVATION
     {
         'slug': 'research',
-        'nav_label': 'Research & Innovation',
+        'nav_label': 'Research',
         'route_path': '/research/',
         'display_order': 40,
-        'meta_title': 'Research & Innovation | Multition Health Tech',
+        'meta_title': 'Research | Multition Health Tech',
         'meta_description': (
-            'Scientific rigor, reproducible ML pipelines, clinical evaluation standards, and public research registry.'
+            'How Multition tests its models, the studies and publications we have made public, and two teaching '
+            'figures about the heart and blood sugar.'
         ),
-        'eyebrow': 'Research & Innovation',
-        'headline': 'Scientific rigor, reproducible pipelines, and ethical data governance',
+        'eyebrow': '',
+        'headline': 'Research that others can check',
         'lead_paragraph': (
-            'Every AI model at Multition Health Tech follows a structured 10-stage research lifecycle, from '
-            'problem formulation and ethics approval through patient-level split evaluation, model cards, and drift monitoring.'
+            'We write down the question and the method before we train a model. Here is how we test, and what '
+            'we have made public so far.'
         ),
         'sections': [
             {
                 'section_key': 'evaluation-standards',
                 'group_name': 'standards',
                 'display_order': 10,
-                'heading': 'Evaluation Standards (Section 8.3)',
+                'heading': 'How we test a model',
                 'body': (
-                    'We never rely on accuracy alone. Evaluation protocols are defined prior to model training and tailored to clinical context:\n\n'
-                    '- **Classification:** Sensitivity, specificity, precision, recall, F1, ROC-AUC, PR-AUC, calibration curves, and confidence intervals.\n'
-                    '- **Segmentation:** Dice similarity coefficient and intersection-over-union (IoU) alongside qualified clinical review.\n'
-                    '- **Data Leakage Controls:** Strict patient-level or site-level splits with automated provenance tracking.\n'
-                    '- **Fairness & Generalizability:** Subgroup analyses and external validation cohorts whenever feasible.'
+                    'Accuracy alone can hide mistakes. We choose the measures before training, to suit the '
+                    'medical question:\n\n'
+                    '- **Sorting cases:** how many sick people the model finds, how many healthy people it '
+                    'alarms, and how far its confidence can be trusted.\n'
+                    '- **Marking areas in pictures:** how well the marked area matches the one an expert drew.\n'
+                    '- **No leaks:** the same patient is never in both the training data and the test data.\n'
+                    '- **Fairness:** results for each group of patients, and a test at another site where that '
+                    'is possible.'
                 ),
             },
             {
                 'section_key': 'model-documentation',
                 'group_name': 'standards',
                 'display_order': 20,
-                'heading': 'Mandatory Model Documentation',
+                'heading': 'What we write down',
                 'body': (
-                    'Before any research model advances to internal or external validation, five governance artifacts are recorded in the Multition Research Platform:\n\n'
-                    '- **Model Card:** Purpose, intended users, intended use, known limitations, and prohibited uses.\n'
-                    '- **Dataset Statement:** Source, permissions, collection context, exclusions, and known biases.\n'
-                    '- **Evaluation Report:** Study design, metrics, confidence intervals, and failure analysis.\n'
-                    '- **Version History:** Git commit SHA, configuration, environment spec, and artifact SHA-256 checksum.\n'
-                    '- **Deployment Record:** Access controls, monitoring plan, and tested rollback procedure.'
+                    'Our research platform keeps these records for a model:\n\n'
+                    '- **Model card:** what it is for, who may use it, its limits and what it must not be used '
+                    'for.\n'
+                    '- **Data statement:** where the data comes from, who allowed its use, and its known gaps.\n'
+                    '- **Test report:** the design, the results and the mistakes.\n'
+                    '- **Versions:** the exact code, settings and files behind each result.\n'
+                    '- **Use:** who has access, how it is watched and how to go back to an older version.'
                 ),
             },
             {
                 'section_key': 'registry-header',
                 'group_name': 'registry',
                 'display_order': 30,
-                'eyebrow': 'Public Research Registry',
-                'heading': 'Approved public studies & publications',
-                'body': 'Only studies and manuscripts explicitly cleared for public disclosure appear below.',
+                'eyebrow': '',
+                'heading': 'Public studies and publications',
+                'body': 'Only work that has been cleared for the public appears here.',
             },
             {
                 'section_key': 'cardio',
                 'group_name': 'clinical',
                 'display_order': 40,
-                'heading': 'Cardiovascular Signal Research (Figure 1)',
+                'heading': 'Teaching figure: the heart and its signal',
                 'body': (
-                    'Interactive synthetic Lead-II electrocardiogram and cardiac contraction model illustrating atrial '
-                    'depolarization, ventricular systole, and R-R interval regularity. Select a rhythm preset below '
-                    'or click the heart diagram to cycle rhythms.'
+                    'A drawn heart and a computed ECG signal. Choose a rhythm to see how the signal changes. No '
+                    'patient data is used, and the figure is not a medical tool.'
                 ),
             },
             {
                 'section_key': 'diabetes',
                 'group_name': 'clinical',
                 'display_order': 50,
-                'heading': 'Diabetes & Cardiometabolic Health Focus',
+                'heading': 'Teaching figure: blood sugar over a day',
                 'body': (
-                    'Diabetes mellitus is one of the fastest-growing chronic health conditions across Kenya, '
-                    'sub-Saharan Africa, and globally. Through **Multition MetabolicAI** and **Multition CardioAI**, '
-                    'we work with clinicians to study longitudinal glucose trajectories alongside cardiovascular signals.\n\n'
-                    '- **Longitudinal glycemic & HbA1c patterns:** Studying post-meal spikes, overnight dips, and long-term HbA1c trajectories beyond single fasting snapshots.\n'
-                    '- **The diabetes-cardiovascular link:** Chronic hyperglycemia shapes autonomic heart regulation and vascular health, making joint research essential.\n'
-                    '- **Regional relevance & bias audits:** Requiring local subgroup parity reporting and institutional ethics approval before any clinical pilot.'
+                    'Diabetes is common in Kenya and growing. **Multition MetabolicAI** and **Multition '
+                    'CardioAI** are research ideas about blood sugar and the heart. We look at:\n\n'
+                    '- **Patterns over time:** rises after meals and dips at night say more than one '
+                    'measurement in the morning.\n'
+                    '- **Sugar and the heart:** high blood sugar over years also harms the heart and the blood '
+                    'vessels.\n'
+                    '- **People here:** a model must be tested on the people it is meant for, with the approval '
+                    'of an ethics committee.\n\n'
+                    'The figure uses computed curves, not patient data. It cannot tell you anything about your '
+                    'own health.'
                 ),
             },
             {
                 'section_key': 'research_pathway',
                 'group_name': 'clinical',
                 'display_order': 60,
-                'heading': 'Research Discipline & Eight-Gate Clinical Maturity Pathway',
+                'heading': 'From an idea to a clinic',
                 'body': (
-                    'We draw a strict line between early concepts, internal prototypes, independent external validation, '
-                    'controlled institutional pilots, and authorized clinical software.'
+                    'We keep ideas, prototypes, tested models and approved medical software strictly apart, and '
+                    'every product page shows the stage.'
                 ),
             },
             {
                 'section_key': 'eight_gates',
                 'group_name': 'clinical',
                 'display_order': 65,
-                'heading': 'Eight-Gate Clinical Maturity Pathway',
+                'heading': 'The eight gates',
                 'body': (
-                    '1. Documented clinical need and physician interviews\n'
-                    '2. Data access rights, IRB/ethics approvals, and quality audit\n'
-                    '3. Baseline model and reproducible benchmark\n'
-                    '4. Technical validation, subgroup bias, and calibration analysis\n'
-                    '5. Clinical expert review and independent external validation\n'
-                    '6. Security, privacy, usability, and regulatory assessment\n'
-                    '7. Controlled institutional pilot with safety monitoring\n'
-                    '8. Authorization, clinical release, and post-deployment surveillance'
+                    '1. A real need, described by the clinicians who have it\n'
+                    '2. Permission to use the data, ethics approval and a check of the data\n'
+                    '3. A first model that others can repeat\n'
+                    '4. Tests of accuracy and fairness\n'
+                    '5. Review by clinical experts and a test at another site\n'
+                    '6. Checks of security, privacy, ease of use and the law\n'
+                    '7. A supervised pilot with one institution\n'
+                    '8. Approval, release and continued watching'
                 ),
             },
         ],
@@ -381,58 +382,50 @@ DEFAULT_PAGES = [
         'display_order': 50,
         'meta_title': 'Partnerships | Multition Health Tech',
         'meta_description': (
-            'Partner with Multition Health Tech across hospitals, universities, medical laboratories, and health-tech platforms.'
+            'How hospitals, universities, laboratories and technology companies can work with Multition, and a '
+            'form to tell us about your idea.'
         ),
-        'eyebrow': 'Institutional Partnerships',
-        'headline': 'Collaborating with clinical, academic, and healthcare leaders',
+        'eyebrow': '',
+        'headline': 'Work with us',
         'lead_paragraph': (
-            'Responsible healthcare AI requires close collaboration between clinicians, biomedical researchers, '
-            'data custodians, and software engineers. Explore how your institution can partner with Multition.'
+            'Good tools for health need the people who will use them. Tell us what you want to solve, and we '
+            'will say honestly whether we can help.'
         ),
-        'notice_title': 'Expected response process:',
-        'notice_body': (
-            'Inquiries are logged and reviewed by our leadership and research leads. We aim to acknowledge '
-            'institutional inquiries within 3 to 5 business days and schedule an introductory scoping call where aligned.'
-        ),
-        'closing_heading': 'Partnership Inquiry Form',
-        'closing_body': 'Please do not submit patient-identifiable health information through this web form.',
+        'notice_title': 'What happens next.',
+        'notice_body': 'A person on our team reads your message and answers by email.',
+        'closing_heading': 'Tell us about your idea',
+        'closing_body': 'Please do not send names, records or pictures of patients.',
         'sections': [
             {
                 'section_key': 'pathway-hospitals',
                 'group_name': 'pathways',
                 'display_order': 10,
-                'heading': 'Hospitals & Clinics',
+                'heading': 'Hospitals and clinics',
                 'body': (
-                    'Unmet clinical need discovery, clinician workflow co-design, ethics-approved validation studies, '
-                    'and controlled institutional pilots.'
+                    'Describe a problem in your daily work, help shape the solution, and test it with ethics '
+                    'approval.'
                 ),
             },
             {
                 'section_key': 'pathway-universities',
                 'group_name': 'pathways',
                 'display_order': 20,
-                'heading': 'Universities & Research Institutions',
-                'body': (
-                    'Joint research protocols, reproducible benchmark development, grant proposals, and peer-reviewed publications.'
-                ),
+                'heading': 'Universities and research institutes',
+                'body': 'Plan a study together, apply for funding and publish the results.',
             },
             {
                 'section_key': 'pathway-labs',
                 'group_name': 'pathways',
                 'display_order': 30,
-                'heading': 'Medical Laboratories & Public Health',
-                'body': (
-                    'Data quality workflows, specialized analytical tooling, and population-level research analytics under clear governance.'
-                ),
+                'heading': 'Laboratories and public health',
+                'body': 'Improve the quality of your data and study it under clear rules.',
             },
             {
                 'section_key': 'pathway-tech',
                 'group_name': 'pathways',
                 'display_order': 40,
-                'heading': 'Healthcare Technology Partners',
-                'body': (
-                    'Interoperable API integrations, infrastructure standards, and technical co-development once products meet validation gates.'
-                ),
+                'heading': 'Technology companies',
+                'body': 'Connect your system with ours, or build something together.',
             },
         ],
     },
@@ -444,32 +437,30 @@ DEFAULT_PAGES = [
         'display_order': 60,
         'meta_title': 'Careers | Multition Health Tech',
         'meta_description': (
-            'Open positions, research fellowships, and advisory opportunities at Multition Health Tech.'
+            'Open roles at Multition in Nairobi, and a form for people who would like to work with us later.'
         ),
-        'eyebrow': 'Careers at Multition',
-        'headline': 'Work on rigorous, meaningful healthcare technology',
+        'eyebrow': '',
+        'headline': 'Work on technology that matters',
         'lead_paragraph': (
-            'We are building a multidisciplinary team combining software engineering, machine learning research, '
-            'clinical oversight, and responsible governance.'
+            'We bring together software engineers, researchers, clinicians and people who care about doing it '
+            'right.'
         ),
-        'notice_title': 'Applicant Data Privacy Notice',
+        'notice_title': 'Your data.',
         'notice_body': (
-            'Information submitted through our careers form is used strictly for recruitment evaluation and '
-            'retained only for the duration necessary for hiring consideration, unless you consent to longer '
-            'retention for future opportunities.'
+            'We use what you send only to decide about a role, and keep it no longer than we need for that, '
+            'unless you agree that we may keep it for later.'
         ),
-        'closing_heading': 'Expression of Interest',
-        'closing_body': 'Share your discipline, portfolio/CV link, and background.',
+        'closing_heading': 'Tell us about yourself',
+        'closing_body': 'You can also write when no role is open.',
         'sections': [
             {
                 'section_key': 'no-open-roles',
                 'group_name': 'careers',
                 'display_order': 10,
-                'heading': 'Early-Stage Core Team & Advisory Network',
+                'heading': 'No open roles',
                 'body': (
-                    'We are currently establishing our early-stage core team and clinical advisory network. If you are a '
-                    'software engineer, AI/ML researcher, clinical adviser, or privacy/regulatory specialist interested in '
-                    'future roles, please submit an expression of interest.'
+                    'We are still a small team. If you are an engineer, a researcher, a clinician or a privacy '
+                    'specialist, tell us what you do with the form on this page.'
                 ),
             },
         ],
@@ -477,14 +468,16 @@ DEFAULT_PAGES = [
     # 7. NEWS & INSIGHTS
     {
         'slug': 'insights',
-        'nav_label': 'News & Insights',
+        'nav_label': 'News',
         'route_path': '/insights/',
         'display_order': 70,
-        'meta_title': 'News & Insights | Multition Health Tech',
-        'meta_description': 'Company announcements, governance notes, and research summaries from Multition Health Tech.',
-        'eyebrow': 'News & Insights',
-        'headline': 'Company announcements, governance notes, and research summaries',
-        'lead_paragraph': 'Verified updates from Multition Health Tech with clear publication dates and editorial review.',
+        'meta_title': 'News | Multition Health Tech',
+        'meta_description': (
+            'News from Multition: what we have released, how we test our models, and what we are working on.'
+        ),
+        'eyebrow': '',
+        'headline': 'News',
+        'lead_paragraph': 'What we have released, how we work and what comes next.',
         'sections': [],
     },
     # 8. CONTACT
@@ -494,50 +487,56 @@ DEFAULT_PAGES = [
         'route_path': '/contact/',
         'display_order': 80,
         'meta_title': 'Contact | Multition Health Tech',
-        'meta_description': 'Contact Multition Health Tech in Nairobi for clinical, research, partnership, or privacy inquiries.',
-        'eyebrow': 'Contact Multition Health Tech',
-        'headline': 'Start a conversation with our team',
-        'lead_paragraph': (
-            'Reach out regarding institutional partnerships, clinical or academic research collaborations, '
-            'careers, data protection inquiries, or general questions.'
+        'meta_description': (
+            'Write to Multition in Nairobi about a service, a partnership, research, a job or your personal '
+            'data.'
         ),
-        'notice_title': 'Important clinical & privacy notice:',
+        'eyebrow': '',
+        'headline': 'Contact us',
+        'lead_paragraph': 'Ask us about a service, a partnership, research or your personal data.',
+        'notice_title': 'Not for medical help.',
         'notice_body': (
-            'Do not send medical emergencies, personal diagnoses, or patient-identifiable health records through this '
-            'website. {{COMPANY_NAME}} does not provide direct medical care or clinical advice through public web forms.'
+            'Do not send medical emergencies, diagnoses or patient records here. {{COMPANY_NAME}} does not give '
+            'medical care or advice through this website.'
         ),
-        'closing_heading': 'Send an Inquiry',
+        'closing_heading': 'Send us a message',
         'closing_body': '',
         'sections': [
             {
                 'section_key': 'channel-general',
                 'group_name': 'channels',
                 'display_order': 10,
-                'heading': 'General & Institutional Inquiries',
-                'body': '{{CONTACT_EMAIL}}\n\nLocation: {{LOCATION}}',
+                'heading': 'General questions',
+                'body': (
+                    '{{CONTACT_EMAIL}}\n\n'
+                    '{{LOCATION}}'
+                ),
             },
             {
                 'section_key': 'channel-privacy',
                 'group_name': 'channels',
                 'display_order': 20,
-                'heading': 'Data Protection & Legal',
-                'body': '{{PRIVACY_EMAIL}}\n\nFor privacy requests, security disclosures, or legal notices.',
+                'heading': 'Privacy and legal matters',
+                'body': (
+                    '{{PRIVACY_EMAIL}}\n\n'
+                    'Also for reporting a security problem.'
+                ),
             },
         ],
     },
     # 9. LEGAL: PRIVACY POLICY (KENYAN LAW, ALL 16 SECTIONS EDITABLE IN ADMIN)
     {
         'slug': 'legal-privacy',
-        'nav_label': 'Privacy Policy (Kenyan Law)',
+        'nav_label': 'Privacy policy',
         'route_path': '/legal/privacy/',
         'display_order': 90,
-        'meta_title': 'Privacy Policy & Data Protection Notice | Multition Health Tech',
+        'meta_title': 'Privacy policy | Multition Health Tech',
         'meta_description': (
-            'Comprehensive Privacy Policy and Data Protection Notice of Multition Health Tech prepared in accordance '
-            'with the Constitution of Kenya, 2010, the Data Protection Act, No. 24 of 2019, and Kenyan health and cyber law.'
+            'What personal data Multition collects, why, how long it is kept, and your rights under the Data '
+            'Protection Act of Kenya.'
         ),
-        'eyebrow': 'Legal & Data Protection · Republic of Kenya',
-        'headline': 'Privacy Policy & Data Protection Notice',
+        'eyebrow': '',
+        'headline': 'Privacy policy',
         'document_version': '2.0',
         'effective_date': 'November 2026',
         'notice_title': 'Legal Governance & Pre-Commercial Disclosure:',
@@ -650,8 +649,8 @@ DEFAULT_PAGES = [
                     'not to be subject to a decision based solely on automated processing, including profiling, which produces legal '
                     'effects concerning or significantly affecting them.\n\n'
                     '- **No Automated Decisions on Public Website Visitors:** Multition does not perform automated profiling, credit scoring, or automated rejection of website inquiries or job applicants. All inquiries and applications are reviewed by authorized human personnel.\n'
-                    '- **Human-in-the-Loop Clinical AI Principle:** All Multition CardioAI, MetabolicAI, VisionAI, and GenoAI modules are designed strictly as clinician-assistive research and decision-support tools. Even after future regulatory authorization, outputs are structured with confidence bounds and disclaimers so that qualified, licensed healthcare professionals retain final diagnostic and therapeutic authority.\n'
-                    '- **Synthetic Interactive Figures:** The beating heart / Lead-II ECG strip and 24-hour glucose explorer on our homepage execute purely synthetic, client-side educational curves in your browser and transmit zero personal or health data to our servers.'
+                    '- **Human-in-the-Loop Clinical AI Principle:** All Multition CardioAI, MetabolicAI, ImagingAI, and BioAI modules are designed strictly as clinician-assistive research and decision-support tools. Even after future regulatory authorization, outputs are structured with confidence bounds and disclaimers so that qualified, licensed healthcare professionals retain final diagnostic and therapeutic authority.\n'
+                    '- **Synthetic Interactive Figures:** The beating heart / Lead-II ECG strip and 24-hour glucose explorer on our Research page execute purely synthetic, client-side educational curves in your browser and transmit zero personal or health data to our servers.'
                 ),
             },
             {
@@ -677,7 +676,7 @@ DEFAULT_PAGES = [
                 'body': (
                     'We practice minimal, privacy-respecting web engineering. We do **not** deploy third-party '
                     'advertising cookies, behavioral tracking pixels, social-media retargeting scripts, or cross-site profiling.\n\n'
-                    '- **Strictly Necessary Security & Session Cookies:** `csrftoken` (protects web forms against Cross-Site Request Forgery) and `sessionid` (maintains authenticated sessions for Staff Workspace and Partner Portal users, configured with `HttpOnly`, `SameSite=Lax`, and `Secure` attributes in production).\n'
+                    '- **Strictly Necessary Security & Session Cookies:** `csrftoken` (protects web forms against Cross-Site Request Forgery) and `sessionid`, `mlt_publishing_session` and `mlt_internships_session` (keep you signed in to the Staff Workspace and Partner Portal, the publishing portal and the internship portal, configured with `HttpOnly`, `SameSite=Lax`, and `Secure` attributes in production).\n'
                     '- **Server Access & Request ID Logs:** Standard HTTP request metadata (timestamp, URL path, HTTP status, unique `X-Request-ID`, and IP address) retained solely for availability monitoring, abuse rate-limiting, and security incident investigation.'
                 ),
             },
@@ -819,17 +818,16 @@ DEFAULT_PAGES = [
     # 10. LEGAL: TERMS OF USE (KENYAN LAW, ALL 16 SECTIONS EDITABLE IN ADMIN)
     {
         'slug': 'legal-terms',
-        'nav_label': 'Terms of Use (Kenyan Law)',
+        'nav_label': 'Terms of use',
         'route_path': '/legal/terms/',
         'display_order': 100,
-        'meta_title': 'Terms of Use & Platform Conditions | Multition Health Tech',
+        'meta_title': 'Terms of use | Multition Health Tech',
         'meta_description': (
-            'Comprehensive Terms of Use and Platform Conditions of Multition Health Tech governed by the Laws of the '
-            'Republic of Kenya, including electronic contract law, medical device disclaimers, IP rights, acceptable use '
-            'under CMCA 2018, and Nairobi dispute resolution.'
+            'The rules for using the Multition website, its portals and its research software, under the laws '
+            'of Kenya.'
         ),
-        'eyebrow': 'Legal & Platform Governance · Republic of Kenya',
-        'headline': 'Website & Platform Terms of Use',
+        'eyebrow': '',
+        'headline': 'Terms of use',
         'document_version': '2.0',
         'effective_date': 'November 2026',
         'notice_title': 'Important Clinical, Regulatory & Pre-Commercial Notice:',
@@ -837,7 +835,7 @@ DEFAULT_PAGES = [
             'Nothing on this website constitutes medical advice, clinical diagnosis, treatment guidance, or a representation '
             'of regulatory approval as a medical device under the **Pharmacy and Poisons Act (Cap. 244, Laws of Kenya)** '
             'or any international regulatory regime. All Multition AI product specifications (CardioAI, MetabolicAI, '
-            'VisionAI, and GenoAI) are currently at the **Concept / Research Direction** stage unless formally updated '
+            'ImagingAI, and BioAI) are currently at the **Concept / Research Direction** stage unless formally updated '
             'with verified regulatory certification. Prior to commercial hospital or diagnostic deployment, these Terms '
             'are supplemented by Advocate-reviewed Master Services Agreements (MSAs), Data Processing Agreements (DPAs), '
             'and Institutional Pilot MOUs.'
@@ -895,8 +893,8 @@ DEFAULT_PAGES = [
                 'body': (
                     'In accordance with the **Consumer Protection Act, No. 46 of 2012** (prohibiting false, misleading, '
                     'or deceptive representations) and our internal scientific integrity standards:\n\n'
-                    '- **Explicit Maturity Labeling:** Every Multition product specification (including Multition CardioAI, Multition MetabolicAI, Multition VisionAI, and Multition GenoAI) displays its exact stage along our eight-gate clinical maturity pathway (Concept, Research Prototype, Internal Validation, External Validation, Controlled Pilot, or Authorized Deployment).\n'
-                    '- **Synthetic Interactive Demonstrations:** Figure 1 (the animated anatomical heart and Lead-II ECG paper strip) and Figure 2 (the 24-hour blood glucose trajectory explorer and cardiometabolic signal slider sandbox) on our homepage are purely synthetic, educational visual simulations generated mathematically in your browser. They do not represent real patients, clinical test results, or validated diagnostic algorithms.\n'
+                    '- **Explicit Maturity Labeling:** Every Multition product specification (including Multition CardioAI, Multition MetabolicAI, Multition ImagingAI, and Multition BioAI) displays its exact stage along our eight-gate clinical maturity pathway (Concept, Research Prototype, Internal Validation, External Validation, Controlled Pilot, or Authorized Deployment).\n'
+                    '- **Synthetic Interactive Demonstrations:** Figure 1 (the animated anatomical heart and Lead-II ECG paper strip) and Figure 2 (the 24-hour blood glucose trajectory explorer and cardiometabolic signal slider sandbox) on our Research page are purely synthetic, educational visual simulations generated mathematically in your browser. They do not represent real patients, clinical test results, or validated diagnostic algorithms.\n'
                     '- **No Implied Performance Guarantee:** Published internal benchmark metrics (such as ROC-AUC, sensitivity, specificity, or calibration error) apply strictly to the documented study dataset and protocol and must not be extrapolated to untested clinical populations without independent external validation.'
                 ),
             },
@@ -940,7 +938,7 @@ DEFAULT_PAGES = [
                 'body': (
                     'All intellectual property rights in the Multition website, software source code, API schemas, trained model '
                     'architectures and ONNX weights, Edge Appliance software, SDKs, documentation, logos, trade names ("Multition '
-                    'Health Tech", "Multition CardioAI", "Multition MetabolicAI", "Multition VisionAI", "Multition GenoAI"), and '
+                    'Health Tech", "Multition CardioAI", "Multition MetabolicAI", "Multition ImagingAI", "Multition BioAI"), and '
                     'visual assets are owned by or lawfully licensed to {{COMPANY_NAME}} and protected under the '
                     '**Copyright Act, No. 12 of 2001 (Cap. 130)**, the **Trade Marks Act (Cap. 506)**, the **Industrial Property '
                     'Act, No. 3 of 2001 (Cap. 509)**, and applicable international treaties.\n\n'
@@ -1104,23 +1102,26 @@ DEFAULT_PAGES = [
         'route_path': '/legal/accessibility/',
         'display_order': 110,
         'meta_title': 'Accessibility Statement | Multition Health Tech',
-        'meta_description': 'Multition Health Tech commitment to clear, accessible, and low-bandwidth digital healthcare interfaces.',
-        'eyebrow': 'Accessibility',
-        'headline': 'Accessibility Statement',
-        'lead_paragraph': 'Our commitment to clear, accessible, and low-bandwidth digital healthcare interfaces.',
+        'meta_description': (
+            'How we make this website usable for everybody, and how to tell us when something does not work for '
+            'you.'
+        ),
+        'eyebrow': '',
+        'headline': 'Accessibility statement',
+        'lead_paragraph': 'Everybody should be able to use this website, on any device and with a slow connection.',
         'sections': [
             {
                 'section_key': 'accessibility-practices',
                 'group_name': 'legal',
                 'display_order': 10,
-                'heading': 'Accessibility Practices',
+                'heading': 'What we do',
                 'body': (
-                    '- Semantic HTML landmarks, logical heading hierarchy, and skip-to-content navigation.\n'
-                    '- Full keyboard navigability with visible focus outlines across links, buttons, and forms.\n'
-                    '- High-contrast typography calibrated against WCAG 2.1 AA contrast standards.\n'
-                    '- Explicit form labels, descriptive error messages, and responsive mobile/tablet/desktop layouts.\n'
-                    '- Lightweight stylesheets and vector icons designed to perform reliably on low-bandwidth connections.\n\n'
-                    'If you encounter an accessibility barrier on our website, please report it to {{CONTACT_EMAIL}}.'
+                    '- You can use every page with the keyboard, and you always see where you are.\n'
+                    '- Text and buttons have enough contrast. We aim for WCAG 2.1, level AA.\n'
+                    '- Every form field has a label, and mistakes are explained in words.\n'
+                    '- Pages fit small screens, and stay light for slow connections.\n'
+                    '- Movement stops when your device asks for less motion.\n\n'
+                    'Does something not work for you? Write to {{CONTACT_EMAIL}} and tell us which page it was.'
                 ),
             },
         ],
@@ -1128,40 +1129,35 @@ DEFAULT_PAGES = [
     # 12. PUBLIC RESEARCH: APPROVED PAPERS LIBRARY
     {
         'slug': 'papers',
-        'nav_label': 'Approved Papers Library',
+        'nav_label': 'Papers',
         'route_path': '/papers/',
         'display_order': 120,
-        'meta_title': 'Approved Papers Library | Multition Health Tech',
+        'meta_title': 'Papers | Multition Health Tech',
         'meta_description': (
-            'Peer-reviewed, validated open-access papers published by the Multition Research Institute with DOI, '
-            'reproducibility badges, and BibTeX/RIS citations.'
+            'Papers published by the Multition Research Institute, with their authors, review record and '
+            'citation.'
         ),
-        'eyebrow': 'Public Research Repository',
-        'headline': 'Approved Papers Library',
+        'eyebrow': '',
+        'headline': 'Papers of the research institute',
         'lead_paragraph': (
-            'Every paper listed here has passed structured independent peer review, six mandatory validation checks '
-            '(plagiarism, references, ethics/consent, data/code availability, authorship/COI, and reproducible pipeline '
-            'execution), and a logged named-editor approval decision. Manuscripts currently under review are strictly '
-            'private and never appear here.'
+            'Papers that a named editor has approved. Each page shows the record of the checks that were made. '
+            'Papers under review never appear here.'
         ),
         'sections': [],
     },
     # 13. PUBLIC RESEARCH: OPEN CALLS FOR RESEARCHERS
     {
         'slug': 'calls',
-        'nav_label': 'Open Calls for Researchers',
+        'nav_label': 'Open calls',
         'route_path': '/research/calls/',
         'display_order': 130,
-        'meta_title': 'Open Calls for Researchers | Multition Health Tech',
+        'meta_title': 'Open calls for researchers | Multition Health Tech',
         'meta_description': (
-            'Apply to join Multition Research Institute fellowships, computational or wet-lab tracks, and abstract calls.'
+            'Open calls for research fellowships, reviewers and abstracts at the Multition Research Institute.'
         ),
-        'eyebrow': 'Researcher Recruitment & Abstract Calls',
-        'headline': 'Open Calls for Researchers & Scientific Submissions',
-        'lead_paragraph': (
-            'Apply to join Multition Research Institute fellowships, computational or wet-lab tracks, peer-review panels, '
-            'or submit original research abstracts for rigorous validation and publication.'
-        ),
+        'eyebrow': '',
+        'headline': 'Open calls for researchers',
+        'lead_paragraph': 'Apply for a fellowship, offer to review papers or send an abstract.',
         'sections': [],
     },
     # 14. PUBLIC RESEARCH: SUBMIT RESEARCH ABSTRACT

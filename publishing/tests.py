@@ -120,7 +120,7 @@ class AcademicPublishingPlatformTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        call_command('seed_publishing')
+        call_command('seed_publishing', sample_article=True)
         cls.journal = Journal.objects.get(code='MJCMAI')
         cls.template = cls.journal.active_author_template
 
@@ -694,7 +694,7 @@ class AcademicPublishingPlatformTests(TestCase):
         # 3. Public templates page shows the unified template and links the Diabetes journal
         tpl_page = self.client.get(reverse('publishing:author_templates'))
         self.assertEqual(tpl_page.status_code, 200)
-        self.assertContains(tpl_page, 'Unified Standard')
+        self.assertContains(tpl_page, 'For all journals')
         self.assertContains(tpl_page, 'Multition Journal of Diabetes, Endocrinology &amp; Metabolic Research (MJDEMR)')
 
         # 4. Downloaded unified .docx contains IEEE-style font table and genuine Office Math equations (1) & (2)
@@ -1067,7 +1067,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
         self.override.enable()
         self.addCleanup(self._cleanup_media)
 
-        call_command('seed_publishing')
+        call_command('seed_publishing', sample_article=True)
         self.journal = Journal.objects.get(code='MJCMAI')
         self.journal.doi_prefix = '10.5555'
         self.journal.save(update_fields=['doi_prefix'])

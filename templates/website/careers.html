@@ -1,59 +1,42 @@
 {% extends "website/page_base.html" %}
 {% load cms_tags %}
 
-{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Careers | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+{% block heading %}{{ cms_page.headline|default:"Careers at Multition" }}{% endblock %}
 
-{% block content %}
-  <header class="page-hero">
-    <section class="container">
-      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1>{{ cms_page.headline|default:"Work on rigorous, meaningful healthcare technology" }}</h1>
-      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
-    </section>
-  </header>
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-columns">
+      <section class="mt-stack">
+        <h2 class="mt-heading">Open roles</h2>
+        {% if open_roles %}
+          <ul class="mt-terms mt-records">
+            {% for role in open_roles %}
+              <li>
+                <h3 class="mt-row-title"><a href="{{ role.get_absolute_url }}">{{ role.title }}</a></h3>
+                <p>{{ role.summary|truncatewords:30 }}</p>
+                <p class="mt-muted">{{ role.get_employment_type_display }}, {{ role.department }}, {{ role.location }}</p>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>No role is open today.</p>
+          <section class="mt-prose">{% if cms_groups.careers %}{{ cms_groups.careers.0.body|render_cms_body:SITE }}{% else %}<p>You can still tell us what you do with the form on this page.</p>{% endif %}</section>
+        {% endif %}
+        <p><a class="mt-text-link" href="{% url 'internships:opportunities_list' %}">Looking for an internship?</a></p>
+        {% if cms_page.notice_body %}
+          <aside class="mt-notice mt-web-text">{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</aside>
+        {% endif %}
+      </section>
 
-  <section class="section">
-    <section class="container split-2">
-        <section>
-          <h2 style="font-size: var(--step-3);">Open roles</h2>
-          {% if open_roles %}
-            <ul class="post-list">
-              {% for role in open_roles %}
-                <li>
-                  <a class="post-card" href="{{ role.get_absolute_url }}">
-                    <p class="meta-row"><span class="badge badge-teal">{{ role.get_employment_type_display }}</span><span>{{ role.department }}</span><span>{{ role.location }}</span></p>
-                    <h3>{{ role.title }}</h3>
-                    <p>{{ role.summary|truncatewords:30 }}</p>
-                    <span class="link-arrow">View role and apply</span>
-                  </a>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <section class="empty-state" style="text-align: left;">
-              {% if cms_groups.careers %}{{ cms_groups.careers.0.body|render_cms_body:SITE }}{% else %}<p>We are building our core team and clinical advisory network. If you are an engineer, ML researcher, clinical adviser or privacy specialist, send an expression of interest.</p>{% endif %}
-            </section>
-          {% endif %}
-          <p style="margin-top: 1.5rem;"><a class="link-arrow" href="{% url 'internships:home' %}">Looking for an internship or fellowship?</a></p>
-          {% if cms_page.notice_body %}
-            <aside class="callout" style="margin-top: 1.25rem;">
-              {% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_body:SITE }}
-            </aside>
-          {% endif %}
-        </section>
-
-        <section class="card form-card" id="form">
-          <h2 style="font-size: var(--step-3);">{{ cms_page.closing_heading|default:"Expression of interest" }}</h2>
-          {% if cms_page.closing_body %}<section class="text-muted text-small">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
-          <form method="post" novalidate>
-            {% csrf_token %}
-            {% include "partials/form_fields.html" with privacy_link=False %}
-            <button type="submit" class="btn btn-primary btn-block btn-lg">Submit expression of interest</button>
-          </form>
-        </section>
+      <section class="mt-stack" id="form">
+        <h2 class="mt-heading">{{ cms_page.closing_heading|default:"Tell us about yourself" }}</h2>
+        {% if cms_page.closing_body %}<section class="mt-prose">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
+        <form method="post" action="#form" class="mt-web-form" novalidate>
+          {% csrf_token %}
+          {% include "partials/form_fields.html" %}
+          <button type="submit" class="mt-button">Send</button>
+        </form>
+      </section>
     </section>
   </section>
-
-  {% include "partials/cms_extra_sections.html" %}
 {% endblock %}

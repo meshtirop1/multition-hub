@@ -1,25 +1,17 @@
 {% extends "accounts/_auth_base.html" %}
-{% block auth_title %}Two-step sign-in{% endblock %}
-{% block auth_kicker %}Two-step sign-in{% endblock %}
+{% block auth_title %}Enter your sign-in code{% endblock %}
+{% block auth_description %}The second step of signing in to Multition.{% endblock %}
 {% block auth_content %}
-      <h1 class="accounts-auth-heading">Enter your sign-in code</h1>
-      <p>Signing in as <strong>{{ pending_email }}</strong></p>
-
-      {% if error_message %}
-        <section class="alert alert-danger" role="alert">
-          <span>{{ error_message }}</span>
-        </section>
-      {% endif %}
-
-      <form method="post">
-        {% csrf_token %}
-        <section class="form-group">
-          <label for="id_code">6-digit code or recovery code</label>
-          <input id="id_code" name="code" type="text" class="form-control font-mono" placeholder="123456 or XXXX-XXXX" autocomplete="one-time-code" autofocus required>
-          <section class="text-xs text-muted">
-            Open your authenticator app, or use one of the recovery codes that you saved. Each recovery code works once.
-          </section>
-        </section>
-        <button type="submit" class="btn btn-primary btn-block">Verify and continue</button>
-      </form>
+  <h1 class="mt-heading">Enter your sign-in code</h1>
+  <p>Signing in as <strong>{{ pending_email }}</strong></p>
+  {% if error_message %}<aside class="alert alert-danger mt-acc-alert" role="alert"><p>{{ error_message }}</p></aside>{% endif %}
+  <form method="post" class="mt-acc-form">
+    {% csrf_token %}
+    <p class="mt-acc-field">
+      <label for="id_code">6-digit code or recovery code</label>
+      <span class="mt-acc-hint" id="id_code_hint">Open your authenticator app, or use one of the recovery codes that you saved. Each recovery code works once.</span>
+      <input id="id_code" name="code" type="text" autocomplete="one-time-code" aria-describedby="id_code_hint" autofocus required>
+    </p>
+    <p><button type="submit" class="mt-button">Verify and continue</button></p>
+  </form>
 {% endblock %}

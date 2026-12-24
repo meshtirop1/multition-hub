@@ -1,50 +1,35 @@
 {% extends "website/page_base.html" %}
 {% load cms_tags %}
 
-{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Contact | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+{% block heading %}{{ cms_page.headline|default:"Contact Multition" }}{% endblock %}
 
-{% block content %}
-  <header class="page-hero">
-    <section class="container">
-      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1>{{ cms_page.headline|default:"Start a conversation with our team" }}</h1>
-      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
-    </section>
-  </header>
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-columns">
+      <section class="mt-stack">
+        <h2 class="mt-heading">Where to write</h2>
+        {% if cms_groups.channels %}
+          <ul class="mt-terms">
+            {% for section in cms_groups.channels %}
+              <li id="{{ section.anchor_id }}"><h3>{{ section.heading }}</h3><section class="mt-prose mt-web-text">{{ section.body|render_cms_body:SITE }}</section></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if cms_page.notice_body %}
+          <aside class="mt-notice mt-web-text">{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</aside>
+        {% endif %}
+      </section>
 
-  <section class="section">
-    <section class="container split-2">
-        <section>
-          {% if cms_groups.channels %}
-            <ul class="channel-list">
-              {% for section in cms_groups.channels %}
-                <li class="card" id="{{ section.anchor_id }}">
-                  <h3>{{ section.heading }}</h3>
-                  <section class="text-muted">{{ section.body|render_cms_body:SITE }}</section>
-                </li>
-              {% endfor %}
-            </ul>
-          {% endif %}
-          {% if cms_page.notice_body %}
-            <aside class="callout" style="margin-top: 1.25rem;">
-              {% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}
-            </aside>
-          {% endif %}
-        </section>
-
-        <section class="card form-card" id="form">
-          <h2 style="font-size: var(--step-3);">{{ cms_page.closing_heading|default:"Send us a message" }}</h2>
-          {% if cms_page.closing_body %}<section class="text-muted text-small">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
-          {% if request_division %}<p>Your message goes to <strong>{{ request_division.name }}</strong>.</p>{% endif %}
-          <form method="post" novalidate>
-            {% csrf_token %}
-            {% include "partials/form_fields.html" with privacy_link=True %}
-            <button type="submit" class="btn btn-primary btn-block btn-lg">Send message</button>
-          </form>
-        </section>
+      <section class="mt-stack" id="form">
+        <h2 class="mt-heading">{{ cms_page.closing_heading|default:"Send us a message" }}</h2>
+        {% if cms_page.closing_body %}<section class="mt-prose">{{ cms_page.closing_body|render_cms_body:SITE }}</section>{% endif %}
+        {% if request_division %}<p>Your message goes to <strong>{{ request_division.name }}</strong>.</p>{% endif %}
+        <form method="post" action="#form" class="mt-web-form" novalidate>
+          {% csrf_token %}
+          {% include "partials/form_fields.html" %}
+          <button type="submit" class="mt-button">Send message</button>
+        </form>
+      </section>
     </section>
   </section>
-
-  {% include "partials/cms_extra_sections.html" %}
 {% endblock %}

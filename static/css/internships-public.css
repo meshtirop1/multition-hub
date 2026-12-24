@@ -260,7 +260,7 @@
   width: 100%;
   min-height: 44px;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--mt-line);
+  border: 1px solid var(--mt-muted);
   border-radius: var(--mt-radius);
   font: inherit;
   color: var(--mt-heading);

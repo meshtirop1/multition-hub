@@ -140,10 +140,11 @@ class TotpMfaAndSecurityTests(TestCase):
         from io import StringIO
         from django.core.management import call_command
 
-        # Password reset form renders with Multition CSS/JS
+        # The password pages are in the public design.
         get_resp = self.client.get(reverse('accounts:password_reset'))
         self.assertEqual(get_resp.status_code, 200)
-        self.assertContains(get_resp, 'multition.css')
+        self.assertContains(get_resp, 'css/public.css')
+        self.assertNotContains(get_resp, 'multition.css')
         self.assertContains(get_resp, 'accounts.js')
 
         # Submitting email dispatches branded reset link

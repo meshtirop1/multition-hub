@@ -1,7 +1,7 @@
 {% extends frame_template|default:"base_site.html" %}
 {% load static %}
 
-{% block title %}{{ paper.title }} | Approved Papers Library{% endblock %}
+{% block title %}{{ paper.title }} | Multition Research Institute{% endblock %}
 {% block meta_description %}{{ paper.abstract|truncatechars:160 }}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 
@@ -20,14 +20,14 @@
     <section class="mt-wrap mt-stack">
       <nav aria-label="Breadcrumb">
         <ol class="mt-res-breadcrumbs">
-          <li><a href="{% url 'research_public:papers_list' %}">Approved papers</a></li>
+          <li><a href="{% url 'research_public:papers_list' %}">Papers</a></li>
           <li aria-current="page">{{ paper.field }}</li>
           {% if request.user.is_staff %}<li><a href="{% url 'admin:research_manuscriptsubmission_change' paper.pk %}" rel="nofollow">Edit in admin</a></li>{% endif %}
         </ol>
       </nav>
       <ul class="mt-res-tags">
         <li class="mt-res-tag mt-res-tag--accent">{{ paper.field }}</li>
-        <li class="mt-res-tag mt-res-tag--solid">Peer-reviewed &middot; {{ paper.passed_validations_count }}/6 Checks Passed</li>
+        {% if paper.passed_validations_count %}<li class="mt-res-tag mt-res-tag--solid">{{ paper.passed_validations_count }} of 6 checks recorded</li>{% endif %}
         <li class="mt-res-tag">{{ paper.license_spdx }} &middot; {{ paper.version_label }}</li>
       </ul>
       <h1 class="mt-title">{{ paper.title }}</h1>
@@ -40,7 +40,7 @@
       </ul>
       {% if paper.notice_type != 'none' %}
         <aside class="mt-notice mt-res-notice--strong" role="note">
-          <p><strong>{{ paper.get_notice_type_display }} (record preserved):</strong> {{ paper.notice_text }}</p>
+          <p><strong>{{ paper.get_notice_type_display }}:</strong> {{ paper.notice_text }}</p>
         </aside>
       {% endif %}
     </section>
@@ -56,8 +56,8 @@
         </section>
 
         <section class="mt-stack" id="paper-validation">
-          <h2 class="mt-heading">Validation audit</h2>
-          <p class="mt-muted">Checks recorded by the editorial and reproducibility desk before publication.</p>
+          <h2 class="mt-heading">Checks before publication</h2>
+          <p class="mt-muted">What the research desk recorded. "Not recorded" means that there is no result for this check.</p>
           <table class="mt-table" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -70,9 +70,9 @@
               {% for chk in validation_checks %}
                 <tr role="row">
                   <th scope="row" role="rowheader">{{ chk.label }}</th>
-                  <td role="cell" data-label="Detail">{{ chk.detail }}</td>
+                  <td role="cell" data-label="Detail">{% if chk.passed or '%' in chk.detail %}{{ chk.detail }}{% else %}No result{% endif %}</td>
                   <td role="cell" data-label="Status">
-                    <span class="mt-res-tag {% if chk.passed %}mt-res-tag--solid{% else %}mt-res-tag--soft{% endif %}">{% if chk.passed %}Passed{% else %}Pending{% endif %}</span>
+                    <span class="mt-res-tag {% if chk.passed %}mt-res-tag--solid{% else %}mt-res-tag--soft{% endif %}">{% if chk.passed %}Passed{% else %}Not recorded{% endif %}</span>
                   </td>
                 </tr>
               {% endfor %}
@@ -81,14 +81,14 @@
         </section>
 
         <section class="mt-stack" id="paper-transparency">
-          <h2 class="mt-heading">Ethics, data &amp; reproducibility</h2>
+          <h2 class="mt-heading">Ethics, data and code</h2>
           <dl class="mt-res-dl">
-            <dt>Ethics &amp; consent</dt>
-            <dd>{{ paper.ethics_statement|default:"Verified during institutional editorial screening." }}</dd>
-            <dt>Data availability</dt>
-            <dd>{{ paper.data_availability_statement|default:"Governed under study DUA and catalogue metadata." }}</dd>
-            <dt>Code &amp; pipeline</dt>
-            <dd>{{ paper.code_availability_statement|default:"Pinned container workflow run verified on platform." }}{% if paper.linked_workflow_run %}<br><span class="mt-res-mono">Verified run: {{ paper.linked_workflow_run.run_id }} ({{ paper.linked_workflow_run.pipeline.name }})</span>{% endif %}</dd>
+            <dt>Ethics and consent</dt>
+            <dd>{{ paper.ethics_statement|default:"The authors gave no statement." }}</dd>
+            <dt>Data</dt>
+            <dd>{{ paper.data_availability_statement|default:"The authors gave no statement." }}</dd>
+            <dt>Code</dt>
+            <dd>{{ paper.code_availability_statement|default:"The authors gave no statement." }}{% if paper.linked_workflow_run %}<br><span class="mt-res-mono">Run on our platform: {{ paper.linked_workflow_run.run_id }} ({{ paper.linked_workflow_run.pipeline.name }})</span>{% endif %}</dd>
             <dt>Competing interests</dt>
             <dd>{{ paper.coi_declaration }}</dd>
           </dl>
@@ -96,7 +96,7 @@
       </article>
 
       <aside class="mt-res-panel mt-stack" id="paper-cite">
-        <h2 class="mt-row-title">Download &amp; cite</h2>
+        <h2 class="mt-row-title">Download and cite</h2>
         <menu class="mt-res-actions mt-res-actions--stack">
           {% if paper.pdf_url %}<li><a href="{{ paper.pdf_url }}" target="_blank" rel="noopener" class="mt-button mt-res-button-full">Download PDF</a></li>{% endif %}
           <li><a href="{% url 'research_public:paper_bibtex' slug=paper.slug %}" class="mt-button mt-button--outline mt-res-button-full">BibTeX (.bib)</a></li>

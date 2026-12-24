@@ -3,6 +3,28 @@ from django import forms
 from website.models import Inquiry, Product
 
 
+LABELS = {
+    'inquiry_type': 'What is it about?',
+    'full_name': 'Your name',
+    'email': 'Your email address',
+    'organization': 'Organisation',
+    'role_title': 'Your role',
+    'related_product': 'Product',
+    'subject': 'Subject',
+    'message': 'Message',
+}
+
+# The stored values are those of the model; the public form names them in plain words.
+INQUIRY_CHOICES = [
+    (Inquiry.InquiryType.GENERAL, 'A question'),
+    (Inquiry.InquiryType.PARTNERSHIP, 'A service or a partnership'),
+    (Inquiry.InquiryType.PILOT, 'Testing a product'),
+    (Inquiry.InquiryType.RESEARCH, 'A research project'),
+    (Inquiry.InquiryType.CAREERS, 'Working at Multition'),
+    (Inquiry.InquiryType.PRIVACY, 'My personal data or a legal matter'),
+]
+
+
 class BaseInquiryForm(forms.ModelForm):
     # Honeypot field for lightweight spam filtering without invasive third-party CAPTCHAs
     website_url = forms.CharField(
@@ -13,10 +35,15 @@ class BaseInquiryForm(forms.ModelForm):
     consent_given = forms.BooleanField(
         required=True,
         label=(
-            'I understand that Multition Health Tech will process the information submitted here '
-            'solely to respond to this inquiry in line with the Privacy Notice.'
+            'Multition may use what I write here to answer me, as the privacy policy describes.'
         ),
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, autocomplete in (('full_name', 'name'), ('email', 'email'), ('organization', 'organization')):
+            if name in self.fields:
+                self.fields[name].widget.attrs['autocomplete'] = autocomplete
 
     def clean_website_url(self):
         if self.cleaned_data.get('website_url'):
@@ -38,15 +65,16 @@ class ContactInquiryForm(BaseInquiryForm):
             'message',
             'consent_given',
         ]
+        labels = LABELS
         widgets = {
             'inquiry_type': forms.Select(attrs={'class': 'form-control'}),
-            'full_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Dr. / Name'}),
-            'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'you@organization.org'}),
-            'organization': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Hospital, university or company'}),
-            'role_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Your role or department'}),
+            'full_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'organization': forms.TextInput(attrs={'class': 'form-control'}),
+            'role_title': forms.TextInput(attrs={'class': 'form-control'}),
             'related_product': forms.Select(attrs={'class': 'form-control'}),
-            'subject': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Brief subject'}),
-            'message': forms.Textarea(attrs={'class': 'form-control', 'rows': 5, 'placeholder': 'Please avoid including any patient-identifiable health data.'}),
+            'subject': forms.TextInput(attrs={'class': 'form-control'}),
+            'message': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
         }
 
     def __init__(self, *args, products, division=None, **kwargs):
@@ -54,12 +82,14 @@ class ContactInquiryForm(BaseInquiryForm):
         super().__init__(*args, **kwargs)
         self.fields['related_product'].queryset = products
         self.fields['related_product'].required = False
-        self.fields['related_product'].empty_label = 'Not specific to a single product'
+        self.fields['related_product'].empty_label = 'No single product'
         if division and not products.exists():
             del self.fields['related_product']
+        self.fields['inquiry_type'].choices = INQUIRY_CHOICES
         if division and not division.is_regulated:
-            self.fields['organization'].widget.attrs['placeholder'] = 'Company or institution'
-            self.fields['message'].widget.attrs['placeholder'] = 'Please do not include private or confidential data.'
+            self.fields['message'].help_text = 'Please do not send private or confidential data.'
+        else:
+            self.fields['message'].help_text = 'Please do not send names, records or pictures of patients.'
 
 
 class PartnershipInquiryForm(BaseInquiryForm):
@@ -75,22 +105,24 @@ class PartnershipInquiryForm(BaseInquiryForm):
             'message',
             'consent_given',
         ]
+        labels = LABELS
         widgets = {
-            'full_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Your full name'}),
-            'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'institutional@domain.org'}),
-            'organization': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Institution / Organization name'}),
-            'role_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Title / Department'}),
+            'full_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'organization': forms.TextInput(attrs={'class': 'form-control'}),
+            'role_title': forms.TextInput(attrs={'class': 'form-control'}),
             'related_product': forms.Select(attrs={'class': 'form-control'}),
-            'subject': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Proposed collaboration area'}),
-            'message': forms.Textarea(attrs={'class': 'form-control', 'rows': 5, 'placeholder': 'Describe the collaboration scope, clinical or research setting, and timeline. Do not include patient data.'}),
+            'subject': forms.TextInput(attrs={'class': 'form-control'}),
+            'message': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['organization'].required = True
+        self.fields['message'].help_text = 'What you want to do, where, and by when.'
         self.fields['related_product'].queryset = Product.objects.public()
         self.fields['related_product'].required = False
-        self.fields['related_product'].empty_label = 'General institutional partnership'
+        self.fields['related_product'].empty_label = 'No single product'
 
 
 class CareerInquiryForm(BaseInquiryForm):
@@ -105,14 +137,15 @@ class CareerInquiryForm(BaseInquiryForm):
             'consent_given',
         ]
         labels = {
-            'role_title': 'Primary discipline or area of interest',
-            'subject': 'Headline / Link to portfolio or CV',
-            'message': 'Brief introduction and relevant experience',
+            **LABELS,
+            'role_title': 'Your field, for example nursing or software',
+            'message': 'About you',
         }
+        help_texts = {'message': 'Say what you have done, and add a link to your CV or portfolio.'}
         widgets = {
             'full_name': forms.TextInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
-            'role_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. ML Engineer, Full-Stack Engineer, Clinical Adviser'}),
-            'subject': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Role or LinkedIn / GitHub / Google Scholar URL'}),
+            'role_title': forms.TextInput(attrs={'class': 'form-control'}),
+            'subject': forms.TextInput(attrs={'class': 'form-control'}),
             'message': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
         }

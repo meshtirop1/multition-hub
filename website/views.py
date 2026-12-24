@@ -3,6 +3,7 @@ import logging
 from django.conf import settings
 from django.contrib import messages
 from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,7 +12,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from deployments.billing import any_package_for_sale
 from divisions.registry import Module
-from divisions.services import contact_form_url, live_division, live_divisions, module_is_on, published_module_url
+from divisions.services import contact_form_url, division_frame, live_division, live_divisions, module_is_on, published_module_url
 from research.models import Publication, ResearchStudy
 from website.cms import get_cms_context
 from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
@@ -56,6 +57,8 @@ def _cms_page_seo(request, cms_ctx: dict, *, fallback_title: str, page_type: str
 
 
 logger = logging.getLogger(__name__)
+
+LIST_PAGE_SIZE = 20
 
 
 def _notify_inquiry(inquiry: Inquiry, request):
@@ -129,7 +132,7 @@ def about_view(request):
         cms_ctx,
         fallback_title='About | Multition Health Tech',
         page_type='AboutPage',
-        breadcrumbs=[('Company', reverse('website:about'))],
+        breadcrumbs=[('About', reverse('website:about'))],
     )
     return render(request, 'website/about.html', {**cms_ctx, **seo_ctx})
 
@@ -172,6 +175,7 @@ def product_detail_view(request, slug):
             'product': product,
             'products_url': division_products_url,
             'discuss_url': discuss_url,
+            **division_frame(product.division_id),
             'other_products': other_products,
             **seo_ctx,
         },
@@ -179,13 +183,13 @@ def product_detail_view(request, slug):
 
 
 def research_public_view(request):
-    public_studies = ResearchStudy.objects.public()
-    public_publications = Publication.objects.public()
+    public_studies = ResearchStudy.objects.public()[:LIST_PAGE_SIZE]
+    public_publications = Publication.objects.public()[:LIST_PAGE_SIZE]
     cms_ctx = get_cms_context('research')
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Research & Innovation | Multition Health Tech',
+        fallback_title='Research | Multition Health Tech',
         page_type='CollectionPage',
         breadcrumbs=[('Research', reverse('website:research'))],
     )
@@ -212,7 +216,7 @@ def partnerships_view(request):
     form = PartnershipInquiryForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         if not _check_session_rate_limit(request, 'last_partnership_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before submitting another partnership inquiry.')
+            messages.warning(request, 'Please wait a moment before sending another message.')
         else:
             inquiry = form.save(commit=False)
             inquiry.inquiry_type = (
@@ -222,7 +226,7 @@ def partnerships_view(request):
             _notify_inquiry(inquiry, request)
             messages.success(
                 request,
-                'Thank you. Your partnership inquiry has been recorded and routed to our team for review.',
+                'Thank you. We have your message and will answer by email.',
             )
             return redirect('website:partnerships')
 
@@ -242,7 +246,7 @@ def careers_list_view(request):
     form = CareerInquiryForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         if not _check_session_rate_limit(request, 'last_career_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before submitting again.')
+            messages.warning(request, 'Please wait a moment before sending again.')
         else:
             inquiry = form.save(commit=False)
             inquiry.inquiry_type = Inquiry.InquiryType.CAREERS
@@ -250,7 +254,7 @@ def careers_list_view(request):
             _notify_inquiry(inquiry, request)
             messages.success(
                 request,
-                'Thank you for your interest in Multition Health Tech. Your expression of interest has been logged.',
+                'Thank you. We have your message and will write to you if we have a role for you.',
             )
             return redirect('website:careers')
 
@@ -284,14 +288,14 @@ def career_detail_view(request, slug):
     )
     if request.method == 'POST' and form.is_valid():
         if not _check_session_rate_limit(request, 'last_career_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before submitting again.')
+            messages.warning(request, 'Please wait a moment before sending again.')
         else:
             inquiry = form.save(commit=False)
             inquiry.inquiry_type = Inquiry.InquiryType.CAREERS
             inquiry.related_career = role
             inquiry.save()
             _notify_inquiry(inquiry, request)
-            messages.success(request, f'Thank you. Your application for {role.title} has been submitted.')
+            messages.success(request, f'Thank you. We have your application for {role.title}.')
             return redirect('website:career_detail', slug=role.slug)
 
     seo_ctx = build_page_seo_bundle(
@@ -308,22 +312,25 @@ def career_detail_view(request, slug):
 
 
 def insights_list_view(request):
-    category = request.GET.get('category', '').strip()
+    # An unknown category shows all news.
+    label = dict(NewsArticle.Category.choices).get(request.GET.get('category', ''), '')
+    category = request.GET['category'] if label else ''
     articles = NewsArticle.objects.public()
     if category:
         articles = articles.filter(category=category)
+    page = Paginator(articles, LIST_PAGE_SIZE).get_page(request.GET.get('page'))
     cms_ctx = get_cms_context('insights')
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='News & Insights | Multition Health Tech',
+        fallback_title='News | Multition Health Tech',
         page_type='CollectionPage',
-        breadcrumbs=[('News & Insights', reverse('website:insights'))],
+        breadcrumbs=[('News', reverse('website:insights'))],
         extra_schemas=[
             build_item_list_schema(
                 request,
-                'Multition Health Tech News & Research Briefings',
-                [(a.title, a.get_absolute_url()) for a in articles[:15]],
+                'News of Multition Health Tech',
+                [(article.title, article.get_absolute_url()) for article in page],
             )
         ],
     )
@@ -331,8 +338,11 @@ def insights_list_view(request):
         request,
         'website/insights.html',
         {
-            'articles': articles,
+            'page_obj': page,
+            'list_url': request.path,
+            'pagination_query': f'category={category}' if category else '',
             'active_category': category,
+            'active_label': label,
             'categories': NewsArticle.Category.choices,
             **cms_ctx,
             **seo_ctx,
@@ -349,7 +359,7 @@ def insight_detail_view(request, slug):
         description=article.summary,
         og_type='article',
         breadcrumbs=[
-            ('News & Insights', reverse('website:insights')),
+            ('News', reverse('website:insights')),
             (article.title, article.get_absolute_url()),
         ],
         schemas=[build_news_article_schema(request, article)],
@@ -406,7 +416,7 @@ def contact_view(request):
             _notify_inquiry(inquiry, request)
             messages.success(
                 request,
-                'Your inquiry has been received. A member of the Multition Health Tech team will review and respond.',
+                'Thank you. We have your message and will answer by email.',
             )
             return redirect('website:contact')
 
@@ -426,7 +436,7 @@ def legal_privacy_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Privacy Policy & Data Protection Notice | Multition Health Tech',
+        fallback_title='Privacy policy | Multition Health Tech',
         page_type='WebPage',
         breadcrumbs=[('Privacy Policy', reverse('website:legal_privacy'))],
     )
@@ -438,7 +448,7 @@ def legal_terms_view(request):
     seo_ctx = _cms_page_seo(
         request,
         cms_ctx,
-        fallback_title='Terms of Use & Platform Conditions | Multition Health Tech',
+        fallback_title='Terms of use | Multition Health Tech',
         page_type='WebPage',
         breadcrumbs=[('Terms of Use', reverse('website:legal_terms'))],
     )

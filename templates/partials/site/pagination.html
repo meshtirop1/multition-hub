@@ -1,10 +1,10 @@
-{# Needs page_obj, and list_url: the address of the list without parameters. #}
+{# Needs page_obj, and list_url: the address of the list without parameters. pagination_query keeps the filters. #}
 {% if page_obj.paginator.num_pages > 1 %}
   <nav class="mt-pagination" aria-label="Pages">
     <p>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</p>
     <ul>
-      {% if page_obj.has_previous %}<li><a class="mt-button mt-button--outline" rel="prev" href="{{ list_url }}{% if page_obj.previous_page_number > 1 %}?page={{ page_obj.previous_page_number }}{% endif %}">Previous page</a></li>{% endif %}
-      {% if page_obj.has_next %}<li><a class="mt-button mt-button--outline" rel="next" href="{{ list_url }}?page={{ page_obj.next_page_number }}">Next page</a></li>{% endif %}
+      {% if page_obj.has_previous %}<li><a class="mt-button mt-button--outline" rel="prev" href="{{ list_url }}{% if pagination_query %}?{{ pagination_query }}{% endif %}{% if page_obj.previous_page_number > 1 %}{% if pagination_query %}&amp;{% else %}?{% endif %}page={{ page_obj.previous_page_number }}{% endif %}">Previous page</a></li>{% endif %}
+      {% if page_obj.has_next %}<li><a class="mt-button mt-button--outline" rel="next" href="{{ list_url }}?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next page</a></li>{% endif %}
     </ul>
   </nav>
 {% endif %}

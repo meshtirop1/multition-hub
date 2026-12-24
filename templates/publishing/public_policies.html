@@ -6,59 +6,48 @@
 
   <section class="mt-hero mt-section--tint">
     <section class="mt-wrap mt-stack">
-      <p class="mt-pub-kicker">Academic Governance &amp; Publishing Standards</p>
       <h1 class="mt-title">{{ policy_title }}</h1>
-      <p class="mt-lead">
-        Transparent, auditable publishing policies governing manuscript preparation, automated verification,
-        AI &amp; similarity screening, peer review, publisher branding, and post-publication stewardship.
-      </p>
+      <p class="mt-lead">{{ policy_lead }}</p>
     </section>
   </section>
 
   <section class="mt-section">
     <section class="mt-wrap mt-stack">
       {% if policy_mode == 'guidelines' %}
-        <h2 class="mt-heading">Step-by-Step Author Submission Workflow</h2>
+        <h2 class="mt-heading">From your draft to the article</h2>
         <ol class="mt-pub-steps">
-          <li><strong>Download the Official DOCX Template:</strong> Visit the <a href="{% url 'publishing:author_templates' %}">Author Templates</a> page and download the Microsoft Word (.docx) template for your target journal.</li>
-          <li><strong>Format Author Information Properly:</strong> List full name, department/faculty, institutional affiliation, city, country, email address, and corresponding author designation.</li>
-          <li><strong>Prepare Figures, Tables &amp; References:</strong> Include high-resolution images (&gt;= 150 DPI), numbered captions, and complete citations matching the journal citation style.</li>
-          <li><strong>Register &amp; Upload:</strong> Create an <a href="{% url 'publishing:register' %}">Author Account</a>, submit your metadata and declarations, and upload your `.docx` (or `.pdf`) manuscript plus optional anonymized double-blind review copy.</li>
-          <li><strong>Review Automated Compliance Report:</strong> Inspect passed checks, failed checks, warnings, and recommendations, and upload corrections if required.</li>
-          <li><strong>Peer Review &amp; Official Branded Publishing:</strong> After editorial approval, our Publisher Engine applies the official journal design and releases your branded PDF.</li>
+          <li><strong>Get the template.</strong> Download the Word file from the <a href="{% url 'publishing:author_templates' %}">template page</a>.</li>
+          <li><strong>Name every author.</strong> We need the full name, department, institution, city, country and email address, and who answers questions about the paper.</li>
+          <li><strong>Prepare figures and references.</strong> Pictures need at least 150 DPI and a numbered caption. References follow the citation style of the journal.</li>
+          <li><strong>Upload your paper.</strong> <a href="{% url 'publishing:register' %}">Create an account</a>, fill in the declarations and upload the Word or PDF file. Some journals also ask for a copy without author names.</li>
+          <li><strong>Read the report.</strong> It shows what our automatic check found. Correct the file and upload it again if you need to.</li>
+          <li><strong>Review and publication.</strong> Editors and reviewers assess the paper. If it is accepted, we lay out the final PDF.</li>
         </ol>
       {% elif policy_mode == 'editorial' %}
-        <h2 class="mt-heading">Editorial Independence, Peer Review &amp; Human Oversight</h2>
+        <h2 class="mt-heading">People decide, not software</h2>
         <section class="mt-prose mt-measure">
-          <p>
-            Every manuscript passing structural verification enters human editorial assessment. Editors evaluate
-            scope fit, methodology, compliance reports, AI screening reports, and similarity reports before assigning
-            independent peer reviewers under the journal's configured review model (Double-Blind, Single-Blind, or Open Review).
-          </p>
-          <p>
-            <strong>Strict Non-Automation Rule for Scientific Decisions:</strong> Formatting compliance scores, AI content
-            percentages, and text similarity scores are never used to automatically accept or reject a manuscript.
-            All editorial decisions (Accept, Minor Revision, Major Revision, Reject) are recorded as immutable audit logs by named editors.
-          </p>
+          <p>An editor reads every paper that passes the check of its format. The editor looks at the topic, the method and the reports, and then invites independent reviewers. Each journal says below whether authors and reviewers know each other's names.</p>
+          <p>The scores for format, similarity and AI text never accept or reject a paper. A named editor makes each decision, and we keep a record of it.</p>
+          <p>Fees play no part in the decision.</p>
         </section>
       {% else %}
-        <h2 class="mt-heading">Research Integrity, AI Transparency &amp; Similarity Ethics</h2>
+        <h2 class="mt-heading">What we expect</h2>
         <ul class="mt-terms">
           <li>
-            <h3>AI-Generated Content Disclosure</h3>
-            <p>Authors must declare any AI-assisted proofreading, grammar editing, or technical assistance. Because AI detectors can produce false positives on technical writing and non-native English prose, flagged reports always undergo human editorial inspection rather than automated rejection.</p>
+            <h3>Say how you used AI</h3>
+            <p>Tell us if AI helped you to write, correct or analyse. Programs that detect AI text make mistakes, above all with technical texts and with authors who do not write in their first language. So a person always looks at a warning.</p>
           </li>
           <li>
-            <h3>Similarity vs. Plagiarism</h3>
-            <p>High text similarity does not automatically prove plagiarism, since references, standard methods terminology, and attributed quotations generate legitimate matches. Editors inspect matched passages before taking action.</p>
+            <h3>Similar text is not always copied text</h3>
+            <p>References, standard methods and quotations look alike in many papers. An editor reads the matching passages before doing anything.</p>
           </li>
           <li>
-            <h3>Human Ethics, Consent &amp; COI</h3>
-            <p>Health and clinical studies require institutional ethics/IRB references, informed consent confirmations, data availability statements, and conflict-of-interest declarations.</p>
+            <h3>People who take part in research</h3>
+            <p>Health studies need the approval of an ethics committee and the consent of the people who took part. Say where the data can be found, and name any conflict of interest.</p>
           </li>
           <li>
-            <h3>Corrections &amp; Retractions</h3>
-            <p>Published errata, version updates, and formal retractions are permanently linked to the article record while preserving the historical publication trail.</p>
+            <h3>Corrections and retractions</h3>
+            <p>If an article is corrected or retracted, the notice stays on its page, and so do the earlier versions.</p>
           </li>
         </ul>
       {% endif %}
@@ -67,7 +56,7 @@
 
   <section class="mt-section mt-section--soft">
     <section class="mt-wrap mt-stack mt-stack--loose mt-records">
-      <h2 class="mt-heading">Journal-Specific Policies</h2>
+      <h2 class="mt-heading">What each journal says</h2>
       {% if journals %}
         <ul class="mt-rows">
           {% for journal in journals %}
@@ -80,18 +69,18 @@
                   <p>{{ journal.editorial_policy }}</p>
                 {% else %}
                   <p>{{ journal.publication_ethics }}</p>
-                  <p><strong>AI Policy:</strong> {{ journal.ai_policy_statement }}</p>
+                  <p><strong>AI:</strong> {{ journal.ai_policy_statement }}</p>
                 {% endif %}
               </section>
               <ul class="mt-facts">
-                <li><strong>Review Model:</strong> {{ journal.get_review_model_display }}</li>
+                <li><strong>Review:</strong> {{ journal.get_review_model_display }}</li>
                 <li><strong>Citations:</strong> {{ journal.citation_style }}</li>
               </ul>
             </li>
           {% endfor %}
         </ul>
       {% else %}
-        <p class="mt-muted">No journals are listed yet.</p>
+        <p class="mt-muted">Our journals are not open yet. <a class="mt-text-link" href="{% url 'website:contact' %}">Ask us a question</a></p>
       {% endif %}
     </section>
   </section>

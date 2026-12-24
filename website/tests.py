@@ -50,14 +50,14 @@ class PublicWebsiteTests(TestCase):
         self.assertContains(resp, 'data-rhythm-preset="arrhythmia"')
         self.assertContains(resp, 'data-ecg-annotate')
         self.assertContains(resp, 'data-cardiac-phase')
-        self.assertContains(resp, 'Diabetes &amp; Cardiometabolic Health Focus')
+        self.assertContains(resp, 'Teaching figure: blood sugar over a day')
         self.assertContains(resp, 'glucose-curve-path')
         self.assertContains(resp, 'data-glucose-unit="mgdl"')
         self.assertContains(resp, 'data-glucose-mode="hypo"')
         self.assertContains(resp, 'data-cm-fasting')
         self.assertContains(resp, 'data-cm-hba1c')
         self.assertContains(resp, 'data-cm-hr')
-        self.assertContains(resp, 'Eight-Gate Clinical Maturity Pathway')
+        self.assertContains(resp, 'The eight gates')
 
     def test_contact_form_requires_consent_and_blocks_honeypot_spam(self):
         # Missing consent fails

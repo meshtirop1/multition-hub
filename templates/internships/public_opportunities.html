@@ -10,7 +10,7 @@
     <section class="mt-wrap mt-stack">
       <p class="mt-ims-kicker">Opportunities</p>
       <h1 class="mt-title">Find an internship</h1>
-      <p class="mt-lead">Filter by department, track, specialization, work arrangement, location and duration.</p>
+      <p class="mt-lead">Search by skill, department, place or length. Positions that are open come first.</p>
     </section>
   </section>
 
@@ -119,17 +119,24 @@
                 <li>{{ opp.location }}</li>
                 <li>{{ opp.duration_label }}</li>
                 <li>{{ opp.available_positions }} position{{ opp.available_positions|pluralize }}</li>
-                <li>Closes {{ opp.close_date|default:"on a rolling basis" }}</li>
+                <li>Closes {% if opp.close_date %}{{ opp.close_date|date:"j F Y" }}{% else %}when it is filled{% endif %}</li>
                 <li>{% if opp.fee.is_free %}No application fee{% else %}Fee {{ opp.fee }}{% endif %}</li>
               </ul>
             </li>
           {% endfor %}
         </ul>
+        {% include "partials/site/pagination.html" %}
+      {% elif is_filtered %}
+        <article class="mt-ims-panel mt-stack">
+          <h2 class="mt-heading">Nothing matches your search</h2>
+          <p class="mt-muted">Remove a filter to see more positions.</p>
+          <a class="mt-button mt-button--outline" href="{% url 'internships:opportunities_list' %}">Show all positions</a>
+        </article>
       {% else %}
         <article class="mt-ims-panel mt-stack">
-          <h2 class="mt-heading">No matching opportunities</h2>
-          <p class="mt-muted">Try clearing a filter to see everything that is open.</p>
-          <a class="mt-button mt-button--outline" href="{% url 'internships:opportunities_list' %}">Reset</a>
+          <h2 class="mt-heading">No position is open today</h2>
+          <p class="mt-muted">New positions appear on this page. You can also tell us what you would like to do.</p>
+          <a class="mt-button mt-button--outline" href="{% url 'website:careers' %}">Write to us</a>
         </article>
       {% endif %}
     </section>

@@ -332,14 +332,25 @@ class ResearcherApplicationForm(forms.ModelForm):
     class Meta:
         model = ResearcherApplication
         fields = ['full_name', 'email', 'orcid', 'affiliation', 'research_interests', 'cv_url', 'referees', 'cover_note']
+        labels = {
+            'full_name': 'Your name',
+            'email': 'Your email address',
+            'orcid': 'ORCID iD (optional)',
+            'affiliation': 'Where you work or study',
+            'research_interests': 'Your research interests',
+            'cv_url': 'Link to your CV (optional)',
+            'referees': 'Two people who know your work (optional)',
+            'cover_note': 'Anything else (optional)',
+        }
+        help_texts = {'cv_url': '', 'referees': 'Their names and email addresses.'}
         widgets = {
-            'full_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Dr. Amina Ochieng'}),
-            'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'amina.ochieng@university.ac.ke'}),
-            'orcid': forms.TextInput(attrs={'class': 'form-control font-mono', 'placeholder': '0000-0002-1825-0097'}),
+            'full_name': forms.TextInput(attrs={'class': 'form-control', 'autocomplete': 'name'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control', 'autocomplete': 'email'}),
+            'orcid': forms.TextInput(attrs={'class': 'form-control font-mono', 'placeholder': '0000-0000-0000-0000'}),
             'affiliation': forms.TextInput(attrs={'class': 'form-control'}),
             'research_interests': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
-            'cv_url': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://orcid.org/... or CV PDF URL'}),
-            'referees': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Referee 1 Name <email>; Referee 2 Name <email>'}),
+            'cv_url': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://'}),
+            'referees': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
             'cover_note': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
 

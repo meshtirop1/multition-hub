@@ -1,90 +1,60 @@
 {% extends "website/page_base.html" %}
-{% load cms_tags %}
+{% load static cms_tags %}
 
-{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Research | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'website/css/figures.css' %}">{% endblock %}
+{% block page_js %}{{ block.super }}<script src="{% static 'website/js/figures.js' %}" defer></script>{% endblock %}
+{% block body_attributes %} class="mt-page public-site"{% if APP_ASSETS %} data-app="{{ APP_ASSETS.app }}"{% endif %}{% endblock %}
 
-{% block content %}
-  <header class="page-hero">
-    <section class="container">
-      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1>{{ cms_page.headline|default:"Scientific rigour, reproducible pipelines and ethical data governance" }}</h1>
-      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
-      <menu class="hero-actions">
-        <li><a class="btn btn-primary" href="{% url 'research_public:papers_list' %}">Browse approved papers</a></li>
-        <li><a class="btn btn-outline" href="{% url 'research_public:calls_list' %}">See open calls</a></li>
-      </menu>
-    </section>
-  </header>
+{% block heading %}{{ cms_page.headline|default:"Research that others can check" }}{% endblock %}
+{% block opening_end %}
+  <ul class="mt-web-actions">
+    <li><a class="mt-button" href="{% url 'research_public:papers_list' %}">Read our papers</a></li>
+    <li><a class="mt-button mt-button--outline" href="{% url 'research_public:calls_list' %}">See open calls</a></li>
+  </ul>
+{% endblock %}
 
-  <section class="section">
-    <section class="container">
-      <ul class="rows">
-        <li><h3><a href="{% url 'research_public:papers_list' %}">Approved papers</a></h3><p>Peer-reviewed papers with citations, reproducibility records and scholarly indexing.</p></li>
-        <li><h3><a href="{% url 'research_public:calls_list' %}">Open calls</a></h3><p>Computational, laboratory, clinical AI and peer-review fellowships.</p></li>
-        <li><h3><a href="{% url 'research_public:submit_manuscript' %}">Submit a paper</a></h3><p>Send your paper to one of our journals. Each journal page shows its review model and its fees.</p></li>
-      </ul>
-    </section>
-  </section>
-
+{% block page %}
   {% if cms_groups.standards %}
-    <section class="section section-muted">
-      <section class="container">
-        <h2>How we hold our research to account</h2>
-        <section class="grid-2">
-          {% for section in cms_groups.standards %}
-            <article class="card" id="{{ section.anchor_id }}">
-              {% if section.eyebrow %}<p class="card-kicker">{{ section.eyebrow }}</p>{% endif %}
-              <h3>{{ section.heading }}</h3>
-              <section class="text-muted">{{ section.body|render_cms_body:SITE }}</section>
-            </article>
-          {% endfor %}
-        </section>
+    <section class="mt-section">
+      <section class="mt-wrap mt-columns">
+        {% for section in cms_groups.standards %}
+          <article class="mt-stack" id="{{ section.anchor_id }}">
+            <h2 class="mt-heading">{{ section.heading }}</h2>
+            <section class="mt-prose">{{ section.body|render_cms_body:SITE }}</section>
+          </article>
+        {% endfor %}
       </section>
     </section>
   {% endif %}
 
-  <section class="section">
-    <section class="container">
-      <header class="section-head">
-        {% if cms_groups.registry %}
-          <h2>{{ cms_groups.registry.0.heading }}</h2>
-          <section class="lead">{{ cms_groups.registry.0.body|render_cms_body:SITE }}</section>
-        {% else %}
-          <h2>Approved public studies &amp; publications</h2>
-          <p class="lead">Only studies and manuscripts explicitly cleared for public disclosure appear here.</p>
-        {% endif %}
+  <section class="mt-section mt-section--mist">
+    <section class="mt-wrap mt-stack mt-stack--loose">
+      <header class="mt-stack">
+        <h2 class="mt-heading">{{ cms_groups.registry.0.heading|default:"Public studies and publications" }}</h2>
+        {% if cms_groups.registry.0.body %}<section class="mt-prose">{{ cms_groups.registry.0.body|render_cms_body:SITE }}</section>{% endif %}
       </header>
-
       {% if public_studies %}
-        <section class="grid-2" style="margin-bottom: 2.5rem;">
-          {% for study in public_studies %}
-            <article class="card">
-              <p class="cluster-between" style="margin: 0 0 0.6rem;"><span class="font-mono text-xs text-muted">{{ study.study_id }}</span><span class="badge badge-teal">{{ study.get_status_display }}</span></p>
-              <h3>{{ study.title }}</h3>
-              {% if study.product_line %}<p class="card-meta">Area: {{ study.product_line }}</p>{% endif %}
-              <p class="text-muted">{{ study.objective }}</p>
-            </article>
-          {% endfor %}
+        <section class="mt-stack">
+          <h3 class="mt-row-title">Studies</h3>
+          <ul class="mt-rows">
+            {% for study in public_studies %}
+              <li><h4 class="mt-row-title">{{ study.title }}</h4><p>{{ study.objective }}</p><p class="mt-muted">{{ study.get_status_display }}{% if study.product_line %}<br>{{ study.product_line }}{% endif %}</p></li>
+            {% endfor %}
+          </ul>
         </section>
-      {% else %}
-        <p class="empty-state">No studies are marked for public disclosure yet. Internal research planning stays inside the governed research platform.</p>
       {% endif %}
-
       {% if public_publications %}
-        <h3 style="margin-top: 2.5rem;">Publications &amp; preprints</h3>
-        <ul class="post-list">
-          {% for pub in public_publications %}
-            <li>
-              <article class="post-card">
-                <p class="meta-row"><span class="badge badge-navy">{{ pub.get_submission_status_display }}</span>{% if pub.published_date %}<time>{{ pub.published_date|date:"M Y" }}</time>{% endif %}</p>
-                <h3>{{ pub.title }}</h3>
-                <p>{{ pub.authors }}{% if pub.venue %} &middot; <em>{{ pub.venue }}</em>{% endif %}</p>
-                {% if pub.public_doi %}<p class="text-xs font-mono">DOI: {{ pub.public_doi }}</p>{% endif %}
-              </article>
-            </li>
-          {% endfor %}
-        </ul>
+        <section class="mt-stack">
+          <h3 class="mt-row-title">Publications</h3>
+          <ul class="mt-rows">
+            {% for publication in public_publications %}
+              <li><h4 class="mt-row-title">{{ publication.title }}</h4><p>{{ publication.authors }}{% if publication.venue %}, <em>{{ publication.venue }}</em>{% endif %}{% if publication.public_doi %}<br><a class="mt-text-link" href="https://doi.org/{{ publication.public_doi }}">doi.org/{{ publication.public_doi }}</a>{% endif %}</p><p class="mt-muted">{{ publication.get_submission_status_display }}{% if publication.published_date %}<br><time datetime="{{ publication.published_date|date:'Y-m-d' }}">{{ publication.published_date|date:"F Y" }}</time>{% endif %}</p></li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+      {% if not public_studies and not public_publications %}
+        <p>No study is public yet. <a class="mt-text-link" href="{% url 'research_public:submit_manuscript' %}">Send us a paper</a></p>
       {% endif %}
     </section>
   </section>
@@ -92,6 +62,4 @@
   {% include 'website/partials/heart_figure.html' %}
   {% include 'website/partials/glucose_figure.html' %}
   {% include 'website/partials/clinical_pathway.html' %}
-
-  {% include "partials/cms_extra_sections.html" %}
 {% endblock %}

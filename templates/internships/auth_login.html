@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Sign in | Multition Internships{% endblock %}
+{% block meta_description %}Sign-in for applicants, interns, supervisors and mentors of Multition.{% endblock %}
 {% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'css/internships-public.css' %}">
@@ -15,8 +16,8 @@
     <section class="mt-wrap">
       <article class="mt-acc-panel mt-stack">
         <p class="mt-acc-portal-tag">Internship portal</p>
-        <h1 class="mt-heading">Sign In to Multition Internship Portal</h1>
-        <p class="mt-muted mt-measure">Sign in with your internship portal account (applicants, interns, alumni, supervisors, mentors, recruitment officers and coordinators). Publishing portal accounts are separate and sign in on the publishing portal.</p>
+        <h1 class="mt-heading">Sign in to internships</h1>
+        <p class="mt-muted mt-measure">For applicants, interns, supervisors and mentors. Publishing portal accounts are separate.</p>
 
         {% if form.non_field_errors %}
           <aside id="ims-login-error" class="alert alert-danger mt-acc-alert" role="alert">
@@ -65,8 +66,8 @@
           </p>
 
           <menu class="mt-acc-actions">
-            <li><button type="submit" class="mt-button">Sign In</button></li>
-            <li><a class="mt-button mt-button--outline" href="{% url 'internships:register' %}" rel="nofollow">Create Applicant Account</a></li>
+            <li><button type="submit" class="mt-button">Sign in</button></li>
+            <li><a class="mt-button mt-button--outline" href="{% url 'internships:register' %}" rel="nofollow">Create an account</a></li>
           </menu>
 
           <p>
@@ -75,7 +76,7 @@
         </form>
 
         <section class="mt-acc-divider">
-          <p class="mt-muted">Submitting or reviewing a journal manuscript? <a class="mt-text-link" href="{% url 'publishing:login' %}" rel="nofollow">Sign in to the Publishing Portal</a>.</p>
+          <p class="mt-muted">Submitting or reviewing a journal manuscript? <a class="mt-text-link" href="{% url 'publishing:login' %}" rel="nofollow">Sign in to publishing</a>.</p>
         </section>
       </article>
     </section>

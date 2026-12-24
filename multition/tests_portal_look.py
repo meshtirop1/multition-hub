@@ -13,7 +13,7 @@ from accounts.models import User
 from multition.form_ids import own_ids
 
 TEMPLATES = Path(settings.BASE_DIR) / 'templates'
-FRAMES = ('base_app.html', 'base_workspace.html', 'base_partner.html', 'accounts/_auth_base.html', 'accounts/login.html', 'accounts/accept_invitation.html')
+FRAMES = ('base_app.html', 'base_workspace.html', 'base_partner.html')
 
 
 class Fields(HTMLParser):

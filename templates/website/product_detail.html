@@ -1,64 +1,49 @@
 {% extends "website/page_base.html" %}
 
-{% block content %}
-  <header class="page-hero">
-    <section class="container">
-      <ol class="breadcrumbs">{% if products_url %}<li><a href="{{ products_url }}">{{ product.division.name }} products</a></li>{% endif %}<li>{{ product.name }}</li></ol>
-      <p class="cluster" style="margin-bottom: 0.75rem;"><span class="eyebrow" style="margin: 0;">{{ product.technology_area }}</span><span class="badge badge-warning">{{ product.get_maturity_stage_display }}</span></p>
-      <h1>{{ product.name }}</h1>
-      <p class="lead">{{ product.tagline }}</p>
-      <menu class="hero-actions">
-        <li><a class="btn btn-primary" href="{{ discuss_url }}">Discuss research or a pilot</a></li>
-      </menu>
-    </section>
-  </header>
+{% block above_title %}
+  <nav aria-label="Breadcrumb"><ol class="mt-web-crumbs">{% if products_url %}<li><a href="{{ products_url }}">Products</a></li>{% endif %}<li>{{ product.technology_area }}</li></ol></nav>
+{% endblock %}
+{% block heading %}{{ product.name }}{% endblock %}
+{% block lead %}<p class="mt-lead">{{ product.tagline }}</p>{% endblock %}
+{% block opening_end %}
+  <p class="mt-notice"><strong>Stage: {{ product.get_maturity_stage_display }}.</strong> {{ product.claim_boundary }}</p>
+  <a class="mt-button" href="{{ discuss_url }}">Talk to us about {{ product.name }}</a>
+{% endblock %}
 
-  <section class="section">
-    <section class="container sidebar-layout">
-      <article>
-        <aside class="notice" style="margin-bottom: 2rem;">
-          <span><strong>Current status: {{ product.get_maturity_stage_display }}.</strong> {{ product.claim_boundary }}</span>
-        </aside>
-
-        <h2 style="font-size: var(--step-3);">Specification</h2>
-        <dl class="spec-list">
-          <dt>Problem statement</dt><dd>{{ product.problem_statement }}</dd>
-          <dt>Intended users</dt><dd>{{ product.intended_users }}</dd>
-          <dt>Intended use</dt><dd>{{ product.intended_use }}</dd>
-          <dt>Explicit exclusions</dt><dd>{{ product.explicit_exclusions }}</dd>
-          <dt>Inputs &amp; data</dt><dd>{{ product.inputs_spec }}</dd>
-          <dt>Processing &amp; workflow</dt><dd>{{ product.processing_summary }}</dd>
-          <dt>Outputs</dt><dd>{{ product.outputs_spec }}</dd>
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose">
+      <section class="mt-stack">
+        <h2 class="mt-heading">What it is for</h2>
+        <dl class="mt-web-facts">
+          {% if product.problem_statement %}<dt>Problem</dt><dd>{{ product.problem_statement }}</dd>{% endif %}
+          {% if product.intended_users %}<dt>Intended users</dt><dd>{{ product.intended_users }}</dd>{% endif %}
+          {% if product.intended_use %}<dt>Intended use</dt><dd>{{ product.intended_use }}</dd>{% endif %}
+          {% if product.explicit_exclusions %}<dt>Not for</dt><dd>{{ product.explicit_exclusions }}</dd>{% endif %}
+          {% if product.inputs_spec %}<dt>Data it reads</dt><dd>{{ product.inputs_spec }}</dd>{% endif %}
+          {% if product.processing_summary %}<dt>How it works</dt><dd>{{ product.processing_summary }}</dd>{% endif %}
+          {% if product.outputs_spec %}<dt>What it gives back</dt><dd>{{ product.outputs_spec }}</dd>{% endif %}
         </dl>
-
-        <h2 style="font-size: var(--step-3); margin-top: 2.5rem;">Safety, evidence &amp; limits</h2>
-        <dl class="spec-list">
-          <dt>Human oversight</dt><dd>{{ product.human_oversight }}</dd>
-          <dt>Evidence &amp; evaluation</dt><dd>{{ product.evidence_summary }}</dd>
-          <dt>Known limitations</dt><dd>{{ product.known_limitations }}</dd>
-          <dt>Privacy &amp; security</dt><dd>{{ product.privacy_security_summary }}</dd>
-          <dt>Regulatory status</dt><dd>{{ product.regulatory_status }}</dd>
+      </section>
+      <section class="mt-stack">
+        <h2 class="mt-heading">Safety, evidence and limits</h2>
+        <dl class="mt-web-facts">
+          {% if product.human_oversight %}<dt>Human oversight</dt><dd>{{ product.human_oversight }}</dd>{% endif %}
+          {% if product.evidence_summary %}<dt>Evidence</dt><dd>{{ product.evidence_summary }}</dd>{% endif %}
+          {% if product.known_limitations %}<dt>Known limits</dt><dd>{{ product.known_limitations }}</dd>{% endif %}
+          {% if product.privacy_security_summary %}<dt>Privacy and security</dt><dd>{{ product.privacy_security_summary }}</dd>{% endif %}
+          {% if product.regulatory_status %}<dt>Approval by an authority</dt><dd>{{ product.regulatory_status }}</dd>{% endif %}
         </dl>
-      </article>
-
-      <aside class="sticky-aside">
-        <section class="card card-feature">
-          <h3>Work with us on {{ product.name }}</h3>
-          <p class="text-muted text-small">{% if product.division.is_regulated %}Talk to our team about clinical requirements, governed data access or co-validation.{% else %}Talk to our team about what you need, the data involved or a joint trial.{% endif %}</p>
-          <a class="btn btn-primary btn-block" href="{{ discuss_url }}">Request a discussion</a>
-        </section>
-      </aside>
+      </section>
     </section>
   </section>
 
   {% if other_products %}
-    <section class="section section-muted">
-      <section class="container">
-        <h2 style="font-size: var(--step-3);">Other research directions</h2>
-        <ul class="rows">
-          {% for other in other_products %}
-            <li><section><h3><a href="{{ other.get_absolute_url }}">{{ other.name }}</a></h3><p class="row-meta">{{ other.technology_area }}</p></section><p>{{ other.tagline }}</p></li>
-          {% endfor %}
+    <section class="mt-section mt-section--soft">
+      <section class="mt-wrap mt-stack">
+        <h2 class="mt-heading">Other products of {{ product.division.name }}</h2>
+        <ul class="mt-rows mt-records">
+          {% for other in other_products %}<li><h3 class="mt-row-title"><a href="{{ other.get_absolute_url }}">{{ other.name }}</a></h3><p>{{ other.tagline }}</p></li>{% endfor %}
         </ul>
       </section>
     </section>

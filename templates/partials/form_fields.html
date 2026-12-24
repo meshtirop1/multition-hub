@@ -1,20 +1,18 @@
-{% comment %}Renders a public inquiry form: honeypot, non-field errors, every field, then the consent checkbox.{% endcomment %}
-<span class="hp-field" aria-hidden="true">{{ form.website_url }}</span>
-{% if form.non_field_errors %}<p class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+{# The fields of a public message form: one hidden trap for programs, every field, then the consent box. #}
+<p class="mt-web-trap" aria-hidden="true"><label>{{ form.website_url.label }} {{ form.website_url }}</label></p>
+{% if form.errors %}<p class="mt-web-problem" role="alert">{% if form.non_field_errors %}{{ form.non_field_errors|join:" " }}{% else %}Some answers are missing or not right. They are marked below.{% endif %}</p>{% endif %}
 {% for field in form %}
   {% if field.name != 'website_url' and field.name != 'consent_given' %}
-    <p class="form-group">
-      <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
+    <p>
+      <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="mt-muted">(optional)</span>{% endif %}</label>
+      {% if field.help_text %}<span class="mt-muted" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</span>{% endif %}
       {{ field }}
-      {% if field.help_text %}<span class="form-help">{{ field.help_text }}</span>{% endif %}
-      {% if field.errors %}<span class="form-error" role="alert">{{ field.errors|join:", " }}</span>{% endif %}
+      {% if field.errors %}<span class="mt-web-problem" id="{{ field.id_for_label }}_error">{{ field.errors|join:" " }}</span>{% endif %}
     </p>
   {% endif %}
 {% endfor %}
-<p class="form-group">
-  <label class="form-check">
-    {{ form.consent_given }}
-    <span>{{ form.consent_given.label }} {% if privacy_link %}(<a href="{% url 'website:legal_privacy' %}">Privacy notice</a>){% endif %}</span>
-  </label>
-  {% if form.consent_given.errors %}<span class="form-error" role="alert">{{ form.consent_given.errors|join:", " }}</span>{% endif %}
+<p>
+  <label class="mt-web-check">{{ form.consent_given }} <span>{{ form.consent_given.label }}</span></label>
+  {% if form.consent_given.errors %}<span class="mt-web-problem" id="{{ form.consent_given.id_for_label }}_error">{{ form.consent_given.errors|join:" " }}</span>{% endif %}
+  <a class="mt-text-link" href="{% url 'website:legal_privacy' %}">Read the privacy policy</a>
 </p>

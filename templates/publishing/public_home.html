@@ -7,10 +7,10 @@
   <section class="mt-hero mt-section--tint">
     <section class="mt-wrap mt-stack">
       <p class="mt-pub-kicker">Multition Academic Press</p>
-      <h1 class="mt-title">Peer-reviewed, open-access journals in cardiometabolic and clinical AI research</h1>
-      <p class="mt-lead">Prepare your paper in one Word template, receive an automated formatting and integrity report within minutes, go through independent peer review, and publish a typeset article under CC BY 4.0.</p>
+      <h1 class="mt-title">Open-access journals for research in health and AI</h1>
+      <p class="mt-lead">Write in our Word template, get an automatic check of your file, and follow your paper through independent review to the finished article.</p>
       <p class="mt-notice">
-        {{ stats.journals_count }} journal{{ stats.journals_count|pluralize }} currently accept submissions{% if stats.published_count %}, and {{ stats.published_count }} article{{ stats.published_count|pluralize }} {{ stats.published_count|pluralize:"has,have" }} been published{% endif %}.
+        {{ stats.journals_count }} journal{{ stats.journals_count|pluralize:" accepts,s accept" }} papers today{% if stats.published_count %}, and {{ stats.published_count }} article{{ stats.published_count|pluralize }} {{ stats.published_count|pluralize:"has,have" }} been published{% endif %}.
         Fees never affect editorial decisions.
       </p>
       <menu class="mt-pub-actions">
@@ -48,7 +48,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="mt-muted">No journals are open for submission yet.</p>
+        <p class="mt-muted">No journal is open for papers yet. <a class="mt-text-link" href="{% url 'website:contact' %}">Ask us when the first one opens</a></p>
       {% endif %}
     </section>
   </section>
@@ -57,13 +57,13 @@
     <section class="mt-wrap mt-columns">
       <section class="mt-stack">
         <h2 class="mt-heading">How publishing works</h2>
-        <p class="mt-measure">You write in our Word template. We check the formatting and integrity of every upload against the exact template version you used, and send you a report. Editors assess the paper, independent reviewers review it, and you revise if asked.</p>
-        <p class="mt-measure">You never lay out the final article. After acceptance we typeset it into the journal's own PDF, with masthead, running headers, volume and issue, and DOI status.</p>
+        <p class="mt-measure">You write in our Word template. We check every upload against the template and send you a report. Editors and independent reviewers assess the paper, and you revise it if they ask.</p>
+        <p class="mt-measure">You never lay out the final article. If your paper is accepted, we make the PDF in the design of the journal.</p>
         <p><a class="mt-text-link" href="{% url 'publishing:author_guidelines' %}">Full author guidelines</a></p>
       </section>
       <ol class="mt-pub-steps">
         <li>Download the Word template and write your paper.</li>
-        <li>Upload it. Formatting and integrity checks run straight away.</li>
+        <li>Upload it. The automatic check starts straight away.</li>
         <li>Independent reviewers assess the work.</li>
         <li>Editors decide, and you revise if asked.</li>
         <li>We typeset and publish the final PDF.</li>
@@ -94,7 +94,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="mt-muted">Published articles will appear here after final publisher approval.</p>
+        <p class="mt-muted">No article is published yet. <a class="mt-text-link" href="{% url 'publishing:author_guidelines' %}">How to send yours</a></p>
       {% endif %}
     </section>
   </section>

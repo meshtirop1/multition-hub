@@ -1,24 +1,23 @@
 {% extends "website/page_base.html" %}
 
-{% block title %}{{ article.title }} | {{ SITE.COMPANY_NAME }}{% endblock %}
-{% block meta_description %}{{ article.summary }}{% endblock %}
+{% block above_title %}
+  <nav aria-label="Breadcrumb"><ol class="mt-web-crumbs"><li><a href="{% url 'website:insights' %}">News</a></li><li>{{ article.get_category_display }}</li></ol></nav>
+{% endblock %}
+{% block heading %}{{ article.title }}{% endblock %}
+{% block lead %}<p class="mt-lead">{{ article.summary }}</p>{% endblock %}
+{% block opening_end %}<p><time datetime="{{ article.published_at|date:'Y-m-d' }}">{{ article.published_at|date:"j F Y" }}</time>, {{ article.author_name }}</p>{% endblock %}
 
-{% block content %}
-  <article>
-    <header class="page-hero">
-      <section class="container-narrow">
-        <ol class="breadcrumbs"><li><a href="{% url 'website:insights' %}">News</a></li><li>{{ article.get_category_display }}</li></ol>
-        <h1 style="max-width: none;">{{ article.title }}</h1>
-        <p class="lead">{{ article.summary }}</p>
-        <p class="meta-row" style="margin-top: 1.25rem;"><span class="badge badge-teal">{{ article.get_category_display }}</span><span>By {{ article.author_name }}</span><time datetime="{{ article.published_at|date:'Y-m-d' }}">{{ article.published_at|date:"j F Y" }}</time></p>
-      </section>
-    </header>
-    <section class="section">
-      <section class="container-narrow prose">
-        {{ article.body|linebreaks }}
-        <hr>
-        <p><a class="link-arrow" href="{% url 'website:insights' %}">More news &amp; insights</a></p>
-      </section>
+{% block page %}
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose">
+      <article class="mt-prose mt-measure">{{ article.body|linebreaks }}</article>
+      {% if recent_articles %}
+        <section class="mt-stack">
+          <h2 class="mt-heading">More news</h2>
+          <ul class="mt-list">{% for other in recent_articles %}<li><a href="{{ other.get_absolute_url }}">{{ other.title }}</a></li>{% endfor %}</ul>
+        </section>
+      {% endif %}
+      <p><a class="mt-text-link" href="{% url 'website:insights' %}">All news</a></p>
     </section>
-  </article>
+  </section>
 {% endblock %}

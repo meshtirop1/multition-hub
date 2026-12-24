@@ -29,7 +29,7 @@
           </ul>
         </article>
       {% empty %}
-        <p class="mt-muted">No issues have been published yet.</p>
+        <p class="mt-muted">This journal has no issue yet. <a class="mt-text-link" href="{% url 'publishing:publications_repository' %}">See all articles</a></p>
       {% endfor %}
     </section>
   </section>

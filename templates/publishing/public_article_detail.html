@@ -61,16 +61,16 @@
       </p>
       <h1 class="mt-title">{{ manuscript.title }}</h1>
       <ul class="mt-facts mt-pub-meta-list">
-        <li>Published: {{ publication.publication_date|date:"F j, Y" }}</li>
+        <li>Published: {{ publication.publication_date|date:"j F Y" }}</li>
         <li>Pages: {{ publication.page_range|default:publication.article_number }}</li>
         <li>DOI: {% if publication.doi_url %}<a href="{{ publication.doi_url }}">{{ publication.doi_url }}</a>{% else %}{{ publication.display_doi }}{% endif %}</li>
         <li>Version {{ publication.version_number }}</li>
         <li>Downloads: {{ publication.download_count }}</li>
       </ul>
       <menu class="mt-pub-actions">
-        <li><a class="mt-button" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">{% if publication.has_only_old_pdf %}Download PDF{% else %}Download Official Branded PDF{% endif %}</a></li>
-        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:article_cite_bibtex' manuscript.slug %}">Export BibTeX (.bib)</a></li>
-        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:article_cite_ris' manuscript.slug %}">Export RIS (.ris)</a></li>
+        <li><a class="mt-button" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">Download PDF</a></li>
+        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:article_cite_bibtex' manuscript.slug %}">BibTeX</a></li>
+        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:article_cite_ris' manuscript.slug %}">RIS</a></li>
       </menu>
     </section>
   </section>
@@ -99,7 +99,7 @@
             </ul>
           {% endif %}
 
-          <h3>Authors &amp; Affiliations</h3>
+          <h3>Authors</h3>
           <ul class="mt-pub-authors">
             {% for author in authors %}
               <li>
@@ -109,73 +109,78 @@
                 </p>
                 <p class="mt-muted">
                   {% if author.department %}{{ author.department }}, {% endif %}{{ author.affiliation }}, {{ author.city }}, {{ author.country }}
-                  {% if author.should_display_public_email %} | Email: <a href="mailto:{{ author.email }}">{{ author.email }}</a>{% endif %}
-                  {% if author.orcid %} | ORCID: {{ author.orcid }}{% endif %}
+                  {% if author.should_display_public_email %}, <a href="mailto:{{ author.email }}">{{ author.email }}</a>{% endif %}
+                  {% if author.orcid %}, ORCID {{ author.orcid }}{% endif %}
                 </p>
-                {% if author.credit_roles %}<p class="mt-muted">CRediT Roles: {{ author.credit_roles }}</p>{% endif %}
+                {% if author.credit_roles %}<p class="mt-muted">Role: {{ author.credit_roles }}</p>{% endif %}
               </li>
             {% endfor %}
           </ul>
         </article>
 
         <aside class="mt-pub-card mt-stack">
-          <h2 class="mt-heading">Publication Metadata &amp; Citation</h2>
+          <h2 class="mt-heading">About this article</h2>
           <dl class="mt-pub-dl">
             <dt>Journal</dt>
+<<<<<<< HEAD
             <dd><a href="{% url 'publishing:journal_detail' slug=publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
             <dt>Article Type</dt>
+=======
+            <dd><a href="{% url 'publishing:journal_detail' publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
+            <dt>Kind of article</dt>
+>>>>>>> feature/launch-pages
             <dd>{{ manuscript.article_type }}</dd>
-            <dt>Article Number</dt>
+            <dt>Article number</dt>
             <dd>{{ publication.article_number }} (Vol. {{ publication.volume }}, Issue {{ publication.issue }}{% if publication.page_range %}, pp. {{ publication.page_range }}{% endif %})</dd>
             {% if manuscript.moved_from_research %}
               <dt>First published in</dt>
-              <dd>Approved Papers Library of the Multition Research Institute, as {{ manuscript.moved_record.submission.submission_code }}. It passed {{ manuscript.moved_record.submission.passed_validations_count }} of 6 checks there.</dd>
+              <dd>Papers of the Multition Research Institute, as {{ manuscript.moved_record.submission.submission_code }}. It passed {{ manuscript.moved_record.submission.passed_validations_count }} of 6 checks there.</dd>
             {% endif %}
-            <dt>Publication Dates</dt>
+            <dt>Dates</dt>
             <dd>
-              {% if manuscript.submitted_at %}Received: {{ manuscript.submitted_at|date:"Y-m-d" }}{% endif %}
-              {% if manuscript.accepted_at %} | Accepted: {{ manuscript.accepted_at|date:"Y-m-d" }}{% endif %}
-              {% if publication.publication_date %} | Published: {{ publication.publication_date|date:"Y-m-d" }}{% endif %}
+              {% if manuscript.submitted_at %}Received: {{ manuscript.submitted_at|date:"j F Y" }}{% endif %}
+              {% if manuscript.accepted_at %}<br>Accepted: {{ manuscript.accepted_at|date:"j F Y" }}{% endif %}
+              {% if publication.publication_date %}<br>Published: {{ publication.publication_date|date:"j F Y" }}{% endif %}
             </dd>
-            <dt>DOI Status</dt>
+            <dt>DOI</dt>
             <dd>{% if publication.doi_url %}<a href="{{ publication.doi_url }}">{{ publication.doi_url }}</a>{% else %}{{ publication.display_doi }}{% endif %}</dd>
-            <dt>Peer Review Model</dt>
+            <dt>Review</dt>
             <dd>{{ publication.journal.get_review_model_display }}</dd>
-            <dt>License &amp; Access</dt>
+            <dt>Licence</dt>
             <dd>{{ publication.journal.license_name|default:"CC BY 4.0 International" }} ({{ publication.journal.get_open_access_model_display }})</dd>
-            <dt>PDF Downloads</dt>
+            <dt>Downloads</dt>
             <dd>{{ publication.download_count }}</dd>
           </dl>
 
-          <h3>Standard Citation</h3>
+          <h3>How to cite it</h3>
           <blockquote id="standard-citation-text" class="mt-pub-citation">{{ citation_text }}</blockquote>
           <menu class="mt-pub-actions">
-            <li><button type="button" class="mt-button mt-button--outline mt-button--small" data-copy-citation="standard-citation-text">Copy Citation</button></li>
+            <li><button type="button" class="mt-button mt-button--outline mt-button--small" data-copy-citation="standard-citation-text">Copy</button></li>
             <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_cite_bibtex' manuscript.slug %}">BibTeX</a></li>
             <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_cite_ris' manuscript.slug %}">RIS</a></li>
           </menu>
 
-          <h3>Research Integrity Declarations</h3>
+          <h3>Declarations</h3>
           {% if manuscript.funding_declaration %}<p><strong>Funding:</strong> {{ manuscript.funding_declaration }}</p>{% endif %}
-          <p><strong>Conflict of Interest:</strong> {{ manuscript.coi_declaration }}</p>
+          <p><strong>Conflict of interest:</strong> {{ manuscript.coi_declaration }}</p>
           {% if manuscript.ethical_approval_info %}
-            <p><strong>Ethical Approval:</strong> {{ manuscript.ethical_approval_info }}</p>
+            <p><strong>Ethics approval:</strong> {{ manuscript.ethical_approval_info }}</p>
           {% endif %}
           {% if manuscript.data_availability_statement %}
-            <p><strong>Data Availability:</strong> {{ manuscript.data_availability_statement }}</p>
+            <p><strong>Data:</strong> {{ manuscript.data_availability_statement }}</p>
           {% endif %}
 
           {% if version_history %}
-            <h3>Immutable Archival Version History</h3>
+            <h3>All versions</h3>
             <ul class="mt-pub-versions">
               {% for snap in version_history %}
                 <li>
                   <p>
                     <strong>Version {{ snap.version_number }}</strong>
-                    ({{ snap.get_notice_type_display }}, {{ snap.created_at|date:"Y-m-d" }})
+                    ({{ snap.get_notice_type_display }}, {{ snap.created_at|date:"j F Y" }})
                   </p>
                   {% if snap.archived_pdf_name %}
-                    <p><a class="mt-text-link" href="{% url 'publishing:article_download_version_pdf' manuscript.slug snap.pk %}">Download Archived PDF</a></p>
+                    <p><a class="mt-text-link" href="{% url 'publishing:article_download_version_pdf' manuscript.slug snap.pk %}">PDF of this version</a></p>
                   {% endif %}
                   {% if snap.notice_text %}<p class="mt-muted">{{ snap.notice_text }}</p>{% endif %}
                 </li>

@@ -115,7 +115,7 @@ class ProductPageTests(ListPageTestCase):
 
     def test_product_page_leads_back_to_its_division(self):
         product = make_product('RouteAI', division=live_transport())
-        self.assertContains(self.client.get(product.get_absolute_url()), '<a href="/transport/products/">Transport products</a>')
+        self.assertContains(self.client.get(product.get_absolute_url()), '<li><a href="/transport/products/">Products</a></li><li>')
 
     def test_product_page_speaks_for_its_own_division(self):
         route = make_product('RouteAI', division=live_transport())
@@ -125,13 +125,13 @@ class ProductPageTests(ListPageTestCase):
         self.assertContains(response, '<title>RouteAI | Multition Transport</title>')
         self.assertContains(response, 'BusinessApplication')
         self.assertContains(response, 'CityAI')
-        self.assertContains(response, 'href="/contact/?division=transport&amp;product=routeai#form"', count=2)
+        self.assertContains(response, 'href="/contact/?division=transport&amp;product=routeai#form"', count=1)
         for word in ('HealthApplication', 'clinical requirements', 'CardioAI'):
             self.assertNotContains(response, word)
         response = self.client.get(cardio.get_absolute_url())
         self.assertContains(response, '<title>CardioAI | Multition Health Tech</title>')
         self.assertContains(response, 'HealthApplication')
-        self.assertContains(response, 'href="/partnerships/?product=cardioai"', count=2)
+        self.assertContains(response, 'href="/partnerships/?product=cardioai"', count=1)
         self.assertNotContains(response, 'RouteAI')
 
 
