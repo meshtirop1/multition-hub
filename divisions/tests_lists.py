@@ -283,7 +283,13 @@ class PagingTests(ListPageTestCase):
         self.assertEqual(self.client.get('/health/news/?utm_source=x')['X-Robots-Tag'], 'noindex, follow')
 
     def test_sitemap_lists_visible_modules_only(self):
+        agriculture = Division.objects.get(slug='agriculture')
+        agriculture.status = Division.Status.DRAFT
+        agriculture.save()
         sitemap = self.client.get('/sitemap.xml').content.decode()
         self.assertIn('/health/news/</loc>', sitemap)
         self.assertNotIn('/health/products/</loc>', sitemap)
         self.assertNotIn('/agriculture/', sitemap)
+        # Live, with nothing published: its home page is listed, its empty modules are not.
+        self.assertIn('/transport/</loc>', sitemap)
+        self.assertNotIn('/transport/news/', sitemap)
