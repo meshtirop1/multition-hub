@@ -66,7 +66,10 @@
                   Leakage Check: {% if model_version.leakage_check_passed %}Passed{% else %}Mark Passed{% endif %}
                 </button>
               </form>
-              {% if not model_version.approved_by %}
+              {% if model_version.approved_by %}
+              {% elif own_part %}
+                <p class="text-small text-muted" style="margin: 0;">{{ own_part }}, so another person has to approve it.</p>
+              {% else %}
                 <form method="post" style="margin: 0;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="approve_model">

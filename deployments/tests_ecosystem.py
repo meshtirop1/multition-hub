@@ -43,6 +43,7 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.tasks import execute_inference_job
+from deployments.testing import A_LONG_TIME_AGO, bill_last_month
 from deployments.tests_not_for_sale import make_sellable
 from multition.testing import health_division
 from research.models import (
@@ -142,6 +143,7 @@ class CommercialBillingAndPaystackTests(TestCase):
             monthly_call_quota=1000,
             monthly_contract_value_usd=Decimal('1200.00'),
             contact_email='finance@nairobiheart.org',
+            contract_start=timezone.localdate() - A_LONG_TIME_AGO,
         )
         self.hosp_dep.licensed_packages.add(self.pkg_cgm)
 
@@ -154,6 +156,7 @@ class CommercialBillingAndPaystackTests(TestCase):
             commercial_model=ClientDeployment.CommercialModel.RENT_PAY_PER_CALL,
             monthly_contract_value_usd=Decimal('100.00'),
             contact_email='pay@sugartrack.co.ke',
+            contract_start=timezone.localdate() - A_LONG_TIME_AGO,
         )
         self.app_dep.licensed_packages.add(self.pkg_cgm)
 
@@ -164,6 +167,7 @@ class CommercialBillingAndPaystackTests(TestCase):
             delivery_mode=ClientDeployment.DeliveryMode.OEM_EMBEDDED,
             commercial_model=ClientDeployment.CommercialModel.OEM_ROYALTY,
             contact_email='oem@eastmed.com',
+            contract_start=timezone.localdate() - A_LONG_TIME_AGO,
         )
         self.oem_dep.licensed_packages.add(self.pkg_cgm)
         RegisteredEdgeDevice.objects.create(
@@ -191,7 +195,7 @@ class CommercialBillingAndPaystackTests(TestCase):
         )
         execute_inference_job(job, {'fasting_glucose_mmol': 6.5, 'hba1c_pct': 7.0})
 
-        app_inv = generate_deployment_invoice(self.app_dep, currency=DeploymentInvoice.Currency.KES)
+        app_inv = bill_last_month(self.app_dep, currency=DeploymentInvoice.Currency.KES)
         self.assertEqual(app_inv.metered_cloud_calls, 500)
         self.assertEqual(app_inv.total_usd, Decimal('110.00'))
         self.assertEqual(app_inv.currency, DeploymentInvoice.Currency.KES)

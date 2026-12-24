@@ -326,7 +326,8 @@ def seed_deployments_demo() -> dict[str, int]:
     from deployments.billing import generate_deployment_invoice, mark_invoice_paid, resolve_billing_period
     from deployments.models import DeploymentInvoice
 
-    p_start, p_end = resolve_billing_period()
+    # The sample calls were made today, so the sample invoices are for the running month and say so.
+    p_start, p_end = resolve_billing_period(today.year, today.month)
     generate_deployment_invoice(
         hosp_dep,
         period_start=p_start,
@@ -334,6 +335,7 @@ def seed_deployments_demo() -> dict[str, int]:
         currency=DeploymentInvoice.Currency.USD,
         notes='Monthly hospital CardioAI + VisionAI + Lab Panel SaaS subscription.',
         enforce_sale_status=False,
+        open_month_sample=True,
     )
     generate_deployment_invoice(
         app_dep,
@@ -342,6 +344,7 @@ def seed_deployments_demo() -> dict[str, int]:
         currency=DeploymentInvoice.Currency.KES,
         notes='Metered diabetes app API usage + platform tier (KES billing).',
         enforce_sale_status=False,
+        open_month_sample=True,
     )
     oem_inv = generate_deployment_invoice(
         oem_dep,
@@ -350,6 +353,7 @@ def seed_deployments_demo() -> dict[str, int]:
         currency=DeploymentInvoice.Currency.USD,
         notes='Perpetual OEM embedded license purchase for portable ECG & X-ray hardware fleet.',
         enforce_sale_status=False,
+        open_month_sample=True,
     )
     if oem_inv.status != DeploymentInvoice.Status.PAID:
         mark_invoice_paid(

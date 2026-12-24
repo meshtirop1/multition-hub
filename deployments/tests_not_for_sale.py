@@ -28,7 +28,6 @@ from accounts.models import Role, User, UserRoleAssignment
 from deployments.billing import (
     PackageNotForSale,
     generate_deployment_invoice,
-    generate_monthly_invoices_for_all_active,
 )
 from deployments.engine import (
     CLINICAL_SAFETY_NOTICE,
@@ -47,8 +46,10 @@ from deployments.models import (
     ModelPackage,
     RegisteredEdgeDevice,
 )
+from deployments.monthly_billing import run_monthly_billing
 from deployments.seed_deployments import seed_deployments_demo
 from deployments.tasks import execute_inference_job
+from deployments.testing import A_LONG_TIME_AGO, bill_last_month
 from multition.testing import health_division
 from multition_edge.engine import LocalModelRuntime
 from research.models import ModelVersion
@@ -62,13 +63,14 @@ def make_sellable(testcase, package: ModelPackage, approver: User) -> ModelPacka
     from deployments import engine
 
     checksum = 'a' * 64
+    owner, _ = User.objects.get_or_create(email='model-owner@multitionhealth.com')
     package.model_version = ModelVersion.objects.create(
         model_id=f'validated-{package.code.lower()}',
         version='1.0.0',
         architecture='Test',
         intended_use='Test',
         artifact_checksum=checksum,
-        owner=approver,
+        owner=owner,
         approved_by=approver,
         release_state=ModelVersion.ReleaseState.PILOT_APPROVED,
     )
@@ -114,6 +116,7 @@ class NotForSaleTestCase(TestCase):
         )
 
     def make_client(self, code, commercial_model, **extra):
+        extra.setdefault('contract_start', timezone.localdate() - A_LONG_TIME_AGO)
         return ClientDeployment.objects.create(
             client_code=code, organization_name=f'{code} Hospital', commercial_model=commercial_model, **extra
         )
@@ -456,7 +459,7 @@ class InvoiceTests(NotForSaleTestCase):
         pilot = self.make_client('CLI-PILOT', 'pilot_trial')
         pilot.licensed_packages.add(self.demo_pkg)
 
-        invoices = generate_monthly_invoices_for_all_active()
+        invoices = run_monthly_billing().invoices
         self.assertEqual({inv.deployment.client_code for inv in invoices}, {'CLI-PAYING', 'CLI-PILOT'})
 
     def test_mixed_client_is_charged_only_for_packages_for_sale(self):
@@ -491,7 +494,7 @@ class InvoiceTests(NotForSaleTestCase):
         metered.licensed_packages.set([sold, self.demo_pkg])
         self.add_job(metered, self.demo_pkg, units=5000)
         self.add_job(metered, sold, units=1000)
-        inv = generate_deployment_invoice(metered)
+        inv = bill_last_month(metered)
         self.assertEqual(inv.metered_cloud_calls, 1000)
         self.assertEqual(inv.total_usd, Decimal('20.00'))
 
@@ -555,7 +558,7 @@ class InvoiceTests(NotForSaleTestCase):
         self.assertEqual([call('live'), call('live')], [201, 402])
         self.assertEqual(call('test'), 201)  # a used up quota does not stop testing
         self.assertEqual(metered.current_month_usage(), 1)
-        invoice = generate_deployment_invoice(metered)
+        invoice = bill_last_month(metered)
         self.assertEqual(invoice.metered_cloud_calls, 1)
         self.assertEqual(invoice.line_items.get().quantity, 1)
 
@@ -590,7 +593,7 @@ class InvoiceTests(NotForSaleTestCase):
             deployment=metered, package=sold, api_key=None, modality=sold.modality,
             status=InferenceJob.Status.COMPLETED, billable_units=4,
         )
-        invoice = generate_deployment_invoice(metered)
+        invoice = bill_last_month(metered)
         before_calls = invoice.metered_cloud_calls
         before_total = invoice.total_usd
 
@@ -617,7 +620,7 @@ class InvoiceTests(NotForSaleTestCase):
         metered = self.make_client('CLI-METER', 'rent_pay_per_call')
         metered.licensed_packages.set([sold])
         self.add_job(metered, sold, units=0)
-        invoice = generate_deployment_invoice(metered)
+        invoice = bill_last_month(metered)
         self.assertEqual(invoice.total_usd, Decimal('0.00'))
         self.assertFalse(invoice.line_items.filter(category='api_usage').exists())
 
@@ -631,7 +634,7 @@ class InvoiceTests(NotForSaleTestCase):
         for package, units in ((sold, 700), (also_sold, 2000), (sold, 300)):
             self.add_job(metered, package, units=units)
         with CaptureQueriesContext(connection) as queries:
-            invoice = generate_deployment_invoice(metered)
+            invoice = bill_last_month(metered)
         self.assertEqual(
             list(invoice.line_items.order_by('quantity').values_list('quantity', 'amount_usd')),
             [(1000, Decimal('20.00')), (2000, Decimal('100.00'))],

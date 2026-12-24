@@ -353,12 +353,8 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
 
 @shared_task(name='deployments.tasks.generate_monthly_deployment_invoices_task', queue='default')
 def generate_monthly_deployment_invoices_task(year: int | None = None, month: int | None = None) -> dict:
-    """Monthly Celery Beat job generating metered invoices for all active hospital, app, and OEM clients."""
-    from deployments.billing import generate_monthly_invoices_for_all_active
+    """Bill every client for the last month that is over, or for the month that is given."""
+    from deployments.monthly_billing import run_monthly_billing
 
-    invoices = generate_monthly_invoices_for_all_active(year=year, month=month)
-    return {
-        'invoices_processed': len(invoices),
-        'invoice_numbers': [inv.invoice_number for inv in invoices],
-    }
+    return run_monthly_billing(year=year, month=month).as_dict()
 

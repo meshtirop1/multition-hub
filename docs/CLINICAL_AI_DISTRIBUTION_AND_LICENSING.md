@@ -500,6 +500,16 @@ uv run python manage.py seed_multition --demo
 - **Live Clinical Analysis & HL7 FHIR R4 Sandbox**: `http://127.0.0.1:8000/workspace/deployments/sandbox/`
 - **Private Partner Integration Hub**: `http://127.0.0.1:8000/partner-portal/integrations/` (login as `partner@demo-hospital.org`, password printed by the seed command)
 
+### Monthly Invoices
+
+On the 1st at 04:00 (Nairobi time) every client is billed for the month before. Staff can do the same for all clients or for one on the billing page, or with `python manage.py generate_deployment_invoices --year 2026 --month 11`.
+
+- A month can be billed only when it is over. Calls count in the month in which they were accepted, in Nairobi time.
+- There is one invoice for a client and a period, not counting void ones, so a run can be repeated.
+- A client who left during the month is billed when they made calls in it, or when their contract end date is in it. A client record has no date of leaving. When neither is known, the client is not billed and is listed for staff to decide.
+- When one client fails, the others are still billed. The billing page names the client and the reason under "Last monthly run".
+- Demo data is the only exception for a running month. Its invoices carry a line that says "SAMPLE DATA, not a bill".
+
 ### Run Verification Tests
 ```bash
 uv run python manage.py test deployments api --verbosity=2

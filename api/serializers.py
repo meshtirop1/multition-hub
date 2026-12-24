@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as ModelValidationError
 from rest_framework import serializers
 
 from accounts.models import AuditEvent
@@ -11,6 +12,7 @@ from research.models import (
     Publication,
     ResearchStudy,
 )
+from research.release_rules import APPROVE_ON_ITS_PAGE
 from website.models import Inquiry, NewsArticle, Product
 from workspace.models import (
     ActionItem,
@@ -326,6 +328,18 @@ class ModelVersionSerializer(serializers.ModelSerializer):
 
     def get_model_card_completeness(self, obj) -> int:
         return obj.model_card_completeness
+
+    def validate_release_state(self, value):
+        approved = ModelVersion.ReleaseState.PILOT_APPROVED
+        if value == approved and (self.instance is None or self.instance.release_state != approved):
+            raise serializers.ValidationError(APPROVE_ON_ITS_PAGE)
+        return value
+
+    def save(self, **kwargs):
+        try:
+            return super().save(**kwargs)
+        except ModelValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
 
 class EvaluationReportSerializer(serializers.ModelSerializer):

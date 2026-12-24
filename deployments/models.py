@@ -889,6 +889,14 @@ class DeploymentInvoice(models.Model):
             models.Index(fields=['deployment', '-issued_at']),
             models.Index(fields=['status', 'due_date']),
         ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['deployment', 'billing_period_start', 'billing_period_end'],
+                condition=~models.Q(status='void'),
+                name='one_invoice_per_client_and_period',
+                violation_error_message='This client already has an invoice for this period. Void it first.',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.invoice_number} ({self.deployment.client_code} - {self.currency} {self.total_currency_amount})'
