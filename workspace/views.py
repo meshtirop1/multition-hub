@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import require_workspace_permission
+from ai_cloud.gates import waiting_for
 from multition.form_ids import own_ids
 from multition.query_values import id_or_none, sent_object_or_404
 from research.models import Dataset, ExperimentRun, ModelVersion, ResearchStudy
@@ -81,6 +82,7 @@ def dashboard_view(request):
         .filter(assignee=user)
         .exclude(status=Task.Status.DONE)[:8]
     )
+    releases_to_sign = waiting_for(user)
     upcoming_milestones = (
         Milestone.objects.select_related('project')
         .filter(project__in=projects)
@@ -92,7 +94,7 @@ def dashboard_view(request):
 
     stats = {
         'active_projects': projects.filter(status__in=[Project.Status.APPROVED, Project.Status.ACTIVE]).count(),
-        'my_open_tasks': Task.objects.filter(assignee=user).exclude(status=Task.Status.DONE).count(),
+        'my_open_tasks': Task.objects.filter(assignee=user).exclude(status=Task.Status.DONE).count() + len(releases_to_sign),
         'employees_count': Employee.objects.exclude(employment_status=Employee.EmploymentStatus.OFFBOARDED).count(),
         'documents_count': _visible_documents_for(user).distinct().count(),
         'new_inquiries': Inquiry.objects.filter(status=Inquiry.Status.NEW).count()
@@ -109,6 +111,7 @@ def dashboard_view(request):
         request,
         'workspace/dashboard.html',
         {
+            'releases_to_sign': releases_to_sign,
             'stats': stats,
             'projects': projects[:6],
             'my_tasks': my_tasks,

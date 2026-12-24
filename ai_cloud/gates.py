@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
+from accounts.access import allowed
 from accounts.audit import log_audit_event
-from ai_cloud import files, runtime, shapes, test_model
+from ai_cloud import files, notifications, runtime, shapes, test_model
 from ai_cloud.access_rules import (
     APPROVE,
     LOOK_AFTER,
@@ -165,9 +166,12 @@ def check_file(release_id) -> str:
     release = ModelRelease.objects.select_related('package').filter(pk=release_id).first()
     if release is None or release.stage == Stage.STOPPED:
         return 'nothing to check'
+    was_blocked = bool(file_blocker(latest_check(release)))
     check = runtime.inspect(release)
     check.save()
     _record('file_checked', release, outcome=check.outcome, is_shut_in=check.is_shut_in)
+    if was_blocked and not file_blocker(check):
+        notifications.tell_signers(release)
     return check.outcome
 
 
@@ -250,6 +254,26 @@ def next_gate(release, passed=None) -> GateRule | None:
     return next((rule for rule in gates_of(release) if rule.key not in passed), None)
 
 
+def waiting_for(person, limit: int = 8) -> list[tuple[ModelRelease, GateRule]]:
+    """The releases whose open gate this person can sign because of a role, oldest first."""
+    found = []
+    for number, rule in enumerate(GATES):
+        rows = ModelRelease.objects.filter(stage=rule.before).exclude(pk__in=_passed(rule))
+        for earlier in GATES[:number]:
+            if earlier.before == rule.before:
+                rows = rows.filter(pk__in=_passed(earlier))
+        rows = allowed(person, rule.action, rows, superuser_counts=False).select_related('package__division')
+        for release in rows.order_by('registered_at', 'pk')[:limit]:
+            # The first gate opens only when the runtime has looked at the file.
+            if rule.gate != Gate.REGISTERED or not file_blocker(latest_check(release)):
+                found.append((release, rule))
+    return sorted((pair for pair in found if pair[1] in gates_of(pair[0])), key=lambda pair: pair[0].registered_at)[:limit]
+
+
+def _passed(rule: GateRule):
+    return GateDecision.objects.filter(gate=rule.gate, part=rule.part, passed=True).values('release')
+
+
 def signed_releases_problem(division) -> str:
     """Why "regulated" cannot be switched for this division: it decides who has to sign."""
     signed = ModelRelease.objects.filter(package__division=division, decisions__isnull=False)
@@ -303,6 +327,7 @@ def sign(release, gate: str, part: str = Part.MAIN, *, by, evidence: str, reques
     )
     if all(other.key in passed_gates(release) for other in gates_of(release) if other.gate == gate):
         ModelRelease.objects.filter(pk=release.pk).move_to(Stage(gate))
+    notifications.tell_signers(release)
     return decision
 
 
