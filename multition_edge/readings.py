@@ -41,7 +41,7 @@ class ReadingsRefused(ValueError):
         self.fields = fields
 
 
-def _finite_number(raw: Any) -> float | None:
+def finite_number(raw: Any) -> float | None:
     """A number, or text holding one such as "72". True and False are not numbers."""
     if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
         return None
@@ -70,7 +70,7 @@ class Number:
 
     def read(self, name: str, raw: Any) -> tuple[Any, str]:
         """Return (value, problem). The problem is empty when the value can be used."""
-        value = _finite_number(raw)
+        value = finite_number(raw)
         if value is None or not self.low <= value <= self.high:
             return None, f'{name} must be a number from {self.low:g} to {self.high:g}{self.unit and " " + self.unit}.'
         return value, ''

@@ -37,7 +37,7 @@ from deployments.models import (
     ModelLicenseCertificate,
     RegisteredEdgeDevice,
 )
-from deployments.readings import ReadingsRefused, read_readings
+from deployments.readings import ReadingsRefused, finite_number, read_readings
 from deployments.tasks import execute_inference_job, queue_inference_job
 
 
@@ -513,6 +513,25 @@ class LicenseVerifyApiView(APIView):
         )
 
 
+RUN_COUNT_FIELD = 'offline_inferences_since_last_sync'
+MAX_RUNS_PER_HEARTBEAT = 10_000_000
+MAX_TOTAL_RUNS = 2_147_483_647  # the largest value of the database column
+
+
+def _read_run_count(raw) -> int | None:
+    """The runs since the last sync, 0 when the field was not sent, or None when it cannot be right."""
+    if raw is None:
+        return 0
+    number = finite_number(raw)
+    if number is None or number != int(number) or not 0 <= number <= MAX_RUNS_PER_HEARTBEAT:
+        return None
+    return int(number)
+
+
+def _run_count_refused(detail: str) -> Response:
+    return Response({'detail': detail, 'fields': [RUN_COUNT_FIELD]}, status=status.HTTP_400_BAD_REQUEST)
+
+
 class DeviceHeartbeatApiView(APIView):
     """
     POST /api/v1/deployments/devices/heartbeat/
@@ -538,6 +557,10 @@ class DeviceHeartbeatApiView(APIView):
                 {'detail': 'device_id and hardware_fingerprint are required.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Read before the device is created or changed. Invoices use this count, so it is never guessed.
+        delta_inferences = _read_run_count(body.get(RUN_COUNT_FIELD))
+        if delta_inferences is None:
+            return _run_count_refused(f'{RUN_COUNT_FIELD} must be a whole number from 0 to {MAX_RUNS_PER_HEARTBEAT}.')
 
         device = RegisteredEdgeDevice.objects.filter(device_id=device_id, deployment=deployment).first()
         if not device:
@@ -590,11 +613,8 @@ class DeviceHeartbeatApiView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-        delta_inferences = 0
-        try:
-            delta_inferences = max(0, int(body.get('offline_inferences_since_last_sync') or 0))
-        except (TypeError, ValueError):
-            delta_inferences = 0
+        if device.local_inference_count + delta_inferences > MAX_TOTAL_RUNS:
+            return _run_count_refused(f'{RUN_COUNT_FIELD} makes the total for this device too large. Contact Multition support.')
 
         device.last_heartbeat_at = timezone.now()
         device.status = RegisteredEdgeDevice.Status.ACTIVE
