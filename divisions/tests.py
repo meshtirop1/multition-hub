@@ -393,6 +393,26 @@ class RecordTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             Product.objects.create(slug='lost', name='Lost')
 
+    def test_study_form_and_api_ask_for_the_division(self):
+        from accounts.models import User
+        from api.serializers import DepartmentSerializer, ResearchStudySerializer
+        from research.forms import ResearchStudyForm
+
+        investigator = User.objects.create_superuser('pi@example.org', 'StrongPass!2026x', full_name='Investigator')
+        self.assertIn('division', ResearchStudyForm({}).errors)
+        study = {'study_id': 'S1', 'title': 'S', 'objective': 'O', 'principal_investigator': investigator.pk}
+        without = ResearchStudySerializer(data=study)
+        self.assertFalse(without.is_valid())
+        self.assertEqual(list(without.errors), ['division'])
+        complete = ResearchStudySerializer(data={**study, 'division': 'health'})
+        self.assertTrue(complete.is_valid(), complete.errors)
+        self.assertEqual(complete.save().division, health_division())
+        self.assertEqual(complete.data['division'], 'health')
+
+        shared = DepartmentSerializer(data={'code': 'HR', 'name': 'People'})
+        self.assertTrue(shared.is_valid(), shared.errors)
+        self.assertIsNone(shared.save().division)
+
     def test_inquiry_takes_the_division_of_its_product(self):
         product = Product.objects.create(division=health_division(), slug='one', name='One')
         about_product = Inquiry.objects.create(subject='s', related_product=product)
