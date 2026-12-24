@@ -10,6 +10,7 @@ Rules:
     refused with the name of the reading. It is never replaced, and the message never repeats the value.
   - null, a missing name and an empty list mean "not given". The rules then use the reference value below,
     and the report must name that reading (see Readings.not_given).
+  - The unit of a glucose reading is never guessed when it could be either one. The engines get mmol/L.
   - Without any main reading there is nothing to analyse, so the request is refused.
 
 The limits below say what can be measured at all, with room to spare. They are not normal ranges and
@@ -125,19 +126,32 @@ ECG_READINGS = {
 }
 
 GLYCEMIC_READINGS = {
-    # With a "unit" of mg/dL, a value over 30 in this field is read as mg/dL.
     'fasting_glucose_mmol': Number(0.1, 150, 'mmol/L', reference=5.6, main=True),
     'fasting_glucose_mgdl': Number(2, 2700, 'mg/dL', main=True, other_form_of='fasting_glucose_mmol'),
     'hba1c_pct': Number(1, 30, '%', reference=5.8, main=True),
-    # The engines read an item over 35 as mg/dL and any other as mmol/L, whatever "unit" says.
-    'glucose_readings_24h': NumberList(0.1, 2700, '(mmol/L up to 35, mg/dL above)', main=True),
-    'glucose_readings': NumberList(
-        0.1, 2700, '(mmol/L up to 35, mg/dL above)', main=True, other_form_of='glucose_readings_24h'
-    ),
+    'glucose_readings_24h': NumberList(0.1, 2700, 'mg/dL or mmol/L', main=True),
+    'glucose_readings': NumberList(0.1, 2700, 'mg/dL or mmol/L', main=True, other_form_of='glucose_readings_24h'),
     'resting_hr_bpm': Number(10, 400, 'BPM', reference=74.0),
     'systolic_bp_mmhg': Number(20, 400, 'mmHg', reference=122.0),
     'bmi': Number(5, 250, 'kg/m2', reference=24.5),
 }
+
+# "unit" is the unit of the glucose readings. It is compared in lower case and without spaces.
+GLUCOSE_UNITS = {'mg/dl': 'mg/dL', 'mgdl': 'mg/dL', 'mmol/l': 'mmol/L', 'mmol': 'mmol/L'}
+GLUCOSE_SERIES = ('glucose_readings_24h', 'glucose_readings')
+
+# Rules that replace those above when the unit was sent.
+GLYCEMIC_READINGS_BY_UNIT = {
+    'mg/dL': {
+        'fasting_glucose_mmol': Number(2, 2700, 'mg/dL'),
+        **dict.fromkeys(GLUCOSE_SERIES, NumberList(2, 2700, 'mg/dL, the unit that was sent')),
+    },
+    'mmol/L': dict.fromkeys(GLUCOSE_SERIES, NumberList(0.1, 35, 'mmol/L, the unit that was sent')),
+}
+# Without a unit, a value from 20 to 35 could be a severe low in mg/dL or a severe high in mmol/L.
+UNCLEAR_GLUCOSE = (20, 35)
+# With mg/dL, a value up to this in the field named for mmol/L is more likely to be mmol/L.
+FASTING_MMOL_NAME_LIMIT = 30
 
 IMAGING_READINGS = {
     'cardiothoracic_ratio': Number(0.1, 1, '', reference=0.46, main=True),
@@ -217,18 +231,23 @@ def read_readings(modality: str, payload: dict[str, Any]) -> Readings:
     table = READINGS[modality]
     values: dict[str, Any] = {}
     problems: dict[str, str] = {}
+    unit = None
+    if modality == 'glycemic_metabolic':
+        unit, problem = _glucose_unit(payload.get('unit'))
+        if problem:
+            problems['unit'] = problem
+    unit_rules = GLYCEMIC_READINGS_BY_UNIT.get(unit, {})
     for name, rule in table.items():
         raw = payload.get(name)
         if raw is None or (isinstance(rule, NumberList) and raw == []):
             continue
-        in_mg_dl = name == 'fasting_glucose_mmol' and _is_mg_dl(payload, raw)
-        if in_mg_dl:
-            rule = table['fasting_glucose_mgdl']
-        value, problem = rule.read(name, raw)
+        value, problem = unit_rules.get(name, rule).read(name, raw)
         if problem:
             problems[name] = problem
         else:
-            values[name] = value / MG_DL_PER_MMOL_L if in_mg_dl else value
+            values[name] = value
+    if modality == 'glycemic_metabolic':
+        _glucose_in_mmol(values, problems, unit)
     if modality == 'chest_xray_dicom' and not isinstance(payload.get('scan_type'), (str, type(None))):
         problems['scan_type'] = 'scan_type must be text.'
     if problems:
@@ -262,6 +281,30 @@ def scan_label(payload: dict[str, Any]) -> tuple[str | None, str]:
     return given, given or 'Scan (type not given)'
 
 
-def _is_mg_dl(payload: dict[str, Any], raw: Any) -> bool:
-    value = _finite_number(raw)
-    return value is not None and value > 30 and 'mg' in str(payload.get('unit', '')).lower()
+def _glucose_unit(raw: Any) -> tuple[str | None, str]:
+    """Return (unit, problem). The unit is None when it was not sent."""
+    if raw is None:
+        return None, ''
+    unit = GLUCOSE_UNITS.get(''.join(raw.lower().split())) if isinstance(raw, str) else None
+    return unit, '' if unit else 'unit must be mg/dL or mmol/L.'
+
+
+def _glucose_in_mmol(values: dict[str, Any], problems: dict[str, str], unit: str | None) -> None:
+    """Turn the glucose readings into mmol/L, or add a problem when their unit is not certain."""
+    if unit == 'mg/dL' and 'fasting_glucose_mmol' in values:
+        if values['fasting_glucose_mmol'] <= FASTING_MMOL_NAME_LIMIT:
+            problems['fasting_glucose_mmol'] = (
+                'fasting_glucose_mmol is named for mmol/L but unit says mg/dL. '
+                f'For a value of {FASTING_MMOL_NAME_LIMIT} mg/dL or less, use fasting_glucose_mgdl.'
+            )
+        values['fasting_glucose_mmol'] /= MG_DL_PER_MMOL_L
+
+    items = [item for name in GLUCOSE_SERIES for item in values.get(name, [])]
+    low, high = UNCLEAR_GLUCOSE
+    all_mmol, all_mg_dl = all(item < low for item in items), all(item > high for item in items)
+    if unit is None and 'unit' not in problems and not all_mmol and not all_mg_dl:
+        problems['unit'] = 'Send unit as mg/dL or mmol/L, because these glucose readings could be either.'
+    if unit == 'mg/dL' or (unit is None and all_mg_dl):
+        for name in GLUCOSE_SERIES:
+            if name in values:
+                values[name] = [item / MG_DL_PER_MMOL_L for item in values[name]]

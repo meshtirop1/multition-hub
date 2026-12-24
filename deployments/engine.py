@@ -21,7 +21,6 @@ from typing import Any
 from django.utils import timezone
 
 from deployments.readings import (
-    MG_DL_PER_MMOL_L,
     NOT_GIVEN_FHIR_URL,
     not_given_extension,
     not_given_note,
@@ -219,7 +218,7 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
     systolic_bp = readings['systolic_bp_mmhg']
     bmi = readings['bmi']
     has_series = readings.given('glucose_readings_24h')
-    series_mmol = [v / MG_DL_PER_MMOL_L if v > 35 else v for v in readings['glucose_readings_24h'] or []]
+    series_mmol = readings['glucose_readings_24h'] or []
 
     if series_mmol:
         mean_mmol = statistics.mean(series_mmol)

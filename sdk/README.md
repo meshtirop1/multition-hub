@@ -51,6 +51,8 @@ client.submit_feedback(
 
 A reading that is not a finite number, or that cannot be measured at all, is refused. `predict()` raises `MultitionApiError` with status `400`. Leave out a reading that was not measured, or send `None`: the report then names it in `report["clinical_report"]["readings_not_given"]` and its metric is `None`.
 
+Always send `unit` (`"mg/dL"` or `"mmol/L"`) with glucose readings. A series that could be either unit is refused without it, and so are values that contradict it. `fasting_glucose_mgdl` is always mg/dL.
+
 ## Checking a License Offline
 
 Use the public key shown beside your license download in the Partner Portal. It cannot be used to create a license.

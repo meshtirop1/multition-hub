@@ -301,7 +301,7 @@ def seed_deployments_demo() -> dict[str, int]:
                 app_dep,
                 packages['PKG-METABOLIC-CGM-01'],
                 'AFYA-CGM-2281',
-                {'fasting_glucose_mmol': 6.9, 'hba1c_pct': 7.4, 'glucose_readings_24h': [3.4, 3.8, 6.2, 11.4, 9.2, 7.6, 12.1, 8.4, 5.1], 'resting_hr_bpm': 91, 'systolic_bp_mmhg': 138},
+                {'unit': 'mmol/L', 'fasting_glucose_mmol': 6.9, 'hba1c_pct': 7.4, 'glucose_readings_24h': [3.4, 3.8, 6.2, 11.4, 9.2, 7.6, 12.1, 8.4, 5.1], 'resting_hr_bpm': 91, 'systolic_bp_mmhg': 138},
             ),
             (
                 hosp_dep,

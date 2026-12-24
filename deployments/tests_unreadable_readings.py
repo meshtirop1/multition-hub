@@ -393,21 +393,77 @@ class HeartRateFromIntervalsTests(EngineReadingsTestCase):
 
 
 class GlucoseUnitTests(EngineReadingsTestCase):
-    def test_fasting_glucose_in_mg_dl_is_used(self):
+    """The unit of a glucose value is never guessed when it could be either."""
+
+    SERIES = ('glucose_readings', 'glucose_readings_24h')
+
+    def mean(self, run, payload):
+        return run('glycemic_metabolic', payload)['clinical_report']['metrics']['mean_glucose_mmol_l']
+
+    def test_known_spellings_of_the_unit(self):
         for run, _ in self.on_both():
-            low = {'fasting_glucose_mgdl': 45}
-            for payload in (low, {'unit': 'mg/dL', 'fasting_glucose_mmol': 45}):
+            for name in self.SERIES:
+                for unit in ('mg/dL', 'MG/DL', ' mg / dl ', 'mgdl'):
+                    self.assertEqual(self.mean(run, {'unit': unit, name: [180.182, 90.091]}), 7.5, unit)
+                for unit in ('mmol/L', 'MMOL/L', ' mmol / l ', 'mmol'):
+                    self.assertEqual(self.mean(run, {'unit': unit, name: [7, 8]}), 7.5, unit)
+
+    def test_any_other_unit_is_refused(self):
+        for bad in ('ZEBRA', '', ' ', 'mg', 'g/L', 'mg/L', 'mmol/mol', 5, True, False, ['mg/dL'], {}, float('nan')):
+            for reading in ({'glucose_readings': [5, 6]}, {'fasting_glucose_mmol': 5}, {'hba1c_pct': 6}):
+                self.assertRefused('glycemic_metabolic', {'unit': bad, **reading}, 'unit')
+
+    def test_a_low_series_in_mg_dl_is_a_severe_low(self):
+        for run, _ in self.on_both():
+            for name in self.SERIES:
+                result = run('glycemic_metabolic', {'unit': 'mg/dL', name: [32, 30, 35]})
+                self.assertEqual(result['clinical_report']['metrics']['mean_glucose_mmol_l'], 1.79)
+                self.assertTrue(
+                    any('min 1.7 mmol/L' in f['measured'] for f in result['clinical_report']['risk_factors'])
+                )
+
+    def test_high_items_in_mmol_l_are_kept_up_to_35_and_refused_above(self):
+        for run, _ in self.on_both():
+            self.assertEqual(self.mean(run, {'unit': 'mmol/L', 'glucose_readings': [32, 35]}), 33.5)
+        for name in self.SERIES:
+            self.assertRefused('glycemic_metabolic', {'unit': 'mmol/L', name: [6, 35.1]}, name)
+            self.assertRefused('glycemic_metabolic', {'unit': 'mmol/L', name: [126, 140]}, name)
+
+    def test_without_a_unit_a_series_that_is_clear_still_works(self):
+        for run, _ in self.on_both():
+            for name in self.SERIES:
+                self.assertEqual(self.mean(run, {name: [5, 10, 19.9]}), 11.63)
+                self.assertEqual(self.mean(run, {name: [90.091, 180.182], 'unit': None}), 7.5)
+
+    def test_without_a_unit_a_series_that_could_be_either_is_refused(self):
+        for unclear in ([20], [35], [32, 30], [5, 6, 27.5], [90, 100, 33], [5, 6, 90], [19.9, 35.1]):
+            for name in self.SERIES:
+                self.assertRefused('glycemic_metabolic', {'hba1c_pct': 6, name: unclear}, 'unit')
+        self.assertRefused('glycemic_metabolic', {'glucose_readings': [5], 'glucose_readings_24h': [90]}, 'unit')
+
+    def test_fasting_glucose_in_mg_dl(self):
+        for run, _ in self.on_both():
+            for payload in (
+                {'fasting_glucose_mgdl': 45},
+                {'fasting_glucose_mgdl': 45, 'unit': 'mmol/L'},
+                {'fasting_glucose_mmol': 45, 'unit': 'mg/dL'},
+            ):
                 factors = run('glycemic_metabolic', payload)['clinical_report']['risk_factors']
-                self.assertTrue(any('Hypoglycemia' in f['factor'] for f in factors), payload)
                 self.assertTrue(any(f['measured'] == 'Fasting 2.5 mmol/L' for f in factors), payload)
+            low = run('glycemic_metabolic', {'fasting_glucose_mgdl': 25, 'unit': 'mg/dL'})['clinical_report']
+            self.assertIn('Fasting 1.4 mmol/L', json.dumps(low))
         self.assertRefused('glycemic_metabolic', {'fasting_glucose_mgdl': 'ZEBRA'}, 'fasting_glucose_mgdl')
         self.assertRefused('glycemic_metabolic', {'unit': 'mg/dL', 'fasting_glucose_mmol': 5000}, 'fasting_glucose_mmol')
 
-    def test_series_items_over_35_are_read_as_mg_dl(self):
-        """Documented behaviour, kept as it was."""
+    def test_a_small_fasting_value_in_mg_dl_contradicts_the_name_of_the_field(self):
+        for value in (30, 25, 5.4, '7'):
+            self.assertRefused('glycemic_metabolic', {'unit': 'mg/dL', 'fasting_glucose_mmol': value}, 'fasting_glucose_mmol')
+        with self.assertRaisesMessage(hosted_readings.ReadingsRefused, 'use fasting_glucose_mgdl'):
+            hosted('glycemic_metabolic', {'unit': 'mg/dL', 'fasting_glucose_mmol': 25})
+
+    def test_the_unit_of_another_modality_is_not_read(self):
         for run, _ in self.on_both():
-            metrics = run('glycemic_metabolic', {'glucose_readings': [90.091, 180.182]})['clinical_report']['metrics']
-            self.assertEqual(metrics['mean_glucose_mmol_l'], 7.5)
+            run('clinical_lab_panel', {'spo2_pct': 98, 'unit': 'ZEBRA'})
 
 
 class SameAnswerTests(EngineReadingsTestCase):

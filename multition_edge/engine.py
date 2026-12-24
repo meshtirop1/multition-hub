@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from multition_edge.license_guard import LicenseStatus
-from multition_edge.readings import MG_DL_PER_MMOL_L, not_given_extension, read_readings, scan_label
+from multition_edge.readings import not_given_extension, read_readings, scan_label
 
 CLINICAL_SAFETY_NOTICE = (
     'Assistive analysis output generated offline by a governed Multition Health Tech Edge Appliance. '
@@ -319,7 +319,7 @@ class LocalModelRuntime:
         resting_hr = readings['resting_hr_bpm']
         sbp = readings['systolic_bp_mmhg']
         bmi = readings['bmi']
-        series = [v / MG_DL_PER_MMOL_L if v > 35 else v for v in readings['glucose_readings_24h'] or []]
+        series = readings['glucose_readings_24h'] or []
         if series:
             mean_g = statistics.mean(series)
             cv_pct = (statistics.pstdev(series) / mean_g * 100.0) if len(series) > 1 and mean_g > 0 else 0.0

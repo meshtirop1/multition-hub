@@ -29,7 +29,7 @@ A reading that was sent but is not a finite number, or that lies outside what ca
 
 Leave out a reading that was not measured, or send `null`. The rules then use a reference value, and the report names the reading in `clinical_report.readings_not_given`, in its summary and in the FHIR report. The saved FHIR result keeps those names too. Metrics that were not given are `null`.
 
-The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6, with a warning about glucose units. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
+The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6. Always send `unit` (`mg/dL` or `mmol/L`) with glucose readings: a series that could be either is refused without it. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
 
 The edge rules do not score `ldl_mmol_l`, `hba1c_pct` (lab panel), `suspicious_nodule_mm` or `pr_interval_ms`, so the hosted service can give a different score for the same request.
 

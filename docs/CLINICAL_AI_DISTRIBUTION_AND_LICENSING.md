@@ -269,7 +269,7 @@ flowchart LR
 - **Customer**: Startup building a mobile app for patients logging glucometer readings or connecting continuous glucose monitors (CGMs).
 - **Commercial Setup**: `client_type=app_developer`, `delivery_mode=hosted_cloud`, `commercial_model=rent_pay_per_call` (metered `$15 / 1,000` analyses).
 - **Workflow**:
-  1. App backend sends 24-hour glucose series (automatically normalizing `mmol/L` or `mg/dL`), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`.
+  1. App backend sends 24-hour glucose series (in `mmol/L` or `mg/dL`, named in `unit`), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`.
   2. Engine computes **Time-in-Range (TIR %)**, **Time-Below-Range (TBR %)**, **Time-Above-Range (TAR %)**, **Glycemic Variability (%CV)**, **Estimated GMI**, and flags dangerous nocturnal hypoglycemia dips that average HbA1c alone hides.
   3. App renders the explainable factor breakdown and clinician review alert to the care team.
 
@@ -345,7 +345,7 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 | ECG | `irregular_rhythm` | true or false | |
 | Glycemic | `fasting_glucose_mmol` or `fasting_glucose_mgdl` | 0.1 to 150 mmol/L or 2 to 2700 mg/dL | yes |
 | Glycemic | `hba1c_pct` | 1 to 30 % | yes |
-| Glycemic | `glucose_readings_24h` or `glucose_readings` | list, each 0.1 to 2700 (see the warning below) | yes |
+| Glycemic | `glucose_readings_24h` or `glucose_readings` | list, see [glucose units](#always-send-the-unit-of-glucose-readings) | yes |
 | Glycemic | `resting_hr_bpm` | 10 to 400 BPM | |
 | Glycemic | `systolic_bp_mmhg` | 20 to 400 mmHg | |
 | Glycemic | `bmi` | 5 to 250 kg/m2 | |
@@ -361,7 +361,17 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 | Lab, multimodal | `ldl_mmol_l` | 0 to 50 mmol/L | |
 | Lab, multimodal | `hba1c_pct` | 1 to 30 % | |
 
-> **Warning about glucose units.** `unit` applies only to `fasting_glucose_mmol`: with a unit that contains `mg`, a value over 30 is read as mg/dL. Any other text in `unit` means mmol/L. In a glucose series each item over 35 is read as mg/dL and every other item as mmol/L, whatever `unit` says. So a real 32 mg/dL (very low) is read as 32 mmol/L (very high), and a real 38 mmol/L as 38 mg/dL. Convert a series to mmol/L before you send it, and do not send values over 35 mmol/L.
+#### Always send the unit of glucose readings
+
+`unit` must be `mg/dL` or `mmol/L` (also `mgdl` and `mmol`; upper case and spaces do not matter). Any other value is refused. We do not guess: 32 is a severe low in mg/dL and a severe high in mmol/L.
+
+| `unit` | `glucose_readings_24h`, `glucose_readings` | `fasting_glucose_mmol` |
+| :--- | :--- | :--- |
+| `mg/dL` | every item is mg/dL, 2 to 2700 | over 30 is read as mg/dL. 30 or less is refused, because the field is named for mmol/L: use `fasting_glucose_mgdl` |
+| `mmol/L` | every item is mmol/L, 0.1 to 35. An item over 35 refuses the list | mmol/L |
+| not sent | all items under 20: mmol/L. All items over 35: mg/dL. Anything else is refused and `fields` names `unit` | mmol/L |
+
+`fasting_glucose_mgdl` is always mg/dL. Without a unit, a true 40 mmol/L is still read as 40 mg/dL and a true 15 mg/dL as 15 mmol/L, so send the unit every time.
 
 A field name we do not know is ignored, so check `readings_not_given` for a misspelled name. The edge appliance has the same table and gives the same refusals.
 
