@@ -451,7 +451,7 @@ MULTITION_LICENSE_PRIVATE_KEY=<private key from generate_license_keys>
 ### License Keys and Reissuing
 1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.
 2. Set `MULTITION_LICENSE_PRIVATE_KEY` on the Multition server only, keep a copy in a password vault, and restart the site. Until it is set, the site runs normally but licenses cannot be issued or checked.
-3. Reissue existing licenses with `uv run python manage.py reissue_licenses --dry-run`, then again without `--dry-run`. License numbers and terms stay the same. Valid, revoked and expired licenses are left alone, and each reissue is recorded in the audit log.
+3. Reissue existing licenses with `uv run python manage.py reissue_licenses --dry-run`, then again without `--dry-run`. This also signs licenses that were never signed. License numbers and terms stay the same. Valid, revoked and expired licenses are left alone, and each reissue is recorded in the audit log. The command lists any license it will not sign, because its terms were changed after signing or because it breaks the not-for-sale rule. Revoke those and issue new ones.
 4. Each client updates its edge appliance or SDK, downloads the new license file, and sets `MULTITION_LICENSE_PUBLIC_KEY` to the public key shown beside the download in the Partner Portal.
 
 Licenses signed in the old format (`multition-license-v1`) are refused everywhere until they are reissued. Changing the private key later also means repeating steps 3 and 4.

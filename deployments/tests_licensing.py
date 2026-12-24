@@ -238,7 +238,7 @@ class OldFormatAndReissueTests(LicensingTestCase):
         self.assertEqual(cert.signature_hex, signature)
         self.assertEqual(self.reissue_events().count(), 1)
 
-    def test_reissue_leaves_revoked_expired_and_unsigned_licenses_alone(self):
+    def test_reissue_leaves_revoked_expired_and_unsellable_licenses_alone(self):
         revoked = self.issue(revoked_at=timezone.now())
         expired = self.issue(expires_at=timezone.now() - timedelta(days=1))
         for cert, word in ((revoked, 'revoked'), (expired, 'expired')):
@@ -246,10 +246,37 @@ class OldFormatAndReissueTests(LicensingTestCase):
             self.assertEqual(cert.export_portable_bundle()['status'], word)
             self.assertIn(word, cert.check_entitlement()[1])
         unsigned = ModelLicenseCertificate.objects.create(deployment=self.deployment, package=self.package)
-        self.assertIn('Reissued 0 license(s); 3 left', self.reissue())
+        output = self.reissue()
+        self.assertIn('Reissued 0 license(s); 3 left', output)
+        self.assertIn(f'{unsigned.license_key} | CLI-LIC-TEST | not signed: This package is not for sale.', output)
         for cert in (revoked, expired, unsigned):
             cert.refresh_from_db()
             self.assertTrue(cert.is_old_format)
+
+    def test_reissue_signs_a_license_that_was_never_signed(self):
+        cert = ModelLicenseCertificate.objects.create(
+            deployment=self.deployment, package=self.package, license_type='pilot_trial',
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        self.assertTrue(cert.needs_reissue)
+        self.assertIn('Reissued 1', self.reissue())
+        cert.refresh_from_db()
+        self.assertFalse(cert.needs_reissue)
+        self.assertTrue(cert.check_entitlement()[0])
+        self.assertEqual(self.reissue_events().count(), 1)
+
+    def test_reissue_does_not_approve_terms_changed_after_signing(self):
+        cert = self.issue(license_type='pilot_trial', expires_at=timezone.now() + timedelta(days=30))
+        self.make_old_format(cert)
+        ModelLicenseCertificate.objects.update(license_type='buy_perpetual', expires_at=None)
+        output = self.reissue()
+        self.assertIn('Reissued 0', output)
+        self.assertIn('its terms were changed after signing', output)
+        self.assertFalse(ModelLicenseCertificate.objects.get().check_entitlement()[0])
+
+    def test_docker_compose_passes_the_key_to_the_containers(self):
+        compose = (Path(settings.BASE_DIR) / 'docker-compose.yml').read_text(encoding='utf-8')
+        self.assertIn('MULTITION_LICENSE_PRIVATE_KEY: "${MULTITION_LICENSE_PRIVATE_KEY:-}"', compose)
 
     def test_changing_the_key_needs_a_reissue(self):
         cert = self.issue()
