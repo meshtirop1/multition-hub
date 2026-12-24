@@ -25,6 +25,7 @@ class DemoAccount:
     ims_profile: dict = field(default_factory=dict)
     user_fields: dict = field(default_factory=dict)
     journal_roles: tuple[str, ...] = ()
+    group_roles: tuple[str, ...] = ()
 
     @property
     def email(self) -> str:
@@ -286,21 +287,21 @@ def align_legacy_seed_passwords(ctx, *, reset_passwords: bool) -> int:
     return changed
 
 
-def grant_journal_roles(user, slugs) -> None:
-    """The demo editors work for every demo journal. A role they already hold stays as it is."""
+def grant_demo_roles(user, spec: DemoAccount) -> None:
+    """Journal roles count in every demo journal. A role someone already holds stays as it is."""
     from accounts.models import UserRoleAssignment
     from accounts.role_services import grant_role
     from publishing.models import Journal
 
     held = set(
-        UserRoleAssignment.objects.not_ended()
-        .filter(user=user, scope_type="journal")
-        .values_list("role__slug", "scope_id")
+        UserRoleAssignment.objects.not_ended().filter(user=user).values_list("role__slug", "scope_id")
     )
-    for journal in Journal.objects.all() if slugs else []:
-        for slug in slugs:
-            if (slug, str(journal.pk)) not in held:
-                grant_role(user, slug, journal, note="Demo data.")
+    wanted = [(slug, None) for slug in spec.group_roles]
+    if spec.journal_roles:
+        wanted += [(slug, journal) for journal in Journal.objects.all() for slug in spec.journal_roles]
+    for slug, place in wanted:
+        if (slug, str(place.pk) if place else "") not in held:
+            grant_role(user, slug, place, note="Demo data.")
 
 
 def ensure_accounts(ctx, accounts: list[DemoAccount], *, reset_passwords: bool) -> int:
@@ -338,7 +339,7 @@ def ensure_accounts(ctx, accounts: list[DemoAccount], *, reset_passwords: bool) 
             AuthorProfile.objects.update_or_create(
                 user=user, defaults=spec.author_profile
             )
-        grant_journal_roles(user, spec.journal_roles)
+        grant_demo_roles(user, spec)
         if spec.ims_profile:
             InternshipProfile.objects.update_or_create(
                 user=user, defaults=spec.ims_profile

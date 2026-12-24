@@ -135,4 +135,6 @@ The owner then does this, once:
 3. Give each division a manager, or keep granting roles as superuser.
 4. Grant roles for every journal that is created later. A new journal has no editors until someone does.
 
+Workspace roles and publishing are separate from now on. Someone who later gets a workspace role that manages users, research or documents does not get into publishing with it. Grant the publishing role as well.
+
 The old flags stay in the database for one release and are not read. Going back one release therefore works, but a role ended after the release would come back with the old flag.
