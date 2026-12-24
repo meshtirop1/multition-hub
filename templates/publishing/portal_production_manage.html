@@ -116,7 +116,7 @@
             <form method="post" class="pub-form" style="margin-top: 0.5rem;">
               {% csrf_token %}
               <input type="hidden" name="action" value="waive_author_proof">
-              <p><textarea name="proof_waiver_reason" rows="2" minlength="8" required placeholder="Explain why author proofing is waived (e.g. urgent erratum/retraction notice)."></textarea></p>
+              <p><textarea aria-label="Reason for the waiver" name="proof_waiver_reason" rows="2" minlength="8" required placeholder="Explain why author proofing is waived (e.g. urgent erratum/retraction notice)."></textarea></p>
               <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Waive Author Proofing</button>
             </form>
           </details>
@@ -153,7 +153,7 @@
           <form method="post" class="pub-form">
             {% csrf_token %}
             <input type="hidden" name="action" value="log_production_edit">
-            <p><input type="text" name="edit_summary" required placeholder="Record non-scientific layout or copyedit adjustment"></p>
+            <p><input aria-label="What was changed" type="text" name="edit_summary" required placeholder="Record non-scientific layout or copyedit adjustment"></p>
             <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Log Production Edit</button>
           </form>
           {% if pub_record.production_edit_log_json %}

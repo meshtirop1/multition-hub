@@ -12,6 +12,7 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
+from multition.form_ids import own_ids
 from research.assistant import answer_research_query
 from research.citations import build_literature_bibtex, generate_sample_qr_svg
 from research.institute_forms import (
@@ -147,8 +148,7 @@ def lims_eln_view(request):
         {
             'samples': samples,
             'eln_entries': eln_entries,
-            'sample_form': sample_form,
-            'eln_form': eln_form,
+            **own_ids(sample_form=sample_form, eln_form=eln_form),
         },
     )
 
@@ -405,9 +405,7 @@ def pipelines_hub_view(request):
             'runs': runs,
             'sessions': sessions,
             'compute_totals': compute_totals,
-            'pipeline_form': pipeline_form,
-            'run_form': run_form,
-            'session_form': session_form,
+            **own_ids(pipeline_form=pipeline_form, run_form=run_form, session_form=session_form),
         },
     )
 
@@ -566,8 +564,7 @@ def knowledge_hub_view(request):
             'literature': literature,
             'recent_queries': recent_queries,
             'latest_query': latest_query,
-            'article_form': article_form,
-            'lit_form': lit_form,
+            **own_ids(article_form=article_form, lit_form=lit_form),
         },
     )
 

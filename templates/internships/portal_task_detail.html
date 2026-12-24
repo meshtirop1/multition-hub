@@ -4,7 +4,7 @@
 {% block content %}
   <section class="ims-hero">
     <section class="container">
-      <p class="ims-hero-kicker">{{ task.task_code }} | Project: <a href="{% url 'internships:project_workspace' reference_number=task.project.reference_number %}" style="color: #5eead4;">{{ task.project.title }}</a></p>
+      <p class="ims-hero-kicker">{{ task.task_code }} | Project: <a href="{% url 'internships:project_workspace' reference_number=task.project.reference_number %}">{{ task.project.title }}</a></p>
       <h1>{{ task.title }}</h1>
       <p class="ims-hero-lead">
         Status: <strong>{{ task.get_status_display }}</strong> | Priority: <strong>{{ task.get_priority_display }}</strong> |
@@ -82,7 +82,7 @@
           <form method="post" class="ims-form">
             {% csrf_token %}
             <input type="hidden" name="action" value="post_task_comment">
-            <p><textarea name="body" rows="2" placeholder="Ask a question or leave a task update..." required></textarea></p>
+            <p><textarea aria-label="Comment" name="body" rows="2" placeholder="Ask a question or leave a task update..." required></textarea></p>
             <button type="submit" class="ims-btn ims-btn-outline">Post Comment</button>
           </form>
         </article>

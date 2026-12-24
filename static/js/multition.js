@@ -133,10 +133,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const wsToggle = document.querySelector('[data-ws-toggle]');
   const wsSidebar = document.querySelector('[data-ws-sidebar]');
   if (wsToggle && wsSidebar) {
+    const showMenu = (open) => {
+      wsToggle.setAttribute('aria-expanded', String(open));
+      wsSidebar.classList.toggle('is-open', open);
+    };
+    const isOpen = () => wsSidebar.classList.contains('is-open');
+    const closeMenu = () => {
+      showMenu(false);
+      wsToggle.focus();
+    };
+    const wsClose = wsSidebar.querySelector('[data-ws-close]');
     wsToggle.addEventListener('click', () => {
-      const expanded = wsToggle.getAttribute('aria-expanded') === 'true';
-      wsToggle.setAttribute('aria-expanded', String(!expanded));
-      wsSidebar.classList.toggle('is-open', !expanded);
+      showMenu(!isOpen());
+      if (isOpen() && wsClose) wsClose.focus();
+    });
+    if (wsClose) wsClose.addEventListener('click', closeMenu);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && isOpen()) closeMenu(); });
+    document.addEventListener('click', (event) => {
+      if (isOpen() && !wsSidebar.contains(event.target) && !wsToggle.contains(event.target)) closeMenu();
     });
   }
 

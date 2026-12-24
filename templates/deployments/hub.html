@@ -1,12 +1,12 @@
 {% extends "base_workspace.html" %}
 
 {% block title %}Clinical AI Distribution, Licensing &amp; Hardware OEMs{% endblock %}
-{% block topbar_title %}Clinical AI Distribution, Licensing &amp; Hardware OEMs{% endblock %}
+{% block page_heading %}Clinical AI Distribution, Licensing &amp; Hardware OEMs{% endblock %}
 
 {% block content %}
   <section class="toolbar">
     <section>
-      <h1 style="font-size: 1.55rem; margin: 0 0 0.25rem; color: var(--navy);">Clinical AI Delivery, Model Licensing &amp; Edge Hardware Fleet</h1>
+      <h2 class="ws-section-title">Clinical AI Delivery, Model Licensing &amp; Edge Hardware Fleet</h2>
       <p class="text-small text-muted" style="margin: 0;">
         Manage cloud API access, on-premise hospital appliances and licences for medical hardware. Packages can be rented or sold only once a trained, validated model is running.
       </p>
@@ -27,7 +27,7 @@
     </section>
     <section class="card">
       <section class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em;">Hosted Rent MRR / Perpetual Buy</section>
-      <section style="font-size: 1.45rem; font-weight: 700; color: var(--teal);">${{ stats.mrr_usd|floatformat:0 }}<span class="text-xs text-muted">/mo</span> &middot; ${{ stats.perpetual_usd|floatformat:0 }}</section>
+      <section style="font-size: 1.45rem; font-weight: 700; color: var(--teal-700);">${{ stats.mrr_usd|floatformat:0 }}<span class="text-xs text-muted">/mo</span> &middot; ${{ stats.perpetual_usd|floatformat:0 }}</section>
       <section class="text-xs text-muted">Recurring SaaS + One-Time Purchases</section>
     </section>
     <section class="card">
@@ -149,51 +149,51 @@
         {% csrf_token %}
         <section class="grid grid-2" style="gap: 0.75rem;">
           <section>
-            <label class="text-xs" style="font-weight: 700;">Client Code</label>
+            <label for="{{ form.client_code.id_for_label }}" class="text-xs" style="font-weight: 700;">Client Code</label>
             {{ form.client_code }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Organization Name</label>
+            <label for="{{ form.organization_name.id_for_label }}" class="text-xs" style="font-weight: 700;">Organization Name</label>
             {{ form.organization_name }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Client Category</label>
+            <label for="{{ form.client_type.id_for_label }}" class="text-xs" style="font-weight: 700;">Client Category</label>
             {{ form.client_type }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Delivery Architecture</label>
+            <label for="{{ form.delivery_mode.id_for_label }}" class="text-xs" style="font-weight: 700;">Delivery Architecture</label>
             {{ form.delivery_mode }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Commercial Model</label>
+            <label for="{{ form.commercial_model.id_for_label }}" class="text-xs" style="font-weight: 700;">Commercial Model</label>
             {{ form.commercial_model }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Status</label>
+            <label for="{{ form.status.id_for_label }}" class="text-xs" style="font-weight: 700;">Status</label>
             {{ form.status }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Monthly Quota (0 = Unlimited)</label>
+            <label for="{{ form.monthly_call_quota.id_for_label }}" class="text-xs" style="font-weight: 700;">Monthly Quota (0 = Unlimited)</label>
             {{ form.monthly_call_quota }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Max Hardware Devices</label>
+            <label for="{{ form.max_registered_devices.id_for_label }}" class="text-xs" style="font-weight: 700;">Max Hardware Devices</label>
             {{ form.max_registered_devices }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Monthly Rent (USD)</label>
+            <label for="{{ form.monthly_contract_value_usd.id_for_label }}" class="text-xs" style="font-weight: 700;">Monthly Rent (USD)</label>
             {{ form.monthly_contract_value_usd }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">One-Time Purchase (USD)</label>
+            <label for="{{ form.one_time_purchase_usd.id_for_label }}" class="text-xs" style="font-weight: 700;">One-Time Purchase (USD)</label>
             {{ form.one_time_purchase_usd }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Contact Email</label>
+            <label for="{{ form.contact_email.id_for_label }}" class="text-xs" style="font-weight: 700;">Contact Email</label>
             {{ form.contact_email }}
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Partner Portal Org (Optional)</label>
+            <label for="{{ form.partner_organization.id_for_label }}" class="text-xs" style="font-weight: 700;">Partner Portal Org (Optional)</label>
             {{ form.partner_organization }}
           </section>
         </section>
@@ -203,7 +203,7 @@
           {{ form.licensed_packages.errors }}
         </section>
         <section style="margin-top: 0.75rem;">
-          <label class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>
+          <label for="{{ form.webhook_url.id_for_label }}" class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>
           {{ form.webhook_url }}
           <section class="text-xs text-muted">{{ form.webhook_url.help_text }}</section>
           {{ form.webhook_url.errors }}

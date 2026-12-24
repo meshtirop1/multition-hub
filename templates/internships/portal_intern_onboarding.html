@@ -37,9 +37,9 @@
                 {% csrf_token %}
                 <input type="hidden" name="record_id" value="{{ rec.pk }}">
                 {% if rec.requirement.requirement_type == 'identity_document' %}
-                  <p><label>Upload Document (PDF/JPG/PNG)</label><input type="file" name="document_file" accept=".pdf,.png,.jpg,.jpeg"></p>
+                  <p><label>Upload Document (PDF/JPG/PNG)</label><input aria-label="Upload Document (PDF/JPG/PNG)" type="file" name="document_file" accept=".pdf,.png,.jpg,.jpeg"></p>
                 {% endif %}
-                <p><input type="text" name="notes" value="{{ rec.notes }}" placeholder="Optional confirmation note"></p>
+                <p><input aria-label="Notes" type="text" name="notes" value="{{ rec.notes }}" placeholder="Optional confirmation note"></p>
                 <button type="submit" class="ims-btn ims-btn-primary">{% if rec.is_completed %}Update Confirmation{% else %}Acknowledge &amp; Complete (v{{ rec.requirement.agreement_version }}){% endif %}</button>
               </form>
             {% endif %}

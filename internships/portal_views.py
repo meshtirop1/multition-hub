@@ -109,6 +109,7 @@ from internships.services.workflows import (
     revoke_certificate,
     validate_ims_upload,
 )
+from multition.form_ids import own_ids
 from payments import discounts
 from payments import paystack as paystack_core
 from payments.fees import attach_position_fees, position_fee
@@ -1001,9 +1002,7 @@ def project_workspace_view(request, reference_number: str):
             'project': project,
             'can_manage': can_manage,
             'eligible_enrollments': eligible_enrollments,
-            'milestone_form': milestone_form,
-            'task_form': task_form,
-            'learning_form': learning_form,
+            **own_ids(milestone_form=milestone_form, task_form=task_form, learning_form=learning_form),
             'board_columns': board_columns,
             'calendar_tasks': tasks.filter(due_date__isnull=False).order_by('due_date'),
             'status_choices': InternProject.Status.choices,

@@ -7,7 +7,7 @@
 <section class="card" style="margin-bottom: 1.25rem;">
   <section style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 1rem;">
     <section>
-      <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">AES-256-GCM Encrypted Point-in-Time Snapshots</h1>
+      <h2 class="ws-section-title">AES-256-GCM Encrypted Point-in-Time Snapshots</h2>
       <p class="text-sm text-muted" style="margin: 0;">
         Every snapshot is gzip-compressed, authenticated with AES-256-GCM (Backup Key <span class="font-mono">{{ backup_key_fp }}</span>), dual-checksummed with SHA-256, and verified via non-destructive recovery drills. Live restores automatically create a pre-restore safety snapshot first.
       </p>
@@ -82,7 +82,7 @@
                 <summary class="text-xs" style="cursor: pointer; color: #9a3412;">Controlled Point-in-Time Restore</summary>
                 <form method="post" action="{% url 'security_ops:restore_backup' snap.id %}" style="margin-top: 0.4rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
                   {% csrf_token %}
-                  <input type="text" name="confirmation" class="form-control" style="font-size: 0.8rem; max-width: 260px;" placeholder="Type: RESTORE {{ snap.label }}" required>
+                  <input aria-label="Type the confirmation text" type="text" name="confirmation" class="form-control" style="font-size: 0.8rem; max-width: 260px;" placeholder="Type: RESTORE {{ snap.label }}" required>
                   <button type="submit" class="btn btn-outline btn-sm" style="border-color: #b91c1c; color: #b91c1c;">Restore (With Safety Snapshot)</button>
                 </form>
               </details>

@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import require_workspace_permission
+from multition.form_ids import own_ids
 from research.models import Dataset, ExperimentRun, ModelVersion, ResearchStudy
 from website.models import CareerRole, Inquiry
 from workspace.forms import (
@@ -204,7 +205,7 @@ def employee_create_view(request):
             messages.success(request, f'Employee record for {emp.full_name} created.')
             return redirect('workspace:directory')
 
-    return render(request, 'workspace/employee_form.html', {'form': form, 'dept_form': dept_form})
+    return render(request, 'workspace/employee_form.html', own_ids(form=form, dept_form=dept_form))
 
 
 @login_required
@@ -853,8 +854,7 @@ def meeting_detail_view(request, pk):
             'participants': meeting.participants.all(),
             'decisions': meeting.decisions.select_related('owner').all(),
             'action_items': meeting.action_items.select_related('owner').all(),
-            'decision_form': decision_form,
-            'action_form': action_form,
+            **own_ids(decision_form=decision_form, action_form=action_form),
         },
     )
 
@@ -1036,8 +1036,7 @@ def finance_dashboard_view(request):
             'total_planned': total_planned,
             'total_approved': total_approved,
             'pending_count': pending_count,
-            'category_form': category_form,
-            'expense_form': expense_form,
+            **own_ids(category_form=category_form, expense_form=expense_form),
             'can_approve_expenses': request.user.has_workspace_permission('can_approve_expenses'),
         },
     )

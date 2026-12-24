@@ -101,14 +101,14 @@
                 <input type="hidden" name="screening_kind" value="ai">
                 <p>
                   <label>Mode:</label>
-                  <select name="screening_mode">
+                  <select aria-label="Mode" name="screening_mode">
                     <option value="manual_report">Record Manual External Report</option>
                     <option value="waived">Waive Screening (Reason Required)</option>
                   </select>
                 </p>
-                <p><label>External Provider Name:</label> <input type="text" name="provider_label" placeholder="e.g. Manual External Audit"></p>
-                <p><label>Reported Score % (optional for waiver):</label> <input type="number" step="0.01" min="0" max="100" name="manual_score_pct"></p>
-                <p><label>Notes / Waiver Justification:</label> <textarea name="screening_notes" rows="2"></textarea></p>
+                <p><label>External Provider Name:</label> <input aria-label="External Provider Name" type="text" name="provider_label" placeholder="e.g. Manual External Audit"></p>
+                <p><label>Reported Score % (optional for waiver):</label> <input aria-label="Reported Score % (optional for waiver)" type="number" step="0.01" min="0" max="100" name="manual_score_pct"></p>
+                <p><label>Notes / Waiver Justification:</label> <textarea aria-label="Notes / Waiver Justification" name="screening_notes" rows="2"></textarea></p>
                 <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Save Manual AI Screening / Waiver</button>
               </form>
             </details>
@@ -155,14 +155,14 @@
                 <input type="hidden" name="screening_kind" value="similarity">
                 <p>
                   <label>Mode:</label>
-                  <select name="screening_mode">
+                  <select aria-label="Mode" name="screening_mode">
                     <option value="manual_report">Record Manual External Report</option>
                     <option value="waived">Waive Screening (Reason Required)</option>
                   </select>
                 </p>
-                <p><label>External Provider Name:</label> <input type="text" name="provider_label" placeholder="e.g. iThenticate Manual Check"></p>
-                <p><label>Reported Similarity % (optional for waiver):</label> <input type="number" step="0.01" min="0" max="100" name="manual_score_pct"></p>
-                <p><label>Notes / Waiver Justification:</label> <textarea name="screening_notes" rows="2"></textarea></p>
+                <p><label>External Provider Name:</label> <input aria-label="External Provider Name" type="text" name="provider_label" placeholder="e.g. iThenticate Manual Check"></p>
+                <p><label>Reported Similarity % (optional for waiver):</label> <input aria-label="Reported Similarity % (optional for waiver)" type="number" step="0.01" min="0" max="100" name="manual_score_pct"></p>
+                <p><label>Notes / Waiver Justification:</label> <textarea aria-label="Notes / Waiver Justification" name="screening_notes" rows="2"></textarea></p>
                 <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Save Manual Similarity / Waiver</button>
               </form>
             </details>
@@ -235,13 +235,13 @@
                 <input type="hidden" name="action" value="update_allegation_case">
                 <input type="hidden" name="case_id" value="{{ c.pk }}">
                 <p>
-                  <select name="case_status">
+                  <select aria-label="Case status" name="case_status">
                     {% for val, lbl in allegation_status_choices %}
                       <option value="{{ val }}" {% if c.status == val %}selected{% endif %}>{{ lbl }}</option>
                     {% endfor %}
                   </select>
                 </p>
-                <p><input type="text" name="outcome_notes" placeholder="Update investigation / outcome notes"></p>
+                <p><input aria-label="Outcome notes" type="text" name="outcome_notes" placeholder="Update investigation / outcome notes"></p>
                 <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Update Case</button>
               </form>
             </aside>
@@ -287,13 +287,13 @@
                   <input type="hidden" name="action" value="resolve_appeal">
                   <input type="hidden" name="appeal_id" value="{{ ap.pk }}">
                   <p>
-                    <select name="appeal_outcome">
+                    <select aria-label="Appeal outcome" name="appeal_outcome">
                       {% for val, lbl in appeal_outcome_choices %}
                         <option value="{{ val }}">{{ lbl }}</option>
                       {% endfor %}
                     </select>
                   </p>
-                  <p><textarea name="resolution_notes" rows="2" placeholder="Editor-in-Chief formal appeal resolution notes"></textarea></p>
+                  <p><textarea aria-label="Resolution notes" name="resolution_notes" rows="2" placeholder="Editor-in-Chief formal appeal resolution notes"></textarea></p>
                   <button type="submit" class="pub-btn pub-btn-primary pub-btn-sm">Resolve Appeal (Editor-in-Chief)</button>
                 </form>
               {% endif %}

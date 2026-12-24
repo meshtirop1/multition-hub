@@ -161,9 +161,9 @@ The public design has one style sheet, `static/css/public.css`, and one script, 
 | `base_site.html` | Pages of the whole group | Group menu, group footer |
 | `base_division.html` | Any page of one division | Navy bar, division bar with its own menu, division footer |
 | `website/page_base.html` | The website's older pages: new frame, older components from `multition.css` | Group menu, group footer |
-| `base_public.html` | Publishing, internship, paper and sign-in pages, until they are moved | The older header and footer |
+| `base_app.html`, `base_workspace.html`, `base_partner.html` | Signed-in pages; `static/css/portal.css` gives all of them one look | Menu at the side or top, no public header or footer |
 
-All of them share the page head in `base_document.html`: titles, social tags and structured data. Do not extend that file directly.
+The public frames share the page head in `base_document.html`: titles, social tags and structured data. Do not extend that file directly.
 
 ### Add a division page
 

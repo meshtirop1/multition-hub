@@ -1,13 +1,13 @@
 {% extends "base_workspace.html" %}
 
 {% block title %}{{ invoice.invoice_number }} | Commercial Invoice{% endblock %}
-{% block topbar_title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+{% block page_heading %}Invoice {{ invoice.invoice_number }}{% endblock %}
 
 {% block content %}
   <section class="toolbar">
     <section>
       <a href="{% url 'deployments:billing_hub' %}" class="text-xs">&larr; Back to Billing Ledger</a>
-      <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">{{ invoice.invoice_number }}</h1>
+      <h2 class="ws-section-title">{{ invoice.invoice_number }}</h2>
       <p class="text-small text-muted" style="margin: 0;">
         {{ invoice.deployment.organization_name }} (<span class="font-mono">{{ invoice.deployment.client_code }}</span>) &middot;
         Period {{ invoice.billing_period_start }} to {{ invoice.billing_period_end }}
@@ -82,8 +82,8 @@
           <input type="hidden" name="action" value="mark_paid">
           <h3 style="font-size: 0.95rem; margin: 0 0 0.65rem;">Record Bank Wire / M-Pesa B2B / Finance Settlement</h3>
           <section style="display: grid; gap: 0.5rem;">
-            <input type="text" name="payment_reference" class="form-control" placeholder="e.g. WIRE-NBO-2026-881 or MPESA-B2B-..." required>
-            <select name="payment_method" class="form-control">
+            <input aria-label="Payment reference" type="text" name="payment_reference" class="form-control" placeholder="e.g. WIRE-NBO-2026-881 or MPESA-B2B-..." required>
+            <select aria-label="Payment method" name="payment_method" class="form-control">
               <option value="wire_eft">Hospital Bank Wire / EFT</option>
               <option value="mpesa_b2b">M-Pesa Paybill / B2B</option>
               <option value="paystack">Paystack Verified Settlement</option>

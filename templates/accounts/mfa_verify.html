@@ -1,26 +1,9 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow, noarchive">
-  <title>Two-Factor Verification &middot; {{ SITE.COMPANY_NAME }}</title>
-  {% include 'partials/favicons.html' %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
-  <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
-</head>
-<body class="bg-surface" data-app="accounts">
-  <main style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
-    <section class="card" style="width: 100%; max-width: 440px;">
-      <section style="text-align: center; margin-bottom: 1.5rem;">
-        <img src="{% static 'img/logo-wordmark-dark.svg' %}" alt="{{ SITE.COMPANY_NAME }}" style="height: 36px; margin-bottom: 0.75rem;">
-        <h1 style="font-size: 1.35rem; margin: 0 0 0.35rem;">Two-Factor Authentication</h1>
-        <p class="text-small text-muted" style="margin: 0;">Verifying sign-in for <strong>{{ pending_email }}</strong></p>
-      </section>
+{% extends "accounts/_auth_base.html" %}
+{% block auth_title %}Two-step sign-in{% endblock %}
+{% block auth_kicker %}Two-step sign-in{% endblock %}
+{% block auth_content %}
+      <h1 class="accounts-auth-heading">Enter your sign-in code</h1>
+      <p>Signing in as <strong>{{ pending_email }}</strong></p>
 
       {% if error_message %}
         <section class="alert alert-danger" role="alert">
@@ -31,21 +14,12 @@
       <form method="post">
         {% csrf_token %}
         <section class="form-group">
-          <label for="id_code">6-Digit Authenticator Code or Recovery Code</label>
-          <input id="id_code" name="code" type="text" class="form-control font-mono" placeholder="123456 or XXXX-XXXX" autocomplete="one-time-code" autofocus required style="text-align: center; font-size: 1.15rem; letter-spacing: 0.14em;">
-          <section class="text-xs text-muted" style="margin-top: 0.35rem;">
-            Open your authenticator app (TOTP) or enter one of your saved single-use recovery codes.
+          <label for="id_code">6-digit code or recovery code</label>
+          <input id="id_code" name="code" type="text" class="form-control font-mono" placeholder="123456 or XXXX-XXXX" autocomplete="one-time-code" autofocus required>
+          <section class="text-xs text-muted">
+            Open your authenticator app, or use one of the recovery codes that you saved. Each recovery code works once.
           </section>
         </section>
-        <button type="submit" class="btn btn-primary" style="width: 100%;">Verify &amp; Continue</button>
+        <button type="submit" class="btn btn-primary btn-block">Verify and continue</button>
       </form>
-
-      <section style="text-align: center; margin-top: 1.25rem;">
-        <a href="{% url 'accounts:login' %}" class="text-small text-muted">&larr; Back to sign in</a>
-      </section>
-    </section>
-  </main>
-  <script src="{% static 'js/multition.js' %}" defer></script>
-  <script src="{% static 'accounts/js/accounts.js' %}" defer></script>
-</body>
-</html>
+{% endblock %}

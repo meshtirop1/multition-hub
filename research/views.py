@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
+from multition.form_ids import own_ids
 from research.forms import (
     DatasetChecklistForm,
     DatasetForm,
@@ -604,8 +605,7 @@ def partner_access_manage_view(request):
             'organizations': organizations,
             'grants': grants,
             'recent_reviews': recent_reviews,
-            'org_form': org_form,
-            'grant_form': grant_form,
+            **own_ids(org_form=org_form, grant_form=grant_form),
         },
     )
 

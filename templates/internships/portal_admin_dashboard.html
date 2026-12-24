@@ -95,7 +95,7 @@
                           {% csrf_token %}
                           <input type="hidden" name="action" value="approve_completion">
                           <input type="hidden" name="enrollment_id" value="{{ enr.pk }}">
-                          <input type="text" name="approval_notes" placeholder="Director/Coordinator approval notes">
+                          <input aria-label="Approval notes" type="text" name="approval_notes" placeholder="Director/Coordinator approval notes">
                           <button type="submit" class="ims-btn ims-btn-navy" style="margin-top: 0.25rem;">Approve Completion</button>
                         </form>
                       {% else %}
@@ -136,7 +136,7 @@
                   {% csrf_token %}
                   <input type="hidden" name="action" value="revoke_certificate">
                   <input type="hidden" name="certificate_id" value="{{ cert.pk }}">
-                  <p><input type="text" name="revocation_reason" placeholder="Reason for revoking certificate" required></p>
+                  <p><input aria-label="Reason for revoking" type="text" name="revocation_reason" placeholder="Reason for revoking certificate" required></p>
                   <button type="submit" class="ims-btn ims-btn-danger">Revoke Certificate</button>
                 </form>
               {% endif %}

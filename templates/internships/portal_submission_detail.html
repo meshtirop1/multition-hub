@@ -76,7 +76,7 @@
                   <p><label for="fb_{{ ver.pk }}">Feedback to Intern (required when requesting revisions or rejecting)</label><textarea id="fb_{{ ver.pk }}" name="feedback_to_intern" rows="3">{{ ver.feedback_to_intern }}</textarea></p>
                   <p><label for="pn_{{ ver.pk }}">Private Supervisor Evaluation Notes (never shown to intern)</label><textarea id="pn_{{ ver.pk }}" name="private_reviewer_notes" rows="2">{{ ver.private_reviewer_notes }}</textarea></p>
                   {% for att in ver.attachments.all %}
-                    <p><label>Comment on file "{{ att.original_filename }}"</label><input type="text" name="file_comment_{{ att.pk }}" value="{{ att.supervisor_file_comment }}"></p>
+                    <p><label>Comment on file "{{ att.original_filename }}"</label><input aria-label="Comment on this file" type="text" name="file_comment_{{ att.pk }}" value="{{ att.supervisor_file_comment }}"></p>
                   {% endfor %}
                   <button type="submit" class="ims-btn ims-btn-primary">Record Review Decision</button>
                 </form>

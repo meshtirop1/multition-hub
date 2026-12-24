@@ -6,7 +6,7 @@
 {% block content %}
 <section class="card" style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
   <section>
-    <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">Active Threat Containment &amp; IP Rules</h1>
+    <h2 class="ws-section-title">Active Threat Containment &amp; IP Rules</h2>
     <p class="text-sm text-muted" style="margin: 0;">
       Triage blocked SQLi/XSS/Traversal probes, Hospital PHI DLP violations, brute-force lockouts, and manage enforced WAF IP blocks.
     </p>
@@ -108,7 +108,7 @@
             <td>
               <form method="post" action="{% url 'security_ops:update_incident' inc.id %}" style="display: flex; gap: 0.35rem;">
                 {% csrf_token %}
-                <select name="status" class="form-control" style="font-size: 0.8rem; min-width: 120px;">
+                <select aria-label="Status" name="status" class="form-control" style="font-size: 0.8rem; min-width: 120px;">
                   {% for val, label in status_choices %}
                     <option value="{{ val }}" {% if inc.status == val %}selected{% endif %}>{{ label }}</option>
                   {% endfor %}

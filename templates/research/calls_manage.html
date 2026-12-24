@@ -77,14 +77,14 @@
               {% csrf_token %}
               <input type="hidden" name="action" value="update_application">
               <input type="hidden" name="app_pk" value="{{ app.pk }}">
-              <select name="stage" class="form-control" style="width: 145px;">
+              <select aria-label="Stage" name="stage" class="form-control" style="width: 145px;">
                 <option value="applied" {% if app.stage == 'applied' %}selected{% endif %}>Applied</option>
                 <option value="shortlisted" {% if app.stage == 'shortlisted' %}selected{% endif %}>Shortlisted</option>
                 <option value="interview" {% if app.stage == 'interview' %}selected{% endif %}>Interview</option>
                 <option value="rejected" {% if app.stage == 'rejected' %}selected{% endif %}>Rejected</option>
               </select>
-              <input type="number" name="screener_score" min="1" max="10" value="{{ app.screener_score|default:'' }}" placeholder="Score 1-10" class="form-control" style="width: 98px;">
-              <input type="text" name="screener_notes" value="{{ app.screener_notes }}" placeholder="Screening notes" class="form-control" style="width: 200px;">
+              <input aria-label="Score, 1 to 10" type="number" name="screener_score" min="1" max="10" value="{{ app.screener_score|default:'' }}" placeholder="Score 1-10" class="form-control" style="width: 98px;">
+              <input aria-label="Screening notes" type="text" name="screener_notes" value="{{ app.screener_notes }}" placeholder="Screening notes" class="form-control" style="width: 200px;">
               <button type="submit" class="btn btn-outline btn-sm">Update Stage</button>
             </form>
 
@@ -92,7 +92,7 @@
               {% csrf_token %}
               <input type="hidden" name="action" value="onboard_applicant">
               <input type="hidden" name="app_pk" value="{{ app.pk }}">
-              <select name="role_slug" class="form-control" style="width: 190px;">
+              <select aria-label="Role" name="role_slug" class="form-control" style="width: 190px;">
                 {% for r in research_roles %}
                   <option value="{{ r.slug }}">{{ r.name }}</option>
                 {% endfor %}

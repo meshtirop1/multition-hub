@@ -67,12 +67,12 @@
                   <input type="hidden" name="action" value="review_weekly_report">
                   <input type="hidden" name="report_id" value="{{ rep.pk }}">
                   <p>
-                    <select name="status">
+                    <select aria-label="Status" name="status">
                       <option value="approved" {% if rep.status == 'approved' %}selected{% endif %}>Approve Report</option>
                       <option value="correction_required" {% if rep.status == 'correction_required' %}selected{% endif %}>Request Corrections</option>
                     </select>
                   </p>
-                  <p><input type="text" name="supervisor_feedback" value="{{ rep.supervisor_feedback }}" placeholder="Feedback to intern"></p>
+                  <p><input aria-label="Feedback to the intern" type="text" name="supervisor_feedback" value="{{ rep.supervisor_feedback }}" placeholder="Feedback to intern"></p>
                   <button type="submit" class="ims-btn ims-btn-navy">Save Report Review</button>
                 </form>
               {% endif %}
