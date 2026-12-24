@@ -1,23 +1,159 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+
 {% block title %}Create an account | Multition Internships{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'css/internships-public.css' %}">
+  <link rel="stylesheet" href="{% static 'css/account-public.css' %}">
+{% endblock %}
 
 {% block content %}
-  {% include "internships/_subnav.html" %}
+  {% include "internships/_public_subnav.html" %}
 
-  <section class="ims-section">
-    <section class="container">
-      <article class="ims-card" style="max-width: 620px; margin: 0 auto;">
-        <h1>Create an Internship Applicant Account</h1>
-        <p>Your internship account carries you from application and interview to offer, internship work and alumni certificates. It is separate from any Multition Publishing account.</p>
-        <form method="post" class="ims-form">
+  <section class="mt-section">
+    <section class="mt-wrap">
+      <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
+        <p class="mt-acc-portal-tag">Internship portal</p>
+        <h1 class="mt-heading">Create an Internship Applicant Account</h1>
+        <p class="mt-muted mt-measure">Your internship account carries you from application and interview to offer, internship work and alumni certificates. It is separate from any Multition Publishing account.</p>
+
+        {% if form.non_field_errors %}
+          <aside id="ims-register-error" class="alert alert-danger mt-acc-alert" role="alert">
+            {% for error in form.non_field_errors %}
+              <p>{{ error }}</p>
+            {% endfor %}
+          </aside>
+        {% endif %}
+
+        <form method="post" class="mt-acc-form">
           {% csrf_token %}
-          <input type="hidden" name="next" value="{{ next }}">
-          {{ form.as_p }}
-          <menu class="ims-actions">
-            <li><button type="submit" class="ims-btn ims-btn-primary">Register &amp; Continue</button></li>
-            <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:login' %}">Already Have an Account? Sign In</a></li>
+          <input type="hidden" name="next" value="{{ next|default:request.POST.next }}">
+
+          <p class="mt-acc-field">
+            <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
+            <input
+              id="{{ form.full_name.id_for_label }}"
+              type="text"
+              name="{{ form.full_name.html_name }}"
+              value="{{ form.full_name.value|default:'' }}"
+              maxlength="150"
+              autocomplete="name"
+              required
+              {% if form.full_name.errors %}aria-invalid="true" aria-describedby="{{ form.full_name.id_for_label }}_error"{% endif %}
+            >
+            {% if form.full_name.errors %}
+              <span id="{{ form.full_name.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.full_name.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <p class="mt-acc-field">
+            <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+            <input
+              id="{{ form.email.id_for_label }}"
+              type="email"
+              name="{{ form.email.html_name }}"
+              value="{{ form.email.value|default:'' }}"
+              autocomplete="email"
+              inputmode="email"
+              required
+              {% if form.email.errors %}aria-invalid="true" aria-describedby="{{ form.email.id_for_label }}_error"{% endif %}
+            >
+            {% if form.email.errors %}
+              <span id="{{ form.email.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.email.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <section class="mt-acc-grid">
+            <p class="mt-acc-field">
+              <label for="{{ form.phone.id_for_label }}">{{ form.phone.label }} <span class="mt-acc-optional">(optional)</span></label>
+              <input
+                id="{{ form.phone.id_for_label }}"
+                type="tel"
+                name="{{ form.phone.html_name }}"
+                value="{{ form.phone.value|default:'' }}"
+                maxlength="40"
+                autocomplete="tel"
+                {% if form.phone.errors %}aria-invalid="true" aria-describedby="{{ form.phone.id_for_label }}_error"{% endif %}
+              >
+              {% if form.phone.errors %}
+                <span id="{{ form.phone.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.phone.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+
+            <p class="mt-acc-field">
+              <label for="{{ form.country.id_for_label }}">{{ form.country.label }} <span class="mt-acc-optional">(optional)</span></label>
+              <input
+                id="{{ form.country.id_for_label }}"
+                type="text"
+                name="{{ form.country.html_name }}"
+                value="{{ form.country.value|default:'' }}"
+                maxlength="100"
+                autocomplete="country-name"
+                {% if form.country.errors %}aria-invalid="true" aria-describedby="{{ form.country.id_for_label }}_error"{% endif %}
+              >
+              {% if form.country.errors %}
+                <span id="{{ form.country.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.country.errors|join:" " }}</span>
+              {% endif %}
+            </p>
+          </section>
+
+          <p class="mt-acc-field">
+            <label for="{{ form.institution.id_for_label }}">{{ form.institution.label }} <span class="mt-acc-optional">(optional)</span></label>
+            <input
+              id="{{ form.institution.id_for_label }}"
+              type="text"
+              name="{{ form.institution.html_name }}"
+              value="{{ form.institution.value|default:'' }}"
+              maxlength="180"
+              autocomplete="organization"
+              {% if form.institution.errors %}aria-invalid="true" aria-describedby="{{ form.institution.id_for_label }}_error"{% endif %}
+            >
+            {% if form.institution.errors %}
+              <span id="{{ form.institution.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.institution.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <p class="mt-acc-field">
+            <label for="{{ form.password1.id_for_label }}">{{ form.password1.label }}</label>
+            <input
+              id="{{ form.password1.id_for_label }}"
+              type="password"
+              name="{{ form.password1.html_name }}"
+              autocomplete="new-password"
+              required
+              {% if form.password1.errors or form.non_field_errors %}aria-invalid="true"{% endif %}
+              {% if form.password1.errors and form.non_field_errors %}aria-describedby="{{ form.password1.id_for_label }}_error ims-register-error"{% elif form.password1.errors %}aria-describedby="{{ form.password1.id_for_label }}_error"{% elif form.non_field_errors %}aria-describedby="ims-register-error"{% endif %}
+            >
+            {% if form.password1.errors %}
+              <span id="{{ form.password1.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.password1.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <p class="mt-acc-field">
+            <label for="{{ form.password2.id_for_label }}">{{ form.password2.label }}</label>
+            <input
+              id="{{ form.password2.id_for_label }}"
+              type="password"
+              name="{{ form.password2.html_name }}"
+              autocomplete="new-password"
+              required
+              {% if form.password2.errors %}aria-invalid="true" aria-describedby="{{ form.password2.id_for_label }}_error"{% endif %}
+            >
+            {% if form.password2.errors %}
+              <span id="{{ form.password2.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.password2.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <menu class="mt-acc-actions">
+            <li><button type="submit" class="mt-button">Register &amp; Continue</button></li>
+            <li><a class="mt-button mt-button--outline" href="{% url 'internships:login' %}" rel="nofollow">Already Have an Account? Sign In</a></li>
           </menu>
         </form>
+
+        <section class="mt-acc-divider">
+          <p class="mt-muted">Submitting a paper to a journal? <a class="mt-text-link" href="{% url 'publishing:register' %}" rel="nofollow">Register on the Publishing Portal</a>.</p>
+        </section>
       </article>
     </section>
   </section>

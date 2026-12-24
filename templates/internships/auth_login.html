@@ -1,26 +1,82 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
+
 {% block title %}Sign in | Multition Internships{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'css/internships-public.css' %}">
+  <link rel="stylesheet" href="{% static 'css/account-public.css' %}">
+{% endblock %}
 
 {% block content %}
-  {% include "internships/_subnav.html" %}
+  {% include "internships/_public_subnav.html" %}
 
-  <section class="ims-section">
-    <section class="container">
-      <article class="ims-card" style="max-width: 520px; margin: 0 auto;">
-        <h1>Sign In to Multition Internship Portal</h1>
-        <p>Sign in with your internship portal account (applicants, interns, alumni, supervisors, mentors, recruitment officers and coordinators). Publishing portal accounts are separate and sign in on the publishing portal.</p>
-        <form method="post" class="ims-form">
+  <section class="mt-section">
+    <section class="mt-wrap">
+      <article class="mt-acc-panel mt-stack">
+        <p class="mt-acc-portal-tag">Internship portal</p>
+        <h1 class="mt-heading">Sign In to Multition Internship Portal</h1>
+        <p class="mt-muted mt-measure">Sign in with your internship portal account (applicants, interns, alumni, supervisors, mentors, recruitment officers and coordinators). Publishing portal accounts are separate and sign in on the publishing portal.</p>
+
+        {% if form.non_field_errors %}
+          <aside id="ims-login-error" class="alert alert-danger mt-acc-alert" role="alert">
+            {% for error in form.non_field_errors %}
+              <p>{{ error }}</p>
+            {% endfor %}
+          </aside>
+        {% endif %}
+
+        <form method="post" class="mt-acc-form">
           {% csrf_token %}
-          <input type="hidden" name="next" value="{{ next }}">
-          {{ form.as_p }}
-          <menu class="ims-actions">
-            <li><button type="submit" class="ims-btn ims-btn-primary">Sign In</button></li>
-            <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:register' %}">Create Applicant Account</a></li>
+          <input type="hidden" name="next" value="{{ next|default:request.POST.next }}">
+
+          <p class="mt-acc-field">
+            <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+            <input
+              id="{{ form.email.id_for_label }}"
+              type="email"
+              name="{{ form.email.html_name }}"
+              value="{{ form.email.value|default:'' }}"
+              autocomplete="username"
+              inputmode="email"
+              required
+              {% if form.email.errors or form.non_field_errors %}aria-invalid="true"{% endif %}
+              {% if form.email.errors and form.non_field_errors %}aria-describedby="{{ form.email.id_for_label }}_error ims-login-error"{% elif form.email.errors %}aria-describedby="{{ form.email.id_for_label }}_error"{% elif form.non_field_errors %}aria-describedby="ims-login-error"{% endif %}
+            >
+            {% if form.email.errors %}
+              <span id="{{ form.email.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.email.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <p class="mt-acc-field">
+            <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+            <input
+              id="{{ form.password.id_for_label }}"
+              type="password"
+              name="{{ form.password.html_name }}"
+              autocomplete="current-password"
+              required
+              {% if form.password.errors or form.non_field_errors %}aria-invalid="true"{% endif %}
+              {% if form.password.errors and form.non_field_errors %}aria-describedby="{{ form.password.id_for_label }}_error ims-login-error"{% elif form.password.errors %}aria-describedby="{{ form.password.id_for_label }}_error"{% elif form.non_field_errors %}aria-describedby="ims-login-error"{% endif %}
+            >
+            {% if form.password.errors %}
+              <span id="{{ form.password.id_for_label }}_error" class="alert alert-danger mt-acc-error" role="alert">{{ form.password.errors|join:" " }}</span>
+            {% endif %}
+          </p>
+
+          <menu class="mt-acc-actions">
+            <li><button type="submit" class="mt-button">Sign In</button></li>
+            <li><a class="mt-button mt-button--outline" href="{% url 'internships:register' %}" rel="nofollow">Create Applicant Account</a></li>
           </menu>
-          <p class="text-small" style="margin: 0.85rem 0 0;">
-            <a href="{% url 'accounts:password_reset' %}">Forgot your password?</a>
+
+          <p>
+            <a class="mt-acc-link" href="{% url 'accounts:password_reset' %}" rel="nofollow">Forgot your password?</a>
           </p>
         </form>
+
+        <section class="mt-acc-divider">
+          <p class="mt-muted">Submitting or reviewing a journal manuscript? <a class="mt-text-link" href="{% url 'publishing:login' %}" rel="nofollow">Sign in to the Publishing Portal</a>.</p>
+        </section>
       </article>
     </section>
   </section>

@@ -1,92 +1,111 @@
-{% extends "base_public.html" %}
-{% block meta_robots %}noindex, nofollow{% endblock %}
-{% block content %}
-  {% include "publishing/_subnav.html" %}
+{% extends "base_site.html" %}
+{% load static %}
 
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">Co-Author Authorship Verification &middot; {{ manuscript.journal.title }}</p>
-      <h1>Confirm Co-Authorship</h1>
-      <p class="pub-hero-lead">
+{% block meta_robots %}noindex, nofollow{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/account-public.css' %}">{% endblock %}
+
+{% block content %}
+  {% include "publishing/_public_subnav.html" %}
+
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-acc-kicker">Co-Author Authorship Verification &middot; {{ manuscript.journal.title }}</p>
+      <h1 class="mt-title">Confirm Co-Authorship</h1>
+      <p class="mt-lead">
         Manuscript <strong>{{ manuscript.manuscript_number }}</strong>: {{ manuscript.title }}
       </p>
     </section>
-  </header>
+  </section>
 
-  <section class="pub-section">
-    <section class="container" style="max-width: 780px;">
-      <article class="pub-card">
-        <h2>Authorship Record Details</h2>
-        <dl>
-          <dt><strong>Listed Author</strong></dt>
+  <section class="mt-section">
+    <section class="mt-wrap">
+      <article class="mt-acc-panel mt-acc-panel--wide mt-stack">
+        <h2 class="mt-heading">Authorship Record Details</h2>
+        <dl class="mt-acc-dl">
+          <dt>Listed Author</dt>
           <dd>{{ author_row.full_name }}</dd>
-          <dt><strong>Affiliation</strong></dt>
+          <dt>Affiliation</dt>
           <dd>{% if author_row.department %}{{ author_row.department }}, {% endif %}{{ author_row.affiliation }}, {{ author_row.city }}, {{ author_row.country }}</dd>
-          <dt><strong>Email</strong></dt>
+          <dt>Email</dt>
           <dd>{{ author_row.email }}</dd>
           {% if author_row.orcid %}
-            <dt><strong>ORCID</strong></dt>
+            <dt>ORCID</dt>
             <dd>{{ author_row.orcid }}</dd>
           {% endif %}
           {% if author_row.credit_roles %}
-            <dt><strong>CRediT Contributor Roles</strong></dt>
+            <dt>CRediT Contributor Roles</dt>
             <dd>{{ author_row.credit_roles }}</dd>
           {% endif %}
-          <dt><strong>Confirmation Status</strong></dt>
+          <dt>Confirmation Status</dt>
           <dd>
             {% if author_row.denied_at %}
-              <span class="pub-badge pub-badge-fail">Says they are not an author</span>
+              <span class="alert alert-danger mt-acc-status">Says they are not an author</span>
             {% elif author_row.coauthor_confirmed %}
-              <span class="pub-badge pub-badge-pass">Confirmed{% if author_row.confirmed_at %} on {{ author_row.confirmed_at|date:"Y-m-d H:i" }}{% endif %}</span>
+              <span class="alert alert-success mt-acc-status">Confirmed{% if author_row.confirmed_at %} on {{ author_row.confirmed_at|date:"Y-m-d H:i" }}{% endif %}</span>
             {% else %}
-              <span class="pub-badge pub-badge-warning">Pending Co-Author Confirmation</span>
+              <span class="alert alert-warning mt-acc-status">Pending Co-Author Confirmation</span>
             {% endif %}
           </dd>
         </dl>
 
         {% if confirmed_now %}
-          <aside class="pub-callout">
-            <strong>Thank you.</strong> Your co-authorship and CRediT role confirmation have been permanently recorded in the editorial audit log.
+          <aside class="alert alert-success mt-acc-alert" role="status">
+            <p><strong>Thank you.</strong> Your co-authorship and CRediT role confirmation have been permanently recorded in the editorial audit log.</p>
           </aside>
         {% elif author_row.denied_at %}
-          <aside class="pub-callout" role="status">
-            You said that you are not an author of this paper, so it is closed for you. The editorial office has been told.
-            {% if not author_row.denial_accepted_at %}If you are an editor, you cannot handle this paper until an editor-in-chief agrees.{% endif %}
+          <aside class="alert alert-danger mt-acc-alert" role="status">
+            <p>
+              You said that you are not an author of this paper, so it is closed for you. The editorial office has been told.
+              {% if not author_row.denial_accepted_at %}If you are an editor, you cannot handle this paper until an editor-in-chief agrees.{% endif %}
+            </p>
           </aside>
           {% if is_listed_person %}
-            <form method="post" style="margin-top: 1rem;">
+            <form method="post">
               {% csrf_token %}
-              <button type="submit" class="pub-btn pub-btn-outline">I am an author after all</button>
+              <menu class="mt-acc-actions">
+                <li><button type="submit" class="mt-button mt-button--outline">I am an author after all</button></li>
+              </menu>
             </form>
           {% endif %}
         {% elif author_row.coauthor_confirmed %}
-          <aside class="pub-callout">
-            Your co-authorship for this manuscript has already been confirmed.
+          <aside class="alert alert-success mt-acc-alert" role="status">
+            <p>Your co-authorship for this manuscript has already been confirmed.</p>
           </aside>
           {% if may_deny %}
-            <form method="post" style="margin-top: 1rem;">
+            <form method="post">
               {% csrf_token %}
               <input type="hidden" name="answer" value="not_me">
-              <button type="submit" class="pub-btn pub-btn-outline">I am not an author of this paper</button>
+              <menu class="mt-acc-actions">
+                <li><button type="submit" class="mt-button mt-button--outline">I am not an author of this paper</button></li>
+              </menu>
             </form>
           {% endif %}
         {% else %}
-          <aside class="pub-callout pub-callout-warn">
-            By confirming below, you verify that you contributed to this manuscript, approve its submission to
-            <strong>{{ manuscript.journal.title }}</strong>, and agree to the journal's publication ethics and conflict-of-interest policies.
+          <aside class="alert alert-warning mt-acc-alert">
+            <p>
+              By confirming below, you verify that you contributed to this manuscript, approve its submission to
+              <strong>{{ manuscript.journal.title }}</strong>, and agree to the journal's publication ethics and conflict-of-interest policies.
+            </p>
           </aside>
-          <form method="post" style="margin-top: 1rem;">
-            {% csrf_token %}
-            <button type="submit" class="pub-btn pub-btn-primary">Confirm My Co-Authorship</button>
-          </form>
-          {% if may_deny %}
-            <form method="post" style="margin-top: 1rem;">
-              {% csrf_token %}
-              <input type="hidden" name="answer" value="not_me">
-              <button type="submit" class="pub-btn pub-btn-outline">I am not an author of this paper</button>
-            </form>
-          {% else %}
-            <p class="text-sm">Not an author of this paper? Sign in with the listed email address and open this link again to say so.</p>
+          <menu class="mt-acc-actions">
+            <li>
+              <form method="post">
+                {% csrf_token %}
+                <button type="submit" class="mt-button">Confirm My Co-Authorship</button>
+              </form>
+            </li>
+            {% if may_deny %}
+              <li>
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="answer" value="not_me">
+                  <button type="submit" class="mt-button mt-button--outline">I am not an author of this paper</button>
+                </form>
+              </li>
+            {% endif %}
+          </menu>
+          {% if not may_deny %}
+            <p class="mt-muted mt-measure">Not an author of this paper? Sign in with the listed email address and open this link again to say so.</p>
           {% endif %}
         {% endif %}
       </article>
