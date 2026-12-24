@@ -9,6 +9,7 @@
 .svc-request textarea.form-control { resize: vertical; }
 .svc-request [aria-invalid="true"].form-control { border-color: #8A1C12; }
 .svc-request fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.svc-request legend { padding: 0; }
 .svc-request .svc-choice { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; color: var(--mt-text); }
 .svc-request .svc-choice input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--division); }
 .svc-request .mt-button { justify-self: start; }
