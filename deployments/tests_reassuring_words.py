@@ -82,9 +82,18 @@ class HighGlucoseTests(EngineReadingsTestCase):
         self.assertAboveRange(series(11, size=4), '25.0% above 10.0 mmol/L (max 11.0 mmol/L)')
         self.assertNotAboveRange(series(11, size=5))
         self.assertNotAboveRange(series(*[10.0] * 5, size=5))
-        self.assertAboveRange(series(14, size=20), '5.0% above 10.0 mmol/L (max 14.0 mmol/L)')
-        self.assertNotAboveRange(series(14, size=21))
-        self.assertNotAboveRange(series(13.9, size=20))
+        self.assertNotAboveRange(series(13.8, size=20))
+
+    def test_one_very_high_reading_among_many_is_enough(self):
+        for value in (13.9, 14, 20, 33):
+            for size in (20, 97, 288):
+                share = 100 / size
+                payload = {'unit': 'mmol/L', 'glucose_readings_24h': [*[6.0] * (size - 1), value]}
+                self.assertAboveRange(payload, f'{share:.1f}% above 10.0 mmol/L (max {value:.1f} mmol/L)')
+        self.assertAboveRange(
+            {'unit': 'mg/dL', 'glucose_readings': [*[108] * 96, 250]}, '1.0% above 10.0 mmol/L (max 13.9 mmol/L)'
+        )
+        self.assertNotAboveRange({'unit': 'mg/dL', 'glucose_readings': [*[108] * 96, 249]})
 
     def test_low_and_high_glucose_in_one_series_are_both_reported(self):
         for _engine, result in answers('glycemic_metabolic', {'unit': 'mmol/L', 'glucose_readings_24h': [2.5, 6, 18, 19]}):

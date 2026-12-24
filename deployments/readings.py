@@ -164,9 +164,13 @@ FASTING_MMOL_NAME_LIMIT = 30
 # Until a clinician decides, glucose above range is never below the tier "elevated". There is no finer grading.
 # Source: Battelino T, et al. Clinical targets for continuous glucose monitoring data interpretation. Diabetes Care
 # 2019;42(8):1593-1603, doi:10.2337/dci19-0028, table 3, adults with type 1 or type 2 diabetes: less than 25% of the
-# readings above 10.0 mmol/L and less than 5% above 13.9 mmol/L. A series that misses either target is above range.
-GLUCOSE_SERIES_TARGETS = ((10.0, 25), (13.9, 5))  # (mmol/L, percent of the readings above it)
-FASTING_GLUCOSE_HIGH = 10.0  # the top of the range in the same table; it has no target for one fasting value
+# readings above 10.0 mmol/L. The table has no target for one fasting value, so that one uses the top of the range.
+GLUCOSE_HIGH = 10.0  # mmol/L
+GLUCOSE_HIGH_PERCENT = 25
+# One reading this high in a series is enough. The table allows up to 5% of them, which would hide one reading of 33
+# among many. Source: CDC, About Diabetic Ketoacidosis (page of May 15, 2024), https://www.cdc.gov/diabetes/about/
+# diabetic-ketoacidosis.html: people with diabetes should test for ketones at 250 mg/dL or above.
+GLUCOSE_VERY_HIGH = 250 / MG_DL_PER_MMOL_L  # 13.9 mmol/L
 ABOVE_RANGE_LOWEST_SCORE = 0.42  # where the tier "elevated" starts in both engines
 ABOVE_RANGE_TEXT = 'Glucose is above range, and these rules do not score how severe it is.'
 ABOVE_RANGE_ACTION = 'Glucose is above range: a clinician should review this person promptly.'
@@ -232,16 +236,16 @@ class Readings:
         return ', '.join(text for name, text in parts if self.given(name)) or 'Not given'
 
     def high_fasting(self) -> bool:
-        return self.given('fasting_glucose_mmol') and self['fasting_glucose_mmol'] > FASTING_GLUCOSE_HIGH
+        return self.given('fasting_glucose_mmol') and self['fasting_glucose_mmol'] > GLUCOSE_HIGH
 
     def high_glucose(self) -> str:
         """What was measured above range, or an empty text. See the interim limits above."""
         parts = []
         series = self['glucose_readings_24h'] or []
-        shares = [(limit, sum(item > limit for item in series) * 100, percent) for limit, percent in GLUCOSE_SERIES_TARGETS]
-        if series and any(above >= percent * len(series) for _limit, above, percent in shares):
-            limit, above, _percent = shares[0]
-            parts.append(f'{above / len(series):.1f}% above {limit} mmol/L (max {max(series):.1f} mmol/L)')
+        if series:
+            percent = sum(item > GLUCOSE_HIGH for item in series) * 100 / len(series)
+            if percent >= GLUCOSE_HIGH_PERCENT or max(series) >= GLUCOSE_VERY_HIGH:
+                parts.append(f'{percent:.1f}% above {GLUCOSE_HIGH} mmol/L (max {max(series):.1f} mmol/L)')
         if self.high_fasting():
             parts.append(f'Fasting {self["fasting_glucose_mmol"]:.1f} mmol/L')
         return ', '.join(parts)
