@@ -34,17 +34,18 @@ A person with separate accounts for the publishing portal and the workspace need
 | Role | Granted for | Allows |
 | --- | --- | --- |
 | Handling editor `publishing-editor` | journal, division, group | `open_paper`, `handle_paper` |
-| Editor-in-chief `publishing-editor-in-chief` | journal, division, group | `open_paper`, `handle_paper`, `resolve_appeal`, `grant_roles` |
-| Production editor `publishing-production-editor` | journal, division, group | `open_paper`, `produce_paper`, `view_fees` |
+| Editor-in-chief `publishing-editor-in-chief` | journal, division, group | `open_paper`, `handle_paper`, `resolve_appeal`, `accept_without_reviews`, `grant_roles` |
+| Production editor `publishing-production-editor` | journal, division, group | `open_paper`, `produce_paper` |
 | Journal reviewer `publishing-reviewer` | journal, division, group | `review_papers` |
 | Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_roles` |
-| Division manager `division-manager` | division, group | `accounts.grant_roles`, `view_reports`, `grant_roles` |
+| Division manager `division-manager` | division, group | `accounts.grant_roles`, `payments.propose_fees`, `view_reports`, `grant_roles` |
 
 | Action | Means |
 | --- | --- |
 | `publishing.open_paper` | Read a paper with its files, reports and reviews |
 | `publishing.handle_paper` | Checks, reviewers, integrity cases and the decision |
 | `publishing.resolve_appeal` | Decide an appeal against a rejection |
+| `publishing.accept_without_reviews` | Accept a paper with fewer reviews than the journal asks for, with a written reason |
 | `publishing.produce_paper` | Typeset, send the proof, publish, register the DOI. Only once the paper is accepted |
 | `publishing.view_fees` | See the invoices of a paper |
 | `publishing.manage_fees` | Issue, waive and refund invoices |
@@ -52,13 +53,14 @@ A person with separate accounts for the publishing portal and the workspace need
 | `publishing.review_papers` | Belong to the reviewers of a journal. Opens no paper |
 | `publishing.grant_roles` | Grant and end the roles of a journal |
 | `accounts.grant_roles` | Appoint the manager of a division |
+| `payments.propose_fees` | Propose the fees of a journal or programme. Another person from finance approves them, see [FEES.md](FEES.md) |
 
 These rules beat every role:
 
 - Nobody handles, produces or bills a paper they wrote, not even a superuser. They keep what an author sees.
 - Someone who handles a paper as an editor does not see its fees before the decision, whatever other roles they have.
 - A reviewer reads a paper while their review is open. It closes when they finish or decline.
-- Editors do not see drafts.
+- Editors do not see drafts, nor papers whose submission fee is still open.
 
 A superuser can do everything else. Opening a paper only because of that is recorded as `superuser.opened`. A refusal is recorded as `permission.denied.<action>`. The staff switch only lets a person sign in to the admin. It opens no papers and no fees.
 
