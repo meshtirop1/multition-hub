@@ -1,8 +1,10 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.urls import reverse
 from django.utils.html import format_html
 
+from accounts.audit import events_visible_to
 from accounts import role_admin  # noqa: F401  registers the page for role grants
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from accounts.role_registry import roles
@@ -38,6 +40,11 @@ class UserAdmin(BaseUserAdmin):
             return ''
         return format_html('<a href="{}?person={}">Grant a role</a>', reverse('admin:accounts_userroleassignment_add'), user.pk)
 
+    def save_model(self, request, obj, form, change):
+        if change and 'email' in form.changed_data:
+            obj.email_verified_at = None  # A confirmed address opens papers, so a new one is confirmed again.
+        super().save_model(request, obj, form, change)
+
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
         ('Profile & MFA', {'fields': ('full_name', 'mfa_enabled', 'mfa_enrolled_at')}),
@@ -56,6 +63,20 @@ class UserAdmin(BaseUserAdmin):
     )
 
 
+class WorkspaceRoleForm(forms.ModelForm):
+    """Roles for a journal or division are written in code, so nobody can make one with the same slug here."""
+
+    class Meta:
+        model = Role
+        fields = '__all__'
+
+    def clean_slug(self):
+        slug = self.cleaned_data['slug']
+        if slug in roles:
+            raise forms.ValidationError('This name belongs to a built-in role. Choose another one.')
+        return slug
+
+
 @admin.register(Role)
 class RoleAdmin(admin.ModelAdmin):
     list_display = (
@@ -70,8 +91,15 @@ class RoleAdmin(admin.ModelAdmin):
         'can_access_partner_portal',
         'can_view_audit_logs',
     )
-    prepopulated_fields = {'slug': ('name',)}
+    form = WorkspaceRoleForm
     search_fields = ('name', 'description')
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {} if obj else {'slug': ('name',)}
+
+    def get_readonly_fields(self, request, obj=None):
+        # Code and grants know a role by its slug, so it never changes.
+        return ('slug',) if obj else ()
 
     def has_change_permission(self, request, obj=None):
         # What a role for a journal or division allows is written in code. See docs/ROLES.md.
@@ -99,6 +127,9 @@ class AuditEventAdmin(admin.ModelAdmin):
         'metadata',
         'created_at',
     )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request) & events_visible_to(request.user)
 
     def has_add_permission(self, request):
         return False

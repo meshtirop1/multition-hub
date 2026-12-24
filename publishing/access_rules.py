@@ -1,9 +1,10 @@
 """
 Who may do what with papers: the publishing app's actions, roles and limits.
 
-Questions are asked with ``can`` and ``allowed`` from ``accounts.access``. Two rules here beat every role:
+Questions are asked with ``can`` and ``allowed`` from ``accounts.access``. These rules beat every role:
 
 - nobody handles, produces or bills a paper they wrote, not even a superuser
+- nobody handles a paper they review, and their other roles do not count on it before the decision
 - someone who handles a paper as an editor does not see its fees until the decision is made
 """
 
@@ -11,7 +12,8 @@ from __future__ import annotations
 
 from django.db.models import Q
 
-from accounts.access import NOTHING, granted
+from accounts.access import NOTHING, can_anywhere, granted
+from accounts.audit import hide_events
 from accounts.role_catalogue import DIVISION_MANAGER
 from accounts.role_registry import (
     GROUP,
@@ -39,14 +41,37 @@ REVIEWER = 'publishing-reviewer'
 ADMINISTRATOR = 'publishing-administrator'
 
 
-def written_by(person) -> Q:
-    """Papers the person submitted, or is named on as an author."""
+def _names(person) -> Q:
+    """Papers that name the person's address as an author, unless they said that this is wrong."""
     from publishing.models import ManuscriptAuthor
 
+    return Q(pk__in=ManuscriptAuthor.objects.filter(
+        email__iexact=person.email, denied_at__isnull=True
+    ).values('manuscript'))
+
+
+def written_by(person) -> Q:
+    """
+    Papers the person submitted, or is named on as an author. For conflicts of interest: being named is
+    enough. What an author may open is ``open_to_author``.
+    """
     papers = Q(submitting_author=person)
-    if person.email:
-        papers |= Q(pk__in=ManuscriptAuthor.objects.filter(email__iexact=person.email).values('manuscript'))
-    return papers
+    return papers | _names(person) if person.email else papers
+
+
+def open_to_author(person) -> Q:
+    """Papers the person may open as an author. A name on a paper counts once the address is confirmed."""
+    papers = Q(submitting_author=person)
+    return papers | _names(person) if person.email and person.is_email_verified else papers
+
+
+def on_review_by(person) -> Q:
+    """Papers the person reviews or has reviewed."""
+    from publishing.models import PeerReview
+
+    return Q(pk__in=PeerReview.objects.exclude(status=PeerReview.Status.DECLINED).filter(
+        reviewer=person
+    ).values('manuscript'))
 
 
 def reviewed_by(person) -> Q:
@@ -63,6 +88,10 @@ def _paper_limits(person, action: str) -> Q | None:
     if action == VIEW_REPORTS:
         return None  # Totals only. They name no paper.
     limits = written_by(person)
+    if action in (HANDLE_PAPER, RESOLVE_APPEAL):
+        limits |= on_review_by(person)
+    elif not person.is_superuser:
+        limits |= Q(status__in=Manuscript.UNDECIDED) & on_review_by(person)
     if action == PRODUCE_PAPER:
         limits |= ~Q(status__in=Manuscript.PRODUCTION_STATUSES)
     elif action in (VIEW_FEES, MANAGE_FEES):
@@ -74,13 +103,40 @@ def _paper_limits(person, action: str) -> Q | None:
     return limits
 
 
+def fees_hidden_from(person) -> Q:
+    """
+    Papers whose invoices stay anonymous in the finance pages: those the person still handles or reviews.
+    The amounts stay, so that the totals are right.
+    """
+    from publishing.models import Manuscript
+
+    if person.is_superuser:
+        return NOTHING
+    return Q(status__in=Manuscript.UNDECIDED) & (granted(person, HANDLE_PAPER, Manuscript) | on_review_by(person))
+
+
+def hidden_audit_events(person) -> Q:
+    """Events that would tell an author who reviews their paper, or an editor who paid."""
+    from publishing.models import Manuscript, PeerReview
+
+    papers = Manuscript.objects.filter(written_by(person))
+    numbers = list(papers.values_list('manuscript_number', flat=True))
+    reviews = [str(pk) for pk in PeerReview.objects.filter(manuscript__in=papers).values_list('pk', flat=True)]
+    hidden = Q(action__startswith='publishing.review', resource_id__in=numbers + reviews)
+    hidden |= Q(action='publishing.confidential_file.accessed', metadata__manuscript__in=numbers)
+    if can_anywhere(person, HANDLE_PAPER) and not person.is_superuser:
+        hidden |= Q(action__startswith='publishing.fee')
+    return hidden
+
+
 def _own_papers(person, action: str) -> Q | None:
-    return written_by(person) | reviewed_by(person) if action == OPEN_PAPER else None
+    return open_to_author(person) | reviewed_by(person) if action == OPEN_PAPER else None
 
 
 def register() -> None:
     from publishing import models
 
+    hide_events(hidden_audit_events)
     register_place('journal', label='Journal', model=models.Journal, parent='division', parent_path='division')
     register_subject(models.Manuscript, place='journal', path='journal', limits=_paper_limits, own=_own_papers)
     for model in (

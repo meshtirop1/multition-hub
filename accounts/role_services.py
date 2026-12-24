@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from accounts.access import can, forget_grants
 from accounts.audit import log_audit_event
-from accounts.models import Role, UserRoleAssignment
+from accounts.models import Role, User, UserRoleAssignment
 from accounts.role_registry import GROUP, GROUP_LABEL, RoleSpec, places, roles, subjects
 
 
@@ -161,6 +161,7 @@ def grant_role(
     person, role: str, place=None, *, by=None, starts_at=None, ends_at=None, note: str = '', request=None
 ) -> UserRoleAssignment:
     """Give ``person`` the role with this slug for ``place``, or for the whole group when it is ``None``."""
+    User.objects.select_for_update().get(pk=person.pk)  # Two people granting at once must not make two grants.
     check_grant(person=person, role=role, place=place, by=by, starts_at=starts_at, ends_at=ends_at)
     scope_type, scope_id = place_key(place)
     # Earlier grants that ran out by themselves are closed, so the new one is the only open one.

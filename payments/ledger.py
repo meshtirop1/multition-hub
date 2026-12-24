@@ -87,7 +87,7 @@ def _safe_reverse(name: str, **kwargs) -> str:
         return ''
 
 
-def _research_entries() -> list[LedgerEntry]:
+def _research_entries(viewer) -> list[LedgerEntry]:
     from research.models import PaymentTransaction
 
     status_map = {
@@ -117,8 +117,11 @@ def _research_entries() -> list[LedgerEntry]:
     return rows
 
 
-def _publishing_entries() -> list[LedgerEntry]:
-    from publishing.models import PublishingFeeInvoice
+def _publishing_entries(viewer) -> list[LedgerEntry]:
+    from publishing.access_rules import fees_hidden_from
+    from publishing.models import Manuscript, PublishingFeeInvoice
+
+    anonymous = set(Manuscript.objects.filter(fees_hidden_from(viewer)).values_list('pk', flat=True))
 
     status_map = {
         PublishingFeeInvoice.Status.PAID: PAID,
@@ -129,12 +132,16 @@ def _publishing_entries() -> list[LedgerEntry]:
     rows = []
     for inv in PublishingFeeInvoice.objects.select_related('manuscript__submitting_author'):
         author = inv.manuscript.submitting_author
+        shown = inv.manuscript_id not in anonymous
         rows.append(
             LedgerEntry(
                 flow='publishing',
-                reference=inv.invoice_number,
-                party=(author.email if author else ''),
-                description=f'{inv.get_fee_type_display()} for {inv.manuscript.manuscript_number}',
+                reference=inv.invoice_number if shown else 'Hidden',
+                party=author.email if author and shown else '',
+                description=(
+                    f'{inv.get_fee_type_display()} for {inv.manuscript.manuscript_number}'
+                    if shown else 'A paper you work on. Shown after the decision.'
+                ),
                 amount=inv.amount,
                 currency=inv.currency,
                 status=status_map.get(inv.status, CLOSED),
@@ -146,7 +153,7 @@ def _publishing_entries() -> list[LedgerEntry]:
     return rows
 
 
-def _internship_entries() -> list[LedgerEntry]:
+def _internship_entries(viewer) -> list[LedgerEntry]:
     from internships.models import InternshipApplication
 
     status_map = {
@@ -180,7 +187,7 @@ def _internship_entries() -> list[LedgerEntry]:
     return rows
 
 
-def _deployment_entries() -> list[LedgerEntry]:
+def _deployment_entries(viewer) -> list[LedgerEntry]:
     from deployments.models import DeploymentInvoice
 
     status_map = {
@@ -245,11 +252,12 @@ SOURCES = {
 }
 
 
-def build_ledger(filters: LedgerFilters) -> list[LedgerEntry]:
+def build_ledger(filters: LedgerFilters, viewer) -> list[LedgerEntry]:
+    """``viewer`` is the person who reads it: invoices of papers they still handle or review are anonymous."""
     flows = [filters.flow] if filters.flow in SOURCES else list(SOURCES)
     entries: list[LedgerEntry] = []
     for flow in flows:
-        entries.extend(SOURCES[flow]())
+        entries.extend(SOURCES[flow](viewer))
 
     q = filters.q.strip().lower()
     result = []

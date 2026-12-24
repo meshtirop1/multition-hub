@@ -256,6 +256,33 @@ class GrantRuleTests(TestCase):
         self.assertIn('publishing.resolve_appeal', out.getvalue())
 
 
+class AdminSignInTests(TestCase):
+    def test_sign_in_page_opens_before_anyone_is_known(self):
+        self.assertEqual(self.client.get(reverse('admin:login')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('admin:accounts_userroleassignment_changelist')).status_code, 302)
+
+
+class WorkspaceRoleTests(TestCase):
+    def setUp(self):
+        self.client.force_login(make_user(is_staff=True, is_superuser=True))
+
+    def test_a_workspace_role_cannot_take_the_name_of_a_built_in_role(self):
+        data = {'name': 'Mine', 'slug': EDITOR_IN_CHIEF, 'description': ''}
+        page = self.client.post(reverse('admin:accounts_role_add'), data)
+        self.assertContains(page, 'belongs to a built-in role')
+        self.assertEqual(self.client.post(reverse('admin:accounts_role_add'), {**data, 'slug': 'mine'}).status_code, 302)
+        role = Role.objects.get(slug='mine')
+        self.client.post(reverse('admin:accounts_role_change', args=[role.pk]), data)
+        role.refresh_from_db()
+        self.assertEqual(role.slug, 'mine')
+
+    def test_switches_on_the_row_of_a_built_in_role_mean_nothing(self):
+        person = make_user()
+        given = grant(person, EDITOR_IN_CHIEF)
+        Role.objects.filter(pk=given.role_id).update(can_manage_users=True)
+        self.assertFalse(person.active_roles.exists() or person.has_workspace_permission('can_manage_users'))
+
+
 class RoleAdminTests(TestCase):
     """The admin page. Accounts here are staff, because only staff can open the admin at all."""
 
