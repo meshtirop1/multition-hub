@@ -241,6 +241,20 @@ class ClinicalModelDistributionTests(TestCase):
             401,
         )
 
+    def test_ip_allowlist_ignores_an_address_the_caller_made_up(self):
+        ClientDeployment.objects.filter(pk=self.hospital.pk).update(allowed_ip_cidrs='203.0.113.0/24')
+        for forwarded, expected in (
+            ('203.0.113.7', 200),
+            ('203.0.113.7, 198.51.100.4', 403),
+        ):
+            with self.subTest(forwarded=forwarded):
+                response = self.api.get(
+                    '/api/v1/deployments/models/',
+                    HTTP_X_MULTITION_KEY=self.hosp_raw_key,
+                    HTTP_X_FORWARDED_FOR=forwarded,
+                )
+                self.assertEqual(response.status_code, expected)
+
     def test_cryptographic_licensing_and_oem_hardware_heartbeat(self):
         oem_cert = ModelLicenseCertificate.objects.get(license_key='MHT-LIC-2026-OEMECG01')
         bundle = oem_cert.export_portable_bundle()
