@@ -1,0 +1,4 @@
+{# Shown at the top when a form further down has a mistake. #}
+{% for key in forms %}
+  <p class="alert alert-danger" role="alert"><span>This was not saved. <a href="#{{ key }}">Go to the form and correct it.</a></span></p>
+{% endfor %}

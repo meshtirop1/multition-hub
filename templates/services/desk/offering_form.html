@@ -1,0 +1,10 @@
+{% extends 'services/desk/base.html' %}
+{% block title %}{{ offering.name|default:"New service" }}{% endblock %}
+{% block page %}
+  <h2>{% if offering %}{{ offering.name }}{% else %}Add a service{% endif %}</h2>
+  <form method="post" class="svc-form card svc-block">
+    {% csrf_token %}
+    {% include 'partials/form_generic.html' %}
+    <p class="svc-row"><button type="submit" class="btn btn-primary">Save</button> <a class="btn btn-outline" href="{% url 'services:offerings' %}">Back</a></p>
+  </form>
+{% endblock %}

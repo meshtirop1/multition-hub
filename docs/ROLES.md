@@ -41,6 +41,7 @@ A person with separate accounts for the publishing portal and the workspace need
 | Journal reviewer `publishing-reviewer` | journal, division, group | `review_papers` |
 | Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_editors`, `grant_roles` |
 | Division manager `division-manager` | division, group | `accounts.grant_roles`, `view_reports`, `grant_editors`, `grant_roles` |
+| Service roles: coordinator, finance officer, project member, client owner, client reviewer | division, project, client | See [SERVICES.md](SERVICES.md). A division manager also has the service actions listed there |
 
 | Action | Means |
 | --- | --- |

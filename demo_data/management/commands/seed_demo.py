@@ -31,7 +31,7 @@ from demo_data.accounts import (
 )
 from demo_data.runner import DEMO_DOMAIN, DemoContext, StepFailed, demo_settings
 
-SCENARIOS = ["staff", "publishing", "internships", "research", "security"]
+SCENARIOS = ["staff", "publishing", "internships", "research", "security", "services"]
 
 
 def _already_seeded(name: str) -> bool:
@@ -47,6 +47,10 @@ def _already_seeded(name: str) -> bool:
         return InternshipEnrollment.objects.filter(
             intern__email__endswith=DEMO_DOMAIN
         ).exists()
+    if name == "services":
+        from services.models import ServiceOffering
+
+        return ServiceOffering.objects.filter(slug__startswith="sample-").exists()
     return False  # the other scenarios are idempotent and simply top up what is missing
 
 

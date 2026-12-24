@@ -82,7 +82,11 @@ def home_sections(division: Division) -> dict:
         'planned_journal': None,
         'internships': None,
     }
-    if services and module_is_on(division, Module.SERVICES):
+    # The rows written here stand in until the division has services of its own that can be requested.
+    offered = records(Section.SERVICES, Module.SERVICES)
+    if offered:
+        sections['services'] = offered
+    elif services and module_is_on(division, Module.SERVICES):
         sections['services'] = {'words': words_for(Section.SERVICES), 'items': services}
     # Once the division has an open journal, the call for a founding board is out of date.
     if Section.PLANNED_JOURNAL in words and not journals and module_is_on(division, Module.JOURNALS):

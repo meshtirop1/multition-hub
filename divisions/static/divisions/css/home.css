@@ -101,3 +101,6 @@
 .mt-road { display: block; width: 100%; }
 .mt-road__car { fill: var(--second); }
 .mt-road text { fill: var(--mt-navy); font: 700 17px var(--mt-font); }
+
+/* Services that can be requested: the name is a link as tall as a finger. */
+:is(.mt-rows--division, .mt-plots, .mt-stops) h3 a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }

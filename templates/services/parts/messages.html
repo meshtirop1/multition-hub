@@ -1,0 +1,23 @@
+{# Needs space_messages, messages_closed, message_form, may, forms and mine ("client" or "staff"). #}
+{% load services_tags %}
+<section class="card svc-block" id="messages">
+  <h2>Messages</h2>
+  {% if messages_closed %}
+    <p class="text-muted">{{ messages_closed }}</p>
+  {% elif may.take_part or may.work_on_project %}
+    {% step_form 'message' 'Send message' message_form %}
+  {% endif %}
+  {% if space_messages %}
+    <ol class="svc-messages">
+      {% for message in space_messages %}
+        <li class="{% if message.from_client %}is-client{% endif %}">
+          <p class="svc-meta"><strong>{{ message.author|default:"Former user" }}</strong> ({% if message.from_client %}client{% else %}Multition{% endif %}), <time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"j M Y, H:i" }}</time></p>
+          <p class="svc-text">{{ message.body|linebreaksbr }}</p>
+        </li>
+      {% endfor %}
+    </ol>
+    {% include 'partials/pagination.html' with page_obj=space_messages page_param='messages' aria_label='Message pages' %}
+  {% elif not messages_closed %}
+    <p class="text-muted">There are no messages yet.</p>
+  {% endif %}
+</section>

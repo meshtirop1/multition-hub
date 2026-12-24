@@ -1,0 +1,9 @@
+<dl class="svc-facts">
+  <dt>What there is, and what to do with it</dt><dd class="svc-text">{{ record.what_they_have|linebreaksbr }}</dd>
+  <dt>How much</dt><dd>{{ record.how_much }}</dd>
+  <dt>Needed by</dt><dd>{{ record.needed_by|date:"j F Y"|default:"No date given" }}</dd>
+  {% for item in record.answers %}
+    <dt>{{ item.question }}</dt><dd class="svc-text">{{ item.answer|default:"No answer"|linebreaksbr }}</dd>
+  {% endfor %}
+  <dt>Data about people</dt><dd>{{ record.get_says_personal_data_display }}</dd>
+</dl>

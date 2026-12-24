@@ -1,0 +1,16 @@
+{# The deliveries of one milestone. Needs milestone and file_url. #}
+{% load services_tags %}
+{% for delivery in milestone.deliverables.all %}
+  <article class="svc-delivery">
+    <p class="svc-meta"><strong>Delivery {{ delivery.number }}</strong>, {{ delivery.delivered_at|date:"j M Y, H:i" }} {% status_badge delivery 'answer' %}</p>
+    <p class="svc-text">{{ delivery.note|linebreaksbr }}</p>
+    {% if delivery.files.all %}
+      <ul class="svc-plain">
+        {% for file in delivery.files.all %}
+          <li>{% if file.can_be_opened %}<a class="svc-file-link" href="{% url file_url pk=file.pk %}" download>{{ file.name }}</a>{% else %}<span class="svc-file-link">{{ file.name }}</span> {% status_badge file 'check_status' %}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if delivery.answer_note %}<blockquote class="svc-text"><strong>Changes asked for:</strong> {{ delivery.answer_note|linebreaksbr }}</blockquote>{% endif %}
+  </article>
+{% endfor %}

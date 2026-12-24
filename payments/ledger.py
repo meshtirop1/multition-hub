@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 
+from django.db.models import Exists, OuterRef
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -22,6 +23,7 @@ FLOW_LABELS = {
     'publishing': 'Publishing invoices',
     'internships': 'Internship fees',
     'deployments': 'Hospital & partner invoices',
+    'services': 'Invoices for services',
 }
 
 # Normalized status buckets used for filtering and totals.
@@ -211,11 +213,45 @@ def _deployment_entries(viewer) -> list[LedgerEntry]:
     return rows
 
 
+def _service_entries(viewer) -> list[LedgerEntry]:
+    from services.access_rules import conflict
+    from services.models import ServiceCheckout, ServiceInvoice
+
+    status_map = {
+        ServiceInvoice.Status.PAID: PAID,
+        ServiceInvoice.Status.ISSUED: OUTSTANDING,
+        ServiceInvoice.Status.WAIVED: WAIVED,
+        ServiceInvoice.Status.REFUNDED: REFUNDED,
+        ServiceInvoice.Status.VOID: CLOSED,
+    }
+    return [
+        LedgerEntry(
+            flow='services',
+            reference=inv.number,
+            party=inv.billed_to,
+            description=f'{inv.milestone.title} ({inv.engagement.request.reference})',
+            amount=inv.total,
+            currency=inv.currency,
+            status=NEEDS_REVIEW if inv.unmatched and inv.is_payable else status_map.get(inv.status, CLOSED),
+            status_detail='Payment does not match' if inv.unmatched and inv.is_payable else inv.get_status_display(),
+            occurred_at=inv.paid_at or inv.issued_at,
+            url=_safe_reverse('services:invoice', pk=inv.pk),
+        )
+        # Somebody who acts for a client, or asked for the work, does not see it from this side.
+        for inv in ServiceInvoice.objects.exclude(conflict(viewer, 'engagement__request__'))
+        .select_related('milestone', 'engagement__request')
+        .annotate(unmatched=Exists(
+            ServiceCheckout.objects.filter(invoice=OuterRef('pk'), unmatched_minor__isnull=False)
+        ))
+    ]
+
+
 SOURCES = {
     'research': _research_entries,
     'publishing': _publishing_entries,
     'internships': _internship_entries,
     'deployments': _deployment_entries,
+    'services': _service_entries,
 }
 
 

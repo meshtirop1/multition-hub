@@ -106,7 +106,7 @@ The keys are `services`, `products`, `research`, `journals`, `internships`, `ai_
 
 - `view` is called as `view(request, division)`. It is only called when the module is visible, so a page never opens on an empty module. Without `view`, a placeholder is shown. Pages that list records use `render_module_list`, see "Add a module list page".
 - `highlights(division_id, limit)` returns a list of `Highlight(title, url, text, note)` from one query. The home page never reads another app's tables.
-- Until an app registers a module, that module stays hidden, even when switched on. `services` is waiting for its app.
+- Until an app registers a module, that module stays hidden, even when switched on.
 - Division pages list a record and link to its permanent address. They never copy it.
 
 ## Colours in templates
@@ -136,12 +136,12 @@ The colours are stored on `Division`. `DivisionTheme` is a small read-only objec
 
 The words are `HomeBlock` rows, edited on the division's admin page. Each row has a section, a title, a text, a note and a button text. A division can have many services and one row of every other section.
 
-The rows of the section "Services" are for now the only record of a service. In phase 5 the services app copies them into its own table in a migration, registers the `services` module and takes over that section; the rows and the choice are then removed here. Do not build anything else on them.
+The rows of the section "Services" stand in until the division has an active service in the services app, see [SERVICES.md](SERVICES.md). From then on the home page shows the services themselves and ignores the rows. Do not build anything else on them.
 
 | Section | Shown when |
 | --- | --- |
 | Opening | Always. Without words it shows the division's name |
-| Services | At least one service is written and the services module is on. The services app will replace these rows |
+| Services | The services module is on, and the division has an active service or at least one row is written |
 | Products, Journals, Internships | The module is visible. The records come from the app that owns them |
 | Promise | It is written |
 | Journal in preparation | It is written, the journals module is on and the division has no open journal yet |
@@ -268,4 +268,4 @@ Rules:
 
 "Sign in" opens a short list with one choice for each portal, because publishing, internships and the staff workspace keep separate accounts and sessions.
 
-"Request a service" leads to the contact form, which files the message under the division and offers only the products of that division. It reads "Contact us" when the services module is off. `service_request_url` in `divisions/services.py` holds that address, ready to change when the services app has its own form.
+"Request a service" leads to the form of the services app once the division has an active service. Until then it leads to the contact form, which files the message under the division and offers only the products of that division. It reads "Contact us" when the services module is off. `service_request_url` in `divisions/services.py` holds that address.

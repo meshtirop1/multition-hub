@@ -475,6 +475,7 @@ class PartnerOrganization(models.Model):
         RESEARCH_INSTITUTE = 'research_institute', 'Research Institute'
         ETHICS_BOARD = 'ethics_board', 'Ethics / IRB Committee'
         REGULATORY = 'regulatory', 'Regulatory Advisory Partner'
+        OTHER = 'other', 'Company or other organization'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180, unique=True)

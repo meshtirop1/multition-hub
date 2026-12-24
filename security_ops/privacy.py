@@ -40,6 +40,7 @@ WITHHELD_FIELDS = {
     'private_notes',
     'screener_notes',
     'internal_notes',
+    'legal_note',
     'evaluation_notes',
     'confidential_comments_to_editor',
     'paystack_access_code',
@@ -100,6 +101,7 @@ def _sources():
     from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
+    from services import privacy as services
     from website.models import Inquiry
     from workspace.models import Applicant, Notification
 
@@ -134,6 +136,8 @@ def _sources():
                 application__in=InternshipApplication.objects.filter(_q_user_or_email(s, 'applicant', 'email'))
             ),
         ),
+        ('service_requests', 'Requests for services', lambda s: services.requests_of(s.email, s.user)),
+        ('service_messages', 'Messages in client projects', lambda s: services.messages_of(s.user)),
         ('publishing_notifications', 'Publishing notifications', lambda s: PublishingNotification.objects.filter(recipient=s.user) if s.user else PublishingNotification.objects.none()),
         ('internship_notifications', 'Internship notifications', lambda s: InternshipNotification.objects.filter(recipient=s.user) if s.user else InternshipNotification.objects.none()),
         ('workspace_notifications', 'Workspace notifications', lambda s: Notification.objects.filter(recipient=s.user) if s.user else Notification.objects.none()),
@@ -204,6 +208,7 @@ LEGAL_BASIS = {
     'financial': 'Financial record kept 7 years after the financial year (Tax Procedures Act, 2015).',
     'scholarly': 'Published or editorially decided research is kept as part of the scholarly record.',
     'security': 'Security audit trail kept for accountability (DPA 2019 s.41, CMCA 2018).',
+    'contract': 'Part of the contract with a client organization, kept without the name of the person who asked.',
     'employment': 'Accepted internship / hire record kept for certification and employment obligations.',
 }
 
@@ -239,6 +244,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
+    from services import privacy as services
     from website.models import Inquiry
     from workspace.models import Applicant, Notification
 
@@ -266,6 +272,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     )
     docs = ApplicationDocument.objects.filter(application__in=apps_other)
     reminders = ReminderLog.objects.filter(recipient_email__iexact=subject.email)
+    service_requests = services.requests_of(subject.email, user)
     notif_qs = []
     if user is not None:
         notif_qs = [
@@ -279,6 +286,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         'Job applications (not hired)': _count(job_apps),
         'Researcher applications (not accepted)': _count(researcher_apps),
         'Internship application documents (not accepted)': _count(docs),
+        'Requests for services (no client space)': _count(services.never_opened(service_requests)),
         'Notifications': sum(_count(q) for q in notif_qs),
         'Reminder log entries': _count(reminders),
     }
@@ -288,6 +296,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
             (AuthorProfile.objects.filter(user=user).count() + InternshipProfile.objects.filter(user=user).count()) if user else 0
         ),
         'Internship applications (not accepted)': _count(apps_other),
+        'Requests for services of a client organization': _count(service_requests.filter(organization__isnull=False)),
     }
     research_subs = ManuscriptSubmission.objects.filter(_q_user_or_email(subject, 'corresponding_author', 'corresponding_email'))
     plan.retain = {
@@ -301,6 +310,7 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
             LEGAL_BASIS['scholarly'],
         ),
         'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),
+        'Messages in client projects': (_count(services.messages_of(user)), LEGAL_BASIS['contract']),
         'Security audit events': (AuditEvent.objects.filter(actor=user).count() if user else 0, LEGAL_BASIS['security']),
     }
     plan.delete = {k: v for k, v in plan.delete.items() if v}
@@ -322,6 +332,8 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         job_apps.delete()
         researcher_apps.delete()
         reminders.delete()
+        services.delete_never_opened(service_requests)
+        services.anonymize(services.requests_of(subject.email, user), tombstone)
         for q in notif_qs:
             q.delete()
 
