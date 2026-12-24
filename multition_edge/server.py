@@ -20,9 +20,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from multition_edge.engine import LocalModelRuntime, UnsupportedModalityError
+from multition_edge.engine import LocalModelRuntime, UnsupportedModalityError, analysis_is_on
 from multition_edge.license_guard import EdgeLicenseGuard
-from multition_edge.readings import ReadingsRefused
+from multition_edge.readings import ANALYSIS_PAUSED_MESSAGE, ReadingsRefused
 from multition_edge.telemetry import OfflineTelemetryQueue
 
 
@@ -166,6 +166,9 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
                 return
 
             if path == '/v1/inference':
+                if not analysis_is_on():
+                    self._send_json({'detail': ANALYSIS_PAUSED_MESSAGE}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
                 raw_package_code = body.get('package_code')
                 if raw_package_code is not None and not isinstance(raw_package_code, str):
                     self._send_json({'detail': 'package_code must be a string.'}, HTTPStatus.BAD_REQUEST)

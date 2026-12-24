@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 import itertools
+import os
 from decimal import Decimal
+from unittest import mock
 
 from django.utils import timezone
 
 _seq = itertools.count(1)
+
+
+class EdgeAnalysisOn:
+    """For test classes that need answers from the edge program, which is switched off unless somebody turns it on."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.dict(os.environ, {'CLINICAL_ANALYSIS_ENABLED': 'true'}))
 
 
 def make_user(email: str | None = None, **extra):

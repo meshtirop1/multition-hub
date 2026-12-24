@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import runpy
+import tempfile
+import threading
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
+from urllib import error as urllib_error
+from urllib import request as urllib_request
 
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
@@ -19,7 +25,10 @@ from deployments.seed_deployments import seed_deployments_demo
 from deployments.tasks import execute_inference_job, queue_inference_job, run_inference_job_task
 from deployments.tests_not_for_sale import make_sellable
 from deployments.tests_payload_privacy import PayloadPrivacyTestCase
-from multition_edge.engine import LocalModelRuntime
+from multition_edge.engine import PACKAGE_MODALITY_MAP, LocalModelRuntime
+from multition_edge.readings import AnalysisPaused as EdgeAnalysisPaused
+from multition_edge.server import EdgeServerConfig, create_edge_server
+from multition_edge.telemetry import OfflineTelemetryQueue
 
 READING = {'heart_rate_bpm': 72}
 ADDRESS = '/api/v1/deployments/inference/'
@@ -133,6 +142,66 @@ class PausedAnalysisTests(PayloadPrivacyTestCase):
         with override_settings(CLINICAL_ANALYSIS_ENABLED=True):
             self.assertNotContains(self.client.get(page), OLD_RESULT_NOTICE)
 
-    def test_the_edge_appliance_is_not_switched_by_it(self):
-        result = LocalModelRuntime().run_inference(package_code='PKG-CARDIO-ECG-01', payload=READING)
-        self.assertTrue(result['risk_tier'])
+
+class PausedEdgeTests(SimpleTestCase):
+    """The edge program has the same switch, and it is off unless somebody turns it on."""
+
+    def switch(self, value=None):
+        patch = mock.patch.dict(os.environ, {} if value is None else {'CLINICAL_ANALYSIS_ENABLED': value})
+        self.enterContext(patch)
+        if value is None:
+            os.environ.pop('CLINICAL_ANALYSIS_ENABLED', None)
+
+    def ask(self, payload, token='secret-for-this-test'):
+        """(status, answer, runs recorded) of the edge server."""
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        telemetry = OfflineTelemetryQueue(Path(folder) / 'edge.sqlite3')
+        config = EdgeServerConfig(
+            device_id='EDGE', hardware_fingerprint='HW', runtime=LocalModelRuntime(), telemetry=telemetry,
+            license_guard=SimpleNamespace(authorize_package=lambda code: SimpleNamespace(valid=True, model_ref='')),
+            local_token='secret-for-this-test',
+        )  # fmt: skip
+        server = create_edge_server('127.0.0.1', 0, config)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        request = urllib_request.Request(
+            f'http://127.0.0.1:{server.server_address[1]}/v1/inference', headers={'X-Edge-Token': token},
+            data=json.dumps({'package_code': 'PKG-CARDIO-ECG-01', 'payload': payload}).encode(),
+        )  # fmt: skip
+        try:
+            with urllib_request.urlopen(request, timeout=10) as response:
+                return response.status, json.load(response), telemetry.total_count()
+        except urllib_error.HTTPError as exc:
+            with exc:
+                return exc.code, json.load(exc), telemetry.total_count()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_it_is_off_unless_somebody_turns_it_on(self):
+        for value in (None, '', 'false', '0', 'off', 'no', 'maybe'):
+            self.switch(value)
+            for code in PACKAGE_MODALITY_MAP:
+                with self.subTest(value=value, code=code), self.assertRaises(EdgeAnalysisPaused) as ctx:
+                    LocalModelRuntime().run_inference(package_code=code, payload=READING)
+                self.assertEqual(str(ctx.exception), ANALYSIS_PAUSED_MESSAGE)
+        for value in ('true', 'TRUE', '1', 'yes', 'on', ' on '):
+            self.switch(value)
+            result = LocalModelRuntime().run_inference(package_code='PKG-CARDIO-ECG-01', payload=READING)
+            self.assertTrue(result['risk_tier'])
+
+    def test_the_server_refuses_and_records_nothing(self):
+        self.switch()
+        for payload in (READING, {'heart_rate_bpm': 'bad'}, {}):
+            self.assertEqual(self.ask(payload), (503, {'detail': ANALYSIS_PAUSED_MESSAGE}, 0))
+        self.switch('true')
+        status, answer, runs = self.ask(READING)
+        self.assertEqual((status, runs), (201, 1))
+        self.assertTrue(answer['risk_tier'])
+
+    def test_a_wrong_token_is_refused_first(self):
+        self.switch()
+        self.assertEqual(self.ask(READING, token='wrong')[0], 401)
+
+    def test_the_container_file_keeps_it_off(self):
+        compose = (Path(settings.BASE_DIR) / 'docker-compose.edge.yml').read_text(encoding='utf-8')
+        self.assertIn('CLINICAL_ANALYSIS_ENABLED: "${CLINICAL_ANALYSIS_ENABLED:-false}"', compose)

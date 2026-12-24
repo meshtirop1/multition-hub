@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import statistics
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,13 +25,21 @@ from typing import Any
 
 from multition_edge.license_guard import LicenseStatus
 from multition_edge.readings import (
+    ANALYSIS_PAUSED_MESSAGE,
     OTHER_FORMS,
     READINGS,
+    AnalysisPaused,
     note_extensions,
     nothing_reached_factor,
     read_readings,
     scan_label,
 )
+
+
+def analysis_is_on() -> bool:
+    """CLINICAL_ANALYSIS_ENABLED of this device. No clinician has confirmed the rules, so it is off unless set."""
+    return os.environ.get('CLINICAL_ANALYSIS_ENABLED', '').strip().lower() in {'1', 'true', 'yes', 'on'}
+
 
 CLINICAL_SAFETY_NOTICE = (
     'Assistive analysis output generated offline by a governed Multition Health Tech Edge Appliance. '
@@ -210,6 +219,8 @@ class LocalModelRuntime:
         external_study_ref: str = '',
         license_status: LicenseStatus | None = None,
     ) -> dict[str, Any]:
+        if not analysis_is_on():
+            raise AnalysisPaused(ANALYSIS_PAUSED_MESSAGE)
         if not isinstance(package_code, str) or not package_code.strip():
             raise UnsupportedModalityError('package_code is required.')
         if not isinstance(payload, dict):

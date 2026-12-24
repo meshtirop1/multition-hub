@@ -36,6 +36,15 @@ NOTE_FHIR_URLS = {
 }
 
 
+ANALYSIS_PAUSED_MESSAGE = (
+    'The analysis of health readings is paused, so there is no result. Please have a clinician judge the readings.'
+)
+
+
+class AnalysisPaused(RuntimeError):
+    """CLINICAL_ANALYSIS_ENABLED is off, in the hosted service or on the edge appliance."""
+
+
 class ReadingsRefused(ValueError):
     """The request cannot be analysed. Holds the names of the readings at fault, never their values."""
 

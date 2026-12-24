@@ -550,7 +550,7 @@ While it is off:
 - The sandbox shows the message instead of a result, and the sample data has no analysed jobs.
 - Earlier results can still be read. The API answer has a `notice` and the report page a warning not to rely on them. The FHIR export has no such warning.
 
-**An edge appliance is not switched by this setting.** It runs at the client and does not ask Multition before it answers. Revoking its license or quarantining the device in the workspace is reported to online checks and heartbeats, but it does not stop an appliance that is already running, and `offline_grace_days` is not enforced there. An appliance stops answering when its license expires, which it checks at every request. A perpetual license never expires. Otherwise the client has to stop the program, or remove the license file and restart it.
+**An edge appliance has its own switch with the same name.** It is off unless `CLINICAL_ANALYSIS_ENABLED=true` is set on the appliance, and gives the same `503` without saving anything. The setting of the site does not reach it: it runs at the client and does not ask Multition before it answers. Revoking its license or quarantining the device in the workspace is reported to online checks and heartbeats, but it does not stop an appliance that is already running, and `offline_grace_days` is not enforced there. An appliance stops answering when its license expires, which it checks at every request. A perpetual license never expires. Otherwise the client has to stop the program, or remove the license file and restart it.
 
 ### License Keys and Reissuing
 1. Create a key pair with `uv run python manage.py generate_license_keys`. It prints the pair and saves nothing. `scripts/generate_prod_env.py` also creates a private key.

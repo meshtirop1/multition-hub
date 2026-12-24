@@ -34,6 +34,7 @@ from deployments.tasks import execute_inference_job, queue_inference_job
 from deployments.tests_not_for_sale import make_sellable
 from deployments.tests_payload_privacy import PayloadPrivacyTestCase
 from deployments.views import SANDBOX_PRESETS
+from multition.testing import EdgeAnalysisOn
 from multition_edge.engine import PACKAGE_MODALITY_MAP, LocalModelRuntime
 from multition_edge.server import EdgeServerConfig, create_edge_server
 from multition_edge.telemetry import OfflineTelemetryQueue
@@ -96,7 +97,7 @@ def everything_said(result: dict) -> str:
 
 
 @override_settings(CLINICAL_ANALYSIS_ENABLED=True)
-class EngineReadingsTestCase(SimpleTestCase):
+class EngineReadingsTestCase(EdgeAnalysisOn, SimpleTestCase):
     def on_both(self):
         return list(ENGINES.values())
 
@@ -737,7 +738,7 @@ class HostedApiTests(PayloadPrivacyTestCase):
         self.assertContains(run('{"heart_rate_bpm": 80}'), 'Not given, so a reference value was used: rr_intervals_ms')
 
 
-class EdgeServerTests(SimpleTestCase):
+class EdgeServerTests(EdgeAnalysisOn, SimpleTestCase):
     def test_refused_with_400_and_nothing_recorded(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

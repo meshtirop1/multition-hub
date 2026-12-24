@@ -20,6 +20,7 @@ from urllib import request as urllib_request
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import SimpleTestCase
 
+from multition.testing import EdgeAnalysisOn
 from multition_edge.engine import (
     CLINICAL_SAFETY_NOTICE,
     DEMONSTRATION_NOTICE,
@@ -96,7 +97,7 @@ def sign_license_bundle(
     }
 
 
-class EdgeValidatedModelTests(SimpleTestCase):
+class EdgeValidatedModelTests(EdgeAnalysisOn, SimpleTestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

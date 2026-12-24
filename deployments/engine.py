@@ -22,9 +22,11 @@ from django.conf import settings
 from django.utils import timezone
 
 from deployments.readings import (
+    ANALYSIS_PAUSED_MESSAGE,
     NOTE_FHIR_URLS,
     NOT_SCORED_SUFFIX,
     NOTHING_REACHED,
+    AnalysisPaused,
     note_extensions,
     nothing_reached_factor,
     notes_text,
@@ -40,9 +42,6 @@ CLINICAL_SAFETY_NOTICE = (
 DEMONSTRATION_REF = 'Fixed threshold rules (demonstration, no trained model)'
 DEMONSTRATION_PREFIX = 'DEMONSTRATION ONLY: '
 
-ANALYSIS_PAUSED_MESSAGE = (
-    'The analysis of health readings is paused, so there is no result. Please have a clinician judge the readings.'
-)
 OLD_RESULT_NOTICE = 'The analysis of health readings is paused. Do not rely on this earlier result, also when it says low risk.'
 
 # What answered a request, stored in the report under "engine".
@@ -538,10 +537,6 @@ def validate_modality(modality: Any) -> str:
             f'Unsupported modality "{modality}". Supported modalities: {supported}.'
         )
     return modality
-
-
-class AnalysisPaused(RuntimeError):
-    """CLINICAL_ANALYSIS_ENABLED is off."""
 
 
 def run_model_analysis(modality: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:

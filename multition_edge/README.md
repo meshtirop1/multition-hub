@@ -58,6 +58,10 @@ export MULTITION_EDGE_LOCAL_TOKEN="$(python -c 'import secrets; print(secrets.to
 python -m multition_edge serve --port 8090 --license-dir ./edge_licenses --artifact-dir ./ml_pipelines/artifacts
 ```
 
+## Turning the Analysis On
+
+The analysis of health readings is off unless `CLINICAL_ANALYSIS_ENABLED=true` is set, in `docker-compose.edge.yml` too. While it is off, `POST /v1/inference` gives `503` with a plain message and nothing is saved or counted. The other endpoints work. Turn it on only when the clinical owner has approved the rules, and restart the program afterwards.
+
 ## Local Token
 
 Set `MULTITION_EDGE_LOCAL_TOKEN` to a long random value. Callers send it as `X-Edge-Token` or as a bearer token on every request except `GET /health`. `docker-compose.edge.yml` needs it, and `serve` does not start with a missing or `change-me` token unless it listens only on this machine (`--host 127.0.0.1`).

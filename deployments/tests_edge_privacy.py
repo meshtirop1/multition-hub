@@ -22,6 +22,7 @@ from urllib import request as urllib_request
 from django.conf import settings
 from django.test import SimpleTestCase
 
+from multition.testing import EdgeAnalysisOn
 from multition_edge import telemetry as telemetry_module
 from multition_edge.cli import main as edge_main
 from multition_edge.engine import LocalModelRuntime
@@ -55,7 +56,7 @@ def run_engine(package_code: str) -> dict:
     )
 
 
-class EdgePrivacyTests(SimpleTestCase):
+class EdgePrivacyTests(EdgeAnalysisOn, SimpleTestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
