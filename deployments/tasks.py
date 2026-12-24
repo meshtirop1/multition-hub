@@ -197,7 +197,7 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
     job = InferenceJob.objects.select_related('deployment', 'package', 'package__model_version').get(pk=job_id)
     if job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}:
         try:
-            payload = json.loads(decrypt_text(encrypted_payload, aad=str(job.id)))
+            payload = json.loads(decrypt_text(encrypted_payload, aad=str(job.id), require_encrypted=True))
         except (InvalidTag, ValueError) as exc:
             # A message queued before this release has no payload, or the encryption key has changed.
             logger.error('Inference job %s has no readable payload: %s', job.reference_code, type(exc).__name__)

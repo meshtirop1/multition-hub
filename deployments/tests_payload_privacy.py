@@ -288,6 +288,20 @@ class QueueTests(PayloadPrivacyTestCase):
         job.refresh_from_db()
         self.assertEqual(job.status, 'failed')
 
+    def test_unencrypted_payloads_are_never_trusted(self):
+        job = self.new_job()
+        with self.assertLogs('deployments.tasks', 'ERROR'):
+            result = run_inference_job_task(str(job.id), '{"heart_rate_bpm": 150}')
+        self.assertEqual(result['status'], 'failed')
+        job.refresh_from_db()
+        self.assertEqual(job.input_fingerprint, '')
+
+        self.opt_in()
+        job.deployment = self.deployment
+        job.retained_input = '{"heart_rate_bpm": 150}'
+        with self.assertRaises(ValueError):
+            job.read_retained_input()
+
 
 class RetentionOptInTests(PayloadPrivacyTestCase):
     def test_opted_in_input_is_kept_encrypted(self):

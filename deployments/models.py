@@ -769,7 +769,7 @@ class InferenceJob(models.Model):
         """The kept input, or None when there is none or the client's end date has passed."""
         if not self.retained_input or not self.deployment.keeps_inputs:
             return None
-        return json.loads(decrypt_text(self.retained_input, aad=str(self.id)))
+        return json.loads(decrypt_text(self.retained_input, aad=str(self.id), require_encrypted=True))
 
 
 def _generate_invoice_number() -> str:
