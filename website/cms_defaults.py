@@ -6,7 +6,7 @@ and site-wide setting can be edited directly in Django Admin without overwriting
 
 DEFAULT_SITE_SETTINGS = {
     'company_name': 'Multition Health Tech',
-    'masthead_subtitle': 'Cardiovascular, Metabolic & Clinical AI Research',
+    'masthead_subtitle': 'Research, software and AI for health, farming and transport',
     'tagline': 'Evidence-led healthcare technology, built with responsible AI, strong engineering and collaboration.',
     'domain': 'multition.com',
     'location': 'Nairobi, Kenya',
@@ -26,88 +26,87 @@ DEFAULT_PAGES = [
         'nav_label': 'Home',
         'route_path': '/',
         'display_order': 10,
-        'meta_title': 'Multition Health Tech | Cardiovascular Research, Diabetes Care & Clinical Software',
+        'meta_title': 'Multition | Research, software and AI for health, farming and transport',
         'meta_description': (
-            'Multition Health Tech (Nairobi, Kenya) develops proprietary software and research tools for ECG signal '
-            'analysis, longitudinal diabetes and metabolic studies, medical imaging, and computational biology.'
+            'Multition in Nairobi, Kenya publishes journals, trains interns, and researches and builds software '
+            'and AI for health, farming and transport.'
         ),
-        'eyebrow': 'Multition Health Tech · Nairobi, Kenya',
-        'headline': 'Cardiovascular and metabolic research, built by engineers and clinicians.',
+        'eyebrow': '',
+        'headline': 'Research, software and AI for health, farming and transport',
         'lead_paragraph': (
-            '**{{COMPANY_NAME}}** ({{LOCATION}}) develops proprietary software and research tools for '
-            '**ECG signal analysis**, **longitudinal diabetes and metabolic studies**, medical imaging, '
-            'and computational biology, guided by formal validation, data privacy, and physician oversight.'
+            'Multition publishes journals, trains interns, and researches and builds software and AI models.'
         ),
-        'closing_heading': 'Collaborate With Multition Health Tech',
-        'closing_body': (
-            'Select an inquiry track to connect directly with our clinical, research, or partnerships team in Nairobi.'
-        ),
+        'closing_heading': '',
+        'closing_body': '',
+        # website/home.py says where each path and the button lead.
         'sections': [
             {
-                'section_key': 'solutions',
+                'section_key': 'paths',
                 'group_name': 'home',
                 'display_order': 10,
-                'heading': 'Solutions & Proposed Product Directions',
-                'body': (
-                    'Each program below is openly labeled **Concept / Research Direction** while clinical discovery, '
-                    'ethics review, and validation benchmarks are underway.'
-                ),
+                'heading': 'What brings you here?',
+                'body': '',
             },
             {
-                'section_key': 'cardio',
-                'group_name': 'home',
+                'section_key': 'path-paper',
+                'group_name': 'paths',
                 'display_order': 20,
-                'heading': 'Cardiovascular Signal Research (Figure 1)',
-                'body': (
-                    'Interactive synthetic Lead-II electrocardiogram and cardiac contraction model illustrating atrial '
-                    'depolarization, ventricular systole, and R-R interval regularity. Select a rhythm preset below '
-                    'or click the heart diagram to cycle rhythms.'
-                ),
+                'heading': 'I have a paper to publish',
+                'body': 'Choose a journal, upload once, and follow every step to the decision.',
             },
             {
-                'section_key': 'diabetes',
-                'group_name': 'home',
+                'section_key': 'path-internship',
+                'group_name': 'paths',
                 'display_order': 30,
-                'heading': 'Diabetes & Cardiometabolic Health Focus',
-                'body': (
-                    'Diabetes mellitus is one of the fastest-growing chronic health conditions across Kenya, '
-                    'sub-Saharan Africa, and globally. Through **Multition MetabolicAI** and **Multition CardioAI**, '
-                    'we work with clinicians to study longitudinal glucose trajectories alongside cardiovascular signals.\n\n'
-                    '- **Longitudinal glycemic & HbA1c patterns:** Studying post-meal spikes, overnight dips, and long-term HbA1c trajectories beyond single fasting snapshots.\n'
-                    '- **The diabetes-cardiovascular link:** Chronic hyperglycemia shapes autonomic heart regulation and vascular health, making joint research essential.\n'
-                    '- **Regional relevance & bias audits:** Requiring local subgroup parity reporting and institutional ethics approval before any clinical pilot.'
-                ),
+                'heading': 'I want an internship',
+                'body': 'Real tasks, a named supervisor and a certificate anyone can verify.',
             },
             {
-                'section_key': 'research_pathway',
-                'group_name': 'home',
+                'section_key': 'path-data',
+                'group_name': 'paths',
                 'display_order': 40,
-                'heading': 'Research Discipline & Eight-Gate Clinical Maturity Pathway',
-                'body': (
-                    'We draw a strict line between early concepts, internal prototypes, independent external validation, '
-                    'controlled institutional pilots, and authorized clinical software.'
-                ),
+                'heading': 'I need data labelled',
+                'body': 'Tell us what you have and what you need marked, and we will talk it through.',
             },
             {
-                'section_key': 'eight_gates',
+                'section_key': 'path-model',
+                'group_name': 'paths',
+                'display_order': 50,
+                'heading': 'I want to rent a model',
+                'body': 'See what each model studies and how far it has come.',
+            },
+            {
+                'section_key': 'models',
                 'group_name': 'home',
-                'display_order': 45,
-                'heading': 'Eight-Gate Clinical Maturity Pathway',
-                'body': (
-                    '1. Documented clinical need and physician interviews\n'
-                    '2. Data access rights, IRB/ethics approvals, and quality audit\n'
-                    '3. Baseline model and reproducible benchmark\n'
-                    '4. Technical validation, subgroup bias, and calibration analysis\n'
-                    '5. Clinical expert review and independent external validation\n'
-                    '6. Security, privacy, usability, and regulatory assessment\n'
-                    '7. Controlled institutional pilot with safety monitoring\n'
-                    '8. Authorization, clinical release, and post-deployment surveillance'
-                ),
+                'display_order': 60,
+                'heading': 'Our models, where you need them',
+                'body': 'We are preparing three ways to use our models. Models still in research are shown but not for sale.',
+            },
+            {
+                'section_key': 'models-shared',
+                'group_name': 'model_options',
+                'display_order': 61,
+                'heading': 'Shared',
+                'body': 'Call it through our API. Many clients share the servers, which keeps the cost down.',
+            },
+            {
+                'section_key': 'models-dedicated',
+                'group_name': 'model_options',
+                'display_order': 62,
+                'heading': 'Dedicated',
+                'body': 'Your own running copy, with reserved capacity.',
+            },
+            {
+                'section_key': 'models-on-site',
+                'group_name': 'model_options',
+                'display_order': 63,
+                'heading': 'On your server',
+                'body': 'Runs inside your building, even offline, so your data stays with you.',
             },
             {
                 'section_key': 'news',
                 'group_name': 'home',
-                'display_order': 50,
+                'display_order': 90,
                 'heading': 'News & Briefings',
                 'body': 'Governance notes, methodology briefings, and institutional announcements from our research teams.',
             },
@@ -320,6 +319,57 @@ DEFAULT_PAGES = [
                 'eyebrow': 'Public Research Registry',
                 'heading': 'Approved public studies & publications',
                 'body': 'Only studies and manuscripts explicitly cleared for public disclosure appear below.',
+            },
+            {
+                'section_key': 'cardio',
+                'group_name': 'clinical',
+                'display_order': 40,
+                'heading': 'Cardiovascular Signal Research (Figure 1)',
+                'body': (
+                    'Interactive synthetic Lead-II electrocardiogram and cardiac contraction model illustrating atrial '
+                    'depolarization, ventricular systole, and R-R interval regularity. Select a rhythm preset below '
+                    'or click the heart diagram to cycle rhythms.'
+                ),
+            },
+            {
+                'section_key': 'diabetes',
+                'group_name': 'clinical',
+                'display_order': 50,
+                'heading': 'Diabetes & Cardiometabolic Health Focus',
+                'body': (
+                    'Diabetes mellitus is one of the fastest-growing chronic health conditions across Kenya, '
+                    'sub-Saharan Africa, and globally. Through **Multition MetabolicAI** and **Multition CardioAI**, '
+                    'we work with clinicians to study longitudinal glucose trajectories alongside cardiovascular signals.\n\n'
+                    '- **Longitudinal glycemic & HbA1c patterns:** Studying post-meal spikes, overnight dips, and long-term HbA1c trajectories beyond single fasting snapshots.\n'
+                    '- **The diabetes-cardiovascular link:** Chronic hyperglycemia shapes autonomic heart regulation and vascular health, making joint research essential.\n'
+                    '- **Regional relevance & bias audits:** Requiring local subgroup parity reporting and institutional ethics approval before any clinical pilot.'
+                ),
+            },
+            {
+                'section_key': 'research_pathway',
+                'group_name': 'clinical',
+                'display_order': 60,
+                'heading': 'Research Discipline & Eight-Gate Clinical Maturity Pathway',
+                'body': (
+                    'We draw a strict line between early concepts, internal prototypes, independent external validation, '
+                    'controlled institutional pilots, and authorized clinical software.'
+                ),
+            },
+            {
+                'section_key': 'eight_gates',
+                'group_name': 'clinical',
+                'display_order': 65,
+                'heading': 'Eight-Gate Clinical Maturity Pathway',
+                'body': (
+                    '1. Documented clinical need and physician interviews\n'
+                    '2. Data access rights, IRB/ethics approvals, and quality audit\n'
+                    '3. Baseline model and reproducible benchmark\n'
+                    '4. Technical validation, subgroup bias, and calibration analysis\n'
+                    '5. Clinical expert review and independent external validation\n'
+                    '6. Security, privacy, usability, and regulatory assessment\n'
+                    '7. Controlled institutional pilot with safety monitoring\n'
+                    '8. Authorization, clinical release, and post-deployment surveillance'
+                ),
             },
         ],
     },

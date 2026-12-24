@@ -1,4 +1,4 @@
-{% extends "base_public.html" %}
+{% extends "website/page_base.html" %}
 {% load cms_tags %}
 
 {% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Research | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
@@ -88,6 +88,10 @@
       {% endif %}
     </section>
   </section>
+
+  {% include 'website/partials/heart_figure.html' %}
+  {% include 'website/partials/glucose_figure.html' %}
+  {% include 'website/partials/clinical_pathway.html' %}
 
   {% include "partials/cms_extra_sections.html" %}
 {% endblock %}

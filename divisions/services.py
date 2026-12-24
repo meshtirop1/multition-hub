@@ -22,7 +22,7 @@ from divisions.registry import Module, providers
 logger = logging.getLogger(__name__)
 
 # The digit changes when the shape of the snapshot changes, so a new release never reads an old shape.
-SNAPSHOT_KEY = 'divisions:snapshot:1'
+SNAPSHOT_KEY = 'divisions:snapshot:2'
 VERSION_KEY = 'divisions:version'
 CACHE_SECONDS = 600
 _FIELDS = [field.attname for field in Division._meta.concrete_fields]
