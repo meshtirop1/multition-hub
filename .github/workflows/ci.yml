@@ -96,15 +96,17 @@ jobs:
       - name: Static files collect
         run: uv run python manage.py collectstatic --noinput --verbosity 0
 
-  test:
-    name: Tests (${{ matrix.database }})
+  # Each database gets four machines, and each machine runs a quarter of the tests (multition/test_runner.py).
+  test-part:
+    name: Tests (${{ matrix.database }}, part ${{ matrix.part }} of 4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     needs: [lint]
     strategy:
       fail-fast: false
       matrix:
         database: [sqlite, postgres]
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: ${{ matrix.database == 'postgres' && 'postgres:16-alpine' || '' }}
@@ -139,10 +141,31 @@ jobs:
             echo "POSTGRES_PORT=5432"
           } >> "$GITHUB_ENV"
 
-      # The suite runs serially on purpose: the portal-aware test runner patches the test
+      # Each part runs serially on purpose: the portal-aware test runner patches the test
       # client in-process, and parallel workers would not receive the patch.
       - name: Test suite
+        env:
+          TEST_PART: ${{ matrix.part }}/4
         run: uv run python manage.py test --verbosity 2
+
+  # The rules of main ask for these two names. Each passes only when every part of both databases passed.
+  test:
+    name: Tests (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test-part]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.test-part.result }}
+        run: |
+          echo "Result of all parts: $RESULT"
+          test "$RESULT" = success
 
   smoke:
     name: Seed and security smoke test
