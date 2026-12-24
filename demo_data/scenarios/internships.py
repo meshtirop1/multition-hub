@@ -333,6 +333,7 @@ def seed(ctx):
     apply("applicant_unpaid", open_hybrid, pay=False)
     paid = apply("applicant_paid", open_hybrid)
     paid.applicant_key = "applicant_paid"
+    apply("applicant_paid", open_time)  # Paid, and new for the recruiter.
     score(paid)
     status(paid, InternshipApplication.Status.UNDER_REVIEW)
 
