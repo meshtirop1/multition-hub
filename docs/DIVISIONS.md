@@ -132,6 +132,8 @@ Pass `division_context(division)` to `render`. It gives `division`, `division_me
 
 A list of records of several divisions includes `divisions/partials/themes.html` with `records` in the head. It makes one class for each division, `mt-division--<address>`, that sets these variables. Never write a division's colour in a template. Without the partial the variables hold the group navy, so the same styles work on group pages. `division.motif` says which drawing to use: `signal`, `field`, `route`, `trail` or `plain`. A template must handle `plain`, because new divisions use it.
 
+Three of them have a living scene on the front page: `route` a street, `field` a farm, `trail` a safari and a beach. `divisions/js/scene-kit.js` holds what they share (camera, light, people, animals, sound, buttons) and each scene is a file of its own that calls `multitionScene.start`. Everything is drawn and played by our code: no pictures, recordings or libraries are loaded. Sound starts only after a press on its button. The scene stops when it is off the screen, stands still for visitors who switched off animations, and leaves the still drawing for print and for browsers without JavaScript. `divisions/js_checks` runs the scenes without drawing them, to prove that nobody is hit and nothing gets stuck.
+
 The colours are stored on `Division`. `DivisionTheme` is a small read-only object built from them, not a second table, so there is one place to edit them.
 
 `LIVE_DIVISIONS` is available in every template for the top menu: `{% for item in LIVE_DIVISIONS %}<a href="{{ item.get_absolute_url }}">{{ item.nav_label }}</a>{% endfor %}`.

@@ -1,0 +1,9 @@
+{# A living scene, drawn by divisions/js/<name>.js. Needs name, still and words. Without JavaScript, and in print, the still drawing shows. #}
+<section class="mt-scene" data-scene="{{ name }}">
+  {% include still %}
+  <canvas role="img" aria-label="{{ words }}"></canvas>
+  <p class="mt-scene__buttons">
+    <button type="button" data-scene-play>Pause</button>
+    <button type="button" data-scene-sound>Sound on</button>
+  </p>
+</section>

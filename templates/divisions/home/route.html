@@ -3,6 +3,7 @@
 
 {% block extra_head %}
 {{ block.super }}
+<script src="{% static 'divisions/js/scene-kit.js' %}" defer></script>
 <script src="{% static 'divisions/js/street-traffic.js' %}" defer></script>
 <script src="{% static 'divisions/js/street-view.js' %}" defer></script>
 {% endblock %}
@@ -14,7 +15,7 @@
     {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
     <a class="mt-button" href="{{ division_request_url }}">{{ home.hero.button }}</a>
   </section>
-  {% include 'divisions/home/drawings/street.html' %}
+  {% include 'divisions/home/drawings/scene.html' with name='street' still='divisions/home/drawings/route.html' words='Moving picture of a town from above: cars, buses and motorbikes at a roundabout and at traffic lights, and people on sidewalks and zebra crossings' only %}
 </section>
 {% endblock %}
 

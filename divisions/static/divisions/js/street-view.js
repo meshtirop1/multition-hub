@@ -1,54 +1,13 @@
-/* Draws the street of street-traffic.js as a drone would film it, and makes its sounds. No pictures and no
-   recordings are loaded: everything is drawn and played by this file. Without it the page shows a still drawing. */
+/* The street on the Transport page. street-traffic.js says who drives where, this file draws it and plays its sounds. */
 (() => {
-  const root = document.querySelector('[data-street]');
   const plan = window.multitionStreet;
-  const canvas = root?.querySelector('canvas');
-  const pen = canvas?.getContext('2d', { alpha: false });
-  if (!pen || !plan || !pen.roundRect) return;
-
+  const kit = window.multitionScene;
+  if (!plan || !kit) return;
   const { KINDS, ROUND, CROSS, MIDDLE, ZEBRAS, STOP } = plan;
-  const WIDE = 1280;
-  const HIGH = 440;
-  const FLAT = 0.72; // The camera looks down at an angle: the ground gets shorter,
-  const TALL = 0.7; // and what stands up shows its height.
+  const { FLAT, TALL, TAU, shade, box, disc, grain, stand, shadowOf, building, tree, palm, onGround, upright, boxShadow, solid, drawPerson, glow, start } = kit;
   const HALF = 38; // Half the width of a road.
   const WALKWAY = 28;
   const RING = 110;
-  const TAU = Math.PI * 2;
-
-  // The same town at every visit.
-  const seeded = (seed) => () => {
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const shade = (hex, by) => {
-    const n = parseInt(hex.slice(1), 16);
-    return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((c) => Math.round(Math.min(255, by > 1 ? c + (255 - c) * (by - 1) : c * by))).join()})`;
-  };
-  const box = (c, x, y, w, h, r, fill) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-  const disc = (c, x, y, r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
-  const sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.ceil(w)), height: Math.max(1, Math.ceil(h)) });
-
-  let scale = 1; // Pixels of the canvas for one unit of the street.
-  let camera = { x: 0, y: 0 };
-  let ground = null;
-  let things = [];
-  let layers = new Map();
-
-  /* The ground ------------------------------------------------------------- */
-  const grain = (random, dark, light, amount) => {
-    const tile = sheet(160, 160);
-    const c = tile.getContext('2d');
-    for (let i = 0; i < amount; i += 1) {
-      c.fillStyle = random() < 0.5 ? dark : light;
-      const size = 0.6 + random() * 1.1;
-      c.fillRect(random() * 160, random() * 160, size, size);
-    }
-    return tile;
-  };
 
   const roadShape = (c, extra) => {
     c.beginPath();
@@ -199,109 +158,6 @@
     }
   };
 
-  /* What stands on the ground ------------------------------------------------ */
-  // Each thing: where its foot is, and a picture with that foot at (left, top).
-  const stand = (x, y, left, top, w, h, draw) => {
-    const picture = sheet(w * scale, h * scale);
-    const c = picture.getContext('2d');
-    c.scale(scale, scale);
-    c.translate(left, top);
-    draw(c);
-    return { y, picture, at: [x - left, y * FLAT - top], size: [w, h] };
-  };
-  const shadowOf = (c, draw) => { c.save(); c.fillStyle = 'rgba(18,24,34,.3)'; draw(); c.restore(); };
-
-  const building = (c0, random, { x, y, w, d, h, wall, roof, shop, glass }) => {
-    shadowOf(c0, () => {
-      const [sx, sy] = [h * 0.5, h * 0.32];
-      c0.beginPath();
-      for (const [px, py] of [[x, y + d], [x + sx, y + d + sy], [x + w + sx, y + d + sy], [x + w + sx, y + sy], [x + w, y]]) c0.lineTo(px, py);
-      c0.fill();
-    });
-    const up = h * TALL;
-    const deep = d * FLAT;
-    return stand(x, y + d, 6, up + deep + 14, w + 12, up + deep + 18, (c) => {
-      const front = c.createLinearGradient(0, -up, 0, 0);
-      front.addColorStop(0, shade(wall, 1.06)); front.addColorStop(1, shade(wall, 0.78));
-      c.fillStyle = front; c.fillRect(0, -up, w, up);
-      const floors = Math.max(1, Math.round((h - (shop ? 26 : 6)) / 24));
-      const floorUp = (up - (shop ? 18 : 3)) / floors;
-      for (let floor = 0; floor < floors; floor += 1) {
-        const top = -up + floor * floorUp + floorUp * 0.24;
-        if (glass) {
-          box(c, 3, top - 2, w - 6, floorUp * 0.78, 0.5, '#36566b');
-          for (let at = 3; at < w - 8; at += 11) box(c, at + 0.6, top - 1.4, 9.8, floorUp * 0.7, 0.4, `hsl(203 ${28 + random() * 22}% ${34 + random() * 26}%)`);
-        } else {
-          for (let at = 8; at < w - 12; at += 19) {
-            box(c, at - 1, top - 1, 12, floorUp * 0.56 + 2, 0.6, shade(wall, 1.35));
-            box(c, at, top, 10, floorUp * 0.56, 0.4, random() < 0.16 ? '#e9c987' : `hsl(207 24% ${22 + random() * 18}%)`);
-            c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(at + 1, top + 0.8, 3, floorUp * 0.42);
-            if (random() < 0.3) box(c, at - 2, top + floorUp * 0.56, 14, 2.4, 0.3, shade(wall, 0.55));
-          }
-        }
-      }
-      if (shop) {
-        c.fillStyle = '#2b3138'; c.fillRect(3, -15, w - 6, 15);
-        const part = (w - 6) / shop.length;
-        shop.forEach(([name, colour], i) => {
-          const left = 3 + i * part;
-          box(c, left + 3, -11, part * 0.52, 11, 0.4, '#7fa3b4'); box(c, left + 3, -11, part * 0.52, 3, 0.4, 'rgba(255,255,255,.35)');
-          box(c, left + part * 0.64, -11.5, part * 0.24, 11.5, 0.4, '#4a3527');
-          for (let s = 0; s < part - 2; s += 5) { c.fillStyle = (s / 5) % 2 ? '#f3efe6' : colour; c.fillRect(left + 1 + s, -16, Math.min(5, part - 2 - s), 6); }
-          box(c, left + 1, -24, part - 2, 8, 0.6, colour);
-          c.fillStyle = '#fff'; c.font = '700 6.4px "PT Sans", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, left + part / 2, -19.8, part - 6);
-        });
-      }
-      // The roof with its edge, tanks and fans.
-      c.fillStyle = shade(roof, 0.62); c.fillRect(-1.5, -up - deep - 1.5, w + 3, deep + 4);
-      c.fillStyle = shade(roof, 1.12); c.fillRect(0, -up - deep, w, deep);
-      c.fillStyle = roof; c.fillRect(3, -up - deep + 3, w - 6, deep - 5);
-      c.fillStyle = 'rgba(20,24,30,.25)'; c.fillRect(3, -up - deep + 3, w - 6, 3.4); c.fillRect(3, -up - deep + 3, 4, deep - 5);
-      c.fillStyle = c.createPattern(grain(random, 'rgba(20,20,20,.09)', 'rgba(255,255,255,.09)', 1500), 'repeat'); c.fillRect(3, -up - deep + 3, w - 6, deep - 5);
-      for (let i = 0; i < w / 42; i += 1) {
-        const px = 14 + random() * (w - 34);
-        const py = -up - deep + 13 + random() * Math.max(1, deep - 28);
-        if (random() < 0.5) {
-          c.fillStyle = 'rgba(15,18,24,.32)'; c.beginPath(); c.ellipse(px + 6, py + 3, 8, 5, 0, 0, TAU); c.fill();
-          const tank = random() < 0.5 ? '#23272c' : '#2f6f9f';
-          c.fillStyle = shade(tank, 0.8); c.fillRect(px - 6, py - 9, 12, 10); c.beginPath(); c.ellipse(px, py + 1, 6, 3.6, 0, 0, TAU); c.fill();
-          c.fillStyle = shade(tank, 1.25); c.beginPath(); c.ellipse(px, py - 9, 6, 3.6, 0, 0, TAU); c.fill();
-        } else {
-          box(c, px + 3, py + 1, 13, 7, 0.5, 'rgba(15,18,24,.3)');
-          box(c, px - 1, py - 6, 14, 11, 0.6, '#9da3a6'); box(c, px, py - 6, 12, 6, 0.6, '#d6dadb'); disc(c, px + 6, py - 3, 2.3, '#6c7376');
-        }
-      }
-    });
-  };
-
-  const tree = (c0, random, x, y, size) => {
-    shadowOf(c0, () => { c0.beginPath(); c0.ellipse(x + size * 0.8, y + size * 0.5, size * 1.05, size * 0.85, 0.3, 0, TAU); c0.fill(); });
-    const hue = 84 + random() * 28;
-    return stand(x, y, size * 1.5, size * 2.6, size * 3, size * 2.8, (c) => {
-      c.strokeStyle = '#55402c'; c.lineWidth = size * 0.17; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -size * 1.1); c.stroke();
-      for (let i = 0; i < 170; i += 1) {
-        const part = i / 170;
-        const a = random() * TAU;
-        const r = Math.sqrt(random()) * size * (1.08 - part * 0.3);
-        const [px, py] = [Math.cos(a) * r - part * size * 0.16, -size * (1.05 + part * 0.42) + Math.sin(a) * r * 0.72];
-        disc(c, px, py, size * (0.12 + random() * 0.13), `hsl(${hue + random() * 14} ${34 + random() * 16}% ${15 + part * 23 + random() * 7}%)`);
-      }
-    });
-  };
-
-  const palm = (c0, random, x, y, size) => {
-    shadowOf(c0, () => { c0.beginPath(); c0.ellipse(x + size * 1.1, y + size * 0.6, size * 0.8, size * 0.5, 0.3, 0, TAU); c0.fill(); });
-    return stand(x, y, size * 1.4, size * 3, size * 2.8, size * 3.1, (c) => {
-      c.lineCap = 'round';
-      for (let i = 0; i < 9; i += 1) { c.strokeStyle = i % 2 ? '#8a7355' : '#76603f'; c.lineWidth = size * 0.16 - i * 0.14; c.beginPath(); c.moveTo(i * 0.25, -i * size * 0.2); c.lineTo(i * 0.25 + 0.2, -(i + 1) * size * 0.2); c.stroke(); }
-      for (let i = 0; i < 15; i += 1) {
-        const a = (i / 15) * TAU + random() * 0.3;
-        c.strokeStyle = `hsl(${88 + random() * 22} 40% ${20 + (i % 5) * 5}%)`; c.lineWidth = size * 0.13;
-        c.beginPath(); c.moveTo(2, -size * 1.85); c.quadraticCurveTo(2 + Math.cos(a) * size * 0.7, -size * 2.2 + Math.sin(a) * size * 0.25, 2 + Math.cos(a) * size * 1.15, -size * 1.75 + Math.sin(a) * size * 0.6); c.stroke();
-      }
-    });
-  };
-
   const lamp = (c0, x, y, reach) => {
     shadowOf(c0, () => { c0.strokeStyle = 'rgba(18,24,34,.28)'; c0.lineWidth = 1.8; c0.beginPath(); c0.moveTo(x, y); c0.lineTo(x + 27, y + 17); c0.stroke(); });
     return stand(x, y, 26, 48, 52, 50, (c) => {
@@ -339,7 +195,7 @@
     return list;
   };
 
-  /* Vehicles: thin slices on top of each other, so they look solid from every side -------------------------- */
+  /* Vehicles ----------------------------------------------------------------- */
   const PAINT = ['#f1f1ee', '#d9dcde', '#8f979d', '#2a2e33', '#8e1f22', '#1f4c7d', '#b9b3a4', '#f4f4f2', '#3c5a48', '#c9641e'];
   const slice = (kind, look, z, c) => {
     const { length, width, height } = KINDS[kind];
@@ -428,100 +284,23 @@
     }
   };
 
-  const THIN = 1.2;
-  const layersOf = (kind, look) => {
-    const key = `${kind}${Math.floor(look * 90)}`;
-    if (!layers.has(key)) {
-      const { length, width, height } = KINDS[kind];
-      const [w, h] = [length + 6, width + 6];
-      const made = [];
-      for (let z = 0; z < height; z += THIN) {
-        const picture = sheet(w * scale, h * scale);
-        const c = picture.getContext('2d');
-        c.scale(scale, scale);
-        c.translate(w / 2, h / 2);
-        slice(kind, look, z, c);
-        made.push(picture);
-      }
-      layers.set(key, { made, w, h });
-    }
-    return layers.get(key);
-  };
-
-  const onGround = (c, x, y, z = 0, heading = 0) => {
-    c.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-    c.translate(x, y * FLAT - z * TALL);
-    c.scale(1, FLAT);
-    if (heading) c.rotate(heading);
-  };
-
-  const drawShadow = (c, { kind }, pose) => {
-    const { length, width, height } = KINDS[kind];
-    const [ox, oy] = [height * 0.5, height * 0.32];
-    const [cos, sin] = [Math.cos(-pose.heading), Math.sin(-pose.heading)];
-    onGround(c, pose.x, pose.y, 0, pose.heading);
-    c.fillStyle = 'rgba(14,18,26,.34)';
-    c.beginPath();
-    for (let i = 0; i <= 4; i += 1) {
-      const [dx, dy] = [(ox * i) / 4, (oy * i) / 4];
-      c.roundRect(-length / 2 + dx * cos - dy * sin, -width / 2 + dx * sin + dy * cos, length, width, 4);
-    }
-    c.fill();
-  };
-
   const drawVehicle = (c, vehicle, pose, time) => {
-    const { made, w, h } = layersOf(vehicle.kind, vehicle.look);
-    onGround(c, pose.x, pose.y, 0, pose.heading);
-    const here = c.getTransform();
-    made.forEach((picture, i) => {
-      c.setTransform(here.a, here.b, here.c, here.d, here.e, here.f - i * THIN * TALL * scale);
-      c.drawImage(picture, -w / 2, -h / 2, w, h);
-    });
+    solid(c, `${vehicle.kind}${Math.floor(vehicle.look * 90)}`, KINDS[vehicle.kind], (p, z) => slice(vehicle.kind, vehicle.look, z, p), pose);
     if (!vehicle.shape) return;
     const { length, width } = vehicle.shape;
     const side = vehicle.kind === 'motorbike' ? 0 : width / 2 - 3.6;
     onGround(c, pose.x, pose.y, vehicle.kind === 'motorbike' ? 8 : 6, pose.heading);
-    const glow = (x, y, size, colour) => {
-      const light = c.createRadialGradient(x, y, 0, x, y, size);
-      light.addColorStop(0, colour); light.addColorStop(1, colour.replace(/[\d.]+\)$/, '0)'));
-      c.fillStyle = light; c.fillRect(x - size, y - size, 2 * size, 2 * size);
-    };
-    if (vehicle.brakes) for (const y of side ? [-side, side] : [0]) { glow(-length / 2, y, 8, 'rgba(255,38,24,.85)'); box(c, -length / 2 - 0.3, y - 1.8, 2, 3.6, 0.6, '#ff4a35'); }
-    if (vehicle.signal && time % 0.8 < 0.45) for (const x of [length / 2 - 2, -length / 2 + 1]) glow(x, vehicle.signal * (width / 2 - 1), 6.5, 'rgba(255,166,28,.95)');
+    if (vehicle.brakes) for (const y of side ? [-side, side] : [0]) { glow(c, -length / 2, y, 8, 'rgba(255,38,24,.85)'); box(c, -length / 2 - 0.3, y - 1.8, 2, 3.6, 0.6, '#ff4a35'); }
+    if (vehicle.signal && time % 0.8 < 0.45) for (const x of [length / 2 - 2, -length / 2 + 1]) glow(c, x, vehicle.signal * (width / 2 - 1), 6.5, 'rgba(255,166,28,.95)');
   };
 
-  /* People and traffic lights ------------------------------------------------ */
-  const SKIN = ['#5b3a26', '#7a4e31', '#4a2f20', '#8d5d3b', '#a9744d'];
-  const CLOTHES = ['#c8372d', '#2c5f9e', '#f0b429', '#efece2', '#3c7d4e', '#7c3f86', '#e07b39', '#30353b', '#4fa3a5'];
-  const drawPerson = (c, person) => {
-    const n = Math.floor(person.look * 997);
-    onGround(c, person.x, person.y);
-    c.fillStyle = 'rgba(14,18,26,.32)'; c.beginPath(); c.ellipse(5, 3.4, 7, 2.4, 0.55, 0, TAU); c.fill();
-    c.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-    c.translate(person.x, person.y * FLAT);
-    c.scale(Math.sign(person.faces || 1) * 1.05, 1.05);
-    const swing = person.moves ? Math.sin(person.stride) * 2.5 : 0;
-    const trousers = ['#23303f', '#4b4034', '#1d1f22', '#6b6f73'][n % 4];
-    const top = CLOTHES[n % CLOTHES.length];
-    const skirt = n % 3 === 0;
-    c.lineCap = 'round'; c.lineWidth = 2; c.strokeStyle = skirt ? SKIN[n % 5] : trousers;
-    c.beginPath(); c.moveTo(-0.6, -7); c.lineTo(-0.8 - swing, 0); c.moveTo(0.6, -7); c.lineTo(0.8 + swing, 0); c.stroke();
-    if (skirt) { c.fillStyle = shade(top, 0.86); c.beginPath(); c.moveTo(-1.8, -9); c.lineTo(1.8, -9); c.lineTo(3.2, -2.8); c.lineTo(-3.2, -2.8); c.fill(); }
-    c.lineWidth = 1.5; c.strokeStyle = SKIN[n % 5]; c.beginPath(); c.moveTo(-1.8, -12); c.lineTo(-2.4 + swing * 0.8, -7.4); c.moveTo(1.8, -12); c.lineTo(2.4 - swing * 0.8, -7.4); c.stroke();
-    box(c, -2.5, -13.6, 5, 7.2, 1.7, top); box(c, -2.5, -13.6, 2, 7.2, 1.4, 'rgba(255,255,255,.16)');
-    if (n % 4 === 1) box(c, -4, -13, 2.4, 5, 1, '#3a2c22');
-    if (n % 5 === 2) box(c, 2.2, -8, 3, 4, 0.6, '#d9d2c0');
-    disc(c, 0.2, -15.8, 2.2, SKIN[n % 5]);
-    c.fillStyle = n % 7 === 0 ? '#e8e2d2' : '#17120f'; c.beginPath(); c.arc(0, -16.3, 2.2, Math.PI, TAU); c.fill();
-  };
-
+  /* Traffic lights ------------------------------------------------------------ */
   const POLES = [[0, -STOP - 2, -HALF - 7], [1, HALF + 7, -STOP - 2], [2, STOP + 2, HALF + 7], [3, -HALF - 7, STOP + 2]].map(([arm, x, y]) => ({ arm, x: CROSS.x + x, y: CROSS.y + y }));
   const drawPole = (c, { arm, x, y }, street) => {
     const colour = street.lightOf(arm);
     onGround(c, x, y);
     c.strokeStyle = 'rgba(14,18,26,.3)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(17, 11); c.stroke();
-    c.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-    c.translate(x, y * FLAT);
+    upright(c, x, y);
     box(c, -1.2, -24, 2.4, 24, 0.6, '#3b4248'); box(c, -2.4, -2, 4.8, 2.6, 0.8, '#2a2f34');
     box(c, -5.4, -46, 10.8, 25, 2.2, '#f0d22e'); box(c, -4.5, -45.2, 9, 23.4, 1.8, '#15181b');
     [['red', '#ff3b2f', '#4a1512'], ['amber', '#ffb321', '#4a3410'], ['green', '#2fe06d', '#0f3d20']].forEach(([name, on, off], i) => {
@@ -534,220 +313,82 @@
   };
 
   const drawHonk = (c, vehicle, pose, age) => {
-    c.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-    c.translate(pose.x + Math.cos(pose.heading) * vehicle.shape.length * 0.5, pose.y * FLAT + Math.sin(pose.heading) * vehicle.shape.length * 0.36 - vehicle.shape.height * TALL - 4);
+    upright(c, pose.x, pose.y, vehicle.shape.height + 6);
+    c.translate(Math.cos(pose.heading) * vehicle.shape.length * 0.5, Math.sin(pose.heading) * vehicle.shape.length * 0.36);
     c.strokeStyle = `rgba(255,255,255,${0.95 * (1 - age)})`; c.lineWidth = 1.9; c.lineCap = 'round';
     for (let i = 0; i < 3; i += 1) { c.beginPath(); c.arc(0, 0, 5 + i * 4.6 + age * 4, -1.2 * Math.PI / 2 - 0.55, -1.2 * Math.PI / 2 + 1.1); c.stroke(); }
   };
 
   /* Sound -------------------------------------------------------------------- */
-  const sound = (() => {
-    let audio = null;
-    let out = null;
-    let hum = null;
-    let hiss = null;
-    let voices = [];
-    const HORNS = { car: [415, 523], suv: [349, 440], matatu: [466, 587, 698], bus: [185, 233], lorry: [147, 185], motorbike: [590, 640] };
+  const HORNS = { car: [415, 523], suv: [349, 440], matatu: [466, 587, 698], bus: [185, 233], lorry: [147, 185], motorbike: [590, 640] };
+  const LOUD = { motorbike: 0.05, lorry: 0.06, bus: 0.06, matatu: 0.035, suv: 0.02, car: 0.018 };
 
-    const noise = (seconds) => {
-      const buffer = audio.createBuffer(1, audio.sampleRate * seconds, audio.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0, last = 0; i < data.length; i += 1) { last = (last + 0.03 * (Math.random() * 2 - 1)) / 1.03; data[i] = last * 6; }
-      const source = Object.assign(audio.createBufferSource(), { buffer, loop: true });
-      source.start();
-      return source;
-    };
-    const filter = (type, frequency, q = 0.7) => { const node = audio.createBiquadFilter(); node.type = type; node.frequency.value = frequency; node.Q.value = q; return node; };
-    const level = (value) => { const node = audio.createGain(); node.gain.value = value; return node; };
-    const chain = (...nodes) => { nodes.reduce((a, b) => (a.connect(b), b)); return nodes[nodes.length - 1]; };
-    const place = (x) => { const node = audio.createStereoPanner(); node.pan.value = x; return node; };
+  const horn = (sound, { kind, look }, x) => {
+    const tones = HORNS[kind].map((tone) => tone * (0.97 + look * 0.06));
+    const how = { x, loud: 0.1, cut: 2100, soft: 0.012, wave: kind === 'motorbike' ? 'square' : 'sawtooth' };
+    if (kind === 'matatu') { tones.forEach((tone, i) => sound.call([[i === 2 ? 0.34 : 0.13, tone]], { ...how, from: i * 0.17 })); return; }
+    const blasts = kind === 'motorbike' ? [[0, 0.09], [0.15, 0.12]] : Math.random() < 0.5 ? [[0, 0.42]] : [[0, 0.12], [0.2, 0.3]];
+    for (const [from, long] of blasts) tones.forEach((tone) => sound.call([[long, tone]], { ...how, from }));
+  };
 
-    const start = () => {
-      audio = new AudioContext();
-      out = level(0.8);
-      chain(out, audio.createDynamicsCompressor(), audio.destination);
-      hum = level(0.2);
-      chain(noise(4), filter('lowpass', 260), hum, out);
-      hiss = level(0);
-      chain(noise(3), filter('bandpass', 1100, 0.5), hiss, out);
-      voices = Array.from({ length: 7 }, () => {
-        const voice = { engine: audio.createOscillator(), rough: audio.createOscillator(), tone: filter('lowpass', 200), gain: level(0), side: place(0), id: 0 };
-        voice.engine.type = 'sawtooth'; voice.rough.type = 'square';
-        voice.engine.connect(voice.tone); voice.rough.connect(voice.tone);
-        chain(voice.tone, voice.gain, voice.side, out);
-        voice.engine.start(); voice.rough.start();
-        return voice;
-      });
-    };
-
-    const horn = (vehicle, x, near) => {
-      const tones = HORNS[vehicle.kind];
-      const now = audio.currentTime;
-      const blasts = vehicle.kind === 'matatu' ? [[0, 0.13], [0.17, 0.13], [0.34, 0.34]] : vehicle.kind === 'motorbike' ? [[0, 0.09], [0.15, 0.12]] : Math.random() < 0.5 ? [[0, 0.42]] : [[0, 0.12], [0.2, 0.3]];
-      blasts.forEach(([from, long], i) => {
-        const gain = level(0);
-        chain(gain, filter('lowpass', 2100), place(x), out);
-        const loud = 0.1 * near;
-        gain.gain.setTargetAtTime(loud, now + from, 0.012); gain.gain.setTargetAtTime(0, now + from + long, 0.03);
-        for (const tone of vehicle.kind === 'matatu' ? [tones[i]] : tones) {
-          const pipe = audio.createOscillator();
-          pipe.type = vehicle.kind === 'motorbike' ? 'square' : 'sawtooth';
-          pipe.frequency.value = tone * (0.97 + vehicle.look * 0.06);
-          pipe.connect(gain); pipe.start(now + from); pipe.stop(now + from + long + 0.25);
-        }
-      });
-    };
-
-    const beep = (x) => {
-      const now = audio.currentTime;
-      const gain = level(0);
-      const pipe = audio.createOscillator();
-      pipe.frequency.value = 1180;
-      chain(pipe, gain, place(x), out);
-      gain.gain.setTargetAtTime(0.028, now, 0.004); gain.gain.setTargetAtTime(0, now + 0.06, 0.01);
-      pipe.start(now); pipe.stop(now + 0.2);
-    };
-
-    const follow = (vehicles, sideOf) => {
-      const now = audio.currentTime;
+  const tune = (sound) => {
+    const hum = sound.stream('lowpass', 260, 0.2);
+    const hiss = sound.stream('bandpass', 1100, 0, { q: 0.5 });
+    const voices = Array.from({ length: 7 }, () => ({ id: 0, engine: sound.engine(200) }));
+    const heard = new WeakSet();
+    let nextBeep = 0;
+    return (street, sideOf) => {
+      const now = sound.audio.currentTime;
+      const vehicles = street.vehicles.map((vehicle) => ({ vehicle, side: sideOf(street.pose(vehicle).x) })).filter(({ side }) => Math.abs(side) < 1.15);
       const total = vehicles.reduce((sum, { vehicle }) => sum + vehicle.speed, 0);
-      hum.gain.setTargetAtTime(0.16 + Math.min(0.3, total / 3200), now, 0.4);
-      hiss.gain.setTargetAtTime(Math.min(0.12, total / 9000), now, 0.4);
-      const loud = { motorbike: 0.05, lorry: 0.06, bus: 0.06, matatu: 0.035, suv: 0.02, car: 0.018 };
-      const chosen = vehicles.filter(({ x }) => Math.abs(sideOf(x)) < 1.15).sort((a, b) => loud[b.vehicle.kind] - loud[a.vehicle.kind]).slice(0, voices.length);
-      const free = voices.filter((voice) => !chosen.some(({ vehicle }) => vehicle.id === voice.id));
-      for (const { vehicle, x } of chosen) {
-        let voice = voices.find(({ id }) => id === vehicle.id);
-        if (!voice) { voice = free.pop(); voice.id = vehicle.id; voice.gain.gain.setTargetAtTime(0, now, 0.05); }
-        const bike = vehicle.kind === 'motorbike';
-        const heavy = vehicle.kind === 'bus' || vehicle.kind === 'lorry';
-        const turns = (bike ? 62 : heavy ? 26 : 38) + (vehicle.speed % 38) * (bike ? 1.9 : heavy ? 0.6 : 0.9);
-        voice.engine.frequency.setTargetAtTime(turns, now, 0.14);
-        voice.rough.frequency.setTargetAtTime(turns * 0.501, now, 0.14);
-        voice.tone.frequency.setTargetAtTime((bike ? 620 : heavy ? 210 : 260) + vehicle.speed * 2.4, now, 0.14);
-        voice.gain.gain.setTargetAtTime(loud[vehicle.kind] * (0.5 + vehicle.speed / 110), now, 0.3);
-        voice.side.pan.setTargetAtTime(Math.max(-1, Math.min(1, sideOf(x))), now, 0.1);
+      hum.gain.gain.setTargetAtTime(0.16 + Math.min(0.3, total / 3200), now, 0.4);
+      hiss.gain.gain.setTargetAtTime(Math.min(0.12, total / 9000), now, 0.4);
+      const chosen = vehicles.sort((a, b) => LOUD[b.vehicle.kind] - LOUD[a.vehicle.kind]).slice(0, voices.length);
+      const free = voices.filter(({ id }) => !chosen.some(({ vehicle }) => vehicle.id === id));
+      for (const { vehicle: { id, kind, speed }, side } of chosen) {
+        let voice = voices.find((one) => one.id === id);
+        if (!voice) { voice = free.pop(); voice.id = id; }
+        const bike = kind === 'motorbike';
+        const heavy = kind === 'bus' || kind === 'lorry';
+        const turns = (bike ? 62 : heavy ? 26 : 38) + (speed % 38) * (bike ? 1.9 : heavy ? 0.6 : 0.9);
+        voice.engine.run(turns, LOUD[kind] * (0.5 + speed / 110), side, (bike ? 620 : heavy ? 210 : 260) + speed * 2.4);
       }
-      free.forEach((voice) => { voice.id = 0; voice.gain.gain.setTargetAtTime(0, now, 0.2); });
+      free.forEach((voice) => { voice.id = 0; voice.engine.run(30, 0, 0); });
+      for (const honk of street.honks) {
+        if (heard.has(honk)) continue;
+        heard.add(honk);
+        const found = vehicles.find(({ vehicle }) => vehicle === honk.vehicle);
+        if (found) horn(sound, honk.vehicle, found.side);
+      }
+      if (street.walking() && street.time > nextBeep) { nextBeep = street.time + 0.32; sound.call([[0.06, 1180]], { loud: 0.028, x: sideOf(CROSS.x), soft: 0.005 }); }
     };
-
-    return {
-      wanted: false,
-      get on() { return this.wanted && audio?.state === 'running'; },
-      async set(play) {
-        if (play && !audio) start();
-        if (audio) await (play ? audio.resume() : audio.suspend());
-      },
-      horn, beep, follow,
-    };
-  })();
-
-  /* Running ------------------------------------------------------------------ */
-  let street = null;
-  let last = 0;
-  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let visible = false;
-  let frame = 0;
-  let pan = 0;
-  let nextSound = 0;
-  let nextBeep = 0;
-  const heard = new WeakSet();
-
-  const resize = () => {
-    const { width, height } = root.getBoundingClientRect();
-    if (!width || !height) return;
-    const dense = Math.min(window.devicePixelRatio || 1, 2);
-    const size = [Math.round(width * dense), Math.round(height * dense)];
-    if (ground && canvas.width === size[0] && canvas.height === size[1]) return;
-    [canvas.width, canvas.height] = size;
-    scale = Math.max(size[0] / WIDE, size[1] / HIGH);
-    layers = new Map();
-    const random = seeded(20);
-    ground = sheet(WIDE * scale, HIGH * scale);
-    const c = ground.getContext('2d', { alpha: false });
-    c.setTransform(scale, 0, 0, scale * FLAT, 0, 0);
-    paintGround(c, random, street);
-    things = buildTown(c, random);
-    parked.forEach((car) => drawShadowAtRest(c, car));
-    things.push(...parked.map((car) => ({ y: car.y + 12, car })));
-    draw();
-  };
-  const drawShadowAtRest = (c, car) => { camera = { x: 0, y: 0 }; drawShadow(c, car, car); c.setTransform(scale, 0, 0, scale * FLAT, 0, 0); };
-
-  function draw() {
-    // On a narrow screen the camera moves slowly between the roundabout and the crossroads.
-    const seen = canvas.width / scale;
-    const room = WIDE - seen;
-    camera = { x: room > 2 ? room * (0.5 - 0.5 * Math.cos(pan)) : 0, y: (HIGH - canvas.height / scale) / 2 };
-    const c = pen;
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.drawImage(ground, -camera.x * scale, -camera.y * scale);
-    const inView = (x, far) => x > camera.x - far && x < camera.x + seen + far;
-    const vehicles = street.vehicles.map((vehicle) => ({ vehicle, ...street.pose(vehicle) })).filter(({ x }) => inView(x, 70));
-    vehicles.forEach((found) => drawShadow(c, found.vehicle, found));
-    const order = [
-      ...vehicles.map((found) => ({ y: found.y + Math.abs(Math.cos(found.heading)) * found.vehicle.shape.width * 0.3, go: () => drawVehicle(c, found.vehicle, found, street.time) })),
-      ...street.people.filter(({ x }) => inView(x, 12)).map((person) => ({ y: person.y, go: () => drawPerson(c, person) })),
-      ...POLES.map((pole) => ({ y: pole.y, go: () => drawPole(c, pole, street) })),
-      ...things.map((thing) => ({ y: thing.y, go: () => {
-        if (thing.car) { drawVehicle(c, thing.car, thing.car, 0); return; }
-        c.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-        c.drawImage(thing.picture, thing.at[0], thing.at[1], thing.size[0], thing.size[1]);
-      } })),
-    ].sort((a, b) => a.y - b.y);
-    order.forEach(({ go }) => go());
-    for (const { vehicle, time } of street.honks) {
-      const found = vehicles.find((item) => item.vehicle === vehicle);
-      if (found) drawHonk(c, vehicle, found, Math.min(1, street.time - time));
-    }
-    return vehicles;
-  }
-
-  const listen = (vehicles) => {
-    if (!sound.on) return;
-    const seen = canvas.width / scale;
-    const sideOf = (x) => ((x - camera.x) / seen) * 2 - 1;
-    for (const honk of street.honks) {
-      if (heard.has(honk)) continue;
-      heard.add(honk);
-      const found = vehicles.find(({ vehicle }) => vehicle === honk.vehicle);
-      if (found) sound.horn(honk.vehicle, Math.max(-1, Math.min(1, sideOf(found.x))), 1);
-    }
-    if (street.time > nextSound) { nextSound = street.time + 0.1; sound.follow(vehicles, sideOf); }
-    if (street.walking() && street.time > nextBeep) { nextBeep = street.time + 0.32; sound.beep(Math.max(-1, Math.min(1, sideOf(CROSS.x)))); }
   };
 
-  const tick = (now) => {
-    frame = requestAnimationFrame(tick);
-    const passed = Math.min(0.1, (now - last) / 1000);
-    last = now;
-    for (let left = passed; left > 0.0001; left -= 1 / 30) street.step(Math.min(left, 1 / 30));
-    pan += passed * 0.09;
-    listen(draw());
-  };
-
-  const buttons = { play: root.querySelector('[data-street-play]'), sound: root.querySelector('[data-street-sound]') };
-  const update = () => {
-    const run = playing && visible && !document.hidden;
-    if (run && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); }
-    if (!run && frame) { cancelAnimationFrame(frame); frame = 0; }
-    sound.set(run && sound.wanted);
-    buttons.play.textContent = playing ? 'Pause' : 'Play';
-    buttons.sound.textContent = sound.wanted ? 'Sound off' : 'Sound on';
-  };
-  buttons.play.addEventListener('click', () => { playing = !playing; update(); });
-  buttons.sound.addEventListener('click', () => { sound.wanted = !sound.wanted; if (sound.wanted) playing = true; update(); });
-  document.addEventListener('visibilitychange', update);
-
-  // Nothing is worked out before the street comes near the screen.
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    if (visible && !street) {
-      street = plan.create(innerWidth < 700 ? { vehicles: 15, people: 16 } : {});
-      root.classList.add('is-live');
-      new ResizeObserver(resize).observe(root);
-      resize();
-    }
-    update();
-  }, { rootMargin: '100px' }).observe(root);
+  start('street', {
+    seed: 20,
+    create: (small) => plan.create(small ? { vehicles: 15, people: 16 } : {}),
+    ground: paintGround,
+    town(c, random, street, flat) {
+      const things = buildTown(c, random);
+      for (const car of parked) {
+        boxShadow(c, KINDS[car.kind], car);
+        flat();
+        things.push({ y: car.y + 12, draw: (pen) => drawVehicle(pen, car, car, 0) });
+      }
+      return things;
+    },
+    actors: (street) => [
+      ...street.vehicles.map((vehicle) => {
+        const pose = street.pose(vehicle);
+        return {
+          x: pose.x, y: pose.y + Math.abs(Math.cos(pose.heading)) * vehicle.shape.width * 0.3,
+          shadow: (c) => boxShadow(c, vehicle.shape, pose), draw: (c) => drawVehicle(c, vehicle, pose, street.time),
+        };
+      }),
+      ...street.people.map((person) => ({ x: person.x, y: person.y, reach: 12, draw: (c) => drawPerson(c, person) })),
+      ...POLES.map((pole) => ({ x: pole.x, y: pole.y, draw: (c) => drawPole(c, pole, street) })),
+    ],
+    above: (c, street) => street.honks.forEach(({ vehicle, time }) => drawHonk(c, vehicle, street.pose(vehicle), Math.min(1, street.time - time))),
+    tune,
+  });
 })();

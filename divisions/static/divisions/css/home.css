@@ -39,7 +39,7 @@
 
 /* Field --------------------------------------------------------------------- */
 .mt-field, .mt-plots { --leaf: #E2FF8C; --straw: #EFE3BC; }
-.mt-hero > .mt-field { height: 23.75rem; }
+.mt-hero--beside > .mt-scene { height: 23.75rem; }
 .mt-field__ground { fill: color-mix(in srgb, var(--division) 35%, var(--division-deep)); }
 .mt-field__rows { fill: none; stroke: color-mix(in srgb, var(--division) 50%, var(--leaf)); stroke-width: 5; }
 .mt-field__second { fill: color-mix(in srgb, var(--division) 85%, var(--leaf)); }
@@ -53,7 +53,7 @@
   .mt-hero--beside { display: grid; grid-template-columns: 1fr 1fr; }
   .mt-hero--beside > .mt-wrap { justify-content: center; gap: 1.625rem; max-width: none; padding: 5.25rem 2.5rem 5.25rem max(var(--mt-side), calc((100vw - var(--mt-content)) / 2)); }
   .mt-hero--beside .mt-lead { max-width: 30rem; }
-  .mt-hero > .mt-field { height: 100%; min-height: 32.5rem; }
+  .mt-hero--beside > .mt-scene { height: 100%; min-height: 32.5rem; }
 }
 
 /* Services laid out like plots of land: two in the first row, three in the next, and so on. A row that is
@@ -83,17 +83,17 @@
 .mt-map, .mt-road { --second: color-mix(in srgb, var(--division) 35%, #FFD29A); }
 .mt-hero--above-map > .mt-wrap { padding-block-end: 1.5rem; }
 .mt-hero--above-map .mt-lead { max-width: 36.25rem; }
-.mt-street { position: relative; height: clamp(20rem, 34.375vw, 48rem); overflow: hidden; }
-.mt-street > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
-.mt-street > canvas, .mt-street__buttons, .mt-street.is-live > svg { display: none; }
-.mt-street.is-live > canvas { display: block; }
-.mt-street.is-live > .mt-street__buttons { position: absolute; right: 1rem; bottom: 1rem; display: flex; gap: 0.5rem; margin: 0; }
-.mt-street button { min-width: 6.5rem; min-height: 44px; padding: 0.5rem 1rem; border: 2px solid var(--mt-white); border-radius: 3px; background: var(--mt-navy); color: var(--mt-white); font: 700 1rem var(--mt-font); cursor: pointer; }
-.mt-street button:hover { background: var(--division); }
-.mt-street button:focus-visible { outline: 3px solid var(--mt-white); outline-offset: 2px; }
+.mt-scene { position: relative; height: clamp(20rem, 34.375vw, 48rem); overflow: hidden; }
+.mt-scene > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
+.mt-scene > canvas, .mt-scene__buttons, .mt-scene.is-live > svg { display: none; }
+.mt-scene.is-live > canvas { display: block; }
+.mt-scene.is-live > .mt-scene__buttons { position: absolute; right: 1rem; bottom: 1rem; display: flex; gap: 0.5rem; margin: 0; }
+.mt-scene button { min-width: 6.5rem; min-height: 44px; padding: 0.5rem 1rem; border: 2px solid var(--mt-white); border-radius: 3px; background: var(--mt-navy); color: var(--mt-white); font: 700 1rem var(--mt-font); cursor: pointer; }
+.mt-scene button:hover { background: var(--division); }
+.mt-scene button:focus-visible { outline: 3px solid var(--mt-white); outline-offset: 2px; }
 @media print {
-  .mt-street.is-live > svg { display: block; }
-  .mt-street.is-live > :is(canvas, .mt-street__buttons) { display: none; }
+  .mt-scene.is-live > svg { display: block; }
+  .mt-scene.is-live > :is(canvas, .mt-scene__buttons) { display: none; }
 }
 .mt-map__lines { fill: none; stroke-width: 14; stroke-linejoin: round; }
 .mt-map__main { stroke: var(--division); }
@@ -118,7 +118,6 @@
 
 /* Trail --------------------------------------------------------------------- */
 .mt-trail { --sun: #F6B25E; }
-.mt-hero > .mt-trail { height: max(14rem, 28vw); }
 .mt-trail__sun { fill: var(--sun); }
 .mt-trail__far { fill: color-mix(in srgb, var(--division) 32%, var(--division-tint)); }
 .mt-trail__middle { fill: color-mix(in srgb, var(--division) 72%, var(--division-tint)); }

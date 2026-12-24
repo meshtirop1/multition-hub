@@ -1,5 +1,5 @@
 /* Runs the traffic of the Transport page without drawing it: node street.js <street-traffic.js>
-   Prints what went wrong, or nothing. Called by divisions/tests_street.py. */
+   Prints what went wrong, or nothing. Called by divisions/tests_scenes.py. */
 const { readFileSync } = require('fs');
 const { runInNewContext } = require('vm');
 

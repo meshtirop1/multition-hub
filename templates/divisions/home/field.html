@@ -1,4 +1,11 @@
 {% extends 'divisions/home/plain.html' %}
+{% load static %}
+
+{% block extra_head %}
+{{ block.super }}
+<script src="{% static 'divisions/js/scene-kit.js' %}" defer></script>
+<script src="{% static 'divisions/js/farm-view.js' %}" defer></script>
+{% endblock %}
 
 {% block hero %}
 <section class="mt-hero mt-hero--beside mt-section--division">
@@ -7,7 +14,7 @@
     {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
     <a class="mt-button mt-button--light" href="{{ division_request_url }}">{{ home.hero.button }}</a>
   </section>
-  {% include 'divisions/home/drawings/field.html' %}
+  {% include 'divisions/home/drawings/scene.html' with name='farm' still='divisions/home/drawings/field.html' words='Moving picture of a farm from above: a tractor at work, a drone that marks a dry patch in the maize, cows, greenhouses and people who water vegetables' only %}
 </section>
 {% endblock %}
 

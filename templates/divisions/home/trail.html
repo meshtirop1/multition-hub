@@ -1,4 +1,11 @@
 {% extends 'divisions/home/plain.html' %}
+{% load static %}
+
+{% block extra_head %}
+{{ block.super }}
+<script src="{% static 'divisions/js/scene-kit.js' %}" defer></script>
+<script src="{% static 'divisions/js/safari-view.js' %}" defer></script>
+{% endblock %}
 
 {% block hero %}
 <section class="mt-hero mt-hero--above-map mt-section--tint">
@@ -7,7 +14,7 @@
     {% include 'divisions/home/parts/text.html' with text=home.hero.text only %}
     <a class="mt-button" href="{{ division_request_url }}">{{ home.hero.button }}</a>
   </section>
-  {% include 'divisions/home/drawings/trail.html' %}
+  {% include 'divisions/home/drawings/scene.html' with name='safari' still='divisions/home/drawings/trail.html' words='Moving picture from the savanna to the sea: safari cars that wait for elephants, giraffes, zebras, a hot-air balloon, a beach with palms, and sailing boats' only %}
 </section>
 {% endblock %}
 
