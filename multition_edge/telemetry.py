@@ -1,9 +1,11 @@
 """
-Zero-PHI Offline Telemetry Queue & Cloud Heartbeat Synchronizer.
+Offline Usage Queue & Cloud Heartbeat Synchronizer.
 
-Stores only aggregate inference counters, latency, package code, and de-identified job IDs in
-local SQLite (never patient data or clinical input payloads). When internet connectivity is
-available, flushes pending counts to Multition Cloud `/api/v1/deployments/devices/heartbeat/`.
+Each run is saved in local SQLite as a random job ID, package code, risk tier, latency, time and a
+FHIR result holding only the risk score, risk tier and confidence. The submitted readings and the
+hospital's own study reference are not saved: they are only in the immediate answer.
+A heartbeat sends the device details and the number of runs to Multition Cloud
+`/api/v1/deployments/devices/heartbeat/`, and never a result.
 """
 
 from __future__ import annotations
@@ -16,14 +18,44 @@ from pathlib import Path
 from typing import Any, Iterator
 from urllib import request as urllib_request
 
+# PRAGMA user_version of a database file that has been cleaned of readings.
+CLEANED_VERSION = 1
+
+STORED_FHIR_FIELDS = ('resourceType', 'id', 'status', 'category', 'code', 'issued', 'extension')
+STORED_OBSERVATIONS = ('obs-risk-score', 'obs-confidence')
+
+
+def strip_readings(fhir: dict[str, Any]) -> dict[str, Any]:
+    """Copy a report for storage, keeping only fields known to hold no reading or hospital reference."""
+    observations = {obs['id']: obs for obs in fhir['contained'] if obs['id'] in STORED_OBSERVATIONS}
+    risk = observations['obs-risk-score']
+    prefix = 'DEMONSTRATION ONLY: ' if fhir['conclusion'].startswith('DEMONSTRATION ONLY: ') else ''
+    tier, score = risk['interpretation'][0]['text'], risk['valueQuantity']['value']
+    return {
+        **{key: fhir[key] for key in STORED_FHIR_FIELDS if key in fhir},
+        'subject': {'identifier': {'system': 'urn:multition:deidentified-encounter', 'value': fhir['id']}},
+        'conclusion': f'{prefix}Risk Tier {tier} (Score {score:.2f}). Readings are not kept on this appliance.',
+        'contained': list(observations.values()),
+        'result': [{'reference': f'#{obs_id}'} for obs_id in observations],
+    }
+
+
+def _strip_stored_report(fhir_json: str) -> str:
+    """Clean one old row. A report that cannot be understood is dropped; the run still counts."""
+    try:
+        return json.dumps(strip_readings(json.loads(fhir_json)))
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return '{}'
+
 
 class OfflineTelemetryQueue:
-    """SQLite-persisted zero-PHI inference counter and FHIR cache for offline hospitals & OEM units."""
+    """SQLite record of runs, without readings, for offline hospitals & OEM units."""
 
     def __init__(self, db_path: str | Path = 'edge_telemetry.sqlite3'):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
+        self._remove_old_readings()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -61,6 +93,21 @@ class OfflineTelemetryQueue:
                 """
             )
 
+    def _remove_old_readings(self) -> None:
+        """
+        Clean a file written by an earlier version, which saved full reports.
+
+        The file is marked as cleaned last, so an interrupted clean runs again on the next start.
+        """
+        with self._connect() as conn:
+            if conn.execute('PRAGMA user_version').fetchone()[0] >= CLEANED_VERSION:
+                return
+            conn.create_function('strip_stored_report', 1, _strip_stored_report)
+            conn.execute('UPDATE local_runs SET fhir_json = strip_stored_report(fhir_json)')
+        with self._connect() as conn:
+            conn.execute('VACUUM')  # rewrites the file, so no old bytes stay in unused space
+            conn.execute(f'PRAGMA user_version = {CLEANED_VERSION}')
+
     def record_local_run(
         self,
         *,
@@ -77,7 +124,7 @@ class OfflineTelemetryQueue:
                 INSERT INTO local_runs (job_id, package_code, risk_tier, latency_ms, created_at, synced, fhir_json)
                 VALUES (?, ?, ?, ?, ?, 0, ?)
                 """,
-                (job_id, package_code, risk_tier, int(latency_ms), now_iso, json.dumps(fhir_report)),
+                (job_id, package_code, risk_tier, int(latency_ms), now_iso, json.dumps(strip_readings(fhir_report))),
             )
 
     def get_fhir_report(self, job_id: str) -> dict[str, Any] | None:
@@ -117,7 +164,7 @@ class OfflineTelemetryQueue:
         installed_model_version: str = '',
         timeout: float = 15.0,
     ) -> dict[str, Any]:
-        """Transmit aggregate non-PHI inference counts to Multition Cloud heartbeat API."""
+        """Send device details and the number of runs since the last sync to Multition Cloud heartbeat API."""
         pending = self.pending_count()
         url = f'{cloud_base_url.rstrip("/")}/api/v1/deployments/devices/heartbeat/'
         payload = {
