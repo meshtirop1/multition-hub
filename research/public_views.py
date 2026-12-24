@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
+from divisions.services import division_frame
 from research.citations import build_paper_bibtex, build_paper_ris
 from research.institute_forms import PublicManuscriptSubmissionForm, ResearcherApplicationForm
 from research.models import (
@@ -159,6 +160,7 @@ def approved_paper_detail_view(request, slug):
         request,
         'research/public_paper_detail.html',
         {
+            **division_frame(paper.related_study.division_id if paper.related_study_id else None),
             'paper': paper,
             'authors': authors,
             'validation_checks': paper.validation_checks_summary(),
