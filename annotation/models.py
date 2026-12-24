@@ -335,6 +335,11 @@ class Annotator(models.Model):
 
     # What the person may not learn from an export of their own data.
     WITHHELD_FROM_EXPORT = frozenset({'pause_note', 'counts_from'})
+    WHY_WITHHELD = (
+        'Some data about every place in a project is left out: notes for the checkers and dates used to check the '
+        'quality of the work. The checks would no longer work if people knew about them. Every record leaves out the '
+        'same data, whether there is a note or not.'
+    )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(AnnotationProject, on_delete=models.PROTECT, db_index=False, related_name='annotators')
@@ -380,6 +385,11 @@ class Label(models.Model):
 
     # In an export, ``place`` alone would show which items had a known answer.
     WITHHELD_FROM_EXPORT = frozenset({'item', 'place', 'known', 'attempt', 'score', 'by_intern'})
+    WHY_WITHHELD = (
+        'Some data about every label is left out: which item it belongs to, and how it was used and compared to check '
+        'the quality of the work. It would show how the checks are done and what other people answered. Every record '
+        'leaves out the same data.'
+    )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     item = models.ForeignKey(Item, on_delete=models.PROTECT, db_index=False, related_name='labels')

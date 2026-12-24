@@ -51,7 +51,7 @@ An annotator never learns the client, the farm, the other answer, or which items
 - A question about a hidden check gets the same answer as any other question, counts towards the limit below, and stops counting when a checker decides a question that came later.
 - When the time for an item runs out, the answer is refused for all items alike.
 - Names, guides and texts are refused when they hold the name of the client, its contact person, the address or the reference. This finds whole names only, so somebody still has to look.
-- The audit log and the export of personal data leave out what would show a check.
+- The audit log and the export of personal data leave out what would show a check. The export says so in fixed words for each kind of record, never for a single one.
 
 What we cannot prevent: people who sit together and compare pictures.
 

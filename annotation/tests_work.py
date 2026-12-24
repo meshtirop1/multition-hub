@@ -506,6 +506,13 @@ class SecretTests(AnnotationTestCase):
         for item in project.items.all():
             self.assertNotIn(str(item.pk), text)
         self.assertNotIn('known_answer', text)
+        # What is left out is said once for all labels, in the same words for everybody.
+        self.assertEqual(data['annotation_labels']['held_back'], Label.WHY_WITHHELD)
+        self.answer(project, self.ben, RUST)
+        others = collect_personal_data(self.ben.email)['sections']
+        for section in ('annotation_labels', 'annotation_places'):
+            self.assertEqual(others[section]['held_back'], data[section]['held_back'])
+        self.assertIn('notes for the checkers', data['annotation_places']['held_back'])
         build_export_archive(self.anna.email)
 
     def test_erasure_keeps_the_labels_without_words_of_the_person(self):
