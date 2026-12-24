@@ -25,6 +25,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from accounts.profile_media import ProfilePhotoForm
+from multition.form_ids import own_ids
 from publishing.profiles import public_page_status
 from accounts.access import allowed, can, can_anywhere
 from accounts.audit import events_visible_to, log_audit_event
@@ -970,8 +971,7 @@ def manuscript_detail_view(request, manuscript_number):
             'can_withdraw': can_withdraw,
             'can_appeal': can_appeal,
             'can_respond_proof': can_respond_proof,
-            'revision_form': revision_form,
-            'appeal_form': appeal_form,
+            **own_ids(revision_form=revision_form, appeal_form=appeal_form),
             'masked_double_blind': masked_double_blind,
             'fee_invoices': fee_invoices,
             'show_fee_invoices': show_fee_invoices,
@@ -1706,12 +1706,7 @@ def editorial_manage_view(request, manuscript_number):
             'latest_ai_report': latest_ai_report,
             'latest_sim_report': latest_sim_report,
             'integrity': integrity,
-            'decision_form': decision_form,
-            'assign_form': assign_form,
-            'integrity_form': integrity_form,
-            'ai_form': ai_form,
-            'sim_form': sim_form,
-            'allegation_form': allegation_form,
+            **own_ids(decision_form=decision_form, assign_form=assign_form, integrity_form=integrity_form, ai_form=ai_form, sim_form=sim_form, allegation_form=allegation_form),
             'allegation_cases': ms.allegation_cases.all(),
             'allegation_status_choices': IntegrityAllegationCase.Status.choices,
             'denied_authors': [row for row in ms.authors.all() if row.denied_at and not row.denial_accepted_at],

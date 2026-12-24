@@ -1,13 +1,13 @@
 {% extends "base_workspace.html" %}
 
 {% block title %}{{ deployment.organization_name }} | Client Deployment{% endblock %}
-{% block topbar_title %}Client Deployment: {{ deployment.client_code }}{% endblock %}
+{% block page_heading %}Client Deployment: {{ deployment.client_code }}{% endblock %}
 
 {% block content %}
   <section class="toolbar">
     <section>
       <a href="{% url 'deployments:hub' %}" class="text-xs">&larr; Back to Model Distribution Hub</a>
-      <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">{{ deployment.organization_name }}</h1>
+      <h2 class="ws-section-title">{{ deployment.organization_name }}</h2>
       <p class="text-small text-muted" style="margin: 0;">
         <span class="font-mono">{{ deployment.client_code }}</span> &middot;
         {{ deployment.get_client_type_display }} &middot;
@@ -113,10 +113,10 @@
         <input type="hidden" name="action" value="issue_key">
         <p class="text-xs text-muted" style="margin: 0 0 0.6rem;">Packages marked "Not for sale" answer only to a Sandbox (mht_test_) key.</p>
         <section class="grid grid-2" style="gap: 0.65rem;">
-          <section><label class="text-xs">Key Label</label>{{ key_form.name }}</section>
-          <section><label class="text-xs">Environment</label>{{ key_form.environment }}</section>
-          <section><label class="text-xs">Rate Limit / Min</label>{{ key_form.rate_limit_per_minute }}</section>
-          <section><label class="text-xs">Expires (Days)</label>{{ key_form.expires_days }}</section>
+          <section><label for="{{ key_form.name.id_for_label }}" class="text-xs">Key Label</label>{{ key_form.name }}</section>
+          <section><label for="{{ key_form.environment.id_for_label }}" class="text-xs">Environment</label>{{ key_form.environment }}</section>
+          <section><label for="{{ key_form.rate_limit_per_minute.id_for_label }}" class="text-xs">Rate Limit / Min</label>{{ key_form.rate_limit_per_minute }}</section>
+          <section><label for="{{ key_form.expires_days.id_for_label }}" class="text-xs">Expires (Days)</label>{{ key_form.expires_days }}</section>
         </section>
         <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 0.75rem;">Generate Hashed API Key</button>
       </form>
@@ -189,12 +189,12 @@
         <input type="hidden" name="action" value="issue_license">
         <p class="text-xs text-muted" style="margin: 0 0 0.6rem;">Packages marked "Not for sale" can only get an evaluation or pilot licence with an end date.</p>
         <section class="grid grid-2" style="gap: 0.65rem;">
-          <section><label class="text-xs">Model Package</label>{{ license_form.package }}</section>
-          <section><label class="text-xs">License Type</label>{{ license_form.license_type }}{{ license_form.license_type.errors }}</section>
-          <section><label class="text-xs">Hardware Fingerprint (Optional)</label>{{ license_form.hardware_binding }}</section>
-          <section><label class="text-xs">Max Devices / Seats</label>{{ license_form.max_seats_or_devices }}</section>
-          <section><label class="text-xs">Offline Grace Days</label>{{ license_form.offline_grace_days }}</section>
-          <section><label class="text-xs">Valid Days (blank = Perpetual)</label>{{ license_form.valid_days }}{{ license_form.valid_days.errors }}</section>
+          <section><label for="{{ license_form.package.id_for_label }}" class="text-xs">Model Package</label>{{ license_form.package }}</section>
+          <section><label for="{{ license_form.license_type.id_for_label }}" class="text-xs">License Type</label>{{ license_form.license_type }}{{ license_form.license_type.errors }}</section>
+          <section><label for="{{ license_form.hardware_binding.id_for_label }}" class="text-xs">Hardware Fingerprint (Optional)</label>{{ license_form.hardware_binding }}</section>
+          <section><label for="{{ license_form.max_seats_or_devices.id_for_label }}" class="text-xs">Max Devices / Seats</label>{{ license_form.max_seats_or_devices }}</section>
+          <section><label for="{{ license_form.offline_grace_days.id_for_label }}" class="text-xs">Offline Grace Days</label>{{ license_form.offline_grace_days }}</section>
+          <section><label for="{{ license_form.valid_days.id_for_label }}" class="text-xs">Valid Days (blank = Perpetual)</label>{{ license_form.valid_days }}{{ license_form.valid_days.errors }}</section>
         </section>
         <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 0.75rem;">Sign &amp; Issue License Certificate</button>
       </form>
@@ -238,12 +238,12 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="register_device">
         <section class="grid grid-2" style="gap: 0.65rem;">
-          <section><label class="text-xs">Device ID</label>{{ device_form.device_id }}</section>
-          <section><label class="text-xs">Device Name</label>{{ device_form.device_name }}</section>
-          <section><label class="text-xs">Category</label>{{ device_form.device_category }}</section>
-          <section><label class="text-xs">Hardware Fingerprint</label>{{ device_form.hardware_fingerprint }}</section>
-          <section><label class="text-xs">Runtime Target</label>{{ device_form.runtime_target }}</section>
-          <section><label class="text-xs">Bound License</label>{{ device_form.license_certificate }}</section>
+          <section><label for="{{ device_form.device_id.id_for_label }}" class="text-xs">Device ID</label>{{ device_form.device_id }}</section>
+          <section><label for="{{ device_form.device_name.id_for_label }}" class="text-xs">Device Name</label>{{ device_form.device_name }}</section>
+          <section><label for="{{ device_form.device_category.id_for_label }}" class="text-xs">Category</label>{{ device_form.device_category }}</section>
+          <section><label for="{{ device_form.hardware_fingerprint.id_for_label }}" class="text-xs">Hardware Fingerprint</label>{{ device_form.hardware_fingerprint }}</section>
+          <section><label for="{{ device_form.runtime_target.id_for_label }}" class="text-xs">Runtime Target</label>{{ device_form.runtime_target }}</section>
+          <section><label for="{{ device_form.license_certificate.id_for_label }}" class="text-xs">Bound License</label>{{ device_form.license_certificate }}</section>
         </section>
         <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 0.75rem;">Enroll Hardware Device</button>
       </form>

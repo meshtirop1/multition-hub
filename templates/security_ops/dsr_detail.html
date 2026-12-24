@@ -26,7 +26,7 @@
           <form method="post">
             {% csrf_token %}
             <input type="hidden" name="action" value="verify_identity">
-            <p><textarea class="form-control" name="notes" rows="2" required placeholder="How identity was verified"></textarea></p>
+            <p><textarea aria-label="Notes" class="form-control" name="notes" rows="2" required placeholder="How identity was verified"></textarea></p>
             <button type="submit" class="btn btn-primary btn-sm">Mark identity verified</button>
           </form>
         {% else %}
@@ -96,7 +96,7 @@
         {% if dsr.is_open %}
           <form method="post">
             {% csrf_token %}
-            <p><textarea class="form-control" name="notes" rows="3" required placeholder="What was sent or done, or why the request was rejected"></textarea></p>
+            <p><textarea aria-label="Notes" class="form-control" name="notes" rows="3" required placeholder="What was sent or done, or why the request was rejected"></textarea></p>
             <button type="submit" name="action" value="complete" class="btn btn-primary btn-sm">Mark completed</button>
             <button type="submit" name="action" value="reject" class="btn btn-outline btn-sm">Reject</button>
           </form>

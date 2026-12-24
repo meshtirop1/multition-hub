@@ -245,6 +245,7 @@ def public_page_status(user) -> dict:
 @login_required(login_url='/publishing/login/')
 def account_delete_view(request):
     from accounts.self_delete import handle_account_deletion
+    from publishing.portal_views import _portal_nav_context
 
     return handle_account_deletion(
         request,
@@ -252,4 +253,5 @@ def account_delete_view(request):
         base_template='publishing/base_portal.html',
         cancel_url=reverse('publishing:author_profile'),
         done_url=reverse('publishing:home'),
+        menu=_portal_nav_context(request.user),
     )

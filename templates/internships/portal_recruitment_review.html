@@ -95,14 +95,14 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="record_interview_outcome">
                 <input type="hidden" name="interview_id" value="{{ iv.pk }}">
-                <p><input type="number" step="0.5" min="0" max="100" name="score" value="{{ iv.score|default:'' }}" placeholder="Interview Score (0-100)"></p>
+                <p><input aria-label="Interview score, 0 to 100" type="number" step="0.5" min="0" max="100" name="score" value="{{ iv.score|default:'' }}" placeholder="Interview Score (0-100)"></p>
                 <p>
-                  <select name="outcome">
+                  <select aria-label="Interview outcome" name="outcome">
                     {% for val, lbl in outcome_choices %}<option value="{{ val }}" {% if iv.outcome == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
                   </select>
                 </p>
-                <p><textarea name="private_notes" rows="2" placeholder="Private panel interview notes">{{ iv.private_notes }}</textarea></p>
-                <p><input type="text" name="follow_up_actions" value="{{ iv.follow_up_actions }}" placeholder="Follow-up actions"></p>
+                <p><textarea aria-label="Private panel notes" name="private_notes" rows="2" placeholder="Private panel interview notes">{{ iv.private_notes }}</textarea></p>
+                <p><input aria-label="Follow-up actions" type="text" name="follow_up_actions" value="{{ iv.follow_up_actions }}" placeholder="Follow-up actions"></p>
                 <button type="submit" class="ims-btn ims-btn-navy">Record Interview Outcome</button>
               </form>
             </article>

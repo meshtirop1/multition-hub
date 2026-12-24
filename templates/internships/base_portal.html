@@ -3,7 +3,6 @@
 {% block rail_label %}Internship portal{% endblock %}
 {% block home_url %}{% url 'internships:applicant_dashboard' %}{% endblock %}
 {% block product_name %}Internships{% endblock %}
-{% block product_tagline %}Interns, supervisors &amp; recruiters{% endblock %}
 {% block profile_url %}{% url 'internships:profile' %}{% endblock %}
 {% block own_photo_url %}{% url 'internships:own_photo' %}?v={{ request.user.profile_photo.name|slice:"-12:" }}{% endblock %}
 {% block resend_url %}{% url 'internships:resend_verification' %}{% endblock %}

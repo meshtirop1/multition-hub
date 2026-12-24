@@ -3,7 +3,6 @@
 {% block rail_label %}Publishing portal{% endblock %}
 {% block home_url %}{% url 'publishing:author_dashboard' %}{% endblock %}
 {% block product_name %}Publishing{% endblock %}
-{% block product_tagline %}Authors, reviewers &amp; editors{% endblock %}
 {% block profile_url %}{% url 'publishing:author_profile' %}{% endblock %}
 {% block own_photo_url %}{% url 'publishing:own_photo' %}?v={{ request.user.profile_photo.name|slice:"-12:" }}{% endblock %}
 {% block resend_url %}{% url 'publishing:resend_verification' %}{% endblock %}
@@ -26,15 +25,6 @@
       {% if is_pub_editor %}<li><a href="{% url 'publishing:editorial_desk' %}" {% if 'editorial' in un or 'editor_' in un %}class="is-active" aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
       {% if is_pub_publisher %}<li><a href="{% url 'publishing:production_studio' %}" {% if 'production' in un %}class="is-active" aria-current="page"{% endif %}>Production</a></li>{% endif %}
       {% if is_pub_admin %}<li><a href="{% url 'publishing:admin_dashboard' %}" {% if 'admin' in un %}class="is-active" aria-current="page"{% endif %}>Administration</a></li>{% endif %}
-    </menu>
-  </nav>
-  {% endif %}
-  {% if my_places %}
-  <nav class="app-nav" aria-label="My roles">
-    <p class="app-nav-label">My roles</p>
-    <menu>
-      {% for item in my_places %}<li><a href="{{ item.url }}" title="{{ item.title }}">{{ item.place }}: {{ item.role }}</a></li>
-      {% endfor %}
     </menu>
   </nav>
   {% endif %}

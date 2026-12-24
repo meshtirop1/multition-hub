@@ -73,7 +73,8 @@ Safety:
   accounts cannot sign in anywhere else, while staff accounts can sign in to each portal separately. See
   `accounts/portals.py`.
 - **Application layout.** Signed-in portal pages use `templates/base_app.html` (navigation rail, top bar,
-  no marketing header or footer) with a palette per portal; the public pages keep `base_public.html`.
+  no marketing header or footer). `static/css/portal.css` gives every signed-in page one look; only the division
+  colour differs.
 - **Profile pictures.** Uploads are cropped to a square and re-encoded as JPEG, which removes camera metadata
   such as location (`accounts/profile_media.py`).
 - **Public pages only when earned.** An author page (`/publishing/authors/<slug>/`) exists only once one of the

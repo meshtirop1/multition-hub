@@ -49,7 +49,7 @@ class DeleteAccountForm(forms.Form):
         return value
 
 
-def handle_account_deletion(request, *, portal_label: str, base_template: str, cancel_url: str, done_url: str):
+def handle_account_deletion(request, *, portal_label: str, base_template: str, cancel_url: str, done_url: str, menu: dict | None = None):
     from accounts.audit import log_audit_event
     from accounts.email import _deliver_email
     from security_ops.models import DataSubjectRequest
@@ -106,6 +106,7 @@ def handle_account_deletion(request, *, portal_label: str, base_template: str, c
         request,
         'accounts/delete_account.html',
         {
+            **(menu or {}),
             'base_template': base_template,
             'portal_label': portal_label,
             'plan': plan,

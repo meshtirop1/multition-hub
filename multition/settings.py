@@ -265,7 +265,7 @@ SPECTACULAR_SETTINGS = {
     'TITLE': 'Multition Health Tech API',
     'DESCRIPTION': (
         'Versioned API (/api/v1/) for Multition Health Tech public content, '
-        'Multition Workspace operations, AI Research Institute (M1-M14), and '
+        'Multition Workspace operations, AI Research Institute, and '
         'Security Operations, Data Recovery & Vulnerability Detection.'
     ),
     'VERSION': '1.0.0',

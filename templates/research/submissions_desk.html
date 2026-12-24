@@ -1,11 +1,11 @@
 {% extends "base_workspace.html" %}
 
-{% block title %}Under-Review Editorial Desk (M12 / M13){% endblock %}
-{% block page_heading %}Restricted Editorial &amp; Under-Review Desk (Modules M12 &amp; M13){% endblock %}
+{% block title %}Under-Review Editorial Desk{% endblock %}
+{% block page_heading %}Restricted Editorial &amp; Under-Review Desk{% endblock %}
 
 {% block content %}
   <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
-    <strong>Publication Isolation Rule (M12 &amp; M13):</strong> This Under-Review queue is strictly internal.
+    <strong>Publication Isolation Rule:</strong> This Under-Review queue is strictly internal.
     A manuscript enters the public <a href="{% url 'research_public:papers_list' %}" target="_blank" rel="noopener">Approved Papers Library</a>
     <strong>only</strong> after a named editor, who is not an author, logs an immutable <em>Accept</em> decision based on at least two completed reviews.
   </section>

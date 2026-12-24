@@ -7,24 +7,25 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>{% block title %}Multition Workspace{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
   {% include 'partials/favicons.html' %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'css/pt-sans.css' %}">
   <link rel="stylesheet" href="{% static 'css/multition.css' %}">
   {% if APP_ASSETS %}
     <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
   {% endif %}
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
   {% block app_css %}{% endblock %}
 </head>
 <body data-app="{{ APP_ASSETS.app|default:'workspace' }}">
   <a class="skip-link" href="#ws-main-content">Skip to workspace content</a>
   <section class="ws-shell">
     <aside class="ws-sidebar" data-ws-sidebar aria-label="Workspace navigation">
-      <section class="ws-brand">
-        <a href="{% url 'workspace:dashboard' %}">
-          <img src="{% static 'img/logo-wordmark-light.svg' %}" alt="Multition Workspace">
-        </a>
-        <section class="text-xs" style="color: #8CD7D8; margin-top: 0.35rem;">INTERNAL WORKSPACE</section>
+      <button type="button" class="portal-close" data-ws-close>Close menu</button>
+      <a class="portal-wordmark" href="{% url 'workspace:dashboard' %}">MULTITION</a>
+      <section class="portal-role">
+        <p><strong>{{ request.user.full_name|default:request.user.email }}</strong></p>
+        <p>Staff workspace</p>
       </section>
 
       <section class="ws-nav-section">Company Operations</section>
@@ -42,7 +43,7 @@
         <a href="{% url 'workspace:inquiries_list' %}" {% if 'inquir' in request.resolver_match.url_name %}class="is-active"{% endif %}>Public Inquiries</a>
       </nav>
 
-      <section class="ws-nav-section">Research Institute (M1-M14)</section>
+      <section class="ws-nav-section">Research Institute</section>
       <nav class="ws-nav">
         <a href="{% url 'research:overview' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'overview' %}class="is-active"{% endif %}>Command Center</a>
         <a href="{% url 'research:studies_list' %}" {% if request.resolver_match.namespace == 'research' and 'stud' in request.resolver_match.url_name %}class="is-active"{% endif %}>Study Registry</a>
@@ -104,9 +105,8 @@
       </nav>
 
       <section class="ws-sidebar-footer">
-        <a href="{% url 'website:home' %}" style="color: #8CD7D8; display: inline-block; margin-bottom: 0.5rem;">&larr; Public Website</a>
-        <section style="color: rgba(255,255,255,0.75);">{{ request.user.full_name|default:request.user.email }}</section>
-        <section class="text-xs" style="color: rgba(255,255,255,0.55);">{{ request.user.email }}</section>
+        <a href="{% url 'website:home' %}">Public website</a>
+        <p>{{ request.user.email }}</p>
       </section>
     </aside>
 

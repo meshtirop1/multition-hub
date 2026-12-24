@@ -1,13 +1,13 @@
 {% extends "base_workspace.html" %}
 
 {% block title %}Live Clinical AI Inference Sandbox{% endblock %}
-{% block topbar_title %}Live Clinical AI Inference Sandbox{% endblock %}
+{% block page_heading %}Live Clinical AI Inference Sandbox{% endblock %}
 
 {% block content %}
   <section class="toolbar">
     <section>
       <a href="{% url 'deployments:hub' %}" class="text-xs">&larr; Back to Model Distribution Hub</a>
-      <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">Multi-Modality Clinical Analysis &amp; HL7 FHIR R4 Sandbox</h1>
+      <h2 class="ws-section-title">Multi-Modality Clinical Analysis &amp; HL7 FHIR R4 Sandbox</h2>
       <p class="text-small text-muted" style="margin: 0;">
         <strong>Demonstration:</strong> while a package is not for sale, its answers come from fixed threshold rules, not a trained model. Do not use them for patient care.
         See what hospitals, mobile diabetes apps, X-ray PACS gateways, and OEM medical hardware receive from <code class="font-mono">POST /api/v1/deployments/inference/</code>.
@@ -31,8 +31,8 @@
         {% csrf_token %}
         <section class="grid grid-2" style="gap: 0.75rem; margin-bottom: 0.75rem;">
           <section>
-            <label class="text-xs" style="font-weight: 700;">Model Package</label>
-            <select name="package_id">
+            <label for="id_package_id" class="text-xs" style="font-weight: 700;">Model Package</label>
+            <select id="id_package_id" name="package_id">
               {% for pkg in packages %}
                 <option value="{{ pkg.pk }}" {% if selected_package and pkg.pk == selected_package.pk %}selected{% endif %}>
                   {{ pkg.code }} - {{ pkg.name }}{% if not pkg.can_be_sold %} [Not for sale]{% endif %}
@@ -41,8 +41,8 @@
             </select>
           </section>
           <section>
-            <label class="text-xs" style="font-weight: 700;">Client Tenant (Billing / Audit)</label>
-            <select name="client_id">
+            <label for="id_client_id" class="text-xs" style="font-weight: 700;">Client Tenant (Billing / Audit)</label>
+            <select id="id_client_id" name="client_id">
               {% for c in clients %}
                 <option value="{{ c.pk }}" {% if selected_client and c.pk == selected_client.pk %}selected{% endif %}>
                   {{ c.client_code }} - {{ c.organization_name }}
@@ -52,12 +52,12 @@
           </section>
         </section>
         <section style="margin-bottom: 0.75rem;">
-          <label class="text-xs" style="font-weight: 700;">De-Identified Study / Encounter Ref (Never Raw Patient PII)</label>
-          <input type="text" name="external_study_ref" value="SANDBOX-ENC-2026-01">
+          <label for="id_external_study_ref" class="text-xs" style="font-weight: 700;">De-Identified Study / Encounter Ref (Never Raw Patient PII)</label>
+          <input id="id_external_study_ref" type="text" name="external_study_ref" value="SANDBOX-ENC-2026-01">
         </section>
         <section style="margin-bottom: 0.9rem;">
-          <label class="text-xs" style="font-weight: 700;">Structured Feature Payload (JSON)</label>
-          <textarea name="payload_json" rows="12" class="font-mono" style="font-size: 0.84rem;">{{ payload_text }}</textarea>
+          <label for="id_payload_json" class="text-xs" style="font-weight: 700;">Structured Feature Payload (JSON)</label>
+          <textarea id="id_payload_json" name="payload_json" rows="12" class="font-mono" style="font-size: 0.84rem;">{{ payload_text }}</textarea>
         </section>
         <button type="submit" class="btn btn-primary">Run Model &amp; Generate Clinical Report + FHIR R4</button>
       </form>

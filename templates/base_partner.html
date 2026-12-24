@@ -1,4 +1,4 @@
-{% load static %}
+{% load static services_tags %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,27 +7,26 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>{% block title %}Clinical Partner Portal{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
   {% include 'partials/favicons.html' %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'css/pt-sans.css' %}">
   <link rel="stylesheet" href="{% static 'css/multition.css' %}">
   {% if APP_ASSETS %}
     <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
   {% endif %}
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
   {% block app_css %}{% endblock %}
 </head>
 <body class="bg-surface app-portal" data-app="{{ APP_ASSETS.app|default:'research' }}">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="portal-header">
     <section class="container portal-header-inner">
-      <a class="brand-link" href="{% url 'partner_portal:dashboard' %}" aria-label="Partner portal home">
-        <img src="{% static 'img/logo-wordmark-light.svg' %}" alt="{{ SITE.COMPANY_NAME }}" width="190" height="32">
-      </a>
-      <span class="badge badge-teal">Partner portal</span>
+      <a class="portal-wordmark" href="{% url 'partner_portal:dashboard' %}">MULTITION</a>
+      <span>Partner portal</span>
       <nav class="portal-nav" aria-label="Partner portal">
         {% with un=request.resolver_match.url_name %}
         <a href="{% url 'partner_portal:dashboard' %}" {% if un == 'dashboard' %}class="is-active" aria-current="page"{% endif %}>Shared studies</a>
-        <a href="{% url 'partner_portal:service_requests' %}" {% if 'service_' in un %}class="is-active" aria-current="page"{% endif %}>Services</a>
+        {% if request.user|is_service_client %}<a href="{% url 'partner_portal:service_requests' %}" {% if 'service_' in un %}class="is-active" aria-current="page"{% endif %}>Services</a>{% endif %}
         <a href="{% url 'partner_portal:integrations' %}" {% if 'integration' in un or 'license' in un %}class="is-active" aria-current="page"{% endif %}>API, licences &amp; hardware</a>
         <a href="{% url 'partner_portal:billing' %}" {% if 'billing' in un %}class="is-active" aria-current="page"{% endif %}>Billing</a>
         <a href="{% url 'accounts:security' %}">Account &amp; MFA</a>

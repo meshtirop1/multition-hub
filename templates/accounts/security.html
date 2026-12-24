@@ -70,7 +70,7 @@
             <h4 style="margin: 0 0 0.4rem;">Regenerate Recovery Codes</h4>
             <p class="text-xs text-muted" style="margin: 0 0 0.6rem;">Invalidates existing unused codes and generates 8 fresh recovery codes.</p>
             <section style="display: flex; gap: 0.5rem; align-items: center;">
-              <input name="totp_code" class="form-control font-mono" placeholder="Current 6-digit code" maxlength="6" required style="max-width: 190px;">
+              <input aria-label="Current 6-digit code" name="totp_code" class="form-control font-mono" placeholder="Current 6-digit code" maxlength="6" required style="max-width: 190px;">
               <button type="submit" class="btn btn-navy btn-sm">Regenerate</button>
             </section>
           </form>
@@ -80,7 +80,7 @@
             <input type="hidden" name="action" value="disable_mfa">
             <h4 style="margin: 0 0 0.4rem;">Disable Authenticator MFA</h4>
             <section style="display: flex; gap: 0.5rem; align-items: center;">
-              <input name="totp_code" class="form-control font-mono" placeholder="Current 6-digit code" maxlength="6" required style="max-width: 190px;">
+              <input aria-label="Current 6-digit code" name="totp_code" class="form-control font-mono" placeholder="Current 6-digit code" maxlength="6" required style="max-width: 190px;">
               <button type="submit" class="btn btn-outline btn-sm">Disable MFA</button>
             </section>
           </form>
@@ -103,7 +103,7 @@
           <form method="post" style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
             {% csrf_token %}
             <input type="hidden" name="action" value="confirm_totp">
-            <input name="totp_code" class="form-control font-mono" placeholder="123456" maxlength="6" autocomplete="one-time-code" required style="max-width: 180px; letter-spacing: 0.15em;">
+            <input aria-label="Current 6-digit code" name="totp_code" class="form-control font-mono" placeholder="123456" maxlength="6" autocomplete="one-time-code" required style="max-width: 180px; letter-spacing: 0.15em;">
             <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Activate MFA</button>
           </form>
           <form method="post" style="margin-top: 0.65rem;">

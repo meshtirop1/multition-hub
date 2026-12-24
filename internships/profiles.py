@@ -204,6 +204,7 @@ def public_page_status(user) -> dict:
 @login_required(login_url='/internships/login/')
 def account_delete_view(request):
     from accounts.self_delete import handle_account_deletion
+    from internships.portal_views import _ims_nav_context
 
     return handle_account_deletion(
         request,
@@ -211,4 +212,5 @@ def account_delete_view(request):
         base_template='internships/base_portal.html',
         cancel_url=reverse('internships:profile'),
         done_url=reverse('internships:home'),
+        menu=_ims_nav_context(request.user),
     )

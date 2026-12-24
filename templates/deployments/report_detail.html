@@ -1,13 +1,13 @@
 {% extends "base_workspace.html" %}
 
 {% block title %}{{ job.reference_code }} | Clinical Report{% endblock %}
-{% block topbar_title %}Clinical Analysis Report: {{ job.reference_code }}{% endblock %}
+{% block page_heading %}Clinical Analysis Report: {{ job.reference_code }}{% endblock %}
 
 {% block content %}
   <section class="toolbar">
     <section>
       <a href="{% url 'deployments:client_detail' pk=job.deployment_id %}" class="text-xs">&larr; Back to {{ job.deployment.organization_name }}</a>
-      <h1 style="font-size: 1.5rem; margin: 0.2rem 0; color: var(--navy);">{{ job.clinical_report.primary_classification|default:job.reference_code }}</h1>
+      <h2 class="ws-section-title">{{ job.clinical_report.primary_classification|default:job.reference_code }}</h2>
       <p class="text-small text-muted" style="margin: 0;">
         <span class="font-mono">{{ job.reference_code }}</span> &middot;
         External Study Ref: <span class="font-mono">{{ job.external_study_ref|default:"-" }}</span> &middot;

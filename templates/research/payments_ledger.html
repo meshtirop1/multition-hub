@@ -1,11 +1,11 @@
 {% extends "base_workspace.html" %}
 
-{% block title %}Paystack USD Payments &amp; Waivers Ledger (M14){% endblock %}
-{% block page_heading %}Paystack USD Publication Fees, Waivers &amp; Refunds Ledger (Module M14){% endblock %}
+{% block title %}Paystack USD Payments &amp; Waivers Ledger{% endblock %}
+{% block page_heading %}Paystack USD Publication Fees, Waivers &amp; Refunds Ledger{% endblock %}
 
 {% block content %}
   <section class="callout" style="margin-bottom: 1.25rem;">
-    <strong>Payment Security &amp; Webhook Rule (M14):</strong> Card details are never stored on Multition servers.
+    <strong>Payment Security &amp; Webhook Rule:</strong> Card details are never stored on Multition servers.
     All Paystack USD payments are verified server-side via HMAC-SHA512 signed webhooks at
     <code class="font-mono">/api/v1/research/payments/paystack/webhook/</code> with strict idempotency protection.
   </section>
@@ -76,8 +76,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="issue_refund">
                     <input type="hidden" name="tx_pk" value="{{ tx.pk }}">
-                    <label class="text-xs text-muted" for="refund-{{ tx.pk }}">Reason for the refund</label>
-                    <input type="text" name="refund_reason" id="refund-{{ tx.pk }}" class="form-control" style="width: 140px; font-size: 0.78rem;" placeholder="Refund reason" required>
+                    <input aria-label="Refund reason" type="text" name="refund_reason" class="form-control" style="width: 140px; font-size: 0.78rem;" placeholder="Refund reason" required>
                     <button type="submit" class="btn btn-outline btn-sm">Refund</button>
                   </form>
                 {% else %}
@@ -132,23 +131,23 @@
           {% csrf_token %}
           <input type="hidden" name="action" value="grant_waiver">
           <section class="form-group">
-            <label for="waiver-paper">Manuscript Submission</label>
-            <select name="submission_pk" id="waiver-paper" class="form-control" required>
+            <label for="id_submission_pk">Manuscript Submission</label>
+            <select id="id_submission_pk" name="submission_pk" class="form-control" required>
               {% for s in submissions %}
                 <option value="{{ s.pk }}">{{ s.submission_code }} - {{ s.title|truncatechars:44 }}</option>
               {% endfor %}
             </select>
           </section>
           <section class="form-group">
-            <label for="waiver-fee">Fee Type</label>
-            <select name="fee_type" id="waiver-fee" class="form-control">
+            <label for="id_waived_fee_type">Fee Type</label>
+            <select id="id_waived_fee_type" name="fee_type" class="form-control">
               <option value="publication_fee">Publication Fee (Post-Acceptance)</option>
               <option value="abstract_submission">Abstract Submission Fee</option>
             </select>
           </section>
           <section class="form-group">
-            <label for="waiver-reason">Waiver Justification</label>
-            <input type="text" name="waiver_reason" id="waiver-reason" class="form-control" placeholder="e.g. Low-income country corresponding author waiver" required>
+            <label for="id_waiver_reason">Waiver Justification</label>
+            <input id="id_waiver_reason" type="text" name="waiver_reason" class="form-control" placeholder="e.g. Low-income country corresponding author waiver" required>
           </section>
           <button type="submit" class="btn btn-primary">Grant Audited Waiver</button>
         </form>

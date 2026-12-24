@@ -6,7 +6,7 @@
 {% block content %}
 <section class="card" style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
   <section>
-    <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">6-Domain Continuous Vulnerability Scanner</h1>
+    <h2 class="ws-section-title">6-Domain Continuous Vulnerability Scanner</h2>
     <p class="text-sm text-muted" style="margin: 0;">
       Inspects transport/TLS hardening, MFA &amp; privilege hygiene, hospital PHI/secret leakage, cryptographic audit chain, backup readiness, and runtime dependencies.
     </p>
@@ -100,7 +100,7 @@
             <td>
               <form method="post" action="{% url 'security_ops:update_finding' f.id %}" style="display: flex; gap: 0.35rem; align-items: center;">
                 {% csrf_token %}
-                <select name="status" class="form-control" style="min-width: 120px; font-size: 0.8rem;">
+                <select aria-label="Status" name="status" class="form-control" style="min-width: 120px; font-size: 0.8rem;">
                   {% for val, label in status_choices %}
                     <option value="{{ val }}" {% if f.status == val %}selected{% endif %}>{{ label }}</option>
                   {% endfor %}

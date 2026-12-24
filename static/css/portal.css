@@ -1,0 +1,236 @@
+/* ==========================================================================
+   The signed-in pages: publishing, internships, workspace, partner portal and account pages.
+
+   Loaded after every other stylesheet. It gives the older portal pages the look of the public site:
+   PT Sans, Multition navy, white panels with one thin line on a cool grey page. The only other colour
+   is that of a division (--division), so the portals have no colours of their own.
+   ========================================================================== */
+
+body.app,
+body[data-app] {
+  --font-sans: "PT Sans", "Segoe UI", Tahoma, Verdana, sans-serif;
+  --font-serif: var(--font-sans);
+  --font-mono: ui-monospace, Consolas, "Liberation Mono", monospace;
+  --portal-canvas: #F3F6F8;
+  --portal-line: #D3DCE2;
+  --portal-rule: #DFE6EB;
+  --portal-field: #6B7C88;
+  --portal-rail: var(--navy);
+  --portal-rail-text: #DCE6ED;
+  --surface: var(--portal-canvas);
+  --paper: var(--portal-canvas);
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --shadow-md: none;
+  --app-rail-bg: var(--portal-rail);
+  --app-rail-fg: var(--portal-rail-text);
+  --app-rail-muted: #A9BBC8;
+  --app-rail-hover: rgba(255, 255, 255, 0.1);
+  --app-accent: var(--division);
+  --app-canvas: var(--portal-canvas);
+  --app-line: var(--portal-line);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  background: var(--portal-canvas);
+}
+
+/* The palettes that each portal had before. */
+body.app[data-portal="publishing"],
+body.app[data-portal="internships"] {
+  --app-rail-bg: var(--portal-rail);
+  --app-rail-fg: var(--portal-rail-text);
+  --app-rail-muted: #A9BBC8;
+  --app-rail-hover: rgba(255, 255, 255, 0.1);
+  --app-accent: var(--division);
+  --app-canvas: var(--portal-canvas);
+  --app-line: var(--portal-line);
+}
+
+/* Type ------------------------------------------------------------------- */
+body[data-app] :is(h1, h2, h3, h4) { font-weight: 700; letter-spacing: 0; line-height: 1.25; color: var(--ink); }
+body[data-app] strong { font-weight: 700; }
+.app-content :is(.pub-hero, .ims-hero) h1,
+.app-page-head h1,
+.ws-content h1,
+.app-portal main h1 { font-size: clamp(1.625rem, 1.35rem + 1vw, 2.125rem); line-height: 1.2; }
+.ws-content h2, .app-content h2, .portal-main h2 { font-size: 1.25rem; }
+.app-content :is(.pub-card, .ims-card) h2, .app-panel h2 { font-size: 1.25rem; }
+
+/* Small spaced capitals are hard to read, above all for people who read slowly. */
+.app-kicker,
+.app-nav-label,
+.app-topbar-context,
+.app-rail-mark small,
+.app-content :is(.pub-hero-kicker, .ims-hero-kicker, .ims-kpi-label),
+.app-content table thead th,
+.app-content .ims-board-col h4,
+.ws-nav-section,
+.ws-content table thead th,
+.accounts-auth-kicker {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.app-kicker,
+.app-content :is(.pub-hero-kicker, .ims-hero-kicker) { font-size: 0.9375rem; font-weight: 700; color: var(--division); }
+.app-topbar-context { font-size: 0.9375rem; }
+.app-content table thead th,
+.ws-content table thead th,
+.portal-main table thead th { font-size: 0.9375rem; font-weight: 400; color: var(--text-muted); }
+
+/* Menu at the side -------------------------------------------------------- */
+.app-rail, .ws-sidebar { background: var(--portal-rail); color: var(--portal-rail-text); padding: 1.25rem 1rem 1.5rem; }
+.app-rail-brand { border: 0; padding: 0; margin: 0 0 1rem; }
+.portal-wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  color: var(--white);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+.portal-wordmark:hover { color: var(--white); text-decoration: underline; }
+
+.portal-role { margin: 0 0 1rem; padding: 0.75rem; border-radius: 2px; background: rgba(255, 255, 255, 0.1); color: var(--white); }
+.portal-role p { margin: 0; line-height: 1.35; }
+.portal-role strong { color: var(--white); }
+.portal-role summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.portal-role ul { margin: 0; padding: 0; list-style: none; }
+.portal-role li { margin: 0; }
+.portal-role li a { display: flex; align-items: center; min-height: 44px; color: var(--white); overflow-wrap: anywhere; }
+
+.app-nav { padding: 0.25rem 0 0.5rem; }
+.app-nav-label { padding: 0.5rem 0.75rem 0.25rem; font-size: 0.875rem; color: #A9BBC8; }
+.ws-nav-section { padding: 1rem 0.75rem 0.25rem; font-size: 0.875rem; font-weight: 400; color: #A9BBC8; }
+.app-nav menu, .ws-nav { gap: 2px; }
+.app-nav li { margin: 0; }
+.app-nav a, .ws-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 2px;
+  color: var(--portal-rail-text);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.app-nav a:hover, .ws-nav a:hover { background: rgba(255, 255, 255, 0.1); color: var(--white); }
+.app-nav a.is-active, .ws-nav a.is-active { background: var(--white); color: var(--navy); font-weight: 700; box-shadow: none; }
+.app-count { background: var(--division); }
+.app-nav a.is-active .app-count { background: var(--navy); }
+.app-rail-foot, .ws-sidebar-footer { flex-wrap: wrap; padding: 1rem 0.75rem 0; border-top: 1px solid rgba(255, 255, 255, 0.2); font-size: 0.9375rem; color: var(--portal-rail-text); }
+.app-rail-foot a, .ws-sidebar-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--white); }
+.app-rail-foot button { min-height: 44px; padding: 0.5rem 0.9rem; border-color: rgba(255, 255, 255, 0.5); border-radius: 2px; color: var(--white); }
+.ws-sidebar-footer p { margin: 0; overflow-wrap: anywhere; }
+
+/* Bar at the top ---------------------------------------------------------- */
+.app-topbar { position: static; border-color: var(--portal-line); }
+.app-rail-toggle { width: auto; min-width: 44px; height: 44px; padding: 0 1rem; border-color: var(--portal-field); border-radius: 2px; font: 700 1rem var(--font-sans); }
+.app-user { min-height: 44px; }
+.app-user-text strong { font-size: 1rem; }
+.app-user-text small { font-size: 0.875rem; }
+.app-avatar-initials { background: var(--navy); }
+.ws-topbar { border-color: var(--portal-line); }
+.ws-page-heading { font-family: var(--font-sans); font-size: 1.125rem; }
+.portal-header { background: var(--portal-rail); }
+.portal-nav a { min-height: 44px; display: flex; align-items: center; color: var(--portal-rail-text); font-size: 1rem; font-weight: 400; }
+.portal-nav a.is-active { background: var(--white); color: var(--navy); font-weight: 700; border-radius: 2px; box-shadow: none; }
+.portal-user { color: var(--portal-rail-text); }
+
+/* Panels and tables ------------------------------------------------------- */
+.ws-shell { background: var(--portal-canvas); }
+.app-content :is(.pub-card, .ims-card, .ims-kpi, .pub-stat-card, .card),
+.ws-content .card,
+.portal-main .card,
+.app-panel { border: 1px solid var(--portal-line); border-radius: 2px; box-shadow: none; }
+body[data-app] :is(.app-content, .ws-content, .portal-main) :is(th, td) { border-color: var(--portal-rule); }
+.app-notice { border: 1px solid var(--portal-line); border-radius: 2px; }
+
+/* Buttons and fields: easy to hit with a thumb ---------------------------- */
+body[data-app] :is(.btn, .pub-btn, .ims-btn, .app-btn, .app-btn-quiet, .alert-close) { min-height: 44px; border-radius: 2px; }
+body[data-app] :is(.btn, .pub-btn, .ims-btn, .app-btn, .app-btn-quiet) { font-family: var(--font-sans); font-size: 1rem; white-space: normal; }
+body[data-app] :is(.btn-primary, .btn-navy, .pub-btn-primary, .ims-btn-primary) {
+  --btn-bg: var(--division);
+  --btn-bd: var(--division);
+  --btn-fg: var(--division-on);
+  background: var(--division);
+  border-color: var(--division);
+  color: var(--division-on);
+}
+body[data-app] :is(.btn-primary, .btn-navy, .pub-btn-primary, .ims-btn-primary):hover {
+  background: var(--division-deep);
+  border-color: var(--division-deep);
+  color: var(--division-on);
+  filter: none;
+}
+body[data-app] :is(.btn-outline, .pub-btn-outline, .pub-btn-ghost, .ims-btn-outline, .app-btn-outline, .app-btn-quiet) { border-color: var(--portal-field); }
+body[data-app] :is(main, .app-main) :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"]) {
+  min-height: 44px;
+  max-width: 100%;
+  border-color: var(--portal-field);
+  border-radius: 2px;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+}
+body[data-app] :is(main, .app-main) :is(input[type="checkbox"], input[type="radio"]) { min-width: 1.25rem; min-height: 1.25rem; accent-color: var(--division); }
+body[data-app] :is(main, .app-main) a:not(:is(.btn, .pub-btn, .ims-btn, .app-btn, .app-user)) { color: var(--division); }
+
+/* Account pages without a menu -------------------------------------------- */
+body.accounts-auth-page .portal-wordmark { padding: 0; color: var(--navy); }
+
+@media (max-width: 960px) {
+  .app-rail, .ws-sidebar { width: min(20rem, 88vw); }
+  /* Wide tables scroll inside their own panel, not the whole page. */
+  .app-content, .ws-content, .portal-main { overflow-wrap: break-word; }
+}
+
+@media (min-width: 961px) {
+  .app-shell { grid-template-columns: 17rem minmax(0, 1fr); }
+  .ws-shell { grid-template-columns: 18rem minmax(0, 1fr); }
+}
+
+.portal-close { display: none; }
+@media (max-width: 960px) {
+  /* A closed menu must not be reachable with the Tab key. */
+  .app-rail:not(.is-open), .ws-sidebar:not(.is-open) { visibility: hidden; }
+  .app-rail.is-open, .ws-sidebar.is-open { box-shadow: 0 0 0 100vmax rgba(10, 30, 46, 0.6); }
+  .portal-close {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-end;
+    min-height: 44px;
+    padding: 0 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--white);
+    font: 700 1rem var(--font-sans);
+    cursor: pointer;
+  }
+}
+
+/* Text colours dark enough to read on their own pale badge (at least 4.5 to 1). */
+body.app,
+body[data-app] {
+  --success: #0E6B4C;
+  --success-text: #0E6B4C;
+  --warning: #7F4C06;
+  --warning-text: #7F4C06;
+}
+body[data-app] :is(main, .app-main) summary { min-height: 44px; padding-block: 0.6rem; cursor: pointer; }
+.ims-tab-btn { min-height: 44px; }
+
+/* Lists of small panels: the space between them comes from the grid. */
+body[data-app] :is(.pub-stats-grid, .grid, .pub-grid-2, .pub-grid-3) > li { margin: 0; }
+.stat-label { font-size: 0.9375rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.badge, .pub-badge, .ims-badge { max-width: 100%; white-space: normal; }
+
+/* Tabs and quiet links in the colour of the division. */
+body[data-app] :is(.tab.is-active, .tabs .is-active, .tabs [aria-selected="true"], .ims-tab-btn.is-active) { color: var(--division); border-bottom-color: var(--division); }
+body[data-app] :is(.pub-btn-ghost, .ims-btn-ghost, .btn-ghost) { --btn-fg: var(--division); }

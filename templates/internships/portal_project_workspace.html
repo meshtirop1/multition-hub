@@ -37,7 +37,7 @@
                   {% endfor %}
                 </select>
               </p>
-              <p><textarea name="final_evaluation_notes" rows="2" placeholder="Optional final evaluation / supervisor notes">{{ project.final_evaluation_notes }}</textarea></p>
+              <p><textarea aria-label="Final evaluation notes (optional)" name="final_evaluation_notes" rows="2" placeholder="Optional final evaluation / supervisor notes">{{ project.final_evaluation_notes }}</textarea></p>
               <button type="submit" class="ims-btn ims-btn-navy">Save Project Status</button>
             </form>
           {% endif %}
@@ -66,8 +66,8 @@
                   {% endfor %}
                 </select>
               </p>
-              <p><input type="text" name="role_title" placeholder="Role (e.g. ML Engineer Intern)" value="Intern Contributor"></p>
-              <p><textarea name="assigned_responsibilities" rows="2" placeholder="Specific individual deliverables and responsibilities"></textarea></p>
+              <p><input aria-label="Role title" type="text" name="role_title" placeholder="Role (e.g. ML Engineer Intern)" value="Intern Contributor"></p>
+              <p><textarea aria-label="Responsibilities" name="assigned_responsibilities" rows="2" placeholder="Specific individual deliverables and responsibilities"></textarea></p>
               <button type="submit" class="ims-btn ims-btn-primary">Add Team Member</button>
             </form>
           {% endif %}

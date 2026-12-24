@@ -1,6 +1,8 @@
 from django import template
 from django.utils.html import format_html
 
+from services.access_rules import is_client
+
 register = template.Library()
 
 GOOD = {'agreed', 'accepted', 'completed', 'paid', 'clean'}
@@ -45,3 +47,9 @@ def step_form(context, step: str, button: str, form=None, target='', summary: st
         'look': look,
         'has_mistake': shown_again is not None,
     }
+
+
+@register.filter
+def is_service_client(person) -> bool:
+    """For the menu: whether the client pages would open for this person."""
+    return is_client(person)

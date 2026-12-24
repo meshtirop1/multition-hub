@@ -7,18 +7,17 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>Activate Account &middot; Multition Workspace</title>
   {% include 'partials/favicons.html' %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/pt-sans/PTSans-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'css/pt-sans.css' %}">
   <link rel="stylesheet" href="{% static 'css/multition.css' %}">
   <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
 </head>
 <body class="bg-surface accounts-auth-page" data-app="accounts">
   <main class="accounts-auth-main">
     <section class="accounts-auth-brand">
-      <a href="{% url 'website:home' %}">
-        <img src="{% static 'img/logo-wordmark-dark.svg' %}" alt="Multition Health Tech">
-      </a>
+      <a class="portal-wordmark" href="{% url 'website:home' %}">MULTITION</a>
       <section class="text-xs text-muted accounts-auth-kicker">
         Staff &amp; Partner Account Onboarding
       </section>
