@@ -47,4 +47,8 @@ client.submit_feedback(
 )
 ```
 
+## Your data is not stored
+
+Multition does not store the `payload` you send. `predict()` returns the readings (`metrics`, `measured`, FHIR `valueString`) once, so save the report on your side. `get_job()`, `get_fhir_report()`, webhooks and jobs sent with `run_async=True` return the result without them. If one of those jobs fails, submit it again.
+
 > **Clinical Safety Notice**: Outputs are clinician-assistive research/evaluation reports and must be interpreted by a licensed healthcare professional. Never transmit raw patient names, National IDs, or phone numbers in API payloads.
