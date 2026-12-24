@@ -101,6 +101,11 @@ class EngineReadingsTestCase(EdgeAnalysisOn, SimpleTestCase):
     def on_both(self):
         return list(ENGINES.values())
 
+    def assertNotStored(self, value, report, fhir):
+        """The value is nowhere in a stored report. Its id and time are left out, because they hold chance digits."""
+        kept = {name: part for name, part in fhir.items() if name not in {'id', 'issued'}}
+        self.assertNotIn(value, json.dumps([report, kept]))
+
     def assertRefused(self, modality, payload, *fields):
         """Refused by both engines, with the same words, naming the fields and no value."""
         messages = set()
@@ -380,7 +385,7 @@ class NotGivenTests(EngineReadingsTestCase):
         self.assertIn('Not given, so a reference value was used: rr_intervals_ms', report['summary'])
         self.assertEqual(fhir['conclusion'], report['summary'])
         self.assertIn('pr_interval_ms', label_demonstration_fhir(fhir, 'Package')['extension'][1]['valueString'])
-        self.assertNotIn('137', json.dumps([report, fhir]))
+        self.assertNotStored('137', report, fhir)
 
 
 def trained_edge(modality: str, payload: dict) -> dict:
@@ -487,7 +492,7 @@ class NotScoredTests(EngineReadingsTestCase):
         self.assertIn('Sent but not used in the score: bmi. 1 field with', report['summary'])
         self.assertEqual(fhir['conclusion'], report['summary'])
         self.assertEqual(label_demonstration_fhir(fhir, 'P')['extension'], result['fhir_diagnostic_report']['extension'])
-        self.assertNotIn('31.7', json.dumps([report, fhir]))
+        self.assertNotStored('31.7', report, fhir)
 
 
 class HeartRateFromIntervalsTests(EngineReadingsTestCase):

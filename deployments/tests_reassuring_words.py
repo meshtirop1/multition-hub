@@ -110,7 +110,7 @@ class HighGlucoseTests(EngineReadingsTestCase):
         )  # fmt: skip
         self.assertEqual((report['risk_factors'][0]['factor'], report['risk_factors'][0]['detail']), (ABOVE, SENTENCE))
         self.assertIn('Glucose Above Range', fhir['conclusion'])
-        self.assertNotIn('20.0', json.dumps([report, fhir]))
+        self.assertNotStored('20.0', report, fhir)
 
     def test_the_lowest_score_is_the_start_of_elevated_on_both_engines(self):
         lowest = hosted_readings.LIMIT_LOWEST_SCORE
@@ -239,7 +239,7 @@ class LimitTests(EngineReadingsTestCase):
         for text in ('Systolic Blood Pressure is below range', 'very high egfr_ml_min'):
             self.assertIn(text, report['summary'])
             self.assertIn(text, fhir['conclusion'])
-        self.assertNotIn('57', json.dumps([report, fhir]))
+        self.assertNotStored('57', report, fhir)
         stored = strip_readings(edge('clinical_lab_panel', {'spo2_pct': 98})['fhir_diagnostic_report'])
         self.assertIn(hosted_readings.NOTHING_REACHED_NOTE, stored['conclusion'])
         stored = strip_readings(edge('clinical_lab_panel', {'spo2_pct': 81})['fhir_diagnostic_report'])
