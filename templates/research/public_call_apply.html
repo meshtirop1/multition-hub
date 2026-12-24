@@ -29,7 +29,7 @@
     <section class="mt-wrap">
       <article class="mt-res-panel mt-res-narrow mt-stack">
         <h2 class="mt-heading">Your application</h2>
-        <p class="mt-muted">Include your ORCID iD, affiliation, research focus, a CV link and two referees. Shortlisted candidates go through structured screening before onboarding.</p>
+        <p class="mt-muted">We read every application and write to you by email.</p>
         <form method="post" class="mt-res-form mt-stack">
           {% csrf_token %}
           {% if form.non_field_errors %}
@@ -55,7 +55,7 @@
               </p>
             {% endif %}
           {% endfor %}
-          <button type="submit" class="mt-button">Submit application</button>
+          <button type="submit" class="mt-button">Send my application</button>
         </form>
       </article>
     </section>

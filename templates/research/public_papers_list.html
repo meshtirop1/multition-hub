@@ -1,17 +1,17 @@
 {% extends "base_site.html" %}
 {% load cms_tags static %}
 
-{% block title %}{% if cms_page and cms_page.meta_title %}{{ cms_page.meta_title }}{% else %}Approved Papers Library | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
-{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}Peer-reviewed, validated open-access papers published by the Multition Research Institute with DOI, reproducibility badges, and BibTeX/RIS citations.{% endif %}{% endblock %}
+{% block title %}{% if cms_page and cms_page.meta_title %}{{ cms_page.meta_title }}{% else %}Papers | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}Papers published by the Multition Research Institute.{% endif %}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/research-public.css' %}">{% endblock %}
 
 {% block content %}
   <section class="mt-hero mt-section--tint">
     <section class="mt-wrap mt-stack">
       {% if cms_page and cms_page.eyebrow %}<p class="mt-res-kicker">{{ cms_page.eyebrow }}</p>{% endif %}
-      <h1 class="mt-title">{{ cms_page.headline|default:"Approved papers" }}</h1>
+      <h1 class="mt-title">{{ cms_page.headline|default:"Papers of the research institute" }}</h1>
       <section class="mt-lead mt-prose">
-        {% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Every paper here passed independent peer review, six validation checks and a recorded editor decision. Work under review is never shown.</p>{% endif %}
+        {% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Papers that a named editor has approved. Papers under review never appear here.</p>{% endif %}
       </section>
       <menu class="mt-res-actions">
         <li><a href="{% url 'research_public:submit_manuscript' %}" class="mt-button">Submit a paper</a></li>
@@ -65,7 +65,7 @@
                 {% endif %}
                 <ul class="mt-res-tags">
                   <li class="mt-res-tag mt-res-tag--accent">{{ paper.field }}</li>
-                  <li class="mt-res-tag mt-res-tag--solid">{{ paper.passed_validations_count }}/6 checks passed</li>
+                  {% if paper.passed_validations_count %}<li class="mt-res-tag mt-res-tag--solid">{{ paper.passed_validations_count }} of 6 checks recorded</li>{% endif %}
                   <li class="mt-res-tag">{{ paper.license_spdx }}</li>
                 </ul>
                 <h2 class="mt-row-title"><a href="{{ paper.get_absolute_url }}">{{ paper.title }}</a></h2>
@@ -84,6 +84,13 @@
             </li>
           {% endfor %}
         </ul>
+        {% include "partials/site/pagination.html" %}
+      {% elif not query and not field_filter and not year_filter %}
+        <article class="mt-res-panel mt-stack">
+          <h2 class="mt-heading">No paper is published yet</h2>
+          <p class="mt-muted">Send us yours, or look at the open calls.</p>
+          <a href="{% url 'research_public:submit_manuscript' %}" class="mt-button mt-button--outline">Submit a paper</a>
+        </article>
       {% else %}
         <article class="mt-res-panel mt-stack">
           <h2 class="mt-heading">No papers match these filters</h2>

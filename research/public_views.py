@@ -17,6 +17,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -54,6 +55,8 @@ from website.seo import (
     build_scholarly_article_schema,
     build_webpage_schema,
 )
+
+PAPERS_PER_PAGE = 20
 
 
 def _approved_papers_queryset():
@@ -115,35 +118,40 @@ def approved_papers_list_view(request):
     if year_or_none(year_filter):
         qs = qs.filter(published_at__year=year_or_none(year_filter))
 
-    all_published = _approved_papers_queryset()
-    fields = sorted({p.field for p in all_published if p.field})
-    years = sorted({p.published_at.year for p in all_published if p.published_at}, reverse=True)
+    papers = Paginator(qs.order_by('-published_at', 'pk'), PAPERS_PER_PAGE).get_page(request.GET.get('page'))
+    papers.object_list = _for_readers(papers.object_list)
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    published = _approved_papers_queryset().order_by()
+    fields = sorted(published.exclude(field='').values_list('field', flat=True).distinct())
+    years = [moment.year for moment in published.datetimes('published_at', 'year', order='DESC')]
     cms_ctx = get_cms_context('papers')
     page = cms_ctx.get('cms_page')
     seo_ctx = build_page_seo_bundle(
         request,
-        title=page.meta_title if page and page.meta_title else 'Approved Papers Library | Multition Health Tech',
+        title=page.meta_title if page and page.meta_title else 'Papers | Multition Health Tech',
         description=(
             page.meta_description
             if page and page.meta_description
-            else 'Peer-reviewed, validated open-access papers published by the Multition Research Institute.'
+            else 'Papers published by the Multition Research Institute.'
         ),
         breadcrumbs=[
             ('Research', reverse('website:research')),
-            ('Approved Papers Library', reverse('research_public:papers_list')),
+            ('Papers', reverse('research_public:papers_list')),
         ],
         schemas=[
             build_webpage_schema(
                 request,
-                title='Approved Papers Library',
-                description='Peer-reviewed, validated open-access papers published by Multition Research Institute.',
+                title='Papers of the Multition Research Institute',
+                description='Papers published by the Multition Research Institute.',
                 page_type='CollectionPage',
                 date_modified=page.updated_at if page else None,
             ),
             build_item_list_schema(
                 request,
-                'Approved Research Papers',
-                [(p.title, p.get_absolute_url()) for p in qs[:20]],
+                'Papers',
+                [(paper.title, paper.get_absolute_url()) for paper in papers],
             ),
         ],
     )
@@ -152,7 +160,10 @@ def approved_papers_list_view(request):
         request,
         'research/public_papers_list.html',
         {
-            'papers': _for_readers(qs),
+            'papers': papers.object_list,
+            'page_obj': papers,
+            'list_url': request.path,
+            'pagination_query': params.urlencode(),
             'query': q,
             'field_filter': field_filter,
             'year_filter': year_filter,
@@ -172,12 +183,12 @@ def approved_paper_detail_view(request, slug):
     authors = paper.author_list()
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{paper.title} | Approved Papers Library',
+        title=f'{paper.title} | Multition Research Institute',
         description=paper.abstract[:220],
         og_type='article',
         breadcrumbs=[
             ('Research', reverse('website:research')),
-            ('Approved Papers Library', reverse('research_public:papers_list')),
+            ('Papers', reverse('research_public:papers_list')),
             (paper.title, paper.get_absolute_url()),
         ],
         schemas=[build_scholarly_article_schema(request, paper, authors)],
