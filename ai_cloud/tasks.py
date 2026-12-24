@@ -12,4 +12,6 @@ def check_file(release_id: str) -> str:
 def look_after_calls() -> str:
     from ai_cloud import calls
 
-    return f'{calls.end_lost_calls()} lost calls ended, {calls.delete_expired_answers()} answers deleted'
+    # First what was promised to the clients. A problem with one call must not keep old answers.
+    deleted = calls.delete_expired_answers()
+    return f'{calls.end_lost_calls()} lost calls ended, {deleted} answers deleted'

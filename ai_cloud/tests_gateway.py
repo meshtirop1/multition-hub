@@ -43,6 +43,12 @@ class AnswerTests(ClientTestCase):
         source = (Path(settings.BASE_DIR) / 'multition' / 'settings.py').read_text(encoding='utf-8')
         self.assertIn("os.environ.get('AI_GATEWAY_ENABLED', 'false')", source)
 
+    def test_without_a_key_nothing_is_told(self):
+        for name, args in (('ai-api-run', []), ('ai-api-call', ['00000000-0000-4000-8000-000000000000'])):
+            self.assertEqual(self.client.options(reverse(name, args=args)).status_code, 405)
+            wrong = {'ai-api-run': self.client.get, 'ai-api-call': self.client.post}[name]
+            self.assertEqual(wrong(reverse(name, args=args)).status_code, 405)
+
     def test_an_answer(self):
         response = self.send()
         self.assertEqual(response.status_code, 200, response.content)
@@ -365,6 +371,13 @@ class FailureTests(ClientTestCase):
         call = self.dead_call()
         self.assertEqual(self.read(call.pk).json()['code'], 'lost')
         self.assertEqual(self.counts(), (0, 0, 0))
+
+    def test_old_answers_go_also_when_a_lost_call_cannot_be_ended(self):
+        self.send()
+        CallAnswer.objects.update(expires_at=timezone.now())
+        with mock.patch.object(calls, 'end_lost_calls', side_effect=OSError), self.assertRaises(OSError):
+            look_after_calls()
+        self.assertFalse(CallAnswer.objects.exists())
 
     def test_a_running_call_is_left_alone(self):
         calls.begin(self.contract, self.key, number='n-1', mark='m')

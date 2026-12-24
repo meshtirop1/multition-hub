@@ -26,6 +26,7 @@ class GatewayView(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
     renderer_classes = [JSONRenderer]
+    metadata_class = None  # No OPTIONS answer for people without a key.
     schema = None
 
     def initial(self, request, *args, **kwargs):

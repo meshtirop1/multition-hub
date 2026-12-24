@@ -14,6 +14,7 @@ from ai_cloud import contracts, gates
 from ai_cloud.models import Call, ReleaseContract
 from ai_cloud.testing import ClientTestCase
 from deployments.models import ClientDeployment
+from multition.testing import grant, make_user
 from services.states import StepRefused
 
 LIST, NEW = 'ai_cloud:contracts', 'ai_cloud:contract_new'
@@ -49,6 +50,12 @@ class ContractTests(ClientTestCase):
         )
         with self.assertRaises(PermissionDenied):
             contracts.approve(contract, by=self.superuser)
+        second_account = make_user('second@multition.example')
+        grant(second_account, 'division-manager', self.division)
+        type(second_account).objects.filter(pk=second_account.pk).update(email=self.manager.email.upper())
+        second_account.refresh_from_db()
+        with self.assertRaises(PermissionDenied):
+            contracts.approve(proposal, by=second_account)
         with self.assertRaises(IntegrityError), transaction.atomic():
             ReleaseContract.objects.filter(pk=proposal.pk).update(status='approved', decided_by=self.manager)
 

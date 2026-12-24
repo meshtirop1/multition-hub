@@ -17,8 +17,8 @@
     <h2>Terms</h2>
     <dl class="svc-facts">
       <dt>Release</dt><dd><a class="svc-file-link" href="{{ contract.release.get_absolute_url }}">{{ contract.release }}</a>, {{ contract.release.get_stage_display }}</dd>
-      <dt>From</dt><dd>{{ contract.first_day|date:"j M Y" }}</dd>
-      <dt>Until and with</dt><dd>{{ contract.last_day|date:"j M Y" }}</dd>
+      <dt>First day</dt><dd>{{ contract.first_day|date:"j M Y" }}</dd>
+      <dt>Last day</dt><dd>{{ contract.last_day|date:"j M Y" }}</dd>
       <dt>Calls in each month</dt><dd>{{ contract.calls_each_month }}</dd>
       <dt>Price</dt><dd>None, this is a test</dd>
       {% if contract.decided_by and contract.status != 'refused' %}<dt>Approved by</dt><dd>{{ contract.decided_by }}, {{ contract.decided_at|date:"j M Y, H:i" }}</dd>{% endif %}
@@ -48,7 +48,7 @@
   {% if page_obj %}
     <section class="card svc-block" id="calls">
       <h2>Calls</h2>
-      <p>What the client sent is never kept. An answer is kept encrypted for {{ contract.release.keep_result_hours }} hour{{ contract.release.keep_result_hours|pluralize }}, and nobody can read it here.</p>
+      <p>What the client sent is never kept. {% if contract.release.keep_result_hours %}An answer is kept encrypted for {{ contract.release.keep_result_hours }} hour{{ contract.release.keep_result_hours|pluralize }}, and nobody can read it here.{% else %}Answers are not kept either.{% endif %}</p>
       <section class="table-wrap" role="region" aria-label="Calls" tabindex="0">
         <table class="data-table svc-stack">
           <thead><tr><th scope="col">Time</th><th scope="col">State</th><th scope="col">Counts</th><th scope="col">Duration</th><th scope="col">Key</th><th scope="col">Call</th></tr></thead>
