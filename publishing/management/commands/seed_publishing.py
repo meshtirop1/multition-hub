@@ -385,13 +385,18 @@ def _build_seeded_published_article_docx_bytes(template: JournalAuthorTemplate) 
 
 
 class Command(BaseCommand):
-    help = 'Seed academic journals, configurable author templates, publisher branding, external provider configs, and a sample official publication.'
+    help = 'Seed academic journals, configurable author templates, publisher branding, and external provider configs.'
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--refresh-sample',
             action='store_true',
             help='Regenerate the seeded e20260001 sample publication DOCX, verification report, and official branded PDF.',
+        )
+        parser.add_argument(
+            '--sample-article',
+            action='store_true',
+            help='Also publish one invented article. For development only: visitors would take it for a real one.',
         )
 
     def handle(self, *args, **options):
@@ -414,10 +419,10 @@ class Command(BaseCommand):
                     'patient-level external validation, algorithmic fairness, and clinical safety engineering.'
                 ),
                 'editorial_board': (
-                    'Dr. Amina Ochieng, Editor-in-Chief, Multition Health Tech Research Institute, Kenya\n'
+                    'Editor-in-Chief: position open, apply via editorial@multition.com\n'
                     'Associate Editor (Computational Medicine): position open, apply via editorial@multition.com\n'
-                    'Dr. Samuel Mutua, Clinical Cardiology & Biosignals Editor, Nairobi, Kenya\n'
-                    'Dr. Grace Wanjiku, Biostatistics & Reproducibility Editor, Nairobi, Kenya'
+                    'Clinical Cardiology & Biosignals Editor: position open\n'
+                    'Biostatistics & Reproducibility Editor: position open'
                 ),
                 'publication_frequency': 'Continuous Publishing with Quarterly Compiled Issues',
                 'author_guidelines': (
@@ -431,11 +436,11 @@ class Command(BaseCommand):
                 ),
                 'editorial_policy': (
                     'All manuscripts undergo automated structural compliance verification followed by Stage 2 screening '
-                    'and double-blind peer review by at least two independent domain reviewers. Editorial acceptance is decided solely by named human editors.'
+                    'and double-blind review by independent reviewers. A named editor makes each decision.'
                 ),
                 'publication_ethics': (
-                    'Adheres to COPE Core Practices, Declaration of Helsinki for human health research, transparent AI disclosure, '
-                    'and full auditable correction and retraction governance.'
+                    'We ask authors, reviewers and editors to follow the guidance of COPE and the Declaration of Helsinki. '
+                    'Authors say how they used AI. Corrections and retractions stay visible on the page of the article.'
                 ),
                 'review_model': Journal.ReviewModel.DOUBLE_BLIND,
                 'required_reviewers_count': 2,
@@ -466,8 +471,8 @@ class Command(BaseCommand):
                     'digital health usability, and clinical decision support evaluation.'
                 ),
                 'editorial_board': (
-                    'Dr. David Njoroge, Editor-in-Chief, Biomedical Engineering Desk, Kenya\n'
-                    'Dr. Esther Kariuki, Medical Imaging & Pathology AI Editor, Kenya\n'
+                    'Editor-in-Chief: position open, apply via editorial@multition.com\n'
+                    'Medical Imaging & Pathology AI Editor: position open\n'
                     'Systems Architecture & Reproducibility Editor: position open, apply via editorial@multition.com'
                 ),
                 'publication_frequency': 'Biannual & Continuous Online Release',
@@ -520,10 +525,10 @@ class Command(BaseCommand):
                     'screening, cardiometabolic risk stratification, and nutritional endocrinology.'
                 ),
                 'editorial_board': (
-                    'Dr. Mercy Chebet, Editor-in-Chief (Clinical Endocrinology & Diabetes), Nairobi, Kenya\n'
+                    'Editor-in-Chief (Clinical Endocrinology & Diabetes): position open, apply via editorial@multition.com\n'
                     'Associate Editor (Glycemic Signal Modeling & AI): position open, apply via editorial@multition.com\n'
-                    'Dr. Hassan Mwangi, Diabetology & Microvascular Complications Editor, Nairobi, Kenya\n'
-                    'Dr. Faith Njeri, Metabolic Epidemiology & Biostatistics Editor, Kenya'
+                    'Diabetology & Microvascular Complications Editor: position open\n'
+                    'Metabolic Epidemiology & Biostatistics Editor: position open'
                 ),
                 'publication_frequency': 'Continuous Publishing with Quarterly Diabetes & Metabolism Issues',
                 'author_guidelines': (
@@ -538,12 +543,11 @@ class Command(BaseCommand):
                 ),
                 'editorial_policy': (
                     'All manuscripts undergo automated Stage 1 template compliance verification, Stage 2 research integrity '
-                    'screening, and double-blind peer review by at least two independent endocrinology or metabolic informatics '
-                    'reviewers. Editorial decisions are issued strictly by named human editors.'
+                    'screening, and double-blind review by independent reviewers. A named editor makes each decision.'
                 ),
                 'publication_ethics': (
-                    'Follows COPE Core Practices, Declaration of Helsinki, Kenyan Data Protection Act (2019) clinical privacy '
-                    'standards, transparent AI disclosure, and auditable post-publication correction and retraction governance.'
+                    'We ask authors, reviewers and editors to follow the guidance of COPE, the Declaration of Helsinki and the '
+                    'Data Protection Act of Kenya (2019). Corrections and retractions stay visible on the page of the article.'
                 ),
                 'review_model': Journal.ReviewModel.DOUBLE_BLIND,
                 'required_reviewers_count': 2,
@@ -676,7 +680,20 @@ class Command(BaseCommand):
             },
         )
 
-        # 5. Seed 1 Sample Published Branded Article so Public Repository & Branded PDF work immediately
+        # 5. One invented article, so that a development copy has something to show
+        if options['sample_article'] or options['refresh_sample']:
+            self._sample_article(j1, unified_tpl, brand1, refresh=options['refresh_sample'])
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'Seeded Multition Academic Publishing: {Journal.objects.count()} journals, '
+                f'{JournalAuthorTemplate.objects.count()} author templates, '
+                f'{PublisherBrandTemplate.objects.count()} brand templates, '
+                f'{PublicationRecord.objects.filter(is_published=True).count()} live branded publication(s).'
+            )
+        )
+
+    def _sample_article(self, j1, unified_tpl, brand1, *, refresh):
         seed_user, _ = User.objects.get_or_create(
             email='editorial-seed@multitionhealth.com',
             defaults={'full_name': 'Dr. Amina Ochieng', 'is_active': True},
@@ -767,7 +784,7 @@ class Command(BaseCommand):
                 published_at=timezone.now(),
             )
             finalize_official_publication_pdf(pub, seed_user)
-        elif options.get('refresh_sample'):
+        elif refresh:
             ms = existing_pub.manuscript
             ms.title = SEEDED_ARTICLE_TITLE
             ms.abstract = SEEDED_ARTICLE_ABSTRACT
@@ -781,12 +798,3 @@ class Command(BaseCommand):
             existing_pub.page_range = '1-5'
             existing_pub.save(update_fields=['page_range', 'updated_at'])
             finalize_official_publication_pdf(existing_pub, seed_user)
-
-        self.stdout.write(
-            self.style.SUCCESS(
-                f'Seeded Multition Academic Publishing: {Journal.objects.count()} journals, '
-                f'{JournalAuthorTemplate.objects.count()} author templates, '
-                f'{PublisherBrandTemplate.objects.count()} brand templates, '
-                f'{PublicationRecord.objects.filter(is_published=True).count()} live branded publication(s).'
-            )
-        )

@@ -8,17 +8,14 @@
     <section class="mt-wrap mt-stack">
       <p class="mt-pub-kicker">Author template</p>
       <h1 class="mt-title">One Word template for every Multition journal</h1>
-      <p class="mt-lead">The template itself explains every font, size, margin, author block, caption, citation and equation rule our verification engine checks. Write in it, and your formatting passes first time.</p>
+      <p class="mt-lead">The template explains the fonts, margins, captions, citations and equations that we check after you upload your paper.</p>
     </section>
   </section>
 
   <section class="mt-section">
     <section class="mt-wrap mt-stack mt-stack--loose">
       <aside class="mt-notice mt-pub-notice--wide">
-        <strong>One Author Template for All Journals &middot; Separate Branded Layouts After Approval:</strong>
-        Authors across every Multition journal prepare and submit manuscripts using this single standardized DOCX template.
-        After editorial acceptance, our Publisher Engine transforms your approved manuscript into your chosen journal's
-        distinct, officially branded final PDF publication.
+        You do not have to lay out the article. If your paper is accepted, we make the final PDF in the design of the journal.
       </aside>
 
       {% for tpl in author_templates %}
@@ -27,21 +24,20 @@
             <section class="mt-stack">
               <ul class="mt-pub-tags">
                 {% if tpl.is_universal %}
-                  <li class="mt-pub-tag mt-pub-tag--pass">Unified Standard &middot; All Journals</li>
+                  <li class="mt-pub-tag mt-pub-tag--pass">For all journals</li>
                 {% else %}
                   <li class="mt-pub-tag mt-pub-tag--info">{{ tpl.scope_code }}</li>
                 {% endif %}
                 <li class="mt-pub-tag mt-pub-tag--info">Version {{ tpl.version_label }}</li>
-                <li class="mt-pub-tag">IEEE-Style Fonts &amp; Equations Guide Included</li>
               </ul>
               <h2 class="mt-heading">{{ tpl.title }}</h2>
               {% if tpl.journal %}
                 <p class="mt-muted mt-pub-journal-links">Journal: <a href="{% url 'publishing:journal_detail' tpl.journal.slug %}">{{ tpl.journal.title }}</a></p>
               {% else %}
                 <p class="mt-muted mt-pub-journal-links">
-                  Applies to all active Multition journals:
+                  For these journals:
                   {% for j in active_journals %}
-                    <a href="{% url 'publishing:journal_detail' j.slug %}">{{ j.title }} ({{ j.code }})</a>{% if not forloop.last %} &middot; {% endif %}
+                    <a href="{% url 'publishing:journal_detail' j.slug %}">{{ j.title }} ({{ j.code }})</a>{% if not forloop.last %}, {% endif %}
                   {% endfor %}
                 </p>
               {% endif %}
@@ -71,37 +67,37 @@
               </thead>
               <tbody role="rowgroup">
                 <tr role="row">
-                  <th scope="row" role="rowheader">Paper &amp; Margins</th>
+                  <th scope="row" role="rowheader">Paper and margins</th>
                   <td role="cell" data-label="Requirement">
                     <strong>{{ tpl.formatting_rules.get_paper_size_display }}</strong><br>
                     Margins: {{ tpl.formatting_rules.margin_top_cm }} / {{ tpl.formatting_rules.margin_bottom_cm }} /
                     {{ tpl.formatting_rules.margin_left_cm }} / {{ tpl.formatting_rules.margin_right_cm }} cm<br>
-                    Columns: {{ tpl.formatting_rules.columns_count }} | Page Numbers: {% if tpl.formatting_rules.require_page_numbers %}Required{% else %}Optional{% endif %}
+                    Columns: {{ tpl.formatting_rules.columns_count }}. Page numbers: {% if tpl.formatting_rules.require_page_numbers %}required{% else %}optional{% endif %}
                   </td>
                 </tr>
                 <tr role="row">
-                  <th scope="row" role="rowheader">IEEE-Style Typography &amp; Spacing</th>
+                  <th scope="row" role="rowheader">Type and spacing</th>
                   <td role="cell" data-label="Requirement">
                     Font: <strong>{{ tpl.formatting_rules.allowed_font_families }}</strong><br>
-                    Body: {{ tpl.formatting_rules.body_font_size_pt }} pt | Title: {{ tpl.formatting_rules.title_font_size_pt }} pt<br>
-                    H1 / H2: {{ tpl.formatting_rules.heading1_font_size_pt }} / {{ tpl.formatting_rules.heading2_font_size_pt }} pt<br>
-                    Line Spacing: {{ tpl.formatting_rules.line_spacing }} | Align: {{ tpl.formatting_rules.get_preferred_alignment_display }}
+                    Body: {{ tpl.formatting_rules.body_font_size_pt }} pt. Title: {{ tpl.formatting_rules.title_font_size_pt }} pt<br>
+                    Headings: {{ tpl.formatting_rules.heading1_font_size_pt }} pt, then {{ tpl.formatting_rules.heading2_font_size_pt }} pt<br>
+                    Line spacing: {{ tpl.formatting_rules.line_spacing }}. Text: {{ tpl.formatting_rules.get_preferred_alignment_display }}
                   </td>
                 </tr>
                 <tr role="row">
-                  <th scope="row" role="rowheader">Equations, Sections &amp; Media</th>
+                  <th scope="row" role="rowheader">Parts, equations and pictures</th>
                   <td role="cell" data-label="Requirement">
-                    <strong>Equations:</strong> Word Equation Editor (Cambria Math), centered, flush-right (1), (2)<br>
-                    <strong>Required Sections:</strong> {{ tpl.formatting_rules.required_sections|join:", " }}<br>
-                    Min Image Quality: {{ tpl.formatting_rules.min_image_dpi }} DPI ({{ tpl.formatting_rules.min_image_width_px }}px)<br>
+                    <strong>Equations:</strong> the equation tool of Word, centred, with the number on the right<br>
+                    <strong>Parts:</strong> {{ tpl.formatting_rules.required_sections|join:", " }}<br>
+                    Pictures: at least {{ tpl.formatting_rules.min_image_dpi }} DPI and {{ tpl.formatting_rules.min_image_width_px }} pixels wide<br>
                     Abstract: {{ tpl.formatting_rules.min_abstract_words }} to {{ tpl.formatting_rules.max_abstract_words }} words
                   </td>
                 </tr>
                 <tr role="row">
-                  <th scope="row" role="rowheader">Citation &amp; Authorship</th>
+                  <th scope="row" role="rowheader">Citations and authors</th>
                   <td role="cell" data-label="Requirement">
-                    Style: <strong>{{ tpl.formatting_rules.citation_style }}</strong> (min {{ tpl.formatting_rules.min_references_count }} refs)<br>
-                    Author Block: Full Name, Department, Institution, City, Country, Email, Corresponding Author
+                    Style: <strong>{{ tpl.formatting_rules.citation_style }}</strong> (at least {{ tpl.formatting_rules.min_references_count }} references)<br>
+                    For each author: full name, department, institution, city, country and email
                   </td>
                 </tr>
               </tbody>
@@ -109,7 +105,7 @@
           {% endif %}
         </article>
       {% empty %}
-        <p class="mt-muted">No active downloadable templates are published yet.</p>
+        <p class="mt-muted">The template is not ready yet. <a class="mt-text-link" href="{% url 'publishing:author_guidelines' %}">Read how to prepare your paper</a></p>
       {% endfor %}
     </section>
   </section>

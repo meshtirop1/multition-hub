@@ -109,7 +109,7 @@ class Command(BaseCommand):
             if not options["skip_base"]:
                 self.stdout.write(self.style.MIGRATE_HEADING("Reference data"))
                 call_command("seed_multition", demo=True, password=ctx.password, stdout=self.stdout)
-                call_command("seed_publishing", stdout=self.stdout)
+                call_command("seed_publishing", sample_article=True, stdout=self.stdout)
                 call_command("seed_internships", stdout=self.stdout)
 
             self.stdout.write(self.style.MIGRATE_HEADING("Demo accounts"))

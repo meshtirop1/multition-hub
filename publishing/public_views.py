@@ -59,10 +59,10 @@ def publishing_home_view(request):
             'recent_publications': recent_publications,
             'stats': stats,
             'page_seo': {
-                'title': 'Multition Academic Publishing | Journals, Templates & Research Repository',
+                'title': 'Multition Publishing | Open-access journals',
                 'description': (
-                    'Official academic publishing platform by Multition Health Tech: multi-journal publishing, '
-                    'downloadable DOCX manuscript templates, automated template verification, peer review, and branded publications.'
+                    'Open-access journals of Multition for research in health and AI. '
+                    'Get the Word template, send your paper and follow its review.'
                 ),
             },
         },
@@ -77,8 +77,8 @@ def journals_list_view(request):
         {
             'journals': journals,
             'page_seo': {
-                'title': 'Academic Journals | Multition Academic Publishing',
-                'description': 'Explore peer-reviewed academic journals managed under Multition Academic Publishing.',
+                'title': 'Academic Journals | Multition Publishing',
+                'description': 'The journals of Multition: what they cover, who edits them, their articles and how to send a paper.',
             },
         },
     )
@@ -103,7 +103,7 @@ def journal_detail_view(request, slug):
             'active_brand': journal.active_brand_template,
             'publications': publications,
             'page_seo': {
-                'title': f'{journal.title} | Multition Academic Publishing',
+                'title': f'{journal.title} | Multition Publishing',
                 'description': journal.description[:158],
                 'jsonld_blocks': [_journal_jsonld(request, journal)],
             },
@@ -146,8 +146,8 @@ def journal_archive_view(request, slug):
             'journal': journal,
             'archive': archive,
             'page_seo': {
-                'title': f'Archive: all issues of {journal.title} | Multition Academic Publishing',
-                'description': f'Browse every published volume and issue of {journal.title}.',
+                'title': f'All issues: {journal.title} | Multition Publishing',
+                'description': f'Every volume and issue of {journal.title}.',
             },
         },
     )
@@ -176,8 +176,8 @@ def journal_issue_view(request, slug, volume, issue):
             'year': year,
             'publications': publications,
             'page_seo': {
-                'title': f'{journal.title}, Volume {volume}, Issue {issue} | Multition Academic Publishing',
-                'description': f'Table of contents: {len(publications)} article(s) in {journal.title} Vol. {volume}, Issue {issue}.',
+                'title': f'{journal.title}, Volume {volume}, Issue {issue} | Multition Publishing',
+                'description': f'Articles in {journal.title}, volume {volume}, issue {issue}.',
             },
         },
     )
@@ -197,8 +197,8 @@ def author_templates_view(request):
             'author_templates': templates_qs,
             'active_journals': active_journals,
             'page_seo': {
-                'title': 'Unified Author Manuscript Template (.DOCX & Guidelines) | Multition Publishing',
-                'description': 'Download the official unified Microsoft Word (.docx) manuscript template and IEEE-style formatting & equations guide for all Multition academic journals.',
+                'title': 'Word template for your paper | Multition Publishing',
+                'description': 'The Word template for every Multition journal, and the guide to fonts, pictures, equations and references.',
             },
         },
     )
@@ -301,8 +301,8 @@ def publications_repository_view(request):
             'active_journal': journal_slug,
             'active_year': year_str,
             'page_seo': {
-                'title': 'Searchable Research Publications Repository | Multition Academic Publishing',
-                'description': 'Search peer-reviewed, officially branded open-access academic research articles by title, author, keyword, journal, year, or DOI.',
+                'title': 'Articles | Multition Publishing',
+                'description': 'Search the articles of the Multition journals by title, author, keyword, journal, year or DOI.',
             },
         },
     )
@@ -517,8 +517,8 @@ def coauthor_confirm_view(request, token):
             'may_deny': may_deny,
             'is_listed_person': is_listed_person,
             'page_seo': {
-                'title': 'Co-Author Authorship Confirmation | Multition Academic Publishing',
-                'description': 'Verify your co-authorship and CRediT contribution on a submitted academic manuscript.',
+                'title': 'Confirm that you are an author | Multition Publishing',
+                'description': 'Confirm that you are an author of a paper sent to a Multition journal.',
             },
         },
     )
@@ -587,11 +587,12 @@ def author_guidelines_view(request):
         'publishing/public_policies.html',
         {
             'policy_mode': 'guidelines',
-            'policy_title': 'Author Submission Guidelines & Formatting Standards',
+            'policy_title': 'How to prepare and send your paper',
+            'policy_lead': 'What we need from you, and what happens after you upload your paper.',
             'journals': journals,
             'page_seo': {
-                'title': 'Author Guidelines | Multition Academic Publishing',
-                'description': 'Manuscript preparation instructions, downloadable DOCX templates, authorship standards, and submission steps.',
+                'title': 'Author Guidelines | Multition Publishing',
+                'description': 'How to prepare a paper for the Multition journals: the Word template, the authors, figures, references and the steps after you upload it.',
             },
         },
     )
@@ -604,11 +605,12 @@ def editorial_policies_view(request):
         'publishing/public_policies.html',
         {
             'policy_mode': 'editorial',
-            'policy_title': 'Editorial Policies & Peer Review Governance',
+            'policy_title': 'Editorial policies',
+            'policy_lead': 'How editors and reviewers assess a paper, and who decides.',
             'journals': journals,
             'page_seo': {
-                'title': 'Editorial Policies | Multition Academic Publishing',
-                'description': 'Peer review models, editorial independence, AI disclosure policies, corrections, and retraction procedures.',
+                'title': 'Editorial Policies | Multition Publishing',
+                'description': 'How editors and reviewers of the Multition journals assess a paper, and who decides.',
             },
         },
     )
@@ -621,11 +623,12 @@ def publication_ethics_view(request):
         'publishing/public_policies.html',
         {
             'policy_mode': 'ethics',
-            'policy_title': 'Publication Ethics & Research Integrity Charter',
+            'policy_title': 'Publication ethics',
+            'policy_lead': 'What we expect from authors, and what we do when something is wrong.',
             'journals': journals,
             'page_seo': {
-                'title': 'Publication Ethics | Multition Academic Publishing',
-                'description': 'Research integrity standards, human participant ethics, conflict of interest, AI transparency, and similarity governance.',
+                'title': 'Publication Ethics | Multition Publishing',
+                'description': 'What the Multition journals expect about research with people, AI, similar text, corrections and retractions.',
             },
         },
     )
@@ -696,8 +699,8 @@ def author_register_view(request):
             'auth_mode': 'register',
             'form': form,
             'page_seo': {
-                'title': 'Author Registration | Multition Academic Publishing',
-                'description': 'Create a researcher account to submit manuscripts and track peer review.',
+                'title': 'Create an account | Multition Publishing',
+                'description': 'Create an account to send a paper to a Multition journal and to follow its review.',
             },
         },
     )
@@ -747,8 +750,8 @@ def author_login_view(request):
             'orcid_pending': request.session.get(SESSION_PENDING),
             'next_url': request.GET.get('next', ''),
             'page_seo': {
-                'title': 'Author & Editorial Sign In | Multition Academic Publishing',
-                'description': 'Sign in to manage research manuscript submissions, peer reviews, and publications.',
+                'title': 'Sign in | Multition Publishing',
+                'description': 'Sign-in for the authors, reviewers and editors of the Multition journals.',
             },
         },
     )
