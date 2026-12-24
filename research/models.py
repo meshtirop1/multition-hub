@@ -1556,10 +1556,6 @@ class ManuscriptSubmission(models.Model):
         return sum(1 for item in self.validation_checks_summary() if item['passed'])
 
     @property
-    def all_validations_passed(self) -> bool:
-        return self.passed_validations_count == 6
-
-    @property
     def public_doi(self) -> str:
         """The DOI without the ones that were made up. Show this one, never ``doi``."""
         return '' if is_invented(self.doi) else self.doi.strip()
