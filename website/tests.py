@@ -452,7 +452,7 @@ class PerAppStaticAssetsTests(TestCase):
         public_checks = [
             (reverse('website:research'), 'website'),
             (reverse('research_public:papers_list'), 'research'),
-            (reverse('publishing:home'), 'publishing'),
+            (reverse('publishing:login'), 'publishing'),
             (reverse('accounts:login'), 'accounts'),
         ]
         for url, app in public_checks:

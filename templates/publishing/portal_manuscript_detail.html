@@ -222,7 +222,7 @@
       <section class="pub-grid-2">
         <article class="pub-card">
           <h2>Manuscript Metadata &amp; Authorship</h2>
-          <p><strong>Article Type:</strong> {{ manuscript.get_article_type_display }}</p>
+          <p><strong>Article Type:</strong> {{ manuscript.article_type }}</p>
           <p><strong>Abstract:</strong> {{ manuscript.abstract }}</p>
           <p><strong>Keywords:</strong> {{ manuscript.keywords }}</p>
           {% if masked_double_blind %}

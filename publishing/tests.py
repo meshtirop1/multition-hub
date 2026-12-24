@@ -203,8 +203,7 @@ class AcademicPublishingPlatformTests(TestCase):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200, f'Failed public URL {url}')
             self.assertNotContains(resp, '<div')
-            self.assertContains(resp, 'publishing/css/publishing.css')
-            self.assertContains(resp, 'publishing/js/publishing.js')
+            self.assertRegex(resp.content.decode(), r'css/publishing(-public)?\.css')
 
         # Direct DOCX template download works without login and is valid python-docx
         docx_resp = self.client.get(reverse('publishing:download_template_docx', kwargs={'template_id': self.template.pk}))

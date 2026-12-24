@@ -1,0 +1,25 @@
+{% with un=request.resolver_match.url_name|default:"" %}
+<nav class="mt-pub-subnav" aria-label="Academic publishing">
+  <section class="mt-wrap">
+    <ul class="mt-pub-subnav__list">
+      <li><a href="{% url 'publishing:home' %}"{% if un == 'home' %} aria-current="page"{% endif %}>Overview</a></li>
+      <li><a href="{% url 'publishing:journals_list' %}"{% if 'journal' in un %} aria-current="page"{% endif %}>Journals</a></li>
+      <li><a href="{% url 'publishing:publications_repository' %}"{% if un == 'publications_repository' or 'article' in un %} aria-current="page"{% endif %}>Articles</a></li>
+      <li><a href="{% url 'publishing:author_templates' %}"{% if un == 'author_templates' %} aria-current="page"{% endif %}>Templates</a></li>
+      <li><a href="{% url 'publishing:author_guidelines' %}"{% if un == 'author_guidelines' %} aria-current="page"{% endif %}>Author guidelines</a></li>
+      <li><a href="{% url 'publishing:editorial_policies' %}"{% if un == 'editorial_policies' %} aria-current="page"{% endif %}>Editorial policies</a></li>
+      <li><a href="{% url 'publishing:publication_ethics' %}"{% if un == 'publication_ethics' %} aria-current="page"{% endif %}>Ethics</a></li>
+      {% if request.user.is_authenticated %}
+        <li class="mt-pub-subnav__portal"><a href="{% url 'publishing:author_dashboard' %}"{% if un == 'author_dashboard' or un == 'submit_manuscript' or un == 'manuscript_detail' %} aria-current="page"{% endif %}>My manuscripts</a></li>
+        <li class="mt-pub-subnav__portal"><a href="{% url 'publishing:reviewer_dashboard' %}"{% if 'reviewer' in un %} aria-current="page"{% endif %}>Reviews</a></li>
+        {% if is_pub_editor %}<li class="mt-pub-subnav__portal"><a href="{% url 'publishing:editorial_desk' %}"{% if 'editorial' in un %} aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
+        {% if is_pub_publisher %}<li class="mt-pub-subnav__portal"><a href="{% url 'publishing:production_studio' %}"{% if 'production' in un %} aria-current="page"{% endif %}>Production</a></li>{% endif %}
+        {% if is_pub_admin %}<li class="mt-pub-subnav__portal"><a href="{% url 'publishing:admin_dashboard' %}"{% if un == 'admin_dashboard' %} aria-current="page"{% endif %}>Admin</a></li>{% endif %}
+      {% else %}
+        <li class="mt-pub-subnav__portal"><a href="{% url 'publishing:login' %}" rel="nofollow"{% if un == 'login' %} aria-current="page"{% endif %}>Author sign in</a></li>
+        <li class="mt-pub-subnav__portal"><a href="{% url 'publishing:register' %}" rel="nofollow"{% if un == 'register' %} aria-current="page"{% endif %}>Register</a></li>
+      {% endif %}
+    </ul>
+  </section>
+</nav>
+{% endwith %}

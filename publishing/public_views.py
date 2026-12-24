@@ -16,6 +16,7 @@ from accounts.audit import log_audit_event
 from accounts.email_verification import send_verification_email
 from accounts.models import User
 from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
+from divisions.services import division_context, live_divisions
 from publishing.forms import AuthorRegistrationForm
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
@@ -23,7 +24,6 @@ from publishing.models import (
     AuthorProfile,
     Journal,
     JournalAuthorTemplate,
-    Manuscript,
     PublicationRecord,
 )
 from publishing.permissions import tell_chiefs_about_authorship
@@ -31,6 +31,15 @@ from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.notifications import notify_user
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 from publishing.services.template_generator import generate_and_attach_template_files
+
+
+def _division_frame_context(division_id) -> dict:
+    if not division_id:
+        return {'frame_template': 'base_site.html'}
+    division = next((item for item in live_divisions() if item.pk == division_id), None)
+    if division is None:
+        return {'frame_template': 'base_site.html'}
+    return {**division_context(division), 'frame_template': 'base_division.html'}
 
 
 def publishing_home_view(request):
@@ -94,6 +103,7 @@ def journal_detail_view(request, slug):
         request,
         'publishing/public_journal_detail.html',
         {
+            **_division_frame_context(journal.division_id),
             'journal': journal,
             'active_template': active_template,
             'active_brand': journal.active_brand_template,
@@ -138,6 +148,7 @@ def journal_archive_view(request, slug):
         request,
         'publishing/public_journal_archive.html',
         {
+            **_division_frame_context(journal.division_id),
             'journal': journal,
             'archive': archive,
             'page_seo': {
@@ -164,6 +175,7 @@ def journal_issue_view(request, slug, volume, issue):
         request,
         'publishing/public_journal_issue.html',
         {
+            **_division_frame_context(journal.division_id),
             'journal': journal,
             'volume': volume,
             'issue': issue,
@@ -340,6 +352,7 @@ def article_detail_view(request, slug):
         request,
         'publishing/public_article_detail.html',
         {
+            **_division_frame_context(publication.journal.division_id),
             'publication': publication,
             'manuscript': publication.manuscript,
             'authors': authors,

@@ -1,49 +1,61 @@
-{% extends "base_public.html" %}
+{% extends "base_site.html" %}
+{% load static %}
 {% block og_image %}{{ page_seo.og_image|default:SEO.og_image }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
+  {% include "publishing/_public_subnav.html" %}
 
-  <header class="pub-hero">
-    <section class="container person-head">
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-pub-person-head">
       {% if person.profile_photo %}
-        <img class="person-photo" src="{% url 'publishing:public_author_photo' profile.public_slug %}" alt="{{ person.full_name }}" width="140" height="140">
+        <img class="mt-pub-photo" src="{% url 'publishing:public_author_photo' profile.public_slug %}" alt="{{ person.full_name }}" width="120" height="120">
       {% else %}
-        <span class="person-photo person-initials" aria-hidden="true">{{ initials }}</span>
+        <span class="mt-pub-photo mt-pub-initials" aria-hidden="true">{{ initials }}</span>
       {% endif %}
-      <section>
-        <p class="pub-hero-kicker"><a href="{% url 'publishing:authors' %}">Authors</a></p>
-        <h1>{{ person.full_name }}</h1>
-        <p class="pub-hero-lead">
+      <section class="mt-stack">
+        <p class="mt-pub-kicker"><a href="{% url 'publishing:authors' %}">Authors</a></p>
+        <h1 class="mt-title">{{ person.full_name }}</h1>
+        <p class="mt-lead">
           {% if profile.department %}{{ profile.department }}, {% endif %}{{ profile.affiliation|default:"Independent researcher" }}{% if profile.city or profile.country %}. {{ profile.city }}{% if profile.city and profile.country %}, {% endif %}{{ profile.country }}{% endif %}
         </p>
         {% if profile.orcid %}
-          <p class="person-ids">
-            <a href="https://orcid.org/{{ profile.orcid }}" rel="me noopener" target="_blank">ORCID {{ profile.orcid }}</a>{% if profile.orcid_verified_at %} <span class="pub-badge pub-badge-info">Verified</span>{% endif %}
+          <p class="mt-pub-person-ids">
+            <a href="https://orcid.org/{{ profile.orcid }}" rel="me noopener" target="_blank">ORCID {{ profile.orcid }}</a>
+            {% if profile.orcid_verified_at %}<span class="mt-pub-tag mt-pub-tag--info">Verified</span>{% endif %}
           </p>
         {% endif %}
       </section>
     </section>
-  </header>
+  </section>
 
-  <section class="pub-section">
-    <section class="container pub-grid-2 person-body">
-      <article class="pub-card">
-        <h2>Published articles ({{ records|length }})</h2>
-        <ol class="person-works">
+  <section class="mt-section">
+    <section class="mt-wrap mt-pub-article-grid">
+      <article class="mt-pub-card mt-stack mt-records">
+        <h2 class="mt-heading">Published articles ({{ records|length }})</h2>
+        <ol class="mt-pub-works">
           {% for record in records %}
             <li>
               <a href="{{ record.get_absolute_url }}"><strong>{{ record.manuscript.title }}</strong></a>
-              <span class="text-sm text-muted">
+              <p class="mt-muted">
                 {{ record.journal.title }}, Vol. {{ record.volume }}, Issue {{ record.issue }}{% if record.publication_date %} ({{ record.publication_date|date:"Y" }}){% endif %}{% if record.display_doi %}. DOI {{ record.display_doi }}{% endif %}
-              </span>
-              {% if record.notice_type == 'retraction' %}<span class="pub-badge">Retracted</span>{% elif record.notice_type == 'correction' %}<span class="pub-badge">Corrected</span>{% endif %}
+              </p>
+              {% if record.notice_type == 'retraction' %}
+                <p><span class="mt-pub-tag mt-pub-tag--danger">Retracted</span></p>
+              {% elif record.notice_type == 'correction' %}
+                <p><span class="mt-pub-tag mt-pub-tag--warn">Corrected</span></p>
+              {% endif %}
             </li>
           {% endfor %}
         </ol>
       </article>
-      <aside class="pub-card">
-        <h2>About</h2>
-        {% if profile.biography %}<p>{{ profile.biography|linebreaksbr }}</p>{% else %}<p class="text-muted">No biography yet.</p>{% endif %}
+
+      <aside class="mt-pub-card mt-stack">
+        <h2 class="mt-heading">About</h2>
+        {% if profile.biography %}
+          <p>{{ profile.biography|linebreaksbr }}</p>
+        {% else %}
+          <p class="mt-muted">No biography yet.</p>
+        {% endif %}
         {% if profile.reviewer_expertise %}
           <h3>Research areas</h3>
           <p>{{ profile.reviewer_expertise }}</p>
