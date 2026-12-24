@@ -14,6 +14,7 @@ from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
 from multition.form_ids import own_ids
+from multition.query_values import id_or_none, sent_object_or_404
 from publishing.models import Journal
 from research import desk_rules
 from research.assistant import answer_research_query
@@ -115,7 +116,7 @@ def lims_eln_view(request):
                 return redirect('research:lims_eln')
 
         elif action == 'sign_eln':
-            entry = get_object_or_404(LabNotebookEntry, pk=request.POST.get('entry_pk'))
+            entry = sent_object_or_404(LabNotebookEntry, request.POST.get('entry_pk'))
             try:
                 entry.sign_and_lock(request.user)
                 log_audit_event(
@@ -187,7 +188,7 @@ def access_and_references_view(request):
             if not can_approve:
                 messages.error(request, 'Only authorized Data Stewards or Research Leads may approve or revoke access.')
                 return redirect('research:access_and_references')
-            dar = get_object_or_404(DataAccessRequest.objects.select_related('dataset'), pk=request.POST.get('dar_pk'))
+            dar = sent_object_or_404(DataAccessRequest.objects.select_related('dataset'), request.POST.get('dar_pk'))
             notes = request.POST.get('review_notes', '').strip()
             if action == 'approve_access':
                 dar.status = DataAccessRequest.Status.APPROVED
@@ -320,7 +321,7 @@ def pipelines_hub_view(request):
                 return redirect('research:pipelines_hub')
 
         elif action == 'retry_run':
-            orig = get_object_or_404(WorkflowRun.objects.select_related('pipeline', 'study'), pk=request.POST.get('run_pk'))
+            orig = sent_object_or_404(WorkflowRun.objects.select_related('pipeline', 'study'), request.POST.get('run_pk'))
             suffix = secrets.token_hex(2).upper()
             rerun = WorkflowRun.objects.create(
                 run_id=f'{orig.run_id}-R{suffix}',
@@ -356,7 +357,7 @@ def pipelines_hub_view(request):
             return redirect('research:pipelines_hub')
 
         elif action == 'complete_run':
-            wfr = get_object_or_404(WorkflowRun, pk=request.POST.get('run_pk'))
+            wfr = sent_object_or_404(WorkflowRun, request.POST.get('run_pk'))
             wfr.status = WorkflowRun.Status.COMPLETED
             wfr.completed_at = timezone.now()
             wfr.execution_log = (wfr.execution_log + '\n[DONE] All tasks succeeded; outputs registered & checksummed.').strip()
@@ -382,7 +383,7 @@ def pipelines_hub_view(request):
                 return redirect('research:pipelines_hub')
 
         elif action == 'stop_session':
-            ses = get_object_or_404(AnalysisSession, pk=request.POST.get('session_pk'))
+            ses = sent_object_or_404(AnalysisSession, request.POST.get('session_pk'))
             ses.status = AnalysisSession.Status.STOPPED
             ses.stopped_at = timezone.now()
             ses.save(update_fields=['status', 'stopped_at'])
@@ -422,7 +423,7 @@ def lineage_and_visuals_view(request):
     selected_study = None
     study_pk = request.GET.get('study')
     if study_pk:
-        selected_study = ResearchStudy.objects.filter(pk=study_pk).first()
+        selected_study = ResearchStudy.objects.filter(pk=id_or_none(ResearchStudy, study_pk)).first()
     if not selected_study:
         selected_study = studies.first()
 
@@ -521,7 +522,7 @@ def knowledge_hub_view(request):
                     metadata={'citations_count': len(latest_query.citations)},
                 )
         elif action == 'flag_query':
-            log_obj = get_object_or_404(AssistantQueryLog, pk=request.POST.get('query_pk'))
+            log_obj = sent_object_or_404(AssistantQueryLog, request.POST.get('query_pk'))
             log_obj.flagged_inaccurate = True
             log_obj.flag_reason = request.POST.get('flag_reason', 'Flagged for scientific review').strip()[:240]
             log_obj.save(update_fields=['flagged_inaccurate', 'flag_reason'])
@@ -639,10 +640,10 @@ def calls_manage_view(request):
                 return redirect('research:calls_manage')
 
         elif action == 'set_journal' and can_manage:
-            call = get_object_or_404(
-                ResearchCall, pk=request.POST.get('call_pk'), call_type=ResearchCall.CallType.ABSTRACT_CALL
+            call = sent_object_or_404(
+                ResearchCall, request.POST.get('call_pk'), call_type=ResearchCall.CallType.ABSTRACT_CALL
             )
-            journal = get_object_or_404(Journal.objects.accepting_submissions(), pk=request.POST.get('journal'))
+            journal = sent_object_or_404(Journal.objects.accepting_submissions(), request.POST.get('journal'))
             before = call.journal.code if call.journal else ''
             call.journal = journal
             call.save(update_fields=['journal'])
@@ -657,7 +658,7 @@ def calls_manage_view(request):
             return redirect('research:calls_manage')
 
         elif action == 'update_application' and can_manage:
-            app = get_object_or_404(ResearcherApplication, pk=request.POST.get('app_pk'))
+            app = sent_object_or_404(ResearcherApplication, request.POST.get('app_pk'))
             new_stage = request.POST.get('stage', app.stage)
             score_raw = request.POST.get('screener_score', '').strip()
             app.stage = new_stage
@@ -669,7 +670,7 @@ def calls_manage_view(request):
             return redirect('research:calls_manage')
 
         elif action == 'onboard_applicant' and can_manage:
-            app = get_object_or_404(ResearcherApplication, pk=request.POST.get('app_pk'))
+            app = sent_object_or_404(ResearcherApplication, request.POST.get('app_pk'))
             role_slug = request.POST.get('role_slug', 'ai-engineer-data-scientist')
             track = request.POST.get('track', ResearcherProfile.Track.COMPUTATIONAL)
 
@@ -886,7 +887,7 @@ def submission_detail_view(request, pk):
 
 
 def _assign_reviewer(request, sub) -> None:
-    reviewer = get_object_or_404(User, pk=request.POST.get('reviewer_pk'), is_active=True)
+    reviewer = sent_object_or_404(User, request.POST.get('reviewer_pk'), is_active=True)
     if sub.status not in desk_rules.WORKING_STATUSES:
         messages.error(request, 'This paper already has a decision, so it gets no new reviewers.')
         return
@@ -1055,7 +1056,7 @@ def payments_ledger_view(request):
                 return redirect('research:payments_ledger')
 
         elif action == 'grant_waiver':
-            sub = get_object_or_404(submissions, pk=request.POST.get('submission_pk'))
+            sub = sent_object_or_404(submissions, request.POST.get('submission_pk'))
             fee_type = request.POST.get('fee_type', FeeRule.FeeType.PUBLICATION_FEE)
             reason = request.POST.get('waiver_reason', '').strip()
             problem = _waiver_problem(request, sub, fee_type, reason)
@@ -1092,7 +1093,7 @@ def payments_ledger_view(request):
             return redirect('research:payments_ledger')
 
         elif action == 'issue_refund':
-            tx = get_object_or_404(PaymentTransaction, pk=request.POST.get('tx_pk'), submission__in=submissions)
+            tx = sent_object_or_404(PaymentTransaction, request.POST.get('tx_pk'), submission__in=submissions)
             reason = request.POST.get('refund_reason', 'Manuscript rejected or duplicate payment').strip()
             if tx.payer_user_id == request.user.pk or _pays_own_fee(request, tx.submission, 'refund'):
                 messages.error(request, OWN_FEE)

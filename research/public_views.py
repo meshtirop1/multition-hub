@@ -33,6 +33,7 @@ from research.models import (
     PaymentTransaction,
     ResearchCall,
 )
+from multition.query_values import year_or_none
 from payments import discounts
 from payments.fee_rules import is_finance
 from research.desk_rules import fees_hidden_from
@@ -111,8 +112,8 @@ def approved_papers_list_view(request):
         )
     if field_filter:
         qs = qs.filter(field__iexact=field_filter)
-    if year_filter.isdigit():
-        qs = qs.filter(published_at__year=int(year_filter))
+    if year_or_none(year_filter):
+        qs = qs.filter(published_at__year=year_or_none(year_filter))
 
     all_published = _approved_papers_queryset()
     fields = sorted({p.field for p in all_published if p.field})

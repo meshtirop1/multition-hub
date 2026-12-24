@@ -111,6 +111,7 @@ from internships.services.workflows import (
     validate_ims_upload,
 )
 from multition.form_ids import own_ids
+from multition.query_values import id_or_none, sent_object_or_404
 from payments import discounts
 from payments import paystack as paystack_core
 from payments.fees import attach_position_fees, position_fee
@@ -448,7 +449,7 @@ def applicant_application_detail_view(request, application_number: str):
             return redirect('internships:applicant_application_detail', application_number=app.application_number)
 
         elif action == 'respond_interview':
-            interview = get_object_or_404(InterviewSchedule, pk=request.POST.get('interview_id'), application=app)
+            interview = sent_object_or_404(InterviewSchedule, request.POST.get('interview_id'), application=app)
             resp_choice = (request.POST.get('applicant_response') or '').strip()
             notes = (request.POST.get('applicant_response_notes') or '').strip()
             valid = {
@@ -590,7 +591,7 @@ def intern_dashboard_view(request):
             return redirect('internships:intern_dashboard')
 
         elif action == 'request_cert_correction':
-            cert = get_object_or_404(IssuedCertificate, pk=request.POST.get('cert_id'), enrollment=enrollment)
+            cert = sent_object_or_404(IssuedCertificate, request.POST.get('cert_id'), enrollment=enrollment)
             notes = (request.POST.get('correction_notes') or '').strip()
             if notes:
                 cert.correction_request_notes = notes
@@ -653,7 +654,7 @@ def intern_onboarding_view(request, reference_number: str):
 
     records = enrollment.onboarding_records.select_related('requirement').all()
     if request.method == 'POST' and enrollment.intern_id == request.user.pk:
-        record = get_object_or_404(OnboardingRecord, pk=request.POST.get('record_id'), enrollment=enrollment)
+        record = sent_object_or_404(OnboardingRecord, request.POST.get('record_id'), enrollment=enrollment)
         notes = (request.POST.get('notes') or '').strip()
         uploaded = request.FILES.get('document_file')
         if uploaded:
@@ -815,7 +816,7 @@ def intern_learning_view(request, reference_number: str):
     completions = {c.resource_id: c for c in enrollment.learning_completions.all()}
 
     if request.method == 'POST' and enrollment.intern_id == request.user.pk:
-        res_obj = get_object_or_404(LearningResource, pk=request.POST.get('resource_id'))
+        res_obj = sent_object_or_404(LearningResource, request.POST.get('resource_id'))
         score_raw = (request.POST.get('assessment_score') or '').strip()
         skills = (request.POST.get('skills_gained') or res_obj.skill_tag).strip()
         score_val = Decimal(score_raw) if score_raw else None
@@ -900,7 +901,7 @@ def project_workspace_view(request, reference_number: str):
             return redirect('internships:project_workspace', reference_number=project.reference_number)
 
         elif action == 'add_member' and can_manage:
-            enr = get_object_or_404(InternshipEnrollment, pk=request.POST.get('enrollment_id'))
+            enr = sent_object_or_404(InternshipEnrollment, request.POST.get('enrollment_id'))
             role_title = (request.POST.get('role_title') or 'Intern Contributor').strip()
             responsibilities = (request.POST.get('assigned_responsibilities') or '').strip()
             ProjectMember.objects.update_or_create(
@@ -928,7 +929,7 @@ def project_workspace_view(request, reference_number: str):
                 return redirect('internships:project_workspace', reference_number=project.reference_number)
 
         elif action == 'toggle_milestone' and can_manage:
-            ms = get_object_or_404(ProjectMilestone, pk=request.POST.get('milestone_id'), project=project)
+            ms = sent_object_or_404(ProjectMilestone, request.POST.get('milestone_id'), project=project)
             ms.is_completed = not ms.is_completed
             ms.completed_at = timezone.now() if ms.is_completed else None
             ms.approved_by = request.user if ms.is_completed else None
@@ -1222,7 +1223,7 @@ def submission_detail_view(request, submission_code: str):
                     messages.error(request, err)
 
         elif action == 'review_version' and can_review:
-            ver = get_object_or_404(SubmissionVersion, pk=request.POST.get('version_id'), submission=submission)
+            ver = sent_object_or_404(SubmissionVersion, request.POST.get('version_id'), submission=submission)
             decision = (request.POST.get('decision') or '').strip()
             feedback = (request.POST.get('feedback_to_intern') or '').strip()
             private_notes = (request.POST.get('private_reviewer_notes') or '').strip()
@@ -1410,7 +1411,7 @@ def supervisor_intern_detail_view(request, reference_number: str):
     if request.method == 'POST':
         action = request.POST.get('action', '')
         if action == 'review_weekly_report' and is_supervisor_for_enr:
-            rep = get_object_or_404(WeeklyReport, pk=request.POST.get('report_id'), enrollment=enrollment)
+            rep = sent_object_or_404(WeeklyReport, request.POST.get('report_id'), enrollment=enrollment)
             new_st = (request.POST.get('status') or '').strip()
             fb = (request.POST.get('supervisor_feedback') or '').strip()
             if new_st in {WeeklyReport.Status.APPROVED, WeeklyReport.Status.CORRECTION_REQUIRED}:
@@ -1430,7 +1431,7 @@ def supervisor_intern_detail_view(request, reference_number: str):
             return redirect('internships:supervisor_intern_detail', reference_number=enrollment.reference_number)
 
         elif action == 'approve_attendance' and is_supervisor_for_enr:
-            att = get_object_or_404(AttendanceRecord, pk=request.POST.get('attendance_id'), enrollment=enrollment)
+            att = sent_object_or_404(AttendanceRecord, request.POST.get('attendance_id'), enrollment=enrollment)
             att.supervisor_approved = True
             att.approved_by = request.user
             att.save(update_fields=['supervisor_approved', 'approved_by'])
@@ -1438,7 +1439,7 @@ def supervisor_intern_detail_view(request, reference_number: str):
             return redirect('internships:supervisor_intern_detail', reference_number=enrollment.reference_number)
 
         elif action == 'decide_leave' and is_supervisor_for_enr:
-            lv = get_object_or_404(LeaveRequest, pk=request.POST.get('leave_id'), enrollment=enrollment)
+            lv = sent_object_or_404(LeaveRequest, request.POST.get('leave_id'), enrollment=enrollment)
             st = (request.POST.get('status') or '').strip()
             if st in {LeaveRequest.Status.APPROVED, LeaveRequest.Status.REJECTED}:
                 lv.status = st
@@ -1608,10 +1609,10 @@ def recruitment_dashboard_view(request):
     if fee_filter:
         apps = apps.filter(fee_status=fee_filter)
     if opp_filter:
-        apps = apps.filter(opportunity_id=opp_filter)
+        apps = apps.filter(opportunity_id=id_or_none(InternshipOpportunity, opp_filter))
 
     if request.method == 'POST' and request.POST.get('action') == 'set_opportunity_status':
-        opp = get_object_or_404(InternshipOpportunity, pk=request.POST.get('opportunity_id'))
+        opp = sent_object_or_404(InternshipOpportunity, request.POST.get('opportunity_id'))
         new_st = (request.POST.get('status') or '').strip()
         if opp.status == InternshipOpportunity.Status.CANCELLED:
             messages.error(request, 'A cancelled position cannot be opened again. Create a new one instead.')
@@ -1805,7 +1806,7 @@ def recruitment_application_review_view(request, application_number: str):
                 return redirect('internships:recruitment_application_review', application_number=app.application_number)
 
         elif action == 'record_interview_outcome':
-            iv = get_object_or_404(InterviewSchedule, pk=request.POST.get('interview_id'), application=app)
+            iv = sent_object_or_404(InterviewSchedule, request.POST.get('interview_id'), application=app)
             score_raw = (request.POST.get('score') or '').strip()
             if score_raw:
                 try:
@@ -1870,14 +1871,14 @@ def admin_coordinator_dashboard_view(request):
     if request.method == 'POST':
         action = request.POST.get('action', '')
         if action == 'assign_supervisor_mentor':
-            enr = get_object_or_404(InternshipEnrollment, pk=request.POST.get('enrollment_id'))
+            enr = sent_object_or_404(InternshipEnrollment, request.POST.get('enrollment_id'))
             dept_id = request.POST.get('department_id')
             sup_id = request.POST.get('supervisor_id')
             men_id = request.POST.get('mentor_id')
             if dept_id:
-                enr.department_id = dept_id
-            enr.supervisor = User.objects.filter(pk=sup_id).first() if sup_id else None
-            enr.mentor = User.objects.filter(pk=men_id).first() if men_id else None
+                enr.department = sent_object_or_404(Department, dept_id)
+            enr.supervisor = sent_object_or_404(User, sup_id) if sup_id else None
+            enr.mentor = sent_object_or_404(User, men_id) if men_id else None
             enr.save()
             log_audit_event(
                 action='internships.supervisor.assigned',
@@ -1894,7 +1895,7 @@ def admin_coordinator_dashboard_view(request):
             return redirect('internships:admin_dashboard')
 
         elif action == 'approve_completion':
-            enr = get_object_or_404(InternshipEnrollment, pk=request.POST.get('enrollment_id'))
+            enr = sent_object_or_404(InternshipEnrollment, request.POST.get('enrollment_id'))
             notes = (request.POST.get('approval_notes') or '').strip()
             try:
                 approve_internship_completion(
@@ -1910,9 +1911,9 @@ def admin_coordinator_dashboard_view(request):
             return redirect('internships:admin_dashboard')
 
         elif action == 'issue_certificate':
-            enr = get_object_or_404(InternshipEnrollment, pk=request.POST.get('enrollment_id'))
+            enr = sent_object_or_404(InternshipEnrollment, request.POST.get('enrollment_id'))
             ctype = (request.POST.get('certificate_type') or IssuedCertificate.CertificateType.COMPLETION).strip()
-            tpl = CertificateTemplate.objects.filter(pk=request.POST.get('template_id')).first() if request.POST.get('template_id') else None
+            tpl = sent_object_or_404(CertificateTemplate, request.POST['template_id']) if request.POST.get('template_id') else None
             custom_title = (request.POST.get('custom_title') or '').strip()
             try:
                 cert = issue_official_certificate(
@@ -1929,7 +1930,7 @@ def admin_coordinator_dashboard_view(request):
             return redirect('internships:admin_dashboard')
 
         elif action == 'revoke_certificate':
-            cert = get_object_or_404(IssuedCertificate, pk=request.POST.get('certificate_id'))
+            cert = sent_object_or_404(IssuedCertificate, request.POST.get('certificate_id'))
             reason = (request.POST.get('revocation_reason') or '').strip()
             try:
                 revoke_certificate(certificate=cert, actor=request.user, reason=reason, request=request)
@@ -1944,7 +1945,7 @@ def admin_coordinator_dashboard_view(request):
 
     enrollments = InternshipEnrollment.objects.select_related('intern', 'department', 'supervisor', 'mentor', 'program')
     if dept_filter:
-        enrollments = enrollments.filter(department_id=dept_filter)
+        enrollments = enrollments.filter(department_id=id_or_none(Department, dept_filter))
     if cat_filter:
         enrollments = enrollments.filter(category=cat_filter)
     if status_filter:
