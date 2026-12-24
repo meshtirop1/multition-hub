@@ -130,7 +130,7 @@ Pass `division_context(division)` to `render`. It gives `division`, `division_me
 | `--division-deep` | Dark panel, worked out from the main colour |
 | `--division-on` | Text on `--division` and `--division-deep` (white) |
 
-Never write a division's colour in a template. Without the partial the variables hold the group navy, so the same styles work on group pages. `division.motif` says which drawing to use: `signal`, `field`, `route`, `trail` or `plain`. A template must handle `plain`, because new divisions use it.
+A list of records of several divisions includes `divisions/partials/themes.html` with `records` in the head. It makes one class for each division, `mt-division--<address>`, that sets these variables. Never write a division's colour in a template. Without the partial the variables hold the group navy, so the same styles work on group pages. `division.motif` says which drawing to use: `signal`, `field`, `route`, `trail` or `plain`. A template must handle `plain`, because new divisions use it.
 
 The colours are stored on `Division`. `DivisionTheme` is a small read-only object built from them, not a second table, so there is one place to edit them.
 
