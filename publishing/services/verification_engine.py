@@ -14,6 +14,7 @@ import io
 import re
 import zipfile
 from collections import Counter
+from copy import deepcopy
 from decimal import Decimal
 from typing import Any
 from xml.sax.saxutils import escape
@@ -146,7 +147,8 @@ def _detect_docx_columns(section) -> int:
 
 
 def _normalize_heading_label(text: str) -> str:
-    cleaned = re.sub(r'^[\d\.\)\sIVXLC]+', '', text.strip())
+    # The number in front, such as "2.", "2.1" or "IV.". Not the first letter of "Introduction".
+    cleaned = re.sub(r'^(?:\d+(?:\.\d+)*[.)]?\s*|[IVXLC]+(?:[.)]\s*|\s+))', '', text.strip())
     return cleaned.strip(' :.-').lower()
 
 
@@ -577,6 +579,64 @@ def _extract_blip_rids_from_p(p_elem) -> list[str]:
     return rids
 
 
+def _is_on(properties, name: str) -> bool:
+    mark = properties.find(qn(name)) if properties is not None else None
+    return mark is not None and mark.get(qn('w:val'), 'true') not in ('0', 'false', 'off')
+
+
+def _is_invisible(run, hidden_styles: set[str]) -> bool:
+    """Whether a reader of the Word file does not see this run: hidden, tiny, or white on white."""
+    properties = run.find(qn('w:rPr'))
+    if properties is None:
+        return False
+    style = properties.find(qn('w:rStyle'))
+    if (
+        _is_on(properties, 'w:vanish') or _is_on(properties, 'w:webHidden')
+        or (style is not None and style.get(qn('w:val')) in hidden_styles)
+    ):
+        return True
+    size = properties.find(qn('w:sz'))
+    if size is not None and size.get(qn('w:val'), '').isdigit() and 0 < int(size.get(qn('w:val'))) <= 4:
+        return True
+    colour = properties.find(qn('w:color'))
+    if colour is None or colour.get(qn('w:val'), '').upper() != 'FFFFFF':
+        return False
+    # White is readable on a dark ground, as in the head of a table.
+    paragraph = next(run.iterancestors(qn('w:p')), None)
+    on_ground = [properties, paragraph.find(qn('w:pPr')) if paragraph is not None else None]
+    return next(run.iterancestors(qn('w:tbl')), None) is None and not any(
+        place is not None and (place.find(qn('w:shd')) is not None or place.find(qn('w:highlight')) is not None)
+        for place in on_ground
+    )
+
+
+def _visible_body(doc: Document):
+    """A copy of the text without what the Word file does not show. The scan of hidden text reads the file itself."""
+    body = deepcopy(doc.element.body)
+    hidden_styles = {
+        style.get(qn('w:styleId')) for style in doc.styles.element.findall(qn('w:style'))
+        if _is_on(style.find(qn('w:rPr')), 'w:vanish')
+    }
+    for run in list(body.iter(qn('w:r'))):
+        paragraph = next(run.iterancestors(qn('w:p')), None)
+        style = paragraph.find(f'{qn("w:pPr")}/{qn("w:pStyle")}') if paragraph is not None else None
+        if _is_invisible(run, hidden_styles) or (style is not None and style.get(qn('w:val')) in hidden_styles):
+            run.getparent().remove(run)
+    return body
+
+
+# Headings with which the text of a paper begins. What comes before them and before the abstract is the title page.
+_BODY_HEADINGS = {
+    'introduction', 'related work', 'background', 'methodology', 'methods', 'materials and methods', 'results',
+    'discussion', 'conclusion', 'conclusions',
+}
+_TITLE_PAGE_HEADINGS = {
+    'affiliation', 'affiliations', 'author', 'authors', 'author affiliations', 'author details', 'author information',
+    'author note', 'author notes', 'contact', 'contact details', 'corresponding author', 'corresponding authors',
+    'correspondence', 'title page',
+}
+
+
 def _extract_structured_content_from_docx(doc: Document, manuscript) -> dict[str, Any]:
     """
     Extract clean structured sections, subheadings, paragraphs, Office Math equations,
@@ -595,11 +655,11 @@ def _extract_structured_content_from_docx(doc: Document, manuscript) -> dict[str
 
     in_references = False
     seen_first_heading = False
+    seen_body = False
     pending_table_caption = ''
     figure_counter = 0
 
-    body = doc.element.body
-    for child in body:
+    for child in _visible_body(doc):
         tag = child.tag.split('}')[-1]
 
         if tag == 'tbl':
@@ -682,7 +742,16 @@ def _extract_structured_content_from_docx(doc: Document, manuscript) -> dict[str
             norm = _normalize_heading_label(txt)
             if norm in {'abstract', 'keywords'}:
                 # Abstract and keywords are rendered in dedicated editorial header blocks
+                if norm == 'abstract' and not seen_body:
+                    # Headings before it belong to the title page, which can hold addresses and private notes.
+                    sections, current_blocks, seen_first_heading = [], [], False
+                    pending_table_caption = ''
                 continue
+            if not seen_first_heading and (
+                norm in _TITLE_PAGE_HEADINGS or norm == _normalize_heading_label(manuscript.title)
+            ):
+                continue
+            seen_body = seen_body or norm in _BODY_HEADINGS
             if seen_first_heading and current_blocks and not in_references:
                 sections.append({'heading': current_heading, 'blocks': current_blocks})
             if norm in {'references', 'bibliography'}:
