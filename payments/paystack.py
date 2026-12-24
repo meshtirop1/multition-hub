@@ -48,6 +48,7 @@ REFERENCE_PREFIXES: dict[str, str] = {
     'MLT-PAY-': 'research',
     'PUB-PAY-': 'publishing',
     'IMS-PAY-': 'internships',
+    'SRV-PAY-': 'services',
 }
 
 # Flow kind -> dotted path of its idempotent charge handler (imported lazily to avoid app-loading cycles).
@@ -56,6 +57,7 @@ HANDLERS: dict[str, str] = {
     'publishing': 'publishing.services.payments.handle_charge_event',
     'internships': 'internships.services.payments.handle_charge_event',
     'deployments': 'deployments.billing.handle_charge_event',
+    'services': 'services.invoicing.handle_charge_event',
 }
 
 KIND_PREFIX: dict[str, str] = {kind: prefix for prefix, kind in REFERENCE_PREFIXES.items()}

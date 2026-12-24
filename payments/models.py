@@ -34,6 +34,7 @@ class DiscountCode(models.Model):
         RESEARCH_PUBLICATION = 'research_publication', 'Research publication fee'
         PUBLISHING_INVOICE = 'publishing_invoice', 'Journal fee invoice'
         PARTNER_INVOICE = 'partner_invoice', 'Partner / customer invoice'
+        SERVICE_INVOICE = 'service_invoice', 'Invoice for a service'
 
     code = models.CharField(
         max_length=32,

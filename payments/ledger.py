@@ -22,6 +22,7 @@ FLOW_LABELS = {
     'publishing': 'Publishing invoices',
     'internships': 'Internship fees',
     'deployments': 'Hospital & partner invoices',
+    'services': 'Invoices for services',
 }
 
 # Normalized status buckets used for filtering and totals.
@@ -208,11 +209,39 @@ def _deployment_entries() -> list[LedgerEntry]:
     return rows
 
 
+def _service_entries() -> list[LedgerEntry]:
+    from services.models import ServiceInvoice
+
+    status_map = {
+        ServiceInvoice.Status.PAID: PAID,
+        ServiceInvoice.Status.ISSUED: OUTSTANDING,
+        ServiceInvoice.Status.WAIVED: WAIVED,
+        ServiceInvoice.Status.REFUNDED: REFUNDED,
+        ServiceInvoice.Status.VOID: CLOSED,
+    }
+    return [
+        LedgerEntry(
+            flow='services',
+            reference=inv.number,
+            party=inv.billed_to,
+            description=f'{inv.milestone.title} ({inv.engagement.request.reference})',
+            amount=inv.total,
+            currency=inv.currency,
+            status=status_map.get(inv.status, CLOSED),
+            status_detail=inv.get_status_display(),
+            occurred_at=inv.paid_at or inv.issued_at,
+            url=_safe_reverse('services:invoice', pk=inv.pk),
+        )
+        for inv in ServiceInvoice.objects.select_related('milestone', 'engagement__request')
+    ]
+
+
 SOURCES = {
     'research': _research_entries,
     'publishing': _publishing_entries,
     'internships': _internship_entries,
     'deployments': _deployment_entries,
+    'services': _service_entries,
 }
 
 
