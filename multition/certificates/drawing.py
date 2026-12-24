@@ -7,11 +7,14 @@ The apps decide what a certificate says. This file only draws it.
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from html import escape, unescape
 from pathlib import Path
 
 import segno
+from django.utils.html import strip_tags
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
@@ -22,10 +25,15 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 
+from multition.plain_text import CONTROL_CHARACTERS, without_control_characters
+
+logger = logging.getLogger(__name__)
+
 FONTS = Path(__file__).parent / 'fonts'
 SLATE = colors.HexColor('#334155')
 MUTED = colors.HexColor('#64748B')
 CREAM = colors.HexColor('#FDFCF8')
+SMALLEST = 6
 
 
 @dataclass(frozen=True)
@@ -83,6 +91,11 @@ def _letters_of_our_font() -> frozenset[int]:
     bold = TTFont('CertificateSerif-Bold', FONTS / 'DejaVuSerif-Bold.ttf')
     pdfmetrics.registerFont(regular)
     pdfmetrics.registerFont(bold)
+    # Without this, the words between <b> and </b> come out thin. The font has no slanted letters.
+    pdfmetrics.registerFontFamily(
+        'CertificateSerif', normal='CertificateSerif', bold='CertificateSerif-Bold',
+        italic='CertificateSerif', boldItalic='CertificateSerif-Bold',
+    )
     return frozenset(regular.face.charToGlyph) & frozenset(bold.face.charToGlyph)
 
 
@@ -96,6 +109,8 @@ def _fits_built_in_font(text: str) -> bool:
 
 def can_print(text: str) -> bool:
     """Whether every letter of a name would come out. Otherwise the PDF would show a black square."""
+    if CONTROL_CHARACTERS.search(text):
+        return False
     return _fits_built_in_font(text) or all(ord(letter) in _letters_of_our_font() for letter in text)
 
 
@@ -106,12 +121,33 @@ def font_for(text: str, font: str) -> str:
     return 'CertificateSerif-Bold' if 'Bold' in font else 'CertificateSerif'
 
 
+def _size_that_fits(text: str, font: str, size: float, width: float) -> float:
+    needed = pdfmetrics.stringWidth(text, font, size)
+    return size if needed <= width else size * width / needed
+
+
 def _centred(c, x: float, y: float, text: str, font: str, size: float, width: float) -> None:
     """One centred line. A long one gets smaller letters, so that it stays inside the frame."""
     font = font_for(text, font)
-    needed = pdfmetrics.stringWidth(text, font, size)
-    c.setFont(font, size if needed <= width else size * width / needed)
+    c.setFont(font, _size_that_fits(text, font, size, width))
     c.drawCentredString(x, y, text)
+
+
+def _set_with_name(c, name: str, font: str, size: float, width: float, *, before: str = '', after: str = '') -> str:
+    """
+    Choose the font for a small line with the name of the organisation, and return the line.
+
+    A long line gets smaller letters. When they would be too small to read, the end of the name is cut off, because
+    the full name stands in the middle of the page. ``before`` and ``after`` always stay whole.
+    """
+    line, end = before + name + after, len(name)
+    font = font_for(line, font)
+    size = max(SMALLEST, _size_that_fits(line, font, size, width))
+    c.setFont(font, size)
+    while end and pdfmetrics.stringWidth(line, font, size) > width + 0.01:
+        end -= 1
+        line = f'{before}{name[:end].rstrip()}...{after}'
+    return line
 
 
 def draw_stylized_signature(c, x_center: float, y_base: float, name: str, ink_color) -> None:
@@ -220,7 +256,35 @@ def _draw_qr(c, look: Look, url: str, x: float, y: float, size: float) -> None:
     c.drawCentredString(x + size / 2, y - 0.45 * cm, 'SCAN TO VERIFY')
 
 
+def _without_control_characters(page: Page) -> Page:
+    clean = without_control_characters
+    look = replace(
+        page.look, organization_name=clean(page.look.organization_name),
+        organization_subtitle=clean(page.look.organization_subtitle),
+    )
+    return replace(
+        page, look=look, heading=clean(page.heading), recipient=clean(page.recipient), body=clean(page.body),
+        header=clean(page.header), strip=tuple(clean(line) for line in page.strip),
+        signatories=tuple(replace(person, name=clean(person.name), title=clean(person.title)) for person in page.signatories),
+    )
+
+
+def _citation(body: str, width: float) -> tuple[Paragraph, float]:
+    """The text in the middle and its height. Damaged markup is printed as plain words instead of stopping the page."""
+    style = ParagraphStyle(
+        'CertBody', fontName=font_for(unescape(body), 'Times-Roman'), fontSize=12.5, leading=18.5, alignment=1, textColor=SLATE,
+    )
+    try:
+        text = Paragraph(body, style)
+        return text, text.wrap(width, 5.0 * cm)[1]
+    except Exception:
+        logger.warning('The markup of a certificate is damaged, so its text is printed without it.')
+        text = Paragraph(escape(unescape(strip_tags(body))), style)
+        return text, text.wrap(width, 5.0 * cm)[1]
+
+
 def draw_certificate(page: Page) -> bytes:
+    page = _without_control_characters(page)
     look = page.look
     primary, accent, gold = _colours(look)
     width, height = landscape(A4)
@@ -236,8 +300,10 @@ def draw_certificate(page: Page) -> bytes:
 
     # Header bar text
     c.setFillColor(colors.white)
-    c.setFont('Helvetica-Bold', 10)
-    c.drawString(margin, height - 0.72 * cm, look.organization_name.upper())
+    room = width - 2 * margin - 0.8 * cm - pdfmetrics.stringWidth(page.header, 'Helvetica', 8.5)
+    c.drawString(
+        margin, height - 0.72 * cm, _set_with_name(c, look.organization_name.upper(), 'Helvetica-Bold', 10, room)
+    )
     c.setFont('Helvetica', 8.5)
     c.drawRightString(width - margin, height - 0.72 * cm, page.header)
 
@@ -265,10 +331,7 @@ def draw_certificate(page: Page) -> bytes:
     c.line(middle - 6.8 * cm, height - 8.20 * cm, middle + 6.8 * cm, height - 8.20 * cm)
 
     # Citation
-    para = Paragraph(page.body, ParagraphStyle(
-        'CertBody', fontName=font_for(page.body, 'Times-Roman'), fontSize=12.5, leading=18.5, alignment=1, textColor=SLATE,
-    ))
-    _, ph = para.wrap(width - 7.2 * cm, 5.0 * cm)
+    para, ph = _citation(page.body, width - 7.2 * cm)
     para.drawOn(c, 3.6 * cm, height - 9.0 * cm - ph)
 
     # Two lines of facts
@@ -292,8 +355,10 @@ def draw_certificate(page: Page) -> bytes:
     c.setFont('Helvetica', 7.5)
     c.drawString(margin + 0.55 * cm, 1.45 * cm, f'Online Verification: {page.verify_url}')
     c.setFillColor(colors.white)
-    c.setFont('Helvetica', 7.5)
-    c.drawCentredString(middle, 0.20 * cm, f'Issued by {look.organization_name}  |  Authentic Credential ID {page.number}')
+    c.drawCentredString(middle, 0.20 * cm, _set_with_name(
+        c, look.organization_name, 'Helvetica', 7.5, width - 2 * margin,
+        before='Issued by ', after=f'  |  Authentic Credential ID {page.number}',
+    ))
 
     c.showPage()
     c.save()
