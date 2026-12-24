@@ -446,7 +446,7 @@ class AdminTests(CacheCleanTestCase):
         self.assertContains(self.client.get(reverse('admin:divisions_division_changelist')), '#4B2E83')
 
         change = reverse('admin:divisions_division_change', args=[energy.pk])
-        self.assertEqual(self.client.get(change).context['adminform'].form.initial['modules'], ['journals', 'news'])
+        self.assertCountEqual(self.client.get(change).context['adminform'].form.initial['modules'], ['journals', 'news'])
         self.client.post(change, self.form_data(modules=['products']))
         self.assertEqual(set(energy.modules.values_list('module', flat=True)), {'products'})
 
