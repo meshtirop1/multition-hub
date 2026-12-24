@@ -157,7 +157,7 @@ def deployments_hub_view(request):
     else:
         form = ClientDeploymentForm()
 
-    packages = list(ModelPackage.objects.filter(is_active=True).select_related('model_version'))
+    packages = list(ModelPackage.objects.filter(is_active=True).select_related('model_version', 'division'))
     clients_qs = (
         ClientDeployment.objects.annotate(
             api_keys_count=_deployment_count_subquery(DeploymentApiKey),
@@ -240,9 +240,9 @@ def client_detail_view(request, pk):
     license_form = IssueLicenseForm()
     active_licensed_pks = [pkg.pk for pkg in deployment.licensed_packages.all() if pkg.is_active]
     license_form.fields['package'].queryset = (
-        ModelPackage.objects.filter(pk__in=active_licensed_pks)
+        ModelPackage.objects.medical().filter(pk__in=active_licensed_pks)
         if active_licensed_pks
-        else ModelPackage.objects.filter(is_active=True)
+        else ModelPackage.objects.medical().filter(is_active=True)
     ).select_related('model_version')
     active_licenses_qs = deployment.licenses.filter(revoked_at__isnull=True).select_related('package', 'deployment')
     device_form = RegisterDeviceForm()
@@ -275,7 +275,7 @@ def client_detail_view(request, pk):
 
         elif action == 'issue_license':
             license_form = IssueLicenseForm(request.POST)
-            license_form.fields['package'].queryset = ModelPackage.objects.filter(is_active=True).select_related('model_version')
+            license_form.fields['package'].queryset = ModelPackage.objects.medical().filter(is_active=True).select_related('model_version')
             if license_form.is_valid():
                 cd = license_form.cleaned_data
                 expires_at = None
@@ -400,7 +400,7 @@ def license_download_view(request, pk):
 @require_workspace_permission('can_access_research')
 def inference_sandbox_view(request):
     """Interactive Multi-Modality Clinical Analysis & HL7 FHIR R4 Sandbox for ECG, Blood Sugar, X-Ray, and Labs."""
-    packages = ModelPackage.objects.filter(is_active=True).select_related('model_version')
+    packages = ModelPackage.objects.medical().filter(is_active=True).select_related('model_version')
     clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE)
     selected_modality = request.GET.get('modality') or 'ecg_biosignal'
     if selected_modality not in SANDBOX_PRESETS:

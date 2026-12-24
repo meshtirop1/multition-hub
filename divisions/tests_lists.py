@@ -236,9 +236,11 @@ class ModelPageTests(ListPageTestCase):
             self.assertNotContains(response, claim)
 
     def test_no_clinical_notice_without_patients(self):
-        ModelPackage.objects.create(division=live_transport(), code='R', slug='r', name='Route', description='d')
+        ModelPackage.objects.create(
+            division=live_transport(), code='R', slug='r', name='Route', description='d', modality='vehicle_trips'
+        )
         response = self.client.get('/transport/ai-models/')
-        self.assertContains(response, 'Do not base a decision on it.')
+        self.assertContains(response, 'are in preparation and give no answers.')
         self.assertNotContains(response, 'diagnosis')
 
     def test_a_sellable_model(self):

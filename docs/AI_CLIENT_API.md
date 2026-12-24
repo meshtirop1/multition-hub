@@ -4,7 +4,7 @@ For developers of clients. Send the declared input, get the declared output. Two
 
 **These addresses are for tests.** The only model that answers puts the rows of a small table in order by a fixed formula. It is not medical, it learned from nothing, and nobody may base a decision on it. No price is charged. The addresses are switched off until Multition opens them, and then answer 404 to everybody.
 
-Other models and FHIR reports are at `/api/v1/deployments/`. See [CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md](CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md).
+Medical models and FHIR reports are at `/api/v1/deployments/`. See [CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md](CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md).
 
 ## What you need
 

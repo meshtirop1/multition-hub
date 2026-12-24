@@ -2,6 +2,7 @@
 
 {% block intro %}
   {% if any_demonstration %}<p class="mt-notice"><strong>Models marked "demonstration" have no trained model behind them.</strong> {{ demonstration_notice }}</p>{% endif %}
+  {% if preparation_notice %}<p class="mt-notice">{{ preparation_notice }}</p>{% endif %}
 {% endblock %}
 
 {% block records %}
@@ -12,7 +13,7 @@
         <tr role="row">
           <th scope="row" role="rowheader">{{ package.name }}</th>
           <td role="cell" data-label="Kind of data">{{ package.get_modality_display }}</td>
-          <td role="cell" data-label="What answers today">{% if package.has_trained_model %}A trained model{% else %}{{ demonstration_ref }}{% endif %}</td>
+          <td role="cell" data-label="What answers today">{% if package.has_trained_model %}A trained model{% elif package.is_medical %}{{ demonstration_ref }}{% else %}Nothing yet{% endif %}</td>
           <td role="cell" data-label="Rent or buy">{% if package.can_be_sold %}Available{% else %}<strong>Not for sale</strong>{% endif %}</td>
         </tr>
       {% endfor %}

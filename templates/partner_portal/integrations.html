@@ -34,7 +34,7 @@
                   <strong class="font-mono">{{ pkg.code }}</strong>: {{ pkg.name }}{% if not sellable %} <span class="badge badge-warning">Not for sale</span>{% endif %}
                   <section class="text-xs text-muted">Artifact: {{ pkg.get_artifact_format_display }} ({{ pkg.artifact_size_mb }} MB) &middot; SHA-256: <span class="font-mono">{{ pkg.artifact_sha256|truncatechars:18 }}</span></section>
                   {% if not sellable %}
-                    <section class="text-xs text-muted">Demonstration only. Answers come from fixed rules, not a trained model, and must not guide patient care. Use a test key (mht_test_); live keys are refused.</section>
+                    <section class="text-xs text-muted">{% if pkg.is_medical %}Demonstration only. Answers come from fixed rules, not a trained model, and must not guide patient care. Use a test key (mht_test_); live keys are refused.{% else %}In preparation. It gives no answers yet.{% endif %}</section>
                   {% endif %}
                 </li>
               {% endwith %}

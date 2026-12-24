@@ -206,6 +206,7 @@ class LicensedModelsCatalogApiView(APIView):
                 'slug': pkg.slug,
                 'name': pkg.name,
                 'modality': pkg.modality,
+                'is_medical': pkg.is_medical,
                 'release_tag': pkg.release_tag,
                 'model_reference': pkg.model_ref_label,
                 'artifact_format': pkg.artifact_format,
@@ -271,6 +272,17 @@ class InferenceSubmitApiView(APIView):
             return Response(
                 {'detail': f'Model package "{package_code}" is not licensed for {deployment.organization_name}.'},
                 status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not package.is_medical:
+            return Response(
+                {
+                    'detail': (
+                        f'Model package "{package.code}" does not work on medical data, and this address answers only '
+                        'medical packages.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if not package.can_be_sold and not api_key.is_test_key:

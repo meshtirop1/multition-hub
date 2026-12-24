@@ -38,6 +38,7 @@ from deployments.engine import (
     run_model_analysis,
 )
 from deployments.forms import ClientDeploymentForm, IssueLicenseForm
+from deployments.kinds import NOT_MEDICAL
 from deployments.models import (
     ClientDeployment,
     DeploymentApiKey,
@@ -713,10 +714,10 @@ ONE_OF_EACH = {'heart_rate_bpm': 72, 'hba1c_pct': 5.4, 'cardiothoracic_ratio': 0
 @override_settings(CLINICAL_ANALYSIS_ENABLED=True)
 class DemonstrationOutputTests(EdgeAnalysisOn, TestCase):
     def test_every_hosted_modality_is_labelled(self):
-        technical = ModelPackage.Modality.TECHNICAL_TEST  # Not medical. The engine has no answer for it at all.
-        with self.assertRaises(UnsupportedModalityError):
-            run_model_analysis(technical, {}, 'approved-model v9')
-        for modality in set(ModelPackage.Modality.values) - {technical}:
+        for modality in NOT_MEDICAL:  # The engine has no answer for them at all.
+            with self.subTest(modality=modality), self.assertRaises(UnsupportedModalityError):
+                run_model_analysis(modality, {}, 'approved-model v9')
+        for modality in set(ModelPackage.Modality.values) - NOT_MEDICAL:
             with self.subTest(modality=modality):
                 report = run_model_analysis(modality, ONE_OF_EACH, 'approved-model v9')['clinical_report']
                 self.assertEqual(report['model_reference'], DEMONSTRATION_REF)

@@ -1,7 +1,8 @@
 from django.contrib import admin, messages
 from django.shortcuts import redirect
 
-from deployments.forms import ClientContractForm
+from deployments import package_rules
+from deployments.forms import ClientContractForm, ModelPackageForm
 from deployments.models import (
     ClientDeployment,
     DeploymentApiKey,
@@ -16,12 +17,25 @@ from deployments.models import (
 
 @admin.register(ModelPackage)
 class ModelPackageAdmin(admin.ModelAdmin):
+    form = ModelPackageForm
     list_display = ('code', 'name', 'division', 'modality', 'release_tag', 'artifact_format', 'monthly_rent_usd', 'perpetual_buy_usd', 'oem_per_device_usd', 'is_for_sale', 'sale_allowed', 'is_active')
     list_filter = ('division', 'is_for_sale', 'modality', 'artifact_format', 'regulatory_stage', 'is_active')
     list_select_related = ('model_version', 'division')
     search_fields = ('code', 'name', 'slug')
     prepopulated_fields = {'slug': ('name',)}
     readonly_fields = ('why_not_for_sale',)
+
+    def get_readonly_fields(self, request, obj=None):
+        signed = tuple(package_rules.SIGNED) if obj and package_rules.is_signed(obj) else ()
+        return (*self.readonly_fields, *signed)
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {} if obj else self.prepopulated_fields
+
+    def save_model(self, request, obj, form, change):
+        names = package_rules.changed_fields(obj)
+        super().save_model(request, obj, form, change)
+        package_rules.write_down_change(obj, names, request=request)
 
     @admin.display(boolean=True, description='Can be sold')
     def sale_allowed(self, obj):

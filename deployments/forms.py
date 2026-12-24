@@ -1,6 +1,7 @@
 from django import forms
 from django.utils import timezone
 
+from deployments.kinds import grouped_choices
 from deployments.models import (
     PILOT_END_DATE_MESSAGE,
     PILOT_LICENSE_ONLY_MESSAGE,
@@ -13,6 +14,17 @@ from deployments.models import (
 
 def package_choice_label(package: ModelPackage) -> str:
     return str(package) if package.can_be_sold else f'{package} [Not for sale]'
+
+
+class ModelPackageForm(forms.ModelForm):
+    class Meta:
+        model = ModelPackage
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if 'modality' in self.fields:  # Not there once somebody signed for a release.
+            self.fields['modality'].choices = [('', '---------'), *grouped_choices()]
 
 
 class ClientContractForm(forms.ModelForm):
@@ -108,7 +120,7 @@ class IssueApiKeyForm(forms.Form):
 
 
 class IssueLicenseForm(forms.Form):
-    package = forms.ModelChoiceField(queryset=ModelPackage.objects.filter(is_active=True).select_related('model_version'))
+    package = forms.ModelChoiceField(queryset=ModelPackage.objects.medical().filter(is_active=True).select_related('model_version'))
     license_type = forms.ChoiceField(choices=ModelLicenseCertificate.LicenseType.choices)
     hardware_binding = forms.CharField(
         max_length=128,

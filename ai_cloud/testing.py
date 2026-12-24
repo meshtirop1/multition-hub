@@ -115,7 +115,8 @@ class ReleaseWorld:
     def make_package(division, code: str = 'PKG-TABLE-01', **extra) -> ModelPackage:
         return ModelPackage.objects.create(**{
             'division': division, 'code': code, 'slug': code.lower(), 'name': 'Table order',
-            'modality': ModelPackage.Modality.CLINICAL_LAB_PANEL, 'description': 'Orders a table.', **extra,
+            'modality': ModelPackage.Modality.CLINICAL_LAB_PANEL if division.is_regulated
+            else ModelPackage.Modality.GENERAL_TABLE, 'description': 'Orders a table.', **extra,
         })
 
     def commits(self):

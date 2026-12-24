@@ -48,7 +48,16 @@ class ModuleProvider:
     action: str = ''
 
 
+# Each gets a division whose "regulated" is about to change, and says why that cannot be, or nothing.
+regulated_checks: list[Callable[[models.Model], str]] = []
+
 providers: dict[Module, ModuleProvider] = {}
+
+
+def register_regulated_check(check: Callable[[models.Model], str]) -> None:
+    """For apps whose rules rest on whether a division is regulated."""
+    if check not in regulated_checks:
+        regulated_checks.append(check)
 
 
 def watch(model, receiver) -> None:
