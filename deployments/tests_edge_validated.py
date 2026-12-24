@@ -20,6 +20,7 @@ from urllib import request as urllib_request
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import SimpleTestCase
 
+from multition.testing import EdgeAnalysisOn
 from multition_edge.engine import (
     CLINICAL_SAFETY_NOTICE,
     DEMONSTRATION_NOTICE,
@@ -69,7 +70,9 @@ def sign_license_bundle(
     model_ref: str = 'cardioai-ecg v2.0.0',
     hardware_binding: str = HW_FP,
     expires_at: str = 'PERPETUAL',
+    issued_at: str = '',
 ) -> dict:
+    """A license for 30 days without contact, issued now unless ``issued_at`` says otherwise."""
     claims = {
         'schema': LICENSE_SCHEMA,
         'license_key': f'MHT-LIC-TEST-{package_code}',
@@ -84,7 +87,7 @@ def sign_license_bundle(
         'hardware_binding': hardware_binding,
         'max_devices': 1,
         'offline_grace_days': 30,
-        'issued_at': '2026-01-01T00:00:00+00:00',
+        'issued_at': issued_at or datetime.now(timezone.utc).isoformat(),
         'expires_at': expires_at,
     }
     signature_hex = private_key.sign(canonical_json(claims).encode('utf-8')).hex()
@@ -96,7 +99,7 @@ def sign_license_bundle(
     }
 
 
-class EdgeValidatedModelTests(SimpleTestCase):
+class EdgeValidatedModelTests(EdgeAnalysisOn, SimpleTestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

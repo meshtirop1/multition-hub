@@ -1,5 +1,6 @@
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from multition.testing import health_division
@@ -13,6 +14,7 @@ from research.models import (
     PartnerStudyAccess,
     ResearchStudy,
 )
+from research.release_rules import set_leakage_check
 from workspace.models import Notification
 
 
@@ -541,9 +543,9 @@ class ResearchInstituteModulesTests(TestCase):
             subgroup_audit_passed=True,
             limitations='Synthetic fixture only.',
             reviewer=self.second_steward,
+            signed_off_at=timezone.now(),
         )
-        self.model_ver.leakage_check_passed = True
-        self.model_ver.save(update_fields=['leakage_check_passed'])
+        set_leakage_check(self.model_ver, True, by=self.second_steward)
         self.model_ver.approve_for_release(self.editor)
         self.model_ver.refresh_from_db()
         self.assertEqual(self.model_ver.release_state, ModelVersion.ReleaseState.PILOT_APPROVED)

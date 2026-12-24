@@ -64,3 +64,12 @@ jobs:
         run: >-
           uvx pip-audit --strict --disable-pip --no-deps --ignore-vuln CVE-2026-137940
           --requirement "$RUNNER_TEMP/requirements.txt"
+
+      # The runtime for AI models has a lock file of its own.
+      - name: Export the lockfile of the model runtime
+        run: >-
+          uv export --frozen --directory model_runtime --no-emit-project --no-hashes --format requirements-txt
+          -o "$RUNNER_TEMP/model-runtime.txt"
+
+      - name: Audit the model runtime
+        run: uvx pip-audit --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/model-runtime.txt"

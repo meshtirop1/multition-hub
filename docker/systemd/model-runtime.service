@@ -1,0 +1,61 @@
+# Example. Runs one AI model without internet, database, secrets or a place to write.
+# Every line of the sandbox is there for a reason. model_runtime/check_shut_in.py tries to get out of it, in CI.
+# There is no Environment= with a value of the website and no EnvironmentFile=, and there never should be one.
+[Unit]
+Description=Runs one AI model at a time
+Requires=model-runtime.socket
+After=model-runtime.socket
+
+[Service]
+WorkingDirectory=/opt/model-runtime
+ExecStart=/opt/model-runtime/.venv/bin/python -s -m model_runtime
+Environment=PYTHONDONTWRITEBYTECODE=1
+User=model-runtime
+Group=model-runtime
+Restart=on-failure
+RestartSec=2
+# When the memory is used up only the process with the model ends. The other one tells the website.
+OOMPolicy=continue
+
+# No internet and no database. PrivateNetwork alone is not enough: sockets that are files, such as those of
+# PostgreSQL and Redis, stay reachable with it. So no socket of any kind can be opened, and the folder that holds
+# those files, /run, is an empty one here.
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+TemporaryFileSystem=/run:ro
+
+# Nothing to write to but its own temporary folder, which is empty at each start.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+LimitCORE=0
+UMask=0077
+
+# No way to more rights.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateIPC=yes
+KeyringMode=private
+
+# A model that asks for more than this is stopped. The rest of the machine does not notice.
+MemoryMax=512M
+MemorySwapMax=0
+CPUQuota=100%
+TasksMax=32

@@ -34,6 +34,7 @@ from deployments.engine import (
     DEMONSTRATION_PREFIX,
     DEMONSTRATION_REF,
     TRAINED_RUNTIMES,
+    UnsupportedModalityError,
     run_model_analysis,
 )
 from deployments.forms import ClientDeploymentForm, IssueLicenseForm
@@ -50,7 +51,7 @@ from deployments.monthly_billing import run_monthly_billing
 from deployments.seed_deployments import seed_deployments_demo
 from deployments.tasks import execute_inference_job
 from deployments.testing import A_LONG_TIME_AGO, bill_last_month
-from multition.testing import health_division
+from multition.testing import EdgeAnalysisOn, health_division
 from multition_edge.engine import LocalModelRuntime
 from research.models import ModelVersion
 
@@ -710,9 +711,12 @@ ONE_OF_EACH = {'heart_rate_bpm': 72, 'hba1c_pct': 5.4, 'cardiothoracic_ratio': 0
 
 
 @override_settings(CLINICAL_ANALYSIS_ENABLED=True)
-class DemonstrationOutputTests(TestCase):
+class DemonstrationOutputTests(EdgeAnalysisOn, TestCase):
     def test_every_hosted_modality_is_labelled(self):
-        for modality in ModelPackage.Modality.values:
+        technical = ModelPackage.Modality.TECHNICAL_TEST  # Not medical. The engine has no answer for it at all.
+        with self.assertRaises(UnsupportedModalityError):
+            run_model_analysis(technical, {}, 'approved-model v9')
+        for modality in set(ModelPackage.Modality.values) - {technical}:
             with self.subTest(modality=modality):
                 report = run_model_analysis(modality, ONE_OF_EACH, 'approved-model v9')['clinical_report']
                 self.assertEqual(report['model_reference'], DEMONSTRATION_REF)

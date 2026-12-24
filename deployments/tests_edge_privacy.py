@@ -22,6 +22,7 @@ from urllib import request as urllib_request
 from django.conf import settings
 from django.test import SimpleTestCase
 
+from multition.testing import EdgeAnalysisOn
 from multition_edge import telemetry as telemetry_module
 from multition_edge.cli import main as edge_main
 from multition_edge.engine import LocalModelRuntime
@@ -55,7 +56,7 @@ def run_engine(package_code: str) -> dict:
     )
 
 
-class EdgePrivacyTests(SimpleTestCase):
+class EdgePrivacyTests(EdgeAnalysisOn, SimpleTestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -124,7 +125,10 @@ class EdgePrivacyTests(SimpleTestCase):
                     with urllib_request.urlopen(base + answer['fhir_url'], timeout=10) as response:
                         saved = json.load(response)
                     self.assertEqual(saved['contained'], full['contained'])
-                    self.assertEqual(saved['extension'], full['extension'])
+                    beyond = 'https://multition.com/fhir/StructureDefinition/readings-beyond-limits'
+                    kept = [item for item in full['extension'] if item['url'] != beyond]
+                    self.assertEqual(saved['extension'], kept)
+                    self.assertNotIn('range', json.dumps(saved))
                     self.assertTrue(saved['conclusion'].startswith('DEMONSTRATION ONLY: Risk Tier '))
         self.assertEqual(telemetry.pending_count(), len(SUBMISSIONS))
         self.assertEqual(self.leaks(), [])

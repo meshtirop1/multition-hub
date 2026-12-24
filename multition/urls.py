@@ -66,6 +66,7 @@ urlpatterns = [
     path('workspace/checking/', include('annotation.checking_urls')),
     path('workspace/annotation/', include('annotation.desk_urls')),
     path('workspace/services/', include('services.urls')),
+    path('workspace/ai/', include('ai_cloud.urls')),
     path('workspace/', include('workspace.urls')),
     path('', include('research.public_urls')),
     path('', include('website.urls')),

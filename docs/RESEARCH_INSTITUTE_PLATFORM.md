@@ -96,8 +96,9 @@ flowchart LR
   - Categorized across 8 biomedical model families (`Biosignals/ECG`, `Genomics`, `Single-Cell`, `Proteins`, `Drug Discovery`, `Imaging`, `Clinical & Multi-Omics`, `Biomedical Language`).
   - **Enforced Responsible AI Release Gate** (`ModelVersion.approve_for_release(approver)`): blocks promotion to `pilot_approved` unless:
     1. Model Card completeness is `100%` (intended use, prohibited use, limitations, SHA-256 artifact checksum, training run, evaluation report),
-    2. `leakage_check_passed` is verified, and
-    3. At least one signed `EvaluationReport` has `subgroup_audit_passed=True`.
+    2. `leakage_check_passed` was ticked by a named person who does not own the version, and
+    3. At least one `EvaluationReport` with `subgroup_audit_passed=True` is signed by a person who does not own the version.
+  - What was approved (artifact, checksum, architecture, training run, owner, limits, intended use) cannot be changed again. A change is registered as a new version. `register_ml_pipeline` leaves the leakage check and the signature open for a person.
   - Records named `approved_by` and `approved_at`, plus post-deployment `ModelMonitoringSnapshot` tracking input drift PSI (auto-triggers alert when `>= 0.20`), p95 latency, request volume, and accuracy on newly labelled data.
 
 ### M7. Visualization, Lineage Explorer & Dashboards

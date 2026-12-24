@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -48,7 +48,14 @@ from research.models import (
     WorkflowPipeline,
     WorkflowRun,
 )
-from research.release_rules import OwnWork, own_part
+from research.release_rules import (
+    OwnWork,
+    may_sign_evaluation,
+    own_part,
+    set_leakage_check,
+    sign_evaluation,
+    was_approved,
+)
 
 
 def build_model_card_payload(model_version: ModelVersion) -> dict:
@@ -428,8 +435,11 @@ def model_detail_view(request, pk):
 
     if request.method == 'POST':
         if action == 'toggle_leakage':
-            model_version.leakage_check_passed = not model_version.leakage_check_passed
-            model_version.save(update_fields=['leakage_check_passed'])
+            try:
+                set_leakage_check(model_version, not model_version.leakage_check_passed, by=request.user)
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
+                return redirect('research:model_detail', pk=model_version.pk)
             log_audit_event(
                 action='research.model.leakage_check_toggled',
                 resource_type='model_version',
@@ -468,6 +478,26 @@ def model_detail_view(request, pk):
                 messages.error(request, f'Responsible AI Gate Blocked: {" ".join(exc.messages)}')
             return redirect('research:model_detail', pk=model_version.pk)
 
+        elif action == 'sign_eval':
+            try:
+                report = get_object_or_404(model_version.evaluation_reports, pk=request.POST.get('report', ''))
+            except (ValueError, ValidationError):
+                raise Http404 from None
+            try:
+                sign_evaluation(report, by=request.user)
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
+                return redirect('research:model_detail', pk=model_version.pk)
+            log_audit_event(
+                action='research.evaluation.signed',
+                resource_type='model_version',
+                resource_id=str(model_version.id),
+                request=request,
+                metadata={'protocol': report.test_protocol},
+            )
+            messages.success(request, 'Evaluation report signed.')
+            return redirect('research:model_detail', pk=model_version.pk)
+
         elif action == 'log_monitoring' and monitor_form.is_valid():
             snap = monitor_form.save(commit=False)
             snap.model_version = model_version
@@ -485,8 +515,8 @@ def model_detail_view(request, pk):
         elif action in {'', 'add_eval'} and eval_form.is_valid():
             report = eval_form.save(commit=False)
             report.model_version = model_version
-            report.reviewer = request.user
-            report.signed_off_at = timezone.now()
+            if may_sign_evaluation(model_version, request.user):
+                report.reviewer, report.signed_off_at = request.user, timezone.now()
             report.save()
             log_audit_event(
                 action='research.evaluation.recorded',
@@ -496,9 +526,14 @@ def model_detail_view(request, pk):
                 metadata={
                     'protocol': report.test_protocol,
                     'subgroup_audit_passed': report.subgroup_audit_passed,
+                    'signed': bool(report.signed_off_at),
                 },
             )
-            messages.success(request, 'Evaluation report signed off and attached to Model Card.')
+            messages.success(
+                request,
+                'Evaluation report signed off and attached to Model Card.' if report.signed_off_at
+                else 'Evaluation report saved without a signature. A person who does not own the model has to sign it.',
+            )
             return redirect('research:model_detail', pk=model_version.pk)
 
     reports = model_version.evaluation_reports.select_related('reviewer').all()
@@ -514,6 +549,8 @@ def model_detail_view(request, pk):
             'monitoring_snapshots': monitoring_snapshots,
             'approval_blockers': model_version.approval_blockers(),
             'own_part': own_part(model_version, request.user),
+            'is_fixed': was_approved(model_version),
+            'may_sign': may_sign_evaluation(model_version, request.user),
             'eval_form': eval_form,
             'monitor_form': monitor_form,
         },

@@ -22,12 +22,11 @@ from django.conf import settings
 from django.utils import timezone
 
 from deployments.readings import (
-    ABOVE_RANGE_ACTION,
-    ABOVE_RANGE_LOWEST_SCORE,
-    ABOVE_RANGE_TEXT,
+    ANALYSIS_PAUSED_MESSAGE,
     NOTE_FHIR_URLS,
+    NOT_SCORED_SUFFIX,
     NOTHING_REACHED,
-    above_range_factor,
+    AnalysisPaused,
     note_extensions,
     nothing_reached_factor,
     notes_text,
@@ -43,9 +42,6 @@ CLINICAL_SAFETY_NOTICE = (
 DEMONSTRATION_REF = 'Fixed threshold rules (demonstration, no trained model)'
 DEMONSTRATION_PREFIX = 'DEMONSTRATION ONLY: '
 
-ANALYSIS_PAUSED_MESSAGE = (
-    'The analysis of health readings is paused, so there is no result. Please have a clinician judge the readings.'
-)
 OLD_RESULT_NOTICE = 'The analysis of health readings is paused. Do not rely on this earlier result, also when it says low risk.'
 
 # What answered a request, stored in the report under "engine".
@@ -114,7 +110,13 @@ def _tier_from_score(score: float) -> str:
 
 def _first_finding(factors: list[dict[str, Any]]) -> str:
     """The title of a report whose readings fit no named pattern."""
-    return next((factor['factor'] for factor in factors if factor['direction'] == 'risk_up'), NOTHING_REACHED)
+    name = next((factor['factor'] for factor in factors if factor['direction'] == 'risk_up'), NOTHING_REACHED)
+    return name.removesuffix(NOT_SCORED_SUFFIX)
+
+
+def _tier_title(factors: list[dict[str, Any]], tier: str, text: str = '{}') -> str:
+    """The tier for a title, or that nothing was reached: LOW alone would sound like a finding."""
+    return text.format(tier.upper()) if any(f['direction'] == 'risk_up' for f in factors) else NOTHING_REACHED
 
 
 RHYTHM_NOT_GIVEN_LABELS = {
@@ -174,11 +176,12 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
         score += 0.10
         factors.append({'factor': 'PR Interval Prolongation', 'measured': f'{pr:.0f} ms', 'impact': 0.10, 'direction': 'risk_up', 'detail': 'First-degree AV conduction delay pattern.'})
 
-    risk_score = round(_clamp(score, 0.04, 0.98), 4)
+    limit_factors = readings.limit_factors()
+    risk_score = round(_clamp(readings.lowest_score(score), 0.04, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp(0.84 + (0.06 if rr_cv > 0 else 0.0) - (0.04 if len(factors) <= 1 else 0.0), 0.72, 0.95), 4)
 
-    rhythm_label = _first_finding(factors)
+    rhythm_label = _first_finding([*factors, *limit_factors])
     if irregular_flag or rr_cv >= 12.0:
         rhythm_label = 'Irregularly Irregular Pattern (Suspected AFib)'
     elif abs(st_dev) >= 1.0:
@@ -217,7 +220,7 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
                 'st_deviation_mm': readings.metric('st_deviation_mm', round(st_dev, 2)),
                 'rr_variability_cv_pct': readings.metric('rr_intervals_ms', rr_cv),
             },
-            'risk_factors': factors,
+            'risk_factors': [*limit_factors, *factors],
             'uncertainty_interval': [round(_clamp(risk_score - 0.07), 3), round(_clamp(risk_score + 0.07), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
@@ -295,12 +298,9 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         score += 0.08
         factors.append({'factor': 'Elevated BMI', 'measured': f'{bmi:.1f} kg/m2', 'impact': 0.08, 'direction': 'risk_up', 'detail': 'Metabolic syndrome risk contributor.'})
 
-    high_glucose = readings.high_glucose()
-    if high_glucose:
-        score = max(score, ABOVE_RANGE_LOWEST_SCORE)
-        factors.insert(0, above_range_factor(high_glucose))
-
-    risk_score = round(_clamp(score, 0.05, 0.98), 4)
+    limit_factors = readings.limit_factors()
+    factors = [*limit_factors, *factors]
+    risk_score = round(_clamp(readings.lowest_score(score), 0.05, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp(0.81 + (0.09 if len(series_mmol) >= 6 else 0.0), 0.75, 0.94), 4)
 
@@ -313,8 +313,6 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         recommendations.append('Evaluate post-prandial excursion patterns and structured lifestyle or therapy adjustments.')
     if resting_hr >= 88 or systolic_bp >= 140:
         recommendations.append('Consider paired cardiovascular screening (12-lead ECG and blood pressure review).')
-    if high_glucose:
-        recommendations.insert(0, ABOVE_RANGE_ACTION)
 
     return {
         'risk_score': risk_score,
@@ -326,12 +324,12 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
                 f'({mean_mmol * 18.0182:.0f} mg/dL), Risk Tier {risk_tier.upper()}.'
                 if has_series
                 else f'Glycemic & Cardiometabolic Assessment: no glucose series given, Risk Tier {risk_tier.upper()}.'
-            ) + (f' {ABOVE_RANGE_TEXT}' if high_glucose else ''),
+            ),
             'primary_classification': (
                 'Hypoglycemia Alert Pattern'
                 if min_mmol < 3.5
-                else 'Glucose Above Range'
-                if high_glucose
+                else _first_finding(limit_factors)
+                if limit_factors
                 else 'Unstable / Elevated Cardiometabolic Risk'
                 if risk_tier in {'high', 'critical'}
                 else 'Elevated Cardiometabolic Risk'
@@ -355,7 +353,7 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
             'uncertainty_interval': [round(_clamp(risk_score - 0.06), 3), round(_clamp(risk_score + 0.06), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        }, not_scored=('fasting_glucose_mmol',) if has_series and not readings.high_fasting() else ()),
+        }, not_scored=('fasting_glucose_mmol',) if has_series else ()),
     }
 
 
@@ -402,10 +400,11 @@ def analyze_imaging_payload(payload: dict[str, Any], model_ref: str) -> dict[str
         score += contrib
         factors.append({'factor': 'Focal Nodule / Mass Measurement', 'measured': f'{nodule_mm:.1f} mm', 'impact': contrib, 'direction': 'risk_up', 'detail': 'Focal lesion >= 6 mm flagged for Fleischner-guided follow-up assessment.'})
 
+    factors = [*readings.limit_factors(), *factors]
     if not factors:
         factors.append(nothing_reached_factor(readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}'))))
 
-    risk_score = round(_clamp(score, 0.04, 0.99), 4)
+    risk_score = round(_clamp(readings.lowest_score(score), 0.04, 0.99), 4)
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp((0.88 if quality_ok else 0.64) - abs(0.5 - risk_score) * 0.05, 0.58, 0.94), 4)
 
@@ -425,7 +424,7 @@ def analyze_imaging_payload(payload: dict[str, Any], model_ref: str) -> dict[str
         'confidence_score': confidence,
         'clinical_report': readings.add_notes({
             'summary': f'{scan_type} Triage Assessment: Priority {risk_tier.upper()} (Score {risk_score:.2f}, Quality {quality_label}).',
-            'primary_classification': f'{scan_type} - {risk_tier.upper()} Triage Priority',
+            'primary_classification': f'{scan_type} - {_tier_title(factors, risk_tier, "{} Triage Priority")}',
             'model_reference': model_ref,
             'metrics': {
                 'scan_type': given_scan_type,
@@ -480,10 +479,11 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
         score += 0.16
         factors.append({'factor': 'Hypertensive Blood Pressure', 'measured': f'{systolic_bp:.0f} mmHg', 'impact': 0.16, 'direction': 'risk_up', 'detail': 'Elevated systolic pressure.'})
 
+    factors = [*readings.limit_factors(), *factors]
     if not factors:
         factors.append(nothing_reached_factor(readings.measured(('egfr_ml_min', f'eGFR {egfr:.0f}'), ('spo2_pct', f'SpO2 {spo2:.0f}%'), ('systolic_bp_mmhg', f'SBP {systolic_bp:.0f} mmHg'))))
 
-    risk_score = round(_clamp(score, 0.04, 0.98), 4)
+    risk_score = round(_clamp(readings.lowest_score(score), 0.04, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)
     confidence = 0.86
 
@@ -493,7 +493,7 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
         'confidence_score': confidence,
         'clinical_report': readings.add_notes({
             'summary': f'Multi-Factor Clinical Panel Stratification: {risk_tier.upper()} Risk (Score {risk_score:.2f}).',
-            'primary_classification': f'Multi-Factor Risk Profile ({risk_tier.upper()})',
+            'primary_classification': f'Multi-Factor Risk Profile ({_tier_title(factors, risk_tier)})',
             'model_reference': model_ref,
             'metrics': {
                 'egfr_ml_min': readings.metric('egfr_ml_min', round(egfr, 1)),
@@ -537,10 +537,6 @@ def validate_modality(modality: Any) -> str:
             f'Unsupported modality "{modality}". Supported modalities: {supported}.'
         )
     return modality
-
-
-class AnalysisPaused(RuntimeError):
-    """CLINICAL_ANALYSIS_ENABLED is off."""
 
 
 def run_model_analysis(modality: str, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
@@ -665,6 +661,8 @@ STORED_REPORT_FIELDS = (
     # Names from our own tables and a count, never values or names made up by the client.
     'readings_not_given',
     'readings_not_scored',
+    'readings_beyond_limits',
+    'readings_without_limit',
     'unknown_fields_count',
 )
 STORED_FACTOR_FIELDS = ('factor', 'impact', 'direction', 'detail')

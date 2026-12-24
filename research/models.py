@@ -238,6 +238,22 @@ class ExperimentRun(models.Model):
     def __str__(self):
         return f'{self.run_id} ({self.study.study_id})'
 
+    def clean(self):
+        super().clean()
+        release_rules.check_training_run(self)
+
+    def save(self, *args, **kwargs):
+        release_rules.check_training_run(self)
+        super().save(*args, **kwargs)
+
+
+class ModelVersionQuerySet(models.QuerySet):
+    def update(self, **values):
+        release_rules.refuse_update(self, values)
+        return super().update(**values)
+
+    update.alters_data = True
+
 
 class ModelVersion(models.Model):
     """Controlled model registry with Model Card documentation (Section 8.2 & 8.4)."""
@@ -268,7 +284,7 @@ class ModelVersion(models.Model):
     architecture = models.CharField(max_length=160)
     training_run = models.ForeignKey(
         ExperimentRun,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name='model_versions',
@@ -290,6 +306,14 @@ class ModelVersion(models.Model):
         default=False,
         help_text='Confirms patient/subject-level split & train/test leakage audit passed.',
     )
+    leakage_checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='model_leakage_checks',
+    )
+    leakage_checked_at = models.DateTimeField(null=True, blank=True)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -305,6 +329,8 @@ class ModelVersion(models.Model):
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = ModelVersionQuerySet.as_manager()
 
     class Meta:
         unique_together = ('model_id', 'version')
@@ -345,9 +371,7 @@ class ModelVersion(models.Model):
             blockers.append(f'Model card completeness is {self.model_card_completeness}% (100% required).')
         if not self.leakage_check_passed:
             blockers.append('Data leakage / patient-level split check has not been signed off.')
-        if not self.evaluation_reports.filter(subgroup_audit_passed=True).exists():
-            blockers.append('At least one signed evaluation report with a passing subgroup bias audit is required.')
-        return blockers
+        return blockers + release_rules.signature_blockers(self)
 
     def approve_for_release(self, approver) -> None:
         """The only way to an approved version. Nobody approves their own work, see ``research.release_rules``."""
@@ -406,7 +430,12 @@ class EvaluationReport(models.Model):
     def __str__(self):
         return f'Evaluation for {self.model_version} ({self.test_protocol})'
 
+    def clean(self):
+        super().clean()
+        release_rules.check_evaluation(self)
+
     def save(self, *args, **kwargs):
+        release_rules.check_evaluation(self)
         merged = dict(self.metrics or {})
         structured = {
             'roc_auc': self.roc_auc,

@@ -57,15 +57,22 @@
               {% else %}
                 <section class="text-xs" style="color: #0F766E;">All Responsible AI prerequisites passed. Ready for named human sign-off.</section>
               {% endif %}
+              {% if model_version.leakage_checked_by %}<p class="text-xs text-muted" style="margin: 0.35rem 0 0;">Leakage check by {{ model_version.leakage_checked_by }} on {{ model_version.leakage_checked_at|date:"Y-m-d H:i" }}</p>{% endif %}
             </section>
             <section style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
-              <form method="post" style="margin: 0;">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="toggle_leakage">
-                <button type="submit" class="btn btn-outline btn-sm">
-                  Leakage Check: {% if model_version.leakage_check_passed %}Passed{% else %}Mark Passed{% endif %}
-                </button>
-              </form>
+              {% if is_fixed %}
+                <p class="text-small text-muted" style="margin: 0;">What was approved cannot be changed. Register a new version instead.</p>
+              {% elif model_version.leakage_check_passed or may_sign %}
+                <form method="post" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_leakage">
+                  <button type="submit" class="btn btn-outline btn-sm">
+                    Leakage Check: {% if model_version.leakage_check_passed %}Passed{% else %}Mark Passed{% endif %}
+                  </button>
+                </form>
+              {% else %}
+                <p class="text-small text-muted" style="margin: 0;">You own this model version, so another person has to do the leakage check.</p>
+              {% endif %}
               {% if model_version.approved_by %}
               {% elif own_part %}
                 <p class="text-small text-muted" style="margin: 0;">{{ own_part }}, so another person has to approve it.</p>
@@ -146,7 +153,18 @@
                 {% else %}
                   <span class="badge badge-warning">Subgroup Audit Pending</span>
                 {% endif %}
-                <span class="text-xs text-muted">{{ rep.reviewer }} &middot; {{ rep.signed_off_at|date:"Y-m-d" }}</span>
+                {% if rep.signed_off_at %}
+                  <span class="text-xs text-muted">{{ rep.reviewer|default:"a former user" }} &middot; {{ rep.signed_off_at|date:"Y-m-d" }}</span>
+                {% elif may_sign %}
+                  <form method="post" style="margin: 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="sign_eval">
+                    <input type="hidden" name="report" value="{{ rep.pk }}">
+                    <button type="submit" class="btn btn-outline btn-sm">Sign this report</button>
+                  </form>
+                {% else %}
+                  <span class="badge badge-warning">Not signed</span>
+                {% endif %}
               </section>
             </section>
             <p class="text-small"><strong>Cohort:</strong> {{ rep.cohort_description }}</p>
@@ -197,7 +215,7 @@
             <p class="text-xs text-muted" style="margin: 0;"><strong>Limitations:</strong> {{ rep.limitations }}</p>
           </section>
         {% empty %}
-          <p class="text-small text-muted">No evaluation reports signed off yet.</p>
+          <p class="text-small text-muted">No evaluation reports yet.</p>
         {% endfor %}
       </section>
 
@@ -231,7 +249,8 @@
             {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
           </section>
         {% endfor %}
-        <button type="submit" class="btn btn-primary">Sign Off Evaluation Report</button>
+        {% if not may_sign %}<p class="text-small text-muted">You own this model version, so another person has to sign the report after you save it.</p>{% endif %}
+        <button type="submit" class="btn btn-primary">{% if may_sign %}Sign Off Evaluation Report{% else %}Save without a signature{% endif %}</button>
       </form>
     </section>
   </section>

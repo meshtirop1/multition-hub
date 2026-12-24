@@ -47,7 +47,7 @@ from deployments.tasks import (
 )
 from deployments.tests_not_for_sale import make_sellable
 from deployments.tests_payload_privacy import SUBMISSIONS
-from multition.testing import health_division
+from multition.testing import EdgeAnalysisOn, health_division
 from multition_edge.engine import (
     LocalModelRuntime,
     UnsupportedModalityError as EdgeUnsupportedModalityError,
@@ -285,7 +285,7 @@ class HostedCallersModalityRefusalTests(TestCase):
         self.assertEqual(InferenceJob.objects.count(), 0)
 
 
-class EdgeEngineAndServerModalityRefusalTests(TestCase):
+class EdgeEngineAndServerModalityRefusalTests(EdgeAnalysisOn, TestCase):
     def setUp(self):
         self.known_pkg = ModelPackage.objects.create(
             division=health_division(),

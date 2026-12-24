@@ -56,6 +56,7 @@
         <a href="{% url 'research:pipelines_hub' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'pipelines_hub' %}class="is-active"{% endif %}>Pipelines &amp; Compute</a>
         <a href="{% url 'research:experiments_list' %}" {% if request.resolver_match.namespace == 'research' and 'experiment' in request.resolver_match.url_name %}class="is-active"{% endif %}>Experiment Runs</a>
         <a href="{% url 'research:models_list' %}" {% if request.resolver_match.namespace == 'research' and 'model' in request.resolver_match.url_name %}class="is-active"{% endif %}>AI Model Registry</a>
+        <a href="{% url 'ai_cloud:releases' %}" {% if request.resolver_match.namespace == 'ai_cloud' %}class="is-active"{% endif %}>AI Releases</a>
         <a href="{% url 'research:lineage_visuals' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'lineage_visuals' %}class="is-active"{% endif %}>Lineage &amp; Visuals</a>
         <a href="{% url 'research:knowledge_hub' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'knowledge_hub' %}class="is-active"{% endif %}>Wiki, Lit &amp; Assistant</a>
         <a href="{% url 'research:grants_hub' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'grants_hub' %}class="is-active"{% endif %}>Grants &amp; Budgets</a>

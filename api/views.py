@@ -1,10 +1,11 @@
-from django.db import connection
-from django.db.models import Q
+from django.db import connection, transaction
+from django.db.models import ProtectedError, Q
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, throttling, viewsets
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from accounts.audit import events_visible_to, log_audit_event
@@ -49,6 +50,7 @@ from research.models import (
     ResearchStudy,
 )
 from research.partner_views import get_active_partner_grants
+from research.release_rules import may_sign_evaluation
 from website.models import NewsArticle, Product
 from workspace.models import (
     Applicant,
@@ -252,7 +254,18 @@ class DatasetViewSet(viewsets.ModelViewSet):
     search_fields = ['dataset_id', 'name', 'source', 'modality']
 
 
-class ExperimentRunViewSet(viewsets.ModelViewSet):
+class KeepApproved:
+    """What belongs to an approved model version cannot be deleted. Say so instead of failing."""
+
+    def perform_destroy(self, instance):
+        try:
+            with transaction.atomic():
+                super().perform_destroy(instance)
+        except ProtectedError as exc:
+            raise ValidationError(str(exc.args[0])) from exc
+
+
+class ExperimentRunViewSet(KeepApproved, viewsets.ModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = ExperimentRun.objects.select_related('study', 'dataset', 'created_by').all()
     serializer_class = ExperimentRunSerializer
@@ -270,7 +283,7 @@ class ExperimentRunViewSet(viewsets.ModelViewSet):
         )
 
 
-class ModelVersionViewSet(viewsets.ModelViewSet):
+class ModelVersionViewSet(KeepApproved, viewsets.ModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = ModelVersion.objects.select_related('owner', 'training_run').all()
     serializer_class = ModelVersionSerializer
@@ -383,7 +396,7 @@ class ExpenseRecordViewSet(viewsets.ModelViewSet):
         )
 
 
-class EvaluationReportViewSet(viewsets.ModelViewSet):
+class EvaluationReportViewSet(KeepApproved, viewsets.ModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = EvaluationReport.objects.select_related('model_version', 'reviewer').all()
     serializer_class = EvaluationReportSerializer
@@ -391,7 +404,11 @@ class EvaluationReportViewSet(viewsets.ModelViewSet):
     search_fields = ['test_protocol', 'cohort_description', 'limitations']
 
     def perform_create(self, serializer):
-        report = serializer.save(reviewer=self.request.user, signed_off_at=timezone.now())
+        # The owner of a model can hand in a report, but another person signs it.
+        signs = may_sign_evaluation(serializer.validated_data['model_version'], self.request.user)
+        report = serializer.save(
+            reviewer=self.request.user if signs else None, signed_off_at=timezone.now() if signs else None
+        )
         log_audit_event(
             action='api.evaluation.recorded',
             resource_type='model_version',

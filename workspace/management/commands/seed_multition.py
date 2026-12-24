@@ -718,8 +718,6 @@ class Command(BaseCommand):
                 'subgroup_results': 'Synthetic strata checked for schema completeness only.',
                 'failure_analysis': 'Expected random baseline on synthetic test fixture.',
                 'limitations': 'Strictly non-clinical verification fixture; zero diagnostic validity.',
-                'reviewer': research_user,
-                'signed_off_at': timezone.now(),
             },
         )
 

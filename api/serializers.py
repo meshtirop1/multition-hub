@@ -273,7 +273,17 @@ class DatasetSerializer(serializers.ModelSerializer):
         return obj.readiness_score
 
 
-class ExperimentRunSerializer(serializers.ModelSerializer):
+class RulesOfTheModel:
+    """The rules live in ``save`` of the model. A refusal there is an answer here, not a failure."""
+
+    def save(self, **kwargs):
+        try:
+            return super().save(**kwargs)
+        except ModelValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+
+class ExperimentRunSerializer(RulesOfTheModel, serializers.ModelSerializer):
     study_code = serializers.CharField(source='study.study_id', read_only=True)
     dataset_code = serializers.CharField(source='dataset.dataset_id', read_only=True)
 
@@ -301,7 +311,7 @@ class ExperimentRunSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_by', 'created_at']
 
 
-class ModelVersionSerializer(serializers.ModelSerializer):
+class ModelVersionSerializer(RulesOfTheModel, serializers.ModelSerializer):
     model_card_completeness = serializers.SerializerMethodField()
 
     class Meta:
@@ -335,14 +345,8 @@ class ModelVersionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(APPROVE_ON_ITS_PAGE)
         return value
 
-    def save(self, **kwargs):
-        try:
-            return super().save(**kwargs)
-        except ModelValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
 
-
-class EvaluationReportSerializer(serializers.ModelSerializer):
+class EvaluationReportSerializer(RulesOfTheModel, serializers.ModelSerializer):
     model_label = serializers.CharField(source='model_version.__str__', read_only=True)
     reviewer_email = serializers.EmailField(source='reviewer.email', read_only=True)
 
