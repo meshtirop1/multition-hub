@@ -16,6 +16,7 @@ import zipfile
 from collections import Counter
 from decimal import Decimal
 from typing import Any
+from xml.sax.saxutils import escape
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -1984,7 +1985,8 @@ def build_verification_report_pdf_bytes(report: VerificationReport) -> bytes:
         Paragraph('Automated Manuscript Template Verification Report', h_title),
         Paragraph(
             f'Manuscript: <b>{ms.manuscript_number}</b> (Version {report.manuscript_version.version_number}) | '
-            f'Journal: <b>{ms.journal.title}</b> | Template: <b>{report.template_version.version_label if report.template_version else "N/A"}</b>',
+            f'Journal: <b>{escape(ms.journal.title)}</b> | '
+            f'Template: <b>{escape(report.template_version.version_label) if report.template_version else "N/A"}</b>',
             body,
         ),
         Paragraph(
@@ -1992,19 +1994,21 @@ def build_verification_report_pdf_bytes(report: VerificationReport) -> bytes:
             f'Passed: {report.passed_count} | Warnings: {report.warning_count} | Failed: {report.failed_count}',
             body,
         ),
-        Paragraph(f'<i>Important Notice: {report.disclaimer}</i>', body),
+        Paragraph(f'<i>Important Notice: {escape(report.disclaimer)}</i>', body),
         Spacer(1, 6),
         Paragraph('Itemized Formatting & Structural Checks', h_sub),
     ]
 
     rows = [['Check', 'Status', 'Expected', 'Observed & Recommendation']]
-    for item in report.checks_json or []:
+    for found in report.checks_json or []:
+        # The checks quote the file of the author, so nothing in them is markup.
+        item = {name: escape(str(value or '')) for name, value in found.items()}
         rec = f'<br/><i>Action: {item["recommendation"]}</i>' if item.get('recommendation') else ''
         rows.append(
             [
                 Paragraph(f'<b>{item.get("check_name", "")}</b><br/>{item.get("category", "")}', cell_style),
-                Paragraph(str(item.get('status', '')).upper(), cell_style),
-                Paragraph(str(item.get('expected', '')), cell_style),
+                Paragraph(item.get('status', '').upper(), cell_style),
+                Paragraph(item.get('expected', ''), cell_style),
                 Paragraph(f'{item.get("actual", "")}<br/>{item.get("message", "")}{rec}', cell_style),
             ]
         )

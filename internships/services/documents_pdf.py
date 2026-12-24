@@ -98,15 +98,17 @@ def build_offer_letter_pdf_bytes(offer) -> bytes:
     bold_body = ParagraphStyle('OfferBold', parent=body, fontName='Helvetica-Bold', fontSize=10, textColor=navy)
 
     app = offer.application
+    # Names and titles are words that somebody typed, never markup.
+    title, department = escape(app.opportunity.title), escape(offer.department.name)
     story = [
         Paragraph('MULTITION HEALTH TECH', sub),
         Paragraph('OFFICIAL INTERNSHIP OFFER LETTER', h1),
-        Paragraph(f'Offer Reference: <b>{offer.offer_number}</b> &nbsp;|&nbsp; Date: {timezone.localdate():%d %B %Y} &nbsp;|&nbsp; Agreement Version: {offer.agreement_version}', body),
+        Paragraph(f'Offer Reference: <b>{offer.offer_number}</b> &nbsp;|&nbsp; Date: {timezone.localdate():%d %B %Y} &nbsp;|&nbsp; Agreement Version: {escape(offer.agreement_version)}', body),
         Spacer(1, 0.3 * cm),
-        Paragraph(f'Dear <b>{app.full_legal_name}</b>,', body),
+        Paragraph(f'Dear <b>{escape(app.full_legal_name)}</b>,', body),
         Paragraph(
-            f'We are pleased to offer you an internship position as <b>{app.opportunity.title}</b> '
-            f'({app.opportunity.get_category_display()}) in the <b>{offer.department.name}</b> department at Multition Health Tech.',
+            f'We are pleased to offer you an internship position as <b>{title}</b> '
+            f'({app.opportunity.get_category_display()}) in the <b>{department}</b> department at Multition Health Tech.',
             body,
         ),
         Spacer(1, 0.25 * cm),
@@ -139,7 +141,7 @@ def build_offer_letter_pdf_bytes(offer) -> bytes:
     story.append(Paragraph('Terms, Conditions & Confidentiality', bold_body))
     for line in (offer.terms_and_conditions or '').splitlines():
         if line.strip():
-            story.append(Paragraph(line.strip(), body))
+            story.append(Paragraph(escape(line.strip()), body))
     story.append(Spacer(1, 0.5 * cm))
     story.append(
         Paragraph(
@@ -150,7 +152,7 @@ def build_offer_letter_pdf_bytes(offer) -> bytes:
     )
     story.append(Spacer(1, 0.6 * cm))
     issuer = (offer.issued_by.full_name or offer.issued_by.email) if offer.issued_by else 'Internship Recruitment Office'
-    story.append(Paragraph(f'Sincerely,<br/><b>{issuer}</b><br/>Multition Health Tech Internship Program', body))
+    story.append(Paragraph(f'Sincerely,<br/><b>{escape(issuer)}</b><br/>Multition Health Tech Internship Program', body))
 
     doc.build(story)
     return buf.getvalue()

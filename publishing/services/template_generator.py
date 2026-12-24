@@ -11,6 +11,7 @@ directly inside the manuscript body. Zero formatting rules are hardcoded.
 from __future__ import annotations
 
 import io
+from xml.sax.saxutils import escape
 
 from django.core.files.base import ContentFile
 from docx import Document
@@ -833,8 +834,8 @@ def build_author_guidelines_pdf_bytes(template: JournalAuthorTemplate) -> bytes:
     body = ParagraphStyle('GuideBody', parent=styles['Normal'], fontSize=9.2, leading=13.5, spaceAfter=5)
 
     story = [
-        Paragraph(f'{template.scope_title}', h_title),
-        Paragraph(f'Official Unified Author Manuscript Guidelines (IEEE-Style Typography & Equations) | {template.version_label}', h_sub),
+        Paragraph(escape(template.scope_title), h_title),
+        Paragraph(f'Official Unified Author Manuscript Guidelines (IEEE-Style Typography & Equations) | {escape(template.version_label)}', h_sub),
         Paragraph(
             'One unified Microsoft Word (.docx) Author Template applies across all Multition Academic Journals. '
             'The automated verification engine inspects submitted manuscripts against the exact rules below. '
@@ -897,7 +898,7 @@ def build_author_guidelines_pdf_bytes(template: JournalAuthorTemplate) -> bytes:
     )
 
     story.append(Paragraph('Required Manuscript Sections', h_sub))
-    story.append(Paragraph(', '.join(rules.required_sections or []), body))
+    story.append(Paragraph(escape(', '.join(rules.required_sections or [])), body))
 
     story.append(Paragraph('Standardized Author Information Structure', h_sub))
     story.append(
@@ -910,7 +911,7 @@ def build_author_guidelines_pdf_bytes(template: JournalAuthorTemplate) -> bytes:
         )
     )
     story.append(Paragraph('AI Use Disclosure & Research Integrity', h_sub))
-    story.append(Paragraph(template.ai_policy_summary, body))
+    story.append(Paragraph(escape(template.ai_policy_summary), body))
 
     doc.build(story)
     return buf.getvalue()
