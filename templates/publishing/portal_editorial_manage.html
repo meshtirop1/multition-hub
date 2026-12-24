@@ -214,6 +214,7 @@
               {% if rev.comments_to_author %}<p class="text-sm"><strong>To Author:</strong> {{ rev.comments_to_author }}</p>{% endif %}
               {% if rev.confidential_comments_to_editor %}<p class="text-sm"><strong>Confidential to Editor:</strong> {{ rev.confidential_comments_to_editor }}</p>{% endif %}
               {% if rev.pk in open_chats %}<p><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing_chat:conversation' rev.pk %}">Messages with {{ rev.reviewer }}</a></p>{% endif %}
+              {% if rev.used_reading_help %}<p class="text-sm"><strong>Reading help:</strong> the reviewer used Gemini to read the paper, and says that every judgement is their own.</p>{% endif %}
             </aside>
           {% empty %}
             <p class="text-muted">No reviewers assigned yet.</p>

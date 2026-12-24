@@ -49,6 +49,12 @@
             <h3>Corrections and retractions</h3>
             <p>If an article is corrected or retracted, the notice stays on its page, and so do the earlier versions.</p>
           </li>
+          {% if journals_with_reading_help %}
+            <li>
+              <h3>Reading help for reviewers</h3>
+              <p>In {% include "publishing/_journal_names.html" with journals=journals_with_reading_help %}, a reviewer may ask Gemini, a program of Google, to read a paper with them, if its author agreed. Google gets the text of the copy without names. Gemini lists what the paper says and what may need a closer look. It does not judge the paper. The reviewer writes every word of the review and tells the editor that they used it. An author who does not agree has no disadvantage.</p>
+            </li>
+          {% endif %}
         </ul>
       {% endif %}
     </section>

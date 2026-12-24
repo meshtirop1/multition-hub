@@ -12,6 +12,7 @@ settings so they can follow the published policy exactly:
                                   (financial records follow the 7-year schedule)
 - Data subject export archives .. DSR_EXPORT_TTL_DAYS after generation
 - Messages in the portals ....... CHAT_RETENTION_DAYS after they were written
+- Reading help for reviewers .... PUBLISHING_READING_HELP_DAYS_KEPT, or earlier when the paper is decided
 - Kept model inputs ............. the client's own ``input_retention_until`` date (none are kept by default)
 
 Payments, published research and audit logs are never touched here; they have their own legal bases.
@@ -151,6 +152,12 @@ def _clean_security_ops(*, dry_run: bool, export_cutoff) -> dict[str, int]:
     return {'privacy_exports_deleted': len(dsrs)}
 
 
+def _clean_publishing(*, dry_run: bool) -> dict[str, int]:
+    from publishing.services.reading_help import clean_up
+
+    return {'reading_help_deleted': clean_up(dry_run=dry_run)}
+
+
 def _clean_deployments(*, dry_run: bool) -> dict[str, int]:
     from deployments.tasks import purge_expired_inputs
 
@@ -189,6 +196,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         'kept_model_inputs_deleted': 0,
         'ai_answers_deleted': 0,
         'chat_messages_deleted': 0,
+        'reading_help_deleted': 0,
     }
 
     steps = (
@@ -198,6 +206,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         ('research', lambda: _clean_research(dry_run=dry_run, app_cutoff=app_cutoff)),
         ('security_ops', lambda: _clean_security_ops(dry_run=dry_run, export_cutoff=export_cutoff)),
         ('chat', lambda: _clean_chat(dry_run=dry_run)),
+        ('publishing', lambda: _clean_publishing(dry_run=dry_run)),
         ('deployments', lambda: _clean_deployments(dry_run=dry_run)),
         ('ai_cloud', lambda: _clean_ai_cloud(dry_run=dry_run)),
     )

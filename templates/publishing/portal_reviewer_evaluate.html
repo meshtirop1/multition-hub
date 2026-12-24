@@ -1,6 +1,9 @@
 {% extends "publishing/base_portal.html" %}
+{% load static %}
 {% block title %}Review form | Multition Publishing{% endblock %}
 {% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/reading-help.css' %}">{% endblock %}
+{% block app_js %}<script src="{% static 'js/reading-help.js' %}" defer></script>{% endblock %}
 {% block content %}
 
   <header class="pub-hero">
@@ -24,6 +27,8 @@
           <strong>Double-Blind Protection Active:</strong> Author names, affiliations, and contact emails are strictly hidden.
         </aside>
       {% endif %}
+
+      {% include "publishing/_reading_help.html" %}
 
       <section class="pub-grid-2">
         <article class="pub-card">

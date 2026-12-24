@@ -1,3 +1,11 @@
 {% extends "website/legal_base.html" %}
 {% block heading %}{{ cms_page.headline|default:"Privacy policy" }}{% endblock %}
+{% block more_text %}
+  {% if journals_with_reading_help %}
+    <section class="mt-prose" id="reading-help">
+      <h2>Reading help for reviewers</h2>
+      <p>In {% include "publishing/_journal_names.html" with journals=journals_with_reading_help %}, a reviewer may ask Gemini, a program of Google, to read a paper with them. This happens only if the author agreed for that paper. Google then gets the text of the copy without names, but not who reviews it or which journal it was sent to. We search the copy for the names of the authors first, and send nothing if we find one. We use a paid service, for which Google says that it does not use the text to improve its products, that it keeps it for a limited time to find misuse, and that it may process it in other countries. We delete the answer when the paper is decided, and at the latest after {{ reading_help_days }} days. The author can take the agreement back at any time on the page of the paper.</p>
+    </section>
+  {% endif %}
+{% endblock %}
 {% block contact_label %}Data protection contact{% endblock %}

@@ -94,6 +94,9 @@ IMS_FEE_WEBHOOK_SECRET={ims_webhook_secret}
 PUBLISHING_AI_DETECTOR_API_KEY=
 PUBLISHING_SIMILARITY_API_KEY=
 PUBLISHING_CROSSREF_API_KEY=
+# Reading help for reviewers, off by default. See docs/READING_HELP.md
+PUBLISHING_READING_HELP_ENABLED=false
+PUBLISHING_GEMINI_API_KEY=
 
 # SMTP Email Delivery (populate EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD before launch)
 DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend

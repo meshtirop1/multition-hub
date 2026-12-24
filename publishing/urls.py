@@ -2,7 +2,7 @@ from django.urls import path
 
 from accounts import verification_views
 
-from publishing import certificate_views, oai, orcid_views, portal_views, profiles, public_views
+from publishing import certificate_views, oai, orcid_views, portal_views, profiles, public_views, reading_help_views
 from publishing.feeds import JournalFeed
 
 app_name = 'publishing'
@@ -79,6 +79,7 @@ urlpatterns = [
     path('portal/reviewer/', portal_views.reviewer_dashboard_view, name='reviewer_dashboard'),
     path('portal/reviewer/certificates/', certificate_views.my_certificates_view, name='my_certificates'),
     path('portal/reviewer/<uuid:review_id>/', portal_views.reviewer_evaluate_view, name='reviewer_evaluate'),
+    path('portal/reviewer/<uuid:review_id>/reading-help/', reading_help_views.reading_help_view, name='reading_help'),
     # Certificates for reviewers
     path('verify/', certificate_views.verify_certificate_view, name='verify_certificate'),
     path(

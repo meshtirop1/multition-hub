@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import uuid
 from decimal import Decimal
 
@@ -160,6 +161,14 @@ class Journal(models.Model):
         default='No submission or article processing charges (Diamond Open Access) unless explicitly listed above. Fee waivers are handled strictly outside editorial and peer review decisions.',
     )
     review_deadline_days = models.PositiveSmallIntegerField(default=14)
+    reading_help_enabled = models.BooleanField(
+        'reading help from Gemini for reviewers',
+        default=False,
+        help_text=(
+            'Reviewers may ask Gemini to read a paper with them, if its author agreed. Google then receives the text '
+            'of the copy without names. Read docs/READING_HELP.md before you switch this on.'
+        ),
+    )
     policy_version = models.CharField(max_length=24, default='v2.0')
     is_featured = models.BooleanField(default=True)
     is_active = models.BooleanField(
@@ -528,6 +537,11 @@ class ExternalProviderConfig(models.Model):
         AI_DETECTION = 'ai_detection', 'AI-Generated Content Detection'
         PLAGIARISM_SIMILARITY = 'plagiarism_similarity', 'Plagiarism & Text Similarity Checking'
         DOI_CROSSREF = 'doi_crossref', 'DOI Registration Agency (e.g. Crossref)'
+        READING_HELP = 'reading_help', 'Reading help for reviewers (Gemini)'
+
+    # Reading help sends an unpublished paper, so its address and the kind of variable are fixed.
+    READING_HELP_ADDRESS = 'https://generativelanguage.googleapis.com'
+    READING_HELP_VARIABLE = re.compile(r'PUBLISHING_GEMINI[A-Z0-9_]*')
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     service_type = models.CharField(max_length=32, choices=ServiceType.choices, unique=True)
@@ -549,10 +563,45 @@ class ExternalProviderConfig(models.Model):
         default='Submitted manuscripts are transmitted only with active credentials and subject to provider zero-retention academic agreements.',
     )
     is_enabled = models.BooleanField(default=False)
+    paid_project_confirmed = models.BooleanField(
+        'the key belongs to a paid Google project',
+        default=False,
+        help_text=(
+            'Only for reading help. Tick this after you have seen active billing on the Google project of the key. '
+            'Google may read and reuse what an unpaid project sends, so without this tick no paper is sent.'
+        ),
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['service_type']
+
+    def clean(self):
+        if self.service_type != self.ServiceType.READING_HELP:
+            return
+        errors = {}
+        if self.api_base_url.rstrip('/') != self.READING_HELP_ADDRESS:
+            errors['api_base_url'] = f'Reading help only uses {self.READING_HELP_ADDRESS}'
+        if not self.READING_HELP_VARIABLE.fullmatch(self.api_key_env_var or ''):
+            errors['api_key_env_var'] = (
+                'Write the name of the variable, not the key. The name starts with PUBLISHING_GEMINI, for example '
+                'PUBLISHING_GEMINI_API_KEY.'
+            )
+        if self.is_enabled and not self.paid_project_confirmed:
+            errors['paid_project_confirmed'] = 'Confirm this before you enable reading help.'
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def _reading_help_problem(self) -> str:
+        """What is missing for reading help. Asked again before each call, because a row can be saved without ``clean``."""
+        if self.service_type != self.ServiceType.READING_HELP:
+            return ''
+        if self.api_base_url.rstrip('/') != self.READING_HELP_ADDRESS:
+            return 'the address is not the one of Gemini'
+        if not self.READING_HELP_VARIABLE.fullmatch(self.api_key_env_var or ''):
+            return 'the name of the variable must start with PUBLISHING_GEMINI'
+        return '' if self.paid_project_confirmed else 'nobody confirmed that the Google project is paid'
 
     def get_api_key(self) -> str:
         env_name = (self.api_key_env_var or '').strip()
@@ -562,12 +611,16 @@ class ExternalProviderConfig(models.Model):
 
     @property
     def is_connected(self) -> bool:
-        return bool(self.is_enabled and self.api_base_url and self.get_api_key())
+        return bool(
+            self.is_enabled and self.api_base_url and not self._reading_help_problem and self.get_api_key()
+        )
 
     @property
     def connection_label(self) -> str:
         if not self.is_enabled:
             return 'Disabled in Admin'
+        if self._reading_help_problem:
+            return f'Not Yet Connected ({self._reading_help_problem})'
         if not self.api_base_url or not self.get_api_key():
             return f'Not Yet Connected (set {self.api_key_env_var or "API key env var"})'
         return 'Connected'
@@ -1381,6 +1434,9 @@ class PeerReview(models.Model):
     confidential_comments_to_editor = models.TextField(blank=True)
     coi_confirmed_none = models.BooleanField(default=True)
     coi_declaration_text = models.TextField(blank=True)
+    used_reading_help = models.BooleanField(
+        default=False, help_text='The reviewer says so. The editor sees it, the author does not.'
+    )
     accepted_at = models.DateTimeField(null=True, blank=True)
     declined_reason = models.TextField(blank=True)
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
@@ -2102,3 +2158,91 @@ class ReviewerCertificateCheck(models.Model):
 
     def __str__(self):
         return f'{self.queried_number}: {self.result_status}'
+
+
+class ReadingHelpConsent(models.Model):
+    """
+    An author agreed that reviewers of this paper may use the reading help. No row means no.
+
+    A table of its own: an old copy of the paper that is saved late must not bring back an agreement that was taken
+    back, and the pages of editors that show every field of a paper must not show this.
+    """
+
+    WITHHELD_FROM_EXPORT = frozenset()
+    WHY_WITHHELD = (
+        'If a reviewer asks for reading help, the answer belongs to the confidential review and is left out. '
+        'This sentence is always here, so it does not tell whether anybody asked.'
+    )
+
+    manuscript = models.OneToOneField(Manuscript, on_delete=models.CASCADE, related_name='reading_help_consent')
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    given_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f'Agreement for {self.manuscript_id}'
+
+
+class ReadingHelp(models.Model):
+    """One answer of Gemini about one version of a paper, for every reviewer of that version who asks."""
+
+    class State(models.TextChoices):
+        WAITING = 'waiting', 'Waiting'
+        SENDING = 'sending', 'Being read'
+        READY = 'ready', 'Ready'
+        REFUSED = 'refused', 'This copy may not be sent'
+        FAILED = 'failed', 'Failed'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    manuscript_version = models.ForeignKey(ManuscriptVersion, on_delete=models.CASCADE, related_name='reading_help')
+    state = models.CharField(max_length=8, choices=State.choices, default=State.WAITING)
+    answer = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name_plural = 'reading help'
+        constraints = [
+            # Two presses at once make one call.
+            models.UniqueConstraint(
+                fields=['manuscript_version'], condition=~models.Q(state='failed'), name='pub_one_reading_help',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Reading help {self.pk}'
+
+
+class ReadingHelpRequest(models.Model):
+    """A reviewer pressed the button. They never learn whether somebody else did too."""
+
+    WITHHELD_FROM_EXPORT = frozenset({'help'})
+    WHY_WITHHELD = 'The answer is left out, because it was made from the unpublished paper of somebody else.'
+
+    review = models.ForeignKey(PeerReview, on_delete=models.CASCADE, related_name='reading_help_requests')
+    # Empty when the answer was deleted. The request still counts for the limit of the day.
+    help = models.ForeignKey(ReadingHelp, on_delete=models.SET_NULL, null=True, related_name='requests')
+    asked_at = models.DateTimeField(default=timezone.now, db_index=True)
+    show_from = models.DateTimeField(help_text='An answer that was already there is not shown at once.')
+
+    class Meta:
+        ordering = ['-asked_at']
+
+    def __str__(self):
+        return f'Request {self.pk}'
+
+
+class ReadingHelpUse(models.Model):
+    """How much a journal used in one month: for the limit and the costs. It names no paper and no reviewer."""
+
+    journal = models.ForeignKey(Journal, on_delete=models.CASCADE, related_name='reading_help_use')
+    month = models.DateField(help_text='The first day of the month.')
+    calls = models.PositiveIntegerField(default=0)
+    tokens_sent = models.PositiveBigIntegerField(default=0)
+    tokens_received = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        verbose_name_plural = 'use of reading help'
+        ordering = ['-month', 'journal__title']
+        constraints = [models.UniqueConstraint(fields=['journal', 'month'], name='pub_reading_help_use_month')]
+
+    def __str__(self):
+        return f'{self.journal.code} {self.month:%Y-%m}'

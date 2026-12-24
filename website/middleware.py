@@ -38,7 +38,9 @@ class SeoHeadersMiddleware:
             '/partner-portal',
         ):
             response['X-Robots-Tag'] = 'noindex, nofollow, noarchive, nosnippet'
-        elif request.GET and not path.startswith('/static/') and not getattr(request, 'is_page_of_list', False):
+        elif robots := getattr(request, 'robots', ''):
+            response.setdefault('X-Robots-Tag', robots)
+        elif request.GET and not path.startswith('/static/'):
             # Prevent crawl-budget duplication on search/filter query URLs (?q=, ?category=, ?product=)
             response.setdefault('X-Robots-Tag', 'noindex, follow')
 

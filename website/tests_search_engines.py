@@ -120,7 +120,7 @@ class ArticleTests(TestCase):
 
     def test_the_list_of_articles_lets_search_engines_through(self):
         address = reverse('publishing:publications_repository')
-        self.assertNotIn('X-Robots-Tag', self.client.get(address))
+        self.assertEqual(self.client.get(address)['X-Robots-Tag'], INDEXABLE)
         self.assertEqual(self.client.get(f'{address}?q=x')['X-Robots-Tag'], 'noindex, follow')
 
     @override_settings(SEARCH_ENGINE_VERIFICATION={'msvalidate.01': 'CODE1'})

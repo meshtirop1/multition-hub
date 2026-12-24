@@ -60,9 +60,9 @@ def list_page_seo(request, page, title: str, address: str | None = None) -> dict
         robots = 'noindex, follow' if request.GET else ''
     elif request.GET.urlencode() == (f'page={page.number}' if page.number > 1 else ''):
         robots = INDEXABLE
-        request.is_page_of_list = True  # SeoHeadersMiddleware lets this address with a parameter through.
     else:
         robots = 'noindex, follow'
+    request.robots = robots  # SeoHeadersMiddleware says the same in a header.
     return {'title': title, 'canonical_url': canonical, 'robots': robots}
 
 

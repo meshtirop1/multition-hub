@@ -37,6 +37,7 @@ from publishing.permissions import tell_chiefs_about_authorship
 from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.notifications import notify_user
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
+from publishing.services.reading_help import journals_that_offer_it
 from publishing.services.template_generator import generate_and_attach_template_files
 from website.seo import list_page_seo, page_title, safe_jsonld, summary
 
@@ -679,6 +680,7 @@ def publication_ethics_view(request):
             'policy_title': 'Publication ethics',
             'policy_lead': 'What we expect from authors, and what we do when something is wrong.',
             'journals': journals,
+            'journals_with_reading_help': journals_that_offer_it(journals),
             'page_seo': {
                 'title': 'Publication Ethics | Multition Publishing',
                 'description': 'What the Multition journals expect about research with people, AI, similar text, corrections and retractions.',

@@ -135,6 +135,15 @@ def _journal_papers(subject: Subject):
     )
 
 
+def _reading_help_consents(subject: Subject):
+    """Agreements to reading help, given by the person or for a paper they sent."""
+    from publishing.models import ReadingHelpConsent
+
+    return ReadingHelpConsent.objects.filter(
+        Q(manuscript__in=_journal_papers(subject)) | _q_user_or_email(subject, 'given_by', None)
+    )
+
+
 def _of(model, field_name: str, subject: Subject):
     """Records that belong to the account of the person."""
     return model.objects.filter(**{field_name: subject.user}) if subject.user else model.objects.none()
@@ -156,6 +165,7 @@ def _sources():
         AuthorProfile,
         PublishingFeeInvoice,
         PublishingNotification,
+        ReadingHelpRequest,
         ReviewerCertificate,
         ReviewerCertificateBatchItem,
     )
@@ -179,6 +189,8 @@ def _sources():
         ),
         ('research_payments', 'Research fee payments', lambda s: PaymentTransaction.objects.filter(_q_user_or_email(s, 'payer_user', 'payer_email'))),
         ('manuscripts', 'Journal manuscripts', _journal_papers),
+        ('reading_help_consents', 'Agreement to reading help for reviewers', _reading_help_consents),
+        ('reading_help_requests', 'Reading help asked for as a reviewer', lambda s: _of(ReadingHelpRequest, 'review__reviewer', s)),
         (
             'publishing_invoices',
             'Publishing invoices',
@@ -325,7 +337,14 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         InternshipProfile,
         IssuedCertificate,
     )
-    from publishing.models import AuthorProfile, PublishingFeeInvoice, PublishingNotification, ReviewerCertificate
+    from publishing.models import (
+        AuthorProfile,
+        PublishingFeeInvoice,
+        PublishingNotification,
+        ReadingHelp,
+        ReadingHelpRequest,
+        ReviewerCertificate,
+    )
     from reminders.models import ReminderLog
     from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
     from services import privacy as services
@@ -356,6 +375,8 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     )
     docs = ApplicationDocument.objects.filter(application__in=apps_other)
     reminders = ReminderLog.objects.filter(recipient_email__iexact=subject.email)
+    reading_help_consents = _reading_help_consents(subject)
+    reading_help_requests = _of(ReadingHelpRequest, 'review__reviewer', subject)
     service_requests = services.requests_of(subject.email, user)
     reviewer_certificates = _of(ReviewerCertificate, 'reviewer', subject).exclude(reviewer_name='')
     notif_qs = []
@@ -372,6 +393,9 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         'Researcher applications (not accepted)': _count(researcher_apps),
         'Internship application documents (not accepted)': _count(docs),
         'Requests for services (no client space)': _count(services.never_opened(service_requests)),
+        # Counts agreements only, so that an author does not learn whether a reviewer used it.
+        'Agreements to reading help, with any answer': _count(reading_help_consents),
+        'Reading help asked for as a reviewer': _count(reading_help_requests),
         'Notifications': sum(_count(q) for q in notif_qs),
         'Reminder log entries': _count(reminders),
         'Messages in the portals (the words; an empty place stays)': _count(chat.written_by(user)),
@@ -424,6 +448,11 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
         job_apps.delete()
         researcher_apps.delete()
         reminders.delete()
+        ReadingHelp.objects.filter(
+            manuscript_version__manuscript__in=reading_help_consents.values('manuscript')
+        ).delete()
+        reading_help_consents.delete()
+        reading_help_requests.delete()
         services.delete_never_opened(service_requests)
         services.anonymize(services.requests_of(subject.email, user), tombstone)
         annotation.clear_notes(user)

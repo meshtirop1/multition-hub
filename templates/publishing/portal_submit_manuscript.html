@@ -1,6 +1,9 @@
 {% extends "publishing/base_portal.html" %}
+{% load static %}
 {% block title %}Submit a manuscript | Multition Publishing{% endblock %}
 {% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block app_css %}<link rel="stylesheet" href="{% static 'css/reading-help.css' %}">{% endblock %}
+{% block app_js %}<script src="{% static 'js/reading-help.js' %}" defer></script>{% endblock %}
 {% block content %}
 
   <header class="pub-hero">
@@ -106,6 +109,17 @@
               {{ form.license_policy_confirmed.errors }}
             </p>
           </fieldset>
+
+          {% if form.journals_with_reading_help %}
+            <fieldset class="reading-help-ask" data-reading-help-journals="{% for journal in form.journals_with_reading_help %}{{ journal.pk }}{% if not forloop.last %} {% endif %}{% endfor %}">
+              <legend>Reading help for reviewers: your choice</legend>
+              <p>This is only for {% include "publishing/_journal_names.html" with journals=form.journals_with_reading_help %}.</p>
+              <label>{{ form.reading_help_agreed }} <span>{{ form.reading_help_agreed.label }}</span></label>
+              <p>Google then gets the text of the copy without names, of this version and of later ones. We search it for your names first, and send nothing if we find one. Google says that it keeps the text for a limited time to find misuse, and does not use it to improve its products. Gemini lists what the paper says and what the reviewer may want to check. It does not judge your paper: a person writes the review, and an editor decides.</p>
+              <p>Tick this only if all authors agree. If you leave it open, nothing is sent and nothing changes for your paper. Neither the editor nor the reviewers are told what you chose. You can take it back at any time on the page of your paper.</p>
+              {{ form.reading_help_agreed.errors }}
+            </fieldset>
+          {% endif %}
 
           <h2>5. Upload Manuscript &amp; Supplementary Materials</h2>
           <p>

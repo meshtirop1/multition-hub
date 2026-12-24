@@ -194,3 +194,13 @@ def check_crossref_deposits_task() -> dict:
     from publishing.services.crossref import check_pending_deposits
 
     return check_pending_deposits()
+
+
+@shared_task(
+    name='publishing.tasks.make_reading_help', queue='default', ignore_result=True, soft_time_limit=240, time_limit=270,
+)
+def make_reading_help(run_id: str) -> None:
+    """Ask Gemini to read one version of a paper. Never tried again by itself, because each call costs money."""
+    from publishing.services.reading_help import make
+
+    make(run_id)

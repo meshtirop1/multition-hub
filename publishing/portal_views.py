@@ -80,6 +80,7 @@ from publishing.models import (
     PublicationRecord,
     PublishingFeeInvoice,
     PublishingNotification,
+    ReadingHelpConsent,
     ResearchIntegrityCheck,
     SimilarityReport,
     SupplementaryFile,
@@ -106,7 +107,7 @@ from publishing.services.lifecycle import (
     transition_manuscript_status,
     verify_and_record_fee_webhook,
 )
-from publishing.services import fees, review_rules
+from publishing.services import fees, reading_help, review_rules
 from publishing.services.notifications import notify_user
 from publishing.services.payments import apply_discount_code as apply_invoice_discount_code
 from publishing.services.payments import discount_key as invoice_discount_key
@@ -425,6 +426,9 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                     ms.save()
                     _replace_authors(ms, author_rows)
                     note_answer(ms, call, sent=False)
+                    reading_help.save_consent(
+                        ms, agreed=form.cleaned_data.get('reading_help_agreed', False), person=request.user, request=request
+                    )
                 messages.success(
                     request,
                     f'Draft {ms.manuscript_number} saved. You can resume and upload your manuscript file at any time.',
@@ -467,6 +471,9 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
 
                 created_authors = _replace_authors(ms, author_rows)
                 note_answer(ms, call, sent=True)
+                reading_help.save_consent(
+                    ms, agreed=form.cleaned_data.get('reading_help_agreed', False), person=request.user, request=request
+                )
 
                 anon_file = form.cleaned_data.get('anonymized_review_file')
                 if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
@@ -683,6 +690,14 @@ def manuscript_detail_view(request, manuscript_number):
 
     if request.method == 'POST':
         action = request.POST.get('action', '')
+
+        if action == 'stop_reading_help':
+            # Every author may say no, also one who cannot change the paper.
+            if not is_author:
+                raise PermissionDenied('Only an author of this paper can do this.')
+            if reading_help.take_back_consent(ms, person=request.user, request=request):
+                messages.success(request, 'Nothing more of this paper is sent to Google for reading help. Stored answers are deleted.')
+            return redirect(detail_url)
 
         if action == 'apply_discount_code':
             if not can_edit_author:
@@ -977,6 +992,7 @@ def manuscript_detail_view(request, manuscript_number):
                 None,
             ),
             'can_edit_author': can_edit_author,
+            'agreed_to_reading_help': is_author and ReadingHelpConsent.objects.filter(manuscript=ms).exists(),
             'can_upload_revision': can_upload_revision,
             'can_withdraw': can_withdraw,
             'can_appeal': can_appeal,
@@ -1146,6 +1162,7 @@ def reviewer_evaluate_view(request, review_id):
         return redirect('publishing:reviewer_dashboard')
     ms = review.manuscript
     masked_double_blind = is_double_blind_masked_for_user(request.user, ms)
+    asks_about_reading_help = reading_help.asks_in_the_review(review)
 
     if request.method == 'POST':
         action = request.POST.get('action', 'submit_review')
@@ -1197,7 +1214,7 @@ def reviewer_evaluate_view(request, review_id):
             messages.error(request, 'Accept the invitation first and say whether you have a conflict of interest.')
             return redirect('publishing:reviewer_evaluate', review_id=review.pk)
 
-        form = PeerReviewSubmissionForm(request.POST, instance=review)
+        form = PeerReviewSubmissionForm(request.POST, instance=review, asks_about_reading_help=asks_about_reading_help)
         if form.is_valid():
             rev = form.save(commit=False)
             rev.status = PeerReview.Status.COMPLETED
@@ -1227,7 +1244,7 @@ def reviewer_evaluate_view(request, review_id):
             messages.success(request, 'Peer review submitted securely. Thank you for your scholarly evaluation.')
             return redirect('publishing:reviewer_dashboard')
     else:
-        form = PeerReviewSubmissionForm(instance=review)
+        form = PeerReviewSubmissionForm(instance=review, asks_about_reading_help=asks_about_reading_help)
 
     # Strictly NEVER pass AI detection scores or fee records to peer reviewers (Spec v2 Sections 5 & 12)
     return render(
@@ -1238,6 +1255,7 @@ def reviewer_evaluate_view(request, review_id):
             'manuscript': ms,
             'masked_double_blind': masked_double_blind,
             'form': form,
+            'reading_help': reading_help.box_for(review),
             **_portal_nav_context(request.user),
         },
     )

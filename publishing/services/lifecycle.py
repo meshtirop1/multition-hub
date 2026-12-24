@@ -149,6 +149,7 @@ def transition_manuscript_status(
     reviews before acceptance, and fees before the checks and before publishing.
     """
     from publishing.services import fees, review_rules
+    from publishing.services.reading_help import delete_answers
 
     from_status = manuscript.status
     if save:
@@ -202,6 +203,8 @@ def transition_manuscript_status(
                     'reason': review_exception_reason.strip()[:1000],
                 },
             )
+        if to_status not in Manuscript.UNDECIDED:
+            delete_answers(manuscript)
         if newly_accepted:
             fees.charge_publication(manuscript, actor=actor)
         elif to_status in (S.REJECTED, S.WITHDRAWN):
