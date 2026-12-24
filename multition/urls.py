@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
 
+from divisions.sitemaps import DivisionSitemap
 from website.sitemaps import (
     ApprovedPaperSitemap,
     CareerRoleSitemap,
@@ -27,6 +28,7 @@ admin.site.index_title = 'Platform Governance & Content Management'
 
 sitemaps = {
     'static': StaticWebsiteSitemap,
+    'divisions': DivisionSitemap,
     'portals': PortalLandingSitemap,
     'pages': CustomSitePageSitemap,
     'products': ProductSitemap,

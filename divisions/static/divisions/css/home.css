@@ -1,0 +1,103 @@
+/* Division home pages. Components shared with other pages are in static/css/public.css.
+   Colours of a division come only from the --division variables. --leaf and --straw are the colours of
+   plants and dry ground in the field drawing; they are the same for every division that uses it. */
+
+.mt-columns--end { align-items: end; }
+.mt-columns--middle { align-items: center; }
+.mt-stack--tight { gap: 0.5rem; }
+.mt-lead.mt-prose p { max-width: 41.25rem; }
+.mt-hero .mt-title { max-width: 51.25rem; }
+.mt-hero .mt-stack { gap: 1.5rem; }
+.mt-rows--division { --mt-rule: color-mix(in srgb, var(--division) 28%, var(--mt-white)); }
+
+@media (min-width: 700px) and (max-width: 999px) {
+  .mt-rows--division > li { grid-template-columns: 1fr 1fr; }
+  .mt-rows--division > li > :nth-child(3) { grid-column: 2; }
+}
+@media (min-width: 1000px) {
+  .mt-rows--division > li { grid-template-columns: repeat(3, 1fr); }
+  .mt-rows--division > li > :nth-child(2):last-child { grid-column: span 2; }
+}
+
+/* Names in the table are links: a full row high without making the row higher. */
+.mt-table--products tbody th a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -0.6rem; }
+@media (min-width: 768px) {
+  .mt-table--products th:first-child { width: 26%; }
+  .mt-table--products th:last-child { width: 24%; }
+}
+
+/* The cover comes second in the page and first on the screen. */
+.mt-cover--first { order: -1; }
+
+.mt-card { padding: clamp(1.75rem, 1rem + 2.4vw, 2.75rem); }
+.mt-card h2 { font-size: 2rem; }
+
+/* Signal -------------------------------------------------------------------- */
+.mt-hero > .mt-trace { height: max(11rem, 20.3vw); }
+.mt-trace__grid { fill: none; stroke: color-mix(in srgb, var(--division) 20%, var(--division-tint)); }
+.mt-trace__line { fill: none; stroke: var(--division); stroke-width: 3.5; stroke-linejoin: round; }
+
+/* Field --------------------------------------------------------------------- */
+.mt-field, .mt-plots { --leaf: #E2FF8C; --straw: #EFE3BC; }
+.mt-hero > .mt-field { height: 23.75rem; }
+.mt-field__ground { fill: color-mix(in srgb, var(--division) 35%, var(--division-deep)); }
+.mt-field__rows { fill: none; stroke: color-mix(in srgb, var(--division) 50%, var(--leaf)); stroke-width: 5; }
+.mt-field__second { fill: color-mix(in srgb, var(--division) 85%, var(--leaf)); }
+.mt-field__crops { fill: none; stroke: color-mix(in srgb, var(--division-tint) 60%, var(--leaf)); stroke-width: 4; stroke-dasharray: 3 13; stroke-linecap: round; }
+.mt-field__track { fill: none; stroke: var(--straw); stroke-width: 12; }
+.mt-field__patch { fill: #C9B25A; fill-opacity: 0.78; }
+.mt-field__box { fill: none; stroke: var(--mt-white); stroke-width: 3; }
+.mt-field text { fill: var(--division-deep); font: 700 21px var(--mt-font); }
+
+@media (min-width: 1000px) {
+  .mt-hero--beside { display: grid; grid-template-columns: 1fr 1fr; }
+  .mt-hero--beside > .mt-wrap { justify-content: center; gap: 1.625rem; max-width: none; padding: 5.25rem 2.5rem 5.25rem max(var(--mt-side), calc((100vw - var(--mt-content)) / 2)); }
+  .mt-hero--beside .mt-lead { max-width: 30rem; }
+  .mt-hero > .mt-field { height: 100%; min-height: 32.5rem; }
+}
+
+/* Services laid out like plots of land: two in the first row, three in the next, and so on. A row that is
+   not full shares its width. */
+.mt-plots { display: grid; gap: 0.75rem; padding: 0; list-style: none; }
+.mt-plots > li { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.5rem; min-height: 12.5rem; padding: 2rem; background: var(--division-tint); color: var(--division-deep); }
+.mt-plots h3 { font-size: 1.75rem; line-height: 1.2; color: inherit; }
+.mt-plots > li:nth-child(5n+1) { background: color-mix(in srgb, var(--division) 35%, var(--division-deep)); color: var(--division-on); }
+.mt-plots > li:nth-child(5n+2) { background: color-mix(in srgb, color-mix(in srgb, var(--division) 16%, var(--division-tint)), var(--leaf) 18%); }
+.mt-plots > li:nth-child(5n+3) { background: var(--straw); color: #4A3A0B; }
+.mt-plots > li:nth-child(5n) { background: var(--division); color: var(--division-on); }
+@media (max-width: 599px) { .mt-plots > li { min-height: 9rem; padding: 1.5rem; } }
+@media (min-width: 600px) and (max-width: 999px) {
+  .mt-plots { grid-template-columns: 1fr 1fr; }
+  .mt-plots > li:last-child:nth-child(odd) { grid-column: span 2; }
+}
+@media (min-width: 1000px) {
+  .mt-plots { grid-template-columns: repeat(12, 1fr); }
+  .mt-plots > li { grid-column: span 4; }
+  .mt-plots > li:nth-child(5n+1) { grid-column: span 7; }
+  .mt-plots > li:nth-child(5n+2) { grid-column: span 5; }
+  .mt-plots > li:last-child:is(:nth-child(5n+1), :nth-child(5n+3)) { grid-column: span 12; }
+  .mt-plots > li:nth-child(5n+3):nth-last-child(2), .mt-plots > li:last-child:nth-child(5n+4) { grid-column: span 6; }
+}
+
+/* Route --------------------------------------------------------------------- */
+.mt-map, .mt-road { --second: color-mix(in srgb, var(--division) 35%, #FFD29A); }
+.mt-hero--above-map > .mt-wrap { padding-block-end: 1.5rem; }
+.mt-hero--above-map .mt-lead { max-width: 36.25rem; }
+.mt-hero > .mt-map { height: max(14rem, 31.25vw); }
+.mt-map__lines { fill: none; stroke-width: 14; stroke-linejoin: round; }
+.mt-map__main { stroke: var(--division); }
+.mt-map__second { stroke: var(--mt-navy); }
+.mt-map__third { stroke: var(--second); }
+.mt-map__stops { fill: var(--mt-white); stroke: var(--mt-heading); stroke-width: 5; }
+
+/* Services as stops on a line. */
+.mt-stops { padding: 0; list-style: none; }
+.mt-stops > li { position: relative; padding: 0 0 2.5rem 4rem; }
+.mt-stops > li:last-child { padding-bottom: 0; }
+.mt-stops > li::before { content: ""; position: absolute; top: 2px; left: 0; width: 30px; height: 30px; border: 6px solid var(--division); border-radius: 50%; background: var(--mt-white); }
+.mt-stops > li:not(:last-child)::after { content: ""; position: absolute; top: 30px; bottom: -4px; left: 11px; width: 8px; background: var(--division); }
+.mt-stops h3 { margin-bottom: 0.25rem; font-size: 1.5625rem; line-height: 1.3; }
+
+.mt-road { display: block; width: 100%; }
+.mt-road__car { fill: var(--second); }
+.mt-road text { fill: var(--mt-navy); font: 700 17px var(--mt-font); }

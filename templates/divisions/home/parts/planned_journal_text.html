@@ -1,0 +1,3 @@
+<h2 class="mt-heading">{{ home.planned_journal.words.title }}</h2>
+{% include 'divisions/home/parts/text.html' with text=home.planned_journal.words.text only %}
+<a class="mt-button" href="{{ home.planned_journal.board_url }}">{{ home.planned_journal.words.button }}</a>
