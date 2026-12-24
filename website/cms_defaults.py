@@ -23,7 +23,7 @@ DEFAULT_PAGES = [
         'nav_label': 'Home',
         'route_path': '/',
         'display_order': 10,
-        'meta_title': 'Multition | Research, software and AI for health, farming, transport and tourism',
+        'meta_title': 'Multition | Research, software and AI from Nairobi, Kenya',
         'meta_description': (
             'Multition in Nairobi, Kenya publishes journals, trains interns, and researches and builds software '
             'and AI for health, farming, transport and tourism.'
