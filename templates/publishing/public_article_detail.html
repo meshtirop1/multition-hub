@@ -126,7 +126,7 @@
             <dd><a href="{% url 'publishing:journal_detail' slug=publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
             <dt>Article Type</dt>
 =======
-            <dd><a href="{% url 'publishing:journal_detail' publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
+            <dd><a href="{% url 'publishing:journal_detail' slug=publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
             <dt>Kind of article</dt>
 >>>>>>> feature/launch-pages
             <dd>{{ manuscript.article_type }}</dd>

@@ -739,7 +739,7 @@ class ResearchInstituteModulesTests(TestCase):
         html = detail_resp.content.decode('utf-8')
         self.assertIn('name="citation_title"', html)
         self.assertNotIn('citation_doi', html)
-        self.assertIn('6/6 Checks', html)
+        self.assertIn('6 of 6 checks recorded', html)
 
         bib_resp = self.client.get(reverse('research_public:paper_bibtex', kwargs={'slug': sub.slug}))
         self.assertEqual(bib_resp.status_code, 200)
