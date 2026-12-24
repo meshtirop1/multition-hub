@@ -23,7 +23,7 @@ def _table(block: dict) -> dict | None:
     }
 
 
-def _block(block) -> dict | None:
+def _block(block, pictures: dict) -> dict | None:
     if not isinstance(block, dict):
         return None
     kind = block.get('type', 'paragraph')
@@ -31,7 +31,9 @@ def _block(block) -> dict | None:
         return _table(block)
     if kind == 'figure':
         caption = _text(block.get('caption'))
-        return {'kind': 'figure', 'caption': caption} if caption else None
+        number = block.get('figure_index')
+        picture = pictures.get(number + 1) if isinstance(number, int) else None
+        return {'kind': 'figure', 'caption': caption, 'picture': picture} if caption or picture else None
     text = _text(block.get('text'))
     if not text:
         return None
@@ -46,15 +48,20 @@ def article_sections(publication) -> list[dict]:
     """
     if publication.journal.open_access_model == 'subscription':
         return []
+    pictures = {picture.number: picture for picture in publication.pictures.all()}
     sections = []
     for section in (publication.source_representation_json or {}).get('sections') or []:
         if not isinstance(section, dict):
             continue
         heading = _text(section.get('heading'))
-        blocks = [found for found in map(_block, section.get('blocks') or []) if found]
+        blocks = [found for block in section.get('blocks') or [] if (found := _block(block, pictures))]
         if heading and blocks and heading.lower() not in _NOT_SPLIT:
             sections.append({'anchor': f'section-{len(sections) + 1}', 'heading': heading, 'blocks': blocks})
     return sections
+
+
+def shown_pictures(sections: list[dict]) -> list:
+    return [block['picture'] for section in sections for block in section['blocks'] if block.get('picture')]
 
 
 def word_count(sections: list[dict]) -> int:

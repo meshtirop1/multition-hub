@@ -89,7 +89,7 @@ def journal_jsonld(request, journal) -> dict:
     return {'@context': 'https://schema.org', **periodical_schema(request, journal)}
 
 
-def article_jsonld(request, publication, authors, author_pages: dict, *, words: int = 0) -> dict:
+def article_jsonld(request, publication, authors, author_pages: dict, *, words: int = 0, pictures=()) -> dict:
     """``author_pages`` maps a lower-cased author email to the absolute URL of their public page."""
     manuscript = publication.manuscript
     journal = publication.journal
@@ -125,6 +125,10 @@ def article_jsonld(request, publication, authors, author_pages: dict, *, words: 
     schema = {
         '@context': 'https://schema.org',
         '@type': 'ScholarlyArticle',
+        **({'image': [
+            absolute_url(request, reverse('publishing:article_picture', args=[manuscript.slug, picture.number]))
+            for picture in pictures
+        ]} if pictures else {}),
         '@id': f'{page_url}#article',
         'headline': manuscript.title[:110],
         'name': manuscript.title,

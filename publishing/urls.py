@@ -40,6 +40,7 @@ urlpatterns = [
     path('publications/<slug:slug>/cite.bib', public_views.article_cite_bibtex_view, name='article_cite_bibtex'),
     path('publications/<slug:slug>/cite.ris', public_views.article_cite_ris_view, name='article_cite_ris'),
     path('publications/<slug:slug>/article.xml', public_views.article_xml_view, name='article_xml'),
+    path('publications/<slug:slug>/pictures/<int:number>/', public_views.article_picture_view, name='article_picture'),
     path('coauthor-confirm/<uuid:token>/', public_views.coauthor_confirm_view, name='coauthor_confirm'),
     path('webhooks/fees/', portal_views.fee_webhook_view, name='fee_webhook'),
     path('guidelines/', public_views.author_guidelines_view, name='author_guidelines'),

@@ -23,7 +23,7 @@ from payments.fees import journal_fees
 from multition.plain_text import bibtex_text, ris_file
 from publishing import seo as article_seo
 from publishing.forms import AuthorRegistrationForm
-from publishing.full_text import article_sections, word_count
+from publishing.full_text import article_sections, shown_pictures, word_count
 from publishing.jats import article_xml
 from publishing.journal_sites import page_url, to_its_address
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
@@ -343,6 +343,7 @@ def article_detail_view(request, slug):
         PublicationRecord.objects.public().select_related('manuscript', 'journal', 'brand_template').prefetch_related(
             'manuscript__authors',
             'version_history',
+            'pictures',
         ),
         manuscript__slug=slug,
     )
@@ -412,7 +413,8 @@ def article_detail_view(request, slug):
                 'og_type': 'article',
                 'jsonld_blocks': [
                     safe_jsonld(article_seo.article_jsonld(
-                        request, publication, authors, author_pages, words=word_count(full_text)
+                        request, publication, authors, author_pages, words=word_count(full_text),
+                        pictures=shown_pictures(full_text),
                     )),
                     safe_jsonld(article_seo.article_breadcrumbs(request, publication)),
                 ],
@@ -446,6 +448,27 @@ def article_download_pdf_view(request, slug):
     if resp.status_code == 200:
         PublicationRecord.objects.filter(pk=publication.pk).update(download_count=F('download_count') + 1)
     return resp
+
+
+def article_picture_view(request, slug, number):
+    """A picture of the full text. It shows exactly where the full text shows."""
+    publication = get_object_or_404(
+        PublicationRecord.objects.public().select_related('journal').prefetch_related('pictures'), manuscript__slug=slug
+    )
+    if elsewhere := to_its_address(request, publication.journal):
+        return elsewhere
+    picture = next((found for found in shown_pictures(article_sections(publication)) if found.number == number), None)
+    if picture is None:
+        raise Http404('This article has no such picture.')
+    kind = picture.file.name.rpartition('.')[2]
+    return build_high_throughput_file_response(
+        request,
+        picture.file,
+        filename=f'{publication.article_number}_{number}.{kind}',
+        content_type='image/jpeg' if kind == 'jpg' else 'image/png',
+        as_attachment=False,
+        cache_max_age=86400,
+    )
 
 
 def article_download_version_pdf_view(request, slug, history_id):
@@ -623,7 +646,7 @@ def article_xml_view(request, slug):
     pub = get_object_or_404(
         PublicationRecord.objects.public()
         .select_related('manuscript', 'journal', 'brand_template')
-        .prefetch_related('manuscript__authors'),
+        .prefetch_related('manuscript__authors', 'pictures'),
         manuscript__slug=slug,
     )
     if elsewhere := to_its_address(request, pub.journal):

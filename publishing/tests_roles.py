@@ -85,7 +85,7 @@ PUBLIC = {
     'home', 'journals_list', 'journal_detail', 'journal_archive', 'journal_feed', 'journal_issue', 'oai_pmh', 'author_templates',
     'download_template_docx', 'download_template_pdf', 'publications_repository', 'authors', 'public_author',
     'public_author_photo', 'article_detail', 'article_download_pdf', 'article_download_version_pdf',
-    'article_cite_bibtex', 'article_cite_ris', 'article_xml', 'coauthor_confirm', 'fee_webhook', 'author_guidelines',
+    'article_cite_bibtex', 'article_cite_ris', 'article_xml', 'article_picture', 'coauthor_confirm', 'fee_webhook', 'author_guidelines',
     'editorial_policies', 'publication_ethics', 'register', 'login', 'logout',
     'verify_certificate', 'verify_certificate_detail',
 }
@@ -208,7 +208,7 @@ class AddressTests(JournalsSetUp):
         self.assertEqual(listed - found, set(), 'This address no longer exists.')
         self.assertEqual(set(names(api_urls.urlpatterns)), API_PUBLIC | API_PROTECTED)
         for pattern in urls.urlpatterns:
-            record_names = set(pattern.pattern.converters) - {'slug', 'volume', 'issue', 'template_id', 'history_id', 'token', 'certificate_number'}
+            record_names = set(pattern.pattern.converters) - {'slug', 'volume', 'issue', 'template_id', 'history_id', 'token', 'certificate_number', 'number'}
             if record_names:
                 self.assertIn(pattern.name, PAPER | CERTIFICATE, f'{pattern.name} takes {record_names}')
 

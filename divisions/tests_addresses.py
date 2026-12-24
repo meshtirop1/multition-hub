@@ -201,6 +201,7 @@ OLD_PAGE_PATTERNS = {
 }
 # Not pages to keep: private links with a token, and photos that exist only after an upload.
 NOT_PUBLIC_PAGES = {
+    'publishing/publications/<slug:slug>/pictures/<int:number>/',
     'publishing/authors/<slug:slug>/photo.jpg',
     'publishing/coauthor-confirm/<uuid:token>/',
     'internships/interns/<slug:slug>/photo.jpg',

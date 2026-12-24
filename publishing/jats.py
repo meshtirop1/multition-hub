@@ -150,7 +150,7 @@ def _table(section: ET.Element, block: dict, number: int) -> None:
         _add(_add(_add(wrap, 'table-wrap-foot'), 'fn'), 'p', block['footnote'])
 
 
-def _body(article: ET.Element, sections: list[dict]) -> None:
+def _body(article: ET.Element, sections: list[dict], address: str) -> None:
     body = _add(article, 'body')
     tables = 0
     for found in sections:
@@ -165,8 +165,16 @@ def _body(article: ET.Element, sections: list[dict]) -> None:
                 tables += 1
                 _table(part, block, tables)
             elif kind == 'figure':
-                # The picture itself is only in the PDF.
-                _add(part, 'p', block['caption'])
+                if picture := block['picture']:
+                    figure = _add(part, 'fig', id=f'figure{picture.number}')
+                    if block['caption']:
+                        _add(_add(figure, 'caption'), 'p', block['caption'])
+                    kind = 'jpeg' if picture.file.name.endswith('.jpg') else 'png'
+                    # On every address of an article its pictures are below its page.
+                    link = {f'{{{XLINK}}}href': f'{address}pictures/{picture.number}/'}
+                    _add(figure, 'graphic', mimetype='image', mime_subtype=kind, **link)
+                else:
+                    _add(part, 'p', block['caption'])  # The picture itself is only in the PDF.
             elif kind == 'equation':
                 formula = _add(part, 'disp-formula')
                 if block['number']:
@@ -188,7 +196,7 @@ def article_element(publication: PublicationRecord, address: str, pdf_address: s
         _add(notes, 'title', publication.get_notice_type_display())
         _add(notes, 'p', publication.notice_text or 'See the page of the article.')
     if sections:
-        _body(article, sections)
+        _body(article, sections, address)
     back = _add(article, 'back')
     paper = publication.manuscript
     statements = _add(back, 'fn-group')

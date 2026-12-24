@@ -277,6 +277,7 @@ def register() -> None:
     register_subject(models.ReadingHelp, path='manuscript_version', same_as=models.ManuscriptVersion)
     register_subject(models.ReadingHelpRequest, path='review', same_as=models.PeerReview)
     register_subject(models.ReadingHelpUse, place='journal', path='journal')
+    register_subject(models.PublicationPicture, path='publication', same_as=models.PublicationRecord)
     register_subject(models.PublicationVersionHistory, path='publication', same_as=models.PublicationRecord)
     register_subject(models.ReviewerCertificate, place='journal', path='journal', limits=_certificates_closed_for)
     register_subject(models.ReviewerCertificateBatch, place='journal', path='journal', limits=_years_closed_for)

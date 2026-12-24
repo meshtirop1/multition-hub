@@ -1769,6 +1769,23 @@ class MovedSubmission(models.Model):
         return f'{self.submission.submission_code} moved to {self.manuscript.manuscript_number}'
 
 
+class PublicationPicture(models.Model):
+    """A picture of an article for its public page. Made from the approved Word file, see ``services/pictures.py``."""
+
+    publication = models.ForeignKey(PublicationRecord, on_delete=models.CASCADE, related_name='pictures')
+    number = models.PositiveSmallIntegerField(help_text='Its place among the pictures of the article, starting at 1.')
+    file = models.FileField(upload_to='publishing/publications/pictures/')
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ['number']
+        constraints = [models.UniqueConstraint(fields=['publication', 'number'], name='one_picture_per_number')]
+
+    def __str__(self):
+        return f'{self.publication.article_number}, picture {self.number}'
+
+
 class PublicationVersionHistory(models.Model):
     """Immutable archival snapshot of every released publication version, correction, or retraction (Spec v2 3.9)."""
 

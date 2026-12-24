@@ -51,6 +51,7 @@ from reportlab.platypus import (
 )
 
 from publishing.models import PublicationRecord, PublisherBrandTemplate
+from publishing.services.pictures import picture_bytes, save_pictures
 
 _MATH_FONT_REGISTERED = False
 
@@ -1334,11 +1335,8 @@ def render_branded_publication_pdf_bytes(publication: PublicationRecord) -> byte
                     )
 
             elif b_type == 'figure':
-                rel_id = block.get('rel_id', '')
                 f_idx = int(block.get('figure_index', 0))
-                img_bytes = figs_by_rel.get(rel_id)
-                if img_bytes is None and 0 <= f_idx < len(figs_ordered):
-                    img_bytes = figs_ordered[f_idx]
+                img_bytes = picture_bytes(block, figs_by_rel, figs_ordered)
                 if img_bytes:
                     rendered_fig_indices.add(f_idx)
                     fig_flow = _build_editorial_figure_flowable(
@@ -1613,6 +1611,7 @@ def generate_publication_preview_pdf(publication: PublicationRecord) -> Publicat
     publication.preview_pdf_file.save(filename, ContentFile(pdf_bytes), save=False)
     publication.parity_check_json = parity
     publication.save(update_fields=['source_representation_json', 'preview_pdf_file', 'parity_check_json', 'updated_at'])
+    save_pictures(publication)
     return publication
 
 
@@ -1650,6 +1649,7 @@ def finalize_official_publication_pdf(
             'updated_at',
         ]
     )
+    save_pictures(publication)
     archive_publication_version_snapshot(
         publication,
         pdf_bytes,

@@ -664,3 +664,6 @@
 .mt-pub-text table { overflow-wrap: normal; }
 .mt-pub-text td, .mt-pub-text th { min-width: 5.5rem; }
 .mt-pub-equation { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; background: var(--mt-soft); }
+.mt-pub-figure { margin: 1.5rem 0; }
+.mt-pub-figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--mt-line, #cbd5e1); background: #fff; }
+.mt-pub-figure figcaption { margin-top: 0.5rem; }

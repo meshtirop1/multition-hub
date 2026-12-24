@@ -14,6 +14,8 @@ What the site does by itself, what somebody has to do once, and what no code can
 
 - The full text comes from the record that the PDF is made from. A journal with the model "Subscription", or a file that
   could not be split into sections, shows only the abstract.
+- The pictures of an article are drawn again from the Word file when its PDF is made, without hidden details such as
+  the place of a photo. Articles from before this get theirs with `python manage.py article_pictures`.
 - A withdrawn article keeps its page. Its title starts with "Retracted:" everywhere outside the site.
 - The DOI is shown to search engines only after Crossref confirmed it.
 - Private pages (portals, workspace, API, uploads) are closed to search engines in two ways: `robots.txt` and a header.

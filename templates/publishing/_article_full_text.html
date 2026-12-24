@@ -18,7 +18,15 @@
         {% elif block.kind == 'caption' %}
           <p class="mt-muted">{{ block.text }}</p>
         {% elif block.kind == 'figure' %}
-          <p class="mt-muted">{{ block.caption }} The picture is in the <a href="{{ scholar_meta.pdf_url }}">PDF</a>.</p>
+          {% if block.picture %}
+            <figure class="mt-pub-figure" id="figure-{{ block.picture.number }}">
+              {% url 'publishing:article_picture' manuscript.slug block.picture.number as picture_url %}
+              <a href="{{ picture_url }}"><img src="{{ picture_url }}" width="{{ block.picture.width }}" height="{{ block.picture.height }}" loading="lazy" decoding="async" alt="{% if block.caption %}{{ block.caption|truncatechars:125 }}{% else %}Picture {{ block.picture.number }} of this article{% endif %}"></a>
+              {% if block.caption %}<figcaption class="mt-muted">{{ block.caption }}</figcaption>{% endif %}
+            </figure>
+          {% else %}
+            <p class="mt-muted">{{ block.caption }} The picture is in the <a href="{{ scholar_meta.pdf_url }}">PDF</a>.</p>
+          {% endif %}
         {% elif block.kind == 'table' %}
           <section class="table-wrap" tabindex="0" role="region" aria-label="{{ block.caption|default:'Table' }}">
             <table>

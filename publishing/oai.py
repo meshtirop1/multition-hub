@@ -83,7 +83,7 @@ def _published():
     return (
         PublicationRecord.objects.public()
         .select_related('journal', 'manuscript', 'brand_template')
-        .prefetch_related('manuscript__authors')
+        .prefetch_related('manuscript__authors', 'pictures')
         .order_by('updated_at', 'pk')
     )
 

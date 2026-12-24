@@ -88,6 +88,7 @@ class _SiteUrls:
             path('articles/<slug:slug>/cite.bib', views.article_cite_bibtex_view, name='article_cite_bibtex'),
             path('articles/<slug:slug>/cite.ris', views.article_cite_ris_view, name='article_cite_ris'),
             path('articles/<slug:slug>/article.xml', views.article_xml_view, name='article_xml'),
+            path('articles/<slug:slug>/pictures/<int:number>/', views.article_picture_view, name='article_picture'),
         ]
         self.urlpatterns = [
             path('robots.txt', _robots),
