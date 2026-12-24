@@ -47,7 +47,7 @@
         <section style="padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 1rem;">
           <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
             <section>
-              <strong class="text-small">Responsible AI Release Gate (Module M6)</strong>
+              <strong class="text-small">Responsible AI Release Gate</strong>
               {% if model_version.approved_by %}
                 <section class="text-xs" style="color: #0F766E;">Signed off by <strong>{{ model_version.approved_by }}</strong> on {{ model_version.approved_at|date:"Y-m-d H:i" }}</section>
               {% elif approval_blockers %}
@@ -98,7 +98,7 @@
       </section>
 
       <section class="card">
-        <h3>Post-Deployment Drift &amp; Latency Monitoring (M6 &middot; {{ monitoring_snapshots|length }})</h3>
+        <h3>Post-Deployment Drift &amp; Latency Monitoring ({{ monitoring_snapshots|length }})</h3>
         {% for snap in monitoring_snapshots %}
           <section style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
             <section class="text-xs">

@@ -1,11 +1,11 @@
 {% extends "base_workspace.html" %}
 
 {% block title %}Research Institute Command Center{% endblock %}
-{% block page_heading %}Research Institute Platform &middot; Command Center (Modules M1-M14){% endblock %}
+{% block page_heading %}Research Institute Platform &middot; Command Center{% endblock %}
 
 {% block content %}
   <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
-    <strong>Data Governance &amp; Classification Policy (M1 / M3):</strong> Controlled human/clinical datasets require
+    <strong>Data Governance &amp; Classification Policy:</strong> Controlled human/clinical datasets require
     an approved, time-bounded Data Access Request tied to a study; Restricted datasets require two-person sign-off.
     Admin rights never bypass controlled-data audit logging.
   </section>
@@ -74,7 +74,7 @@
 
     <section class="card">
       <section class="toolbar" style="margin-bottom: 0.75rem;">
-        <h2 style="font-size: 1.1rem; margin: 0;">Recent Pipeline Runs (M4)</h2>
+        <h2 style="font-size: 1.1rem; margin: 0;">Recent Pipeline Runs</h2>
         <a href="{% url 'research:pipelines_hub' %}" class="btn btn-outline btn-sm">Launch Run</a>
       </section>
       {% for run in recent_runs %}
@@ -94,7 +94,7 @@
   <section class="grid grid-2">
     <section class="card">
       <section class="toolbar" style="margin-bottom: 0.75rem;">
-        <h2 style="font-size: 1.1rem; margin: 0;">AI Model Registry (M6)</h2>
+        <h2 style="font-size: 1.1rem; margin: 0;">AI Model Registry</h2>
         <a href="{% url 'research:models_list' %}" class="btn btn-outline btn-sm">Model Registry</a>
       </section>
       {% for m in models %}
@@ -112,7 +112,7 @@
 
     <section class="card">
       <section class="toolbar" style="margin-bottom: 0.75rem;">
-        <h2 style="font-size: 1.1rem; margin: 0;">Editorial &amp; Manuscript Queue (M12-M13)</h2>
+        <h2 style="font-size: 1.1rem; margin: 0;">Editorial &amp; Manuscript Queue</h2>
         <a href="{% url 'research:submissions_desk' %}" class="btn btn-outline btn-sm">Editorial Desk</a>
       </section>
       {% for sub in recent_submissions %}

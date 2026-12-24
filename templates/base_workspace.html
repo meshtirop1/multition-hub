@@ -43,7 +43,7 @@
         <a href="{% url 'workspace:inquiries_list' %}" {% if 'inquir' in request.resolver_match.url_name %}class="is-active"{% endif %}>Public Inquiries</a>
       </nav>
 
-      <section class="ws-nav-section">Research Institute (M1-M14)</section>
+      <section class="ws-nav-section">Research Institute</section>
       <nav class="ws-nav">
         <a href="{% url 'research:overview' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'overview' %}class="is-active"{% endif %}>Command Center</a>
         <a href="{% url 'research:studies_list' %}" {% if request.resolver_match.namespace == 'research' and 'stud' in request.resolver_match.url_name %}class="is-active"{% endif %}>Study Registry</a>

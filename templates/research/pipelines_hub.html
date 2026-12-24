@@ -1,7 +1,7 @@
 {% extends "base_workspace.html" %}
 
-{% block title %}Pipelines, Compute &amp; Interactive Sessions (M4 / M5){% endblock %}
-{% block page_heading %}Workflow &amp; Pipeline Engine (M4) &middot; Interactive Analysis Workspace (M5){% endblock %}
+{% block title %}Pipelines, Compute &amp; Interactive Sessions{% endblock %}
+{% block page_heading %}Workflow &amp; Pipeline Engine &middot; Interactive Analysis Workspace{% endblock %}
 
 {% block content %}
   <section class="grid grid-4" style="margin-bottom: 1.25rem;">
@@ -29,7 +29,7 @@
 
   <section class="grid grid-2" style="margin-bottom: 1.5rem;">
     <section class="card">
-      <h2 style="font-size: 1.15rem; margin-top: 0;">Curated Pipeline Library (M4)</h2>
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Curated Pipeline Library</h2>
       {% for p in pipelines %}
         <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">
           <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
@@ -146,7 +146,7 @@
 
   <section class="grid grid-2">
     <section class="card">
-      <h2 style="font-size: 1.15rem; margin-top: 0;">Interactive Analysis Sessions (M5 &middot; JupyterLab / RStudio)</h2>
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Interactive Analysis Sessions (JupyterLab / RStudio)</h2>
       {% for ses in sessions %}
         <section style="display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--border); gap: 0.5rem;">
           <section>

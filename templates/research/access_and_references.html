@@ -1,7 +1,7 @@
 {% extends "base_workspace.html" %}
 
-{% block title %}Data Access Requests &amp; Reference Genomes (M1 / M3){% endblock %}
-{% block page_heading %}Controlled Data Access Requests (M1) &amp; Reference Data Manager (M3){% endblock %}
+{% block title %}Data Access Requests &amp; Reference Genomes{% endblock %}
+{% block page_heading %}Controlled Data Access Requests &amp; Reference Data Manager{% endblock %}
 
 {% block content %}
   <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
@@ -92,7 +92,7 @@
     </section>
 
     <section class="card">
-      <h2 style="font-size: 1.15rem; margin-top: 0;">Reference Data Manager (M3 &middot; {{ references|length }})</h2>
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Reference Data Manager ({{ references|length }})</h2>
       <p class="text-xs text-muted">Versioned reference genomes (e.g., GRCh38), gene annotations, aligner indexes, and public databases with verified checksums.</p>
       {% for ref in references %}
         <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">

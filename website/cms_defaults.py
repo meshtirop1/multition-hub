@@ -601,7 +601,7 @@ DEFAULT_PAGES = [
                     '| Platform Surface | Categories of Data Collected | Source of Data |\n'
                     '| --- | --- | --- |\n'
                     '| **Public Website & Inquiry Forms** (Contact, Partnerships, Careers) | Full name, business/personal email address, organization name, job title/role, inquiry category, message content, explicit consent timestamp, and anti-spam metadata. | Directly from you when submitting a form (Section 28 DPA 2019). |\n'
-                    '| **Research Calls & Manuscript Submissions** (Modules M11 to M14) | Author and applicant names, institutional affiliations, ORCID iDs, CVs/qualifications, manuscript abstracts, conflict-of-interest declarations, ethics clearance references, and peer-review communications. | Directly from submitting authors, fellowship applicants, and assigned peer reviewers. |\n'
+                    '| **Research Calls & Manuscript Submissions** | Author and applicant names, institutional affiliations, ORCID iDs, CVs/qualifications, manuscript abstracts, conflict-of-interest declarations, ethics clearance references, and peer-review communications. | Directly from submitting authors, fellowship applicants, and assigned peer reviewers. |\n'
                     '| **Publication Fee & Institutional Billing** (Paystack) | Payer email address, organization billing details, invoice reference numbers, payment status, USD/KES amounts, and transaction references. **We do not collect, process, or store raw payment card numbers (PAN), CVV codes, or mobile money PINs**; these are handled exclusively by PCI-DSS certified Paystack. | Directly from you and payment confirmation webhooks from Paystack. |\n'
                     '| **Institutional Partner Portal, API Clients & Staff Workspace** | Account credentials (salted password hashes), role-based access control (RBAC) assignments, multi-factor authentication (MFA) metadata, API key prefixes/hashes, audit logs, and IP/User-Agent security telemetry. | Generated during authorized account provisioning and authenticated sessions. |\n'
                     '| **On-Premise Hospital & OEM Edge Appliances** | Zero-PHI operational telemetry only: hardware fingerprint hash, signed license verification status, model package version, daily inference volume count, and anonymized latency metrics. **No patient names, IDs, scans, ECGs, or clinical outputs are transmitted to Multition.** | Automated operational metering from authorized Edge Appliance installations. |'
@@ -910,7 +910,7 @@ DEFAULT_PAGES = [
                     '| Service Track | Governing Agreement & Commercial Rules |\n'
                     '| --- | --- |\n'
                     '| **Public Website & Approved Papers Library** | Free informational and open-access scholarly browsing governed by these Terms. |\n'
-                    '| **Research Manuscript Submission & Publication Fees (Module M14)** | Optional submission or open-access Article Processing Charges (APCs) are displayed transparently in USD prior to checkout via Paystack. Fee waivers (full or partial for eligible East African / LMIC academic authors) must be requested and approved prior to payment. Publication decisions remain strictly independent of payment under double-blind peer review; payment does not guarantee acceptance. |\n'
+                    '| **Research Manuscript Submission & Publication Fees** | Optional submission or open-access Article Processing Charges (APCs) are displayed transparently in USD prior to checkout via Paystack. Fee waivers (full or partial for eligible East African / LMIC academic authors) must be requested and approved prior to payment. Publication decisions remain strictly independent of payment under double-blind peer review; payment does not guarantee acceptance. |\n'
                     '| **Hosted Model API Rental & Metered Inference** | Requires an executed institutional Master Services Agreement (MSA), Data Processing Agreement (DPA), and issued Bearer API credentials. Usage is subject to contracted quota limits, rate limits, monthly base + overage invoicing, and strict de-identification or DPA obligations. |\n'
                     '| **On-Premise Hospital Edge Appliance & OEM Perpetual Licensing** | Requires an executed Software License Agreement or Pilot MOU & DUA. Deployments rely on cryptographically signed license envelopes (Ed25519) and SHA-256 verified ONNX artifacts. Licensees must not bypass license guards, spoof hardware fingerprints, extract or redistribute encrypted weights beyond authorized scope, or deploy beyond permitted intended-use labels. |\n\n'
                     'Where any conflict arises between these general Website Terms and a signed institutional MSA, Pilot MOU/DUA, '
@@ -1136,7 +1136,7 @@ DEFAULT_PAGES = [
             'Peer-reviewed, validated open-access papers published by the Multition Research Institute with DOI, '
             'reproducibility badges, and BibTeX/RIS citations.'
         ),
-        'eyebrow': 'Module M13 · Public Research Repository',
+        'eyebrow': 'Public Research Repository',
         'headline': 'Approved Papers Library',
         'lead_paragraph': (
             'Every paper listed here has passed structured independent peer review, six mandatory validation checks '
@@ -1156,7 +1156,7 @@ DEFAULT_PAGES = [
         'meta_description': (
             'Apply to join Multition Research Institute fellowships, computational or wet-lab tracks, and abstract calls.'
         ),
-        'eyebrow': 'Module M11 · Researcher Recruitment & Abstract Calls',
+        'eyebrow': 'Researcher Recruitment & Abstract Calls',
         'headline': 'Open Calls for Researchers & Scientific Submissions',
         'lead_paragraph': (
             'Apply to join Multition Research Institute fellowships, computational or wet-lab tracks, peer-review panels, '
@@ -1174,7 +1174,7 @@ DEFAULT_PAGES = [
         'meta_description': (
             'Submit original biomedical or clinical AI abstracts for independent peer review and six-point validation.'
         ),
-        'eyebrow': 'Modules M12 & M14 · Peer Review & Validation',
+        'eyebrow': 'Peer Review & Validation',
         'headline': 'Submit Research Abstract or Manuscript',
         'lead_paragraph': (
             'All submissions enter our private Under-Review editorial queue for six-point validation (plagiarism, '

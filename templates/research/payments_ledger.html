@@ -1,11 +1,11 @@
 {% extends "base_workspace.html" %}
 
-{% block title %}Paystack USD Payments &amp; Waivers Ledger (M14){% endblock %}
-{% block page_heading %}Paystack USD Publication Fees, Waivers &amp; Refunds Ledger (Module M14){% endblock %}
+{% block title %}Paystack USD Payments &amp; Waivers Ledger{% endblock %}
+{% block page_heading %}Paystack USD Publication Fees, Waivers &amp; Refunds Ledger{% endblock %}
 
 {% block content %}
   <section class="callout" style="margin-bottom: 1.25rem;">
-    <strong>Payment Security &amp; Webhook Rule (M14):</strong> Card details are never stored on Multition servers.
+    <strong>Payment Security &amp; Webhook Rule:</strong> Card details are never stored on Multition servers.
     All Paystack USD payments are verified server-side via HMAC-SHA512 signed webhooks at
     <code class="font-mono">/api/v1/research/payments/paystack/webhook/</code> with strict idempotency protection.
   </section>
