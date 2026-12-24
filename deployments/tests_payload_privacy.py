@@ -36,6 +36,7 @@ from deployments.tasks import (
     queue_inference_job,
     run_inference_job_task,
 )
+from multition.testing import health_division
 from security_ops.crypto import encrypt_text
 from security_ops.retention import apply_retention
 
@@ -84,6 +85,7 @@ class PayloadPrivacyTestCase(TestCase):
         self.packages = {}
         for modality in ModelPackage.Modality.values:
             package = ModelPackage.objects.create(
+                division=health_division(),
                 code=f'PKG-{modality}', slug=f'pkg-{modality}', name='Test Package', modality=modality
             )
             self.packages[modality] = package

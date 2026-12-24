@@ -59,6 +59,7 @@ from internships.models import (
     WorkSubmission,
 )
 from internships.services.workflows import approve_internship_completion, issue_official_certificate
+from multition.testing import health_division
 from workspace.models import Department
 
 
@@ -100,6 +101,7 @@ class InternshipManagementSystemTests(TestCase):
             description='Cardiology and metabolic AI engineering.',
         )
         self.program_hybrid = InternshipProgram.objects.create(
+            division=health_division(),
             code='CLAI-HYB',
             name='Clinical AI Hybrid Fellowship',
             department=self.dept,
@@ -112,6 +114,7 @@ class InternshipManagementSystemTests(TestCase):
             minimum_evaluation_score=Decimal('70.00'),
         )
         self.program_project = InternshipProgram.objects.create(
+            division=health_division(),
             code='META-PRJ',
             name='Metabolic Project-Based Track',
             department=self.dept,

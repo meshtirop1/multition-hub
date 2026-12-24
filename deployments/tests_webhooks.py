@@ -29,6 +29,7 @@ from deployments.licensing import canonical_json, sign_webhook_payload
 from deployments.models import ClientDeployment, InferenceJob, ModelPackage
 from deployments.tasks import dispatch_signed_webhook, run_inference_job_task
 from deployments.webhooks import UnsafeWebhookUrl, WebhookDeliveryFailed, post_webhook, validate_webhook_url
+from multition.testing import health_division
 
 HOST = 'hooks.hospital.example'
 URL = f'https://{HOST}/multition/webhook/?site=1'
@@ -307,6 +308,7 @@ class SignedWebhookDispatchTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.package = ModelPackage.objects.create(
+            division=health_division(),
             code='PKG-LAB-WEBHOOK', slug='pkg-lab-webhook', name='Lab', modality=ModelPackage.Modality.CLINICAL_LAB_PANEL
         )
         cls.deployment = ClientDeployment.objects.create(

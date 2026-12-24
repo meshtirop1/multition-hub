@@ -22,10 +22,18 @@ def make_user(email: str | None = None, **extra):
     )
 
 
+def health_division():
+    """The Health division every database gets from the seed migration."""
+    from divisions.models import Division
+
+    return Division.objects.get(slug='health')
+
+
 def make_journal(code: str = 'TSTJ'):
     from publishing.models import Journal
 
     return Journal.objects.create(
+        division=health_division(),
         code=code,
         slug=f'test-journal-{code.lower()}',
         title=f'Test Journal {code}',
@@ -82,7 +90,9 @@ def make_internship_setup():
 
     n = next(_seq)
     dept = Department.objects.create(code=f'D{n}', name=f'Department {n}')
-    program = InternshipProgram.objects.create(code=f'P{n}', name=f'Program {n}', department=dept)
+    program = InternshipProgram.objects.create(
+        division=health_division(), code=f'P{n}', name=f'Program {n}', department=dept
+    )
     opp = InternshipOpportunity.objects.create(
         title=f'Opportunity {n}',
         program=program,

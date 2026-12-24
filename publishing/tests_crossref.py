@@ -12,6 +12,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import User
+from multition.testing import health_division
 from publishing.models import (
     ExternalProviderConfig,
     Journal,
@@ -48,6 +49,7 @@ class CrossrefDepositTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.journal = Journal.objects.create(
+            division=health_division(),
             code='MJT',
             slug='multition-journal-test',
             title='Multition Journal of Testing',

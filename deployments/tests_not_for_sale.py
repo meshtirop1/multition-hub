@@ -42,6 +42,7 @@ from deployments.models import (
 )
 from deployments.seed_deployments import seed_deployments_demo
 from deployments.tasks import execute_inference_job
+from multition.testing import health_division
 from multition_edge.engine import LocalModelRuntime
 from research.models import ModelVersion
 
@@ -89,6 +90,7 @@ class NotForSaleTestCase(TestCase):
 
     def make_package(self, code, modality=ModelPackage.Modality.CLINICAL_LAB_PANEL, **extra):
         return ModelPackage.objects.create(
+            division=health_division(),
             code=code,
             slug=code.lower(),
             name=f'{code} name',

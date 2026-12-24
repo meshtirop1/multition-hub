@@ -43,6 +43,7 @@ from deployments.models import (
 )
 from deployments.tasks import execute_inference_job
 from deployments.tests_not_for_sale import make_sellable
+from multition.testing import health_division
 from research.models import (
     EvaluationReport,
     ExperimentRun,
@@ -104,6 +105,7 @@ class CommercialBillingAndPaystackTests(TestCase):
             role=Role.objects.get(slug='clinical-validation-partner'),
         )
         self.study = ResearchStudy.objects.create(
+            division=health_division(),
             study_id='STD-BILL-001',
             title='Billing Pilot Study',
             objective='Clinical pilot study for partner scoping.',
@@ -115,6 +117,7 @@ class CommercialBillingAndPaystackTests(TestCase):
             study=self.study,
         )
         self.pkg_cgm = ModelPackage.objects.create(
+            division=health_division(),
             code='PKG-METABOLIC-CGM-01',
             slug='pkg-metabolic-billing',
             name='MetabolicAI CGM',
@@ -295,6 +298,7 @@ class SdkAndHospitalEdgeApplianceTests(TestCase):
 
     def setUp(self):
         self.pkg = ModelPackage.objects.create(
+            division=health_division(),
             code='PKG-CARDIO-ECG-01',
             slug='pkg-cardio-edge-test',
             name='CardioAI ECG',
@@ -477,6 +481,7 @@ class ReproducibleMlPipelineAndGovernanceTests(TestCase):
     def test_register_ml_pipeline_command_populates_governance_and_packages(self):
         User.objects.create_superuser(email='ml-admin@multitionhealth.com', password='StrongPassword123!')
         pkg = ModelPackage.objects.create(
+            division=health_division(),
             code='PKG-METABOLIC-CGM-01',
             slug='pkg-metabolic-ml-reg',
             name='MetabolicAI CGM',

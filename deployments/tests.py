@@ -23,6 +23,7 @@ from deployments.models import (
     RegisteredEdgeDevice,
 )
 from deployments.seed_deployments import seed_deployments_demo
+from multition.testing import health_division
 from research.models import PartnerOrganization, PartnerStudyAccess, ResearchStudy
 
 
@@ -50,6 +51,7 @@ class ClinicalModelDistributionTests(TestCase):
             country='Kenya',
         )
         cls.study = ResearchStudy.objects.create(
+            division=health_division(),
             study_id='STD-DEPLOY-001',
             title='Cardiometabolic Clinical Validation Study',
             objective='Validate ECG and glycemic triage pipelines.',

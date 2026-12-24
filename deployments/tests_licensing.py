@@ -39,6 +39,7 @@ SDK_PARENT = Path(settings.BASE_DIR) / 'sdk'
 if str(SDK_PARENT) not in sys.path:
     sys.path.insert(0, str(SDK_PARENT))
 
+from multition.testing import health_division
 from multition_edge.cli import main as edge_main  # noqa: E402
 from multition_edge.license_guard import EdgeLicenseGuard  # noqa: E402
 from multition_sdk import verify_offline_license  # noqa: E402
@@ -55,6 +56,7 @@ def old_shared_secret_signature(claims: dict, secret: str) -> str:
 class LicensingTestCase(TestCase):
     def setUp(self):
         self.package = ModelPackage.objects.create(
+            division=health_division(),
             code='PKG-LIC-01', slug='pkg-lic-01', name='License test model',
             modality=ModelPackage.Modality.ECG_BIOSIGNAL, artifact_sha256='a' * 64,
         )

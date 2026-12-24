@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
+from multition.testing import health_division
 from research.models import (
     Dataset,
     EvaluationReport,
@@ -47,6 +48,7 @@ class ResearchGovernanceAndPartnerPortalTests(TestCase):
         UserRoleAssignment.objects.create(user=self.partner_user, role=self.partner_role)
 
         self.granted_study = ResearchStudy.objects.create(
+            division=health_division(),
             study_id='STD-CARDIO-TEST-01',
             title='Synthetic Cardiac Validation Study',
             product_line='cardiosense-ai',
@@ -55,6 +57,7 @@ class ResearchGovernanceAndPartnerPortalTests(TestCase):
             status=ResearchStudy.Status.ACTIVE,
         )
         self.private_study = ResearchStudy.objects.create(
+            division=health_division(),
             study_id='STD-PRIVATE-TEST-02',
             title='Internal Unshared R&D Study',
             product_line='glycopulse-ai',
@@ -330,6 +333,7 @@ class ResearchInstituteModulesTests(TestCase):
         UserRoleAssignment.objects.create(user=self.scientist, role=self.scientist_role)
 
         self.study = ResearchStudy.objects.create(
+            division=health_division(),
             study_id='STD-INST-001',
             title='Cardiometabolic Genomics & ECG Study',
             product_line='Multition BioAI',
