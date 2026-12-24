@@ -1,8 +1,5 @@
 {% extends "website/page_base.html" %}
 
-{% block title %}{{ product.name }} | {{ SITE.COMPANY_NAME }}{% endblock %}
-{% block meta_description %}{{ product.tagline }}{% endblock %}
-
 {% block content %}
   <header class="page-hero">
     <section class="container">
@@ -11,7 +8,7 @@
       <h1>{{ product.name }}</h1>
       <p class="lead">{{ product.tagline }}</p>
       <menu class="hero-actions">
-        <li><a class="btn btn-primary" href="{% url 'website:partnerships' %}?product={{ product.slug }}">Discuss research or a pilot</a></li>
+        <li><a class="btn btn-primary" href="{{ discuss_url }}">Discuss research or a pilot</a></li>
       </menu>
     </section>
   </header>
@@ -47,8 +44,8 @@
       <aside class="sticky-aside">
         <section class="card card-feature">
           <h3>Work with us on {{ product.name }}</h3>
-          <p class="text-muted text-small">Talk to our team about clinical requirements, governed data access or co-validation.</p>
-          <a class="btn btn-primary btn-block" href="{% url 'website:partnerships' %}?product={{ product.slug }}">Request a discussion</a>
+          <p class="text-muted text-small">{% if product.division.is_regulated %}Talk to our team about clinical requirements, governed data access or co-validation.{% else %}Talk to our team about what you need, the data involved or a joint trial.{% endif %}</p>
+          <a class="btn btn-primary btn-block" href="{{ discuss_url }}">Request a discussion</a>
         </section>
       </aside>
     </section>

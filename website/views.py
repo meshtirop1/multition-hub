@@ -151,15 +151,21 @@ def technologies_moved_view(request):
 
 
 def product_detail_view(request, slug):
-    product = get_object_or_404(Product.objects.select_related('division'), slug=slug, is_published=True)
-    division_products_url = published_module_url(product.division.slug, Module.PRODUCTS)
-    other_products = Product.objects.filter(is_published=True).exclude(pk=product.pk)
+    product = get_object_or_404(Product.objects.public().select_related('division'), slug=slug)
+    division = product.division
+    division_products_url = published_module_url(division.slug, Module.PRODUCTS)
+    other_products = Product.objects.public().filter(division=division).exclude(pk=product.pk)
+    # The partnerships page speaks about hospitals and clinical data. Other divisions use the contact form.
+    if division.is_regulated:
+        discuss_url = f"{reverse('website:partnerships')}?product={product.slug}"
+    else:
+        discuss_url = service_request_url(division).replace('#', f'&product={product.slug}#')
     seo_ctx = build_page_seo_bundle(
         request,
-        title=f'{product.name} | Multition Health Tech',
+        title=f'{product.name} | {division.full_name}',
         description=product.tagline,
         breadcrumbs=[
-            *([(f'{product.division.name} products', division_products_url)] if division_products_url else []),
+            *([(f'{division.name} products', division_products_url)] if division_products_url else []),
             (product.name, product.get_absolute_url()),
         ],
         schemas=[build_product_schema(request, product)],
@@ -167,7 +173,13 @@ def product_detail_view(request, slug):
     return render(
         request,
         'website/product_detail.html',
-        {'product': product, 'products_url': division_products_url, 'other_products': other_products, **seo_ctx},
+        {
+            'product': product,
+            'products_url': division_products_url,
+            'discuss_url': discuss_url,
+            'other_products': other_products,
+            **seo_ctx,
+        },
     )
 
 

@@ -2,7 +2,7 @@
 {% load cms_tags %}
 
 {% block intro %}
-  {% if none_authorized and page_obj %}<p class="mt-notice"><strong>None of these is authorized for use yet.</strong> Each must pass every stage below first.</p>{% endif %}
+  {% if none_authorized and page_obj %}<p class="mt-notice"><strong>None of these is authorized for use yet.</strong>{% if stage_sections %} Each must pass every stage below first.{% endif %}</p>{% endif %}
 {% endblock %}
 
 {% block records %}

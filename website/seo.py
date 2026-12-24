@@ -177,7 +177,7 @@ def build_product_schema(request, product) -> dict[str, Any]:
         '@type': 'SoftwareApplication',
         'name': product.name,
         'description': f'{product.tagline} ({product.get_maturity_stage_display()}). {product.claim_boundary}',
-        'applicationCategory': 'HealthApplication',
+        'applicationCategory': 'HealthApplication' if product.division.is_regulated else 'BusinessApplication',
         'operatingSystem': 'Linux, Cloud API, On-Premise Edge',
         'softwareVersion': product.get_maturity_stage_display(),
         'url': absolute_url(request, product.get_absolute_url()),

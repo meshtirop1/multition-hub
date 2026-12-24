@@ -96,6 +96,15 @@ class ProductPageTests(ListPageTestCase):
         self.assertNotContains(response, 'RouteAI')
         self.assertContains(self.client.get('/transport/products/'), 'RouteAI')
 
+    def test_the_table_of_clinical_stages_is_for_regulated_divisions(self):
+        make_product()
+        make_product('RouteAI', division=live_transport())
+        self.assertContains(self.client.get('/health/products/'), 'Each must pass every stage below first.')
+        response = self.client.get('/transport/products/')
+        self.assertContains(response, 'None of these is authorized for use yet.')
+        self.assertNotContains(response, 'every stage below')
+        self.assertEqual(response.context['stage_sections'], [])
+
     def test_the_statement_goes_when_a_product_is_authorized(self):
         make_product(maturity_stage='authorized')
         self.assertNotContains(self.client.get('/health/products/'), 'None of these is authorized')
@@ -107,6 +116,23 @@ class ProductPageTests(ListPageTestCase):
     def test_product_page_leads_back_to_its_division(self):
         product = make_product('RouteAI', division=live_transport())
         self.assertContains(self.client.get(product.get_absolute_url()), '<a href="/transport/products/">Transport products</a>')
+
+    def test_product_page_speaks_for_its_own_division(self):
+        route = make_product('RouteAI', division=live_transport())
+        make_product('CityAI', division=route.division)
+        cardio = make_product()
+        response = self.client.get(route.get_absolute_url())
+        self.assertContains(response, '<title>RouteAI | Multition Transport</title>')
+        self.assertContains(response, 'BusinessApplication')
+        self.assertContains(response, 'CityAI')
+        self.assertContains(response, 'href="/contact/?division=transport&amp;product=routeai#form"', count=2)
+        for word in ('HealthApplication', 'clinical requirements', 'CardioAI'):
+            self.assertNotContains(response, word)
+        response = self.client.get(cardio.get_absolute_url())
+        self.assertContains(response, '<title>CardioAI | Multition Health Tech</title>')
+        self.assertContains(response, 'HealthApplication')
+        self.assertContains(response, 'href="/partnerships/?product=cardioai"', count=2)
+        self.assertNotContains(response, 'RouteAI')
 
 
 class TechnologiesRedirectTests(ListPageTestCase):
@@ -208,6 +234,12 @@ class ModelPageTests(ListPageTestCase):
         self.assertContains(response, 'It must not be used for diagnosis, triage or treatment.')
         for claim in ('Model 2', '650', '$', 'Finds every disease', 'Pilot', 'Available'):
             self.assertNotContains(response, claim)
+
+    def test_no_clinical_notice_without_patients(self):
+        ModelPackage.objects.create(division=live_transport(), code='R', slug='r', name='Route', description='d')
+        response = self.client.get('/transport/ai-models/')
+        self.assertContains(response, 'Do not base a decision on it.')
+        self.assertNotContains(response, 'diagnosis')
 
     def test_a_sellable_model(self):
         make_package(1)

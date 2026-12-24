@@ -22,8 +22,11 @@ def products(request, division):
         link=lambda product: (product.name, product.get_absolute_url()),
         context={
             'none_authorized': not authorized,
-            # The meaning of each stage is edited in Admin, Site Pages, Solutions & Products.
-            'stage_sections': get_cms_context('technologies')['cms_groups'].get('taxonomy', []),
+            # The meaning of each stage is edited in Admin, Site Pages, Solutions & Products. The table speaks
+            # about clinical approval, so only regulated divisions show it.
+            'stage_sections': (
+                get_cms_context('technologies')['cms_groups'].get('taxonomy', []) if division.is_regulated else []
+            ),
         },
     )
 

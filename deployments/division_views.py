@@ -5,6 +5,9 @@ from deployments.models import ModelPackage
 from divisions.listing import render_module_list
 from divisions.registry import Module
 
+# For divisions without patients. The clinical notice speaks about diagnosis and treatment.
+GENERAL_NOTICE = 'Their output comes from fixed threshold rules. Do not base a decision on it.'
+
 
 def models(request, division):
     # Prices, descriptions and the pilot stage of a package read like an offer, so the page leaves them out and
@@ -20,7 +23,7 @@ def models(request, division):
         description=f'The models {division.full_name} is working on, and whether each one can be rented or bought today.',
         context={
             'any_demonstration': any(not has_trained_runtime(code) for code in packages.values_list('code', flat=True)),
-            'demonstration_notice': CLINICAL_SAFETY_NOTICE,
+            'demonstration_notice': CLINICAL_SAFETY_NOTICE if division.is_regulated else GENERAL_NOTICE,
             'demonstration_ref': DEMONSTRATION_REF,
         },
     )

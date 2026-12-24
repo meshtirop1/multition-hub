@@ -214,11 +214,11 @@ The template extends `base_division_list.html` and fills the block `records`, lo
 
 | Page | What it shows |
 | --- | --- |
-| Products | The stage saved on each product. The table of stages comes from Admin, Site Pages, Solutions & Products, section group `taxonomy`. The other fields of that Site Page are no longer shown |
-| Journals | Active journals. All of them take submissions. A journal has no "in preparation" state yet |
+| Products | The stage saved on each product. The table of stages comes from Admin, Site Pages, Solutions & Products, section group `taxonomy`. It speaks about clinical approval, so only regulated divisions show it. The other fields of that Site Page are no longer shown |
+| Journals | Journals that take submissions. A journal has no "in preparation" state yet |
 | Research | Public studies, without links, because a study has no public page |
 | Internships | Public positions open today, through their programme |
-| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions |
+| AI models | Name, kind of data, what answers today, and whether it can be sold. No prices or descriptions. The clinical notice is for regulated divisions |
 | News | News of this division. News without a division is on `/insights/` |
 
 ### Addresses that moved
