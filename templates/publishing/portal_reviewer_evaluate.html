@@ -11,6 +11,7 @@
         {% if review.manuscript_version %}
           <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:download_manuscript_version' review.manuscript_version.pk %}">Download Review Manuscript Copy</a></li>
         {% endif %}
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing_chat:conversation' review.pk %}">Messages with the editors</a></li>
         <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:reviewer_dashboard' %}">Back to Assignments</a></li>
       </menu>
     </section>

@@ -16,6 +16,7 @@
       <li><a href="{% url 'publishing:author_dashboard' %}" {% if un == 'author_dashboard' %}class="is-active" aria-current="page"{% endif %}>Manuscripts</a></li>
       <li><a href="{% url 'publishing:submit_manuscript' %}" {% if un == 'submit_manuscript' %}class="is-active" aria-current="page"{% endif %}>New submission</a></li>
       <li><a href="{% url 'publishing:reviewer_dashboard' %}" {% if 'reviewer' in un or 'review_' in un %}class="is-active" aria-current="page"{% endif %}>Peer reviews</a></li>
+      {% url 'publishing_chat:conversations' as chat_address %}{% include 'chat/_menu_item.html' with address=chat_address %}
     </menu>
   </nav>
   {% if is_pub_editor or is_pub_publisher or is_pub_admin %}

@@ -1,0 +1,42 @@
+{% extends frame %}
+{% block title %}Messages: {{ seat.title }}{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+    <h1>{{ seat.title }}</h1>
+    <p class="app-lead">{{ seat.text }}</p>
+    <ul class="chat-links">
+      <li><a href="{% url 'chat:conversations' %}">All messages</a></li>
+      <li><a href="{{ seat.back_url }}">{{ seat.back_label }}</a></li>
+    </ul>
+  </header>
+  <section class="app-page chat" {% if not before %}data-chat data-news="{{ conversation_url }}news/" data-last="{{ last }}"{% endif %}>
+    {% if older %}<p><a class="app-btn app-btn-outline" href="?before={{ lines.0.number }}">Older messages</a></p>{% endif %}
+    <section class="chat-log" tabindex="0" aria-label="Messages"{% if not before %} role="log" aria-live="polite" data-log{% endif %}>
+      <ol>{% include 'chat/_lines.html' %}</ol>
+      <p class="chat-none"{% if lines %} hidden{% endif %}>No messages {% if before %}here{% else %}yet{% endif %}.</p>
+    </section>
+    {% if before %}
+      <p><a class="app-btn app-btn-outline" href="{{ conversation_url }}">Newest messages</a></p>
+    {% else %}
+      <p class="chat-status" id="latest" role="status" data-status></p>
+      <p class="app-panel" data-closed{% if seat.is_open %} hidden{% endif %}>{% if not seat.is_open %}{{ seat.channel.closed_text }}{% endif %}</p>
+      {% if text and not seat.is_open %}
+        <p class="app-panel chat-body">{{ error }} Your text was: {{ text }}</p>
+      {% endif %}
+      {% if seat.is_open %}
+        <form method="post" action="{{ conversation_url }}" class="app-panel chat-write" data-write>
+          {% csrf_token %}
+          <input type="hidden" name="client_key" value="{{ client_key }}">
+          <p class="chat-error" id="chat-error" role="alert" data-error{% if not error %} hidden{% endif %}>{{ error }}</p>
+          <label for="chat-body">Your message</label>
+          <textarea id="chat-body" name="body" rows="3" maxlength="{{ longest }}" required aria-describedby="chat-hints{% if error %} chat-error{% endif %}">{{ text }}</textarea>
+          <ul class="chat-hints" id="chat-hints">
+            {% for hint in seat.hints %}<li>{{ hint }}</li>
+            {% endfor %}
+          </ul>
+          <button type="submit" class="app-btn">Send</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endblock %}

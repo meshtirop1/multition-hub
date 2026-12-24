@@ -1,0 +1,38 @@
+/* The messages of the portals. Panels, buttons and fields come from app-shell.css and portal.css. */
+
+.chat-hear { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app-page-head h1, .app-lead { overflow-wrap: anywhere; }
+.chat-meta { margin: 0; color: var(--text-muted); font-size: 0.875rem; }
+.chat-meta strong { color: var(--ink); overflow-wrap: anywhere; }
+
+.chat-list { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.chat-list li { margin: 0; }
+.chat-list a { display: grid; gap: 0.15rem; min-height: 44px; padding: 0.85rem 1rem; border: 1px solid var(--app-line); border-radius: 2px; background: var(--app-panel); text-decoration: none; overflow-wrap: anywhere; }
+.chat-list a:hover strong { text-decoration: underline; }
+.chat-list a span { color: var(--ink); }
+.chat-list a .chat-meta { color: var(--text-muted); }
+.chat-list a .chat-new { justify-self: start; padding: 0.1rem 0.6rem; border-radius: 2px; background: var(--navy); color: var(--white); font-size: 0.875rem; font-weight: 700; }
+.chat-pages, .chat-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.chat-pages li, .chat-links li { margin: 0; }
+.chat-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.app-page.chat { max-width: 56rem; }
+.chat-log { position: relative; max-height: max(18rem, 60vh); margin: 0 0 0.75rem; padding: 0.75rem; overflow-y: auto; border: 1px solid var(--app-line); border-radius: 2px; background: var(--app-panel); }
+.chat-log ol { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.chat-line { justify-self: start; max-width: min(100%, 38rem); min-width: 0; margin: 0; padding: 0.6rem 0.85rem; border: 1px solid var(--app-line); border-radius: 2px; background: var(--app-canvas); }
+.chat-line.is-mine { justify-self: end; border-left: 4px solid var(--division); background: var(--white); }
+.chat-body { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-gone { margin: 0.25rem 0 0; color: var(--text-muted); font-style: italic; }
+.chat-line form { margin: 0.4rem 0 0; }
+.chat-none { margin: 0; color: var(--text-muted); }
+.chat-status { min-height: 1.5rem; margin: 0 0 0.5rem; }
+.chat-write { display: grid; gap: 0.6rem; }
+.chat-write label { font-weight: 700; }
+.chat-write p { margin: 0; }
+.chat-write textarea { width: 100%; padding: 0.6rem; border: 1px solid var(--portal-field); resize: vertical; }
+.chat-write button { justify-self: start; }
+.chat-hints { margin: 0; padding-left: 1.1rem; font-size: 0.9375rem; }
+.chat-hints li { margin: 0.15rem 0; }
+.chat-error { color: var(--danger); font-weight: 700; }
+.chat :is(.chat-log, button, textarea, a):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.chat [hidden] { display: none; }

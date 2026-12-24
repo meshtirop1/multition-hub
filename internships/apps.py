@@ -9,7 +9,7 @@ class InternshipsConfig(AppConfig):
     def ready(self):
         from accounts.audit import hide_events
         from accounts.role_registry import register_place
-        from internships import division_modules
+        from internships import chat_rules, division_modules
         from internships.models import InternshipProgram
 
         # No role is granted for a programme yet: internships still use the helpers in permissions.py.
@@ -17,6 +17,7 @@ class InternshipsConfig(AppConfig):
             'programme', label='Internship programme', model=InternshipProgram, parent='division', parent_path='division'
         )
         division_modules.register()
+        chat_rules.register()
 
         from internships.permissions import hidden_audit_events
 

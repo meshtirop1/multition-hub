@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     'services.apps.ServicesConfig',
     'ai_cloud.apps.AiCloudConfig',
     'annotation.apps.AnnotationConfig',
+    'chat.apps.ChatConfig',
     'reminders.apps.RemindersConfig',
     'demo_data.apps.DemoDataConfig',
     'api.apps.ApiConfig',
@@ -398,6 +399,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(minute='*/10'),
         'options': {'queue': 'default'},
     },
+    'emails-about-unread-messages': {
+        'task': 'chat.tasks.tell_about_unread',
+        'schedule': crontab(minute='*/5'),
+        'options': {'queue': 'default'},
+    },
     'nightly-annotator-numbers': {
         'task': 'annotation.tasks.refresh_shown_numbers',
         'schedule': crontab(hour=1, minute=20),
@@ -494,6 +500,10 @@ OFFSITE_MEDIA_SYNC_ENABLED = os.environ.get('OFFSITE_MEDIA_SYNC_ENABLED', 'true'
 RETENTION_PURGE_ENABLED = os.environ.get('RETENTION_PURGE_ENABLED', 'true').lower() in {'1', 'true', 'yes', 'on'}
 RETENTION_INQUIRY_MONTHS = int(os.environ.get('RETENTION_INQUIRY_MONTHS', '24'))
 RETENTION_APPLICATION_MONTHS = int(os.environ.get('RETENTION_APPLICATION_MONTHS', '12'))
+# Messages in the two portals are deleted when they are this old. 0 keeps them for good.
+CHAT_RETENTION_DAYS = int(os.environ.get('CHAT_RETENTION_DAYS', '730'))
+# How many messages one person can send in a minute.
+CHAT_MESSAGES_PER_MINUTE = int(os.environ.get('CHAT_MESSAGES_PER_MINUTE', '20'))
 DSR_RESPONSE_DAYS = int(os.environ.get('DSR_RESPONSE_DAYS', '7'))
 DSR_EXPORT_TTL_DAYS = int(os.environ.get('DSR_EXPORT_TTL_DAYS', '14'))
 

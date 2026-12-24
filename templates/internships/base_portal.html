@@ -17,6 +17,7 @@
       <li><a href="{% url 'internships:applicant_dashboard' %}" {% if 'applicant' in un or un == 'opportunity_apply' %}class="is-active" aria-current="page"{% endif %}>Applications</a></li>
       {% if ims_has_enrollment %}
         <li><a href="{% url 'internships:intern_dashboard' %}" {% if 'intern_' in un or un == 'task_detail' or un == 'submission_detail' %}class="is-active" aria-current="page"{% endif %}>Internship workspace</a></li>
+        {% url 'internships_chat:conversations' as chat_address %}{% include 'chat/_menu_item.html' with address=chat_address %}
       {% endif %}
       {% if ims_can_label %}<li><a href="{% url 'intern_labelling:work' %}" {% if request.resolver_match.app_name == 'labelling' %}class="is-active" aria-current="page"{% endif %}>Labelling work</a></li>{% endif %}
       <li><a href="{% url 'internships:opportunities_list' %}">Open opportunities</a></li>
@@ -28,6 +29,7 @@
     <p class="app-nav-label">Employer tools</p>
     <menu>
       {% if ims_is_supervisor %}<li><a href="{% url 'internships:supervisor_dashboard' %}" {% if 'supervisor' in un or un == 'project_workspace' %}class="is-active" aria-current="page"{% endif %}>Supervision</a></li>{% endif %}
+      {% if not ims_has_enrollment %}{% url 'internships_chat:conversations' as chat_address %}{% include 'chat/_menu_item.html' with address=chat_address %}{% endif %}
       {% if ims_is_recruiter %}<li><a href="{% url 'internships:recruitment_dashboard' %}" {% if 'recruitment' in un or un == 'opportunity_create' or un == 'opportunity_edit' %}class="is-active" aria-current="page"{% endif %}>Recruitment</a></li>{% endif %}
       {% if ims_is_coordinator %}<li><a href="{% url 'internships:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Programme &amp; certificates</a></li>{% endif %}
     </menu>
