@@ -7,6 +7,7 @@ afterwards, see docs/ROLES.md. ``planned_grants`` reads only columns that exist 
 """
 
 from django.db import migrations
+from django.utils import timezone
 
 NOTE = 'Moved from the publishing flags at the release of roles per journal.'
 
@@ -98,7 +99,7 @@ def undo(apps, schema_editor):
     """
     apps.get_model('accounts', 'UserRoleAssignment').objects.filter(
         note=NOTE, assigned_by__isnull=True, revoked_at__isnull=True
-    ).delete()
+    ).exclude(ends_at__lte=timezone.now()).delete()
 
 
 class Migration(migrations.Migration):

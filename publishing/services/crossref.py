@@ -203,7 +203,7 @@ def build_deposit_xml(publication: PublicationRecord, *, batch_id: str, timestam
     titles = _sub(article, 'titles')
     _sub(titles, 'title', manuscript.title)
 
-    authors = list(manuscript.authors.order_by('order'))
+    authors = manuscript.credited_authors
     if authors:
         contributors = _sub(article, 'contributors')
         for index, author in enumerate(authors):

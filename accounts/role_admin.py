@@ -50,7 +50,10 @@ def grants_in_reach(user, controlled=None) -> Q:
     reach = Q(pk__in=[])
     for action, here in controlled.items():
         slugs = [role.slug for role in roles.values() if role.grant_action == action]
-        for kind in {GROUP, *places}:
+        if f'{GROUP}:' in here:
+            reach |= Q(role__slug__in=slugs)  # Everywhere, also for a place that was deleted.
+            continue
+        for kind in places:
             ids = [key.partition(':')[2] for key in here if key.startswith(f'{kind}:')]
             if ids:
                 reach |= Q(role__slug__in=slugs, scope_type=kind, scope_id__in=ids)
@@ -175,6 +178,11 @@ class ChangeGrantForm(forms.ModelForm):
         role_services.check_change(
             self.instance, by=self.request.user, starts_at=data.get('starts_at'), ends_at=data.get('ends_at')
         )
+        for key in data.get('narrow_to') or ():
+            role_services.check_grant(
+                person=self.instance.user, role=self.instance.role.slug, place=self.smaller[key], by=self.request.user,
+                starts_at=self.instance.starts_at, ends_at=self.instance.ends_at,
+            )
         return data
 
 
@@ -258,7 +266,7 @@ class RoleGrantAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         if obj is None:
             return controls_something(request.user)
-        return obj.revoked_at is None and role_services.may_change(request.user, obj)
+        return obj.status in ('active', 'not started') and role_services.may_change(request.user, obj)
 
     def has_delete_permission(self, request, obj=None):
         return False  # End it instead, so the history stays.
@@ -310,7 +318,7 @@ class RoleGrantAdmin(admin.ModelAdmin):
     @admin.action(description='End the selected roles now', permissions=['change'])
     def end_roles(self, request, queryset):
         ended, refused = 0, []
-        for grant in queryset.filter(revoked_at__isnull=True).select_related('role', 'user'):
+        for grant in queryset.not_ended().select_related('role', 'user'):
             try:
                 role_services.end_grant(grant, by=request.user, request=request)
                 ended += 1

@@ -9,7 +9,7 @@ from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from accounts.access import NOTHING, access_rule, allowed, can_anywhere
+from accounts.access import NOTHING, access_rule, allowed, can, can_anywhere
 from accounts.audit import log_audit_event
 from publishing.access_rules import HANDLE_PAPER, OPEN_PAPER, PRODUCE_PAPER, VIEW_REPORTS
 from publishing.models import (
@@ -101,7 +101,7 @@ class PublicPublicationSerializer(serializers.ModelSerializer):
     keywords = serializers.CharField(source='manuscript.keywords', read_only=True)
     journal_code = serializers.CharField(source='journal.code', read_only=True)
     journal_title = serializers.CharField(source='journal.title', read_only=True)
-    authors = ManuscriptAuthorSerializer(source='manuscript.authors', many=True, read_only=True)
+    authors = ManuscriptAuthorSerializer(source='manuscript.credited_authors', many=True, read_only=True)
     display_doi = serializers.CharField(read_only=True)
 
     class Meta:
@@ -277,6 +277,10 @@ def publishing_dashboard_stats_api(request):
         rule |= access_rule(user, action, Manuscript)
     papers = Manuscript.objects.filter(rule)
     counts = {row['status']: row['total'] for row in papers.order_by().values('status').annotate(total=Count('id'))}
+    journals = NOTHING
+    for action in actions:
+        journals |= access_rule(user, action, Journal)
+    journals = Journal.objects.filter(journals)
     providers = [
         {
             'service_type': p.service_type,
@@ -285,12 +289,12 @@ def publishing_dashboard_stats_api(request):
             'status': p.connection_label,
         }
         for p in ExternalProviderConfig.objects.all()
-    ]
+    ] if can(user, VIEW_REPORTS) else []
     return Response(
         {
-            'journals_active': Journal.objects.filter(is_active=True).count(),
+            'journals_active': journals.filter(is_active=True).count(),
             'manuscripts_total': sum(counts.values()),
-            'publications_live': PublicationRecord.objects.filter(is_published=True).count(),
+            'publications_live': PublicationRecord.objects.filter(is_published=True, manuscript__journal__in=journals).count(),
             'status_breakdown': counts,
             'external_providers': providers,
         }

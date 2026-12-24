@@ -180,7 +180,7 @@ def build_source_representation(publication: PublicationRecord) -> dict:
             'credit_roles': a.credit_roles,
             'is_corresponding': a.is_corresponding,
         }
-        for a in ms.authors.all()
+        for a in ms.credited_authors
     ]
     if not authors_payload:
         authors_payload = [

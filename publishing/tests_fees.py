@@ -9,9 +9,11 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.audit import events_visible_to
 from accounts.models import AuditEvent
 from multition.testing import grant, make_journal, make_manuscript, make_publication, make_user
 from payments.fee_rules import close
+from payments.issues import record_issue
 from payments.models import FeeRule, PaymentIssue
 from payments.paystack import ChargeEvent
 from payments.tests_fee_rules import approved_rule, make_finance
@@ -370,6 +372,17 @@ class EditorInFinanceTests(PaperCase):
         self.client.force_login(self.finance)
         self.assertContains(self.client.get(reverse('payments:issues')), self.open.invoice.invoice_number)
 
+    def test_the_audit_log_for_the_editor_and_for_a_reviewer(self):
+        issue = record_issue(
+            flow='publishing', kind='overpaid', record=self.open.invoice.invoice_number, reference='REF-2', amount=1,
+            currency='USD',
+        )
+        reviewer = make_user()
+        finish_review(self.open, reviewer)
+        events = AuditEvent.objects.filter(action='payments.issue.recorded', resource_id=str(issue.pk))
+        for person, sees in ((self.both, False), (reviewer, False), (self.finance, True)):
+            self.assertEqual(events_visible_to(person).filter(pk__in=events.values('pk')).exists(), sees)
+
     def test_the_waiver_page_and_closing_a_case(self):
         self.client.force_login(self.both)
         url = reverse('publishing:admin_dashboard')
@@ -391,9 +404,10 @@ class EnoughReviewsTests(PaperCase):
     def decide(self, paper, decision='accept', person=None, **extra):
         self.client.force_login(person or self.editor)
         url = reverse('publishing:editorial_manage', args=[paper.manuscript_number])
-        response = self.client.post(
-            url, {'action': 'record_decision', 'decision': decision, 'decision_letter': 'Letter', **extra}, follow=True
-        )
+        data = {
+            'action': 'record_decision', 'decision': decision, 'decision_letter': 'Letter', 'seen_status': paper.status,
+        }
+        response = self.client.post(url, {**data, **extra}, follow=True)
         paper.refresh_from_db()
         return response
 

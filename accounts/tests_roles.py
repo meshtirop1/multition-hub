@@ -21,6 +21,7 @@ from publishing.access_rules import (
     ADMINISTRATOR,
     EDITOR,
     EDITOR_IN_CHIEF,
+    GRANT_EDITORS,
     GRANT_ROLES,
     HANDLE_PAPER,
     PRODUCTION_EDITOR,
@@ -48,16 +49,16 @@ class PlaceTests(TestCase):
         return User.objects.get(pk=user.pk)
 
     def test_the_default_is_no(self):
-        self.assertFalse(can(self.person, GRANT_ROLES, self.here))
-        self.assertFalse(can(self.person, GRANT_ROLES))
-        self.assertFalse(can_anywhere(self.person, GRANT_ROLES))
+        self.assertFalse(can(self.person, GRANT_EDITORS, self.here))
+        self.assertFalse(can(self.person, GRANT_EDITORS))
+        self.assertFalse(can_anywhere(self.person, GRANT_EDITORS))
 
     def test_a_journal_role_counts_in_that_journal_only(self):
         grant(self.person, EDITOR_IN_CHIEF, self.here)
-        self.assertTrue(can(self.person, GRANT_ROLES, self.here))
-        self.assertFalse(can(self.person, GRANT_ROLES, self.elsewhere))
-        self.assertFalse(can(self.person, GRANT_ROLES, self.health))
-        self.assertFalse(can(self.person, GRANT_ROLES))
+        self.assertTrue(can(self.person, GRANT_EDITORS, self.here))
+        self.assertFalse(can(self.person, GRANT_EDITORS, self.elsewhere))
+        self.assertFalse(can(self.person, GRANT_EDITORS, self.health))
+        self.assertFalse(can(self.person, GRANT_EDITORS))
 
     def test_a_division_role_counts_in_its_journals(self):
         grant(self.person, DIVISION_MANAGER, self.health)
@@ -131,9 +132,9 @@ class PlaceTests(TestCase):
         grant(self.person, EDITOR_IN_CHIEF, self.here)
         person = self.fresh(self.person)
         with self.assertNumQueries(2):
-            can(person, GRANT_ROLES, self.here)
+            can(person, GRANT_EDITORS, self.here)
         with self.assertNumQueries(1):
-            can(person, GRANT_ROLES, self.elsewhere)
+            can(person, GRANT_EDITORS, self.elsewhere)
 
     def test_role_holders_come_from_every_level(self):
         journal, division, group, elsewhere = (make_user() for _ in range(4))
@@ -174,6 +175,31 @@ class GrantRuleTests(TestCase):
         self.assertRefused(self.person, DIVISION_MANAGER, self.health, by=self.manager)
         grant_role(self.person, DIVISION_MANAGER, self.health, by=self.boss)
 
+    def test_only_a_superuser_appoints_who_grants_roles_in_the_whole_group(self):
+        administrator, other = make_user(), make_user()
+        grant(administrator, ADMINISTRATOR)
+        theirs = grant(other, ADMINISTRATOR)
+        for role in (EDITOR_IN_CHIEF, ADMINISTRATOR):
+            self.assertRefused(self.person, role, by=administrator)
+        with self.assertRaises(ValidationError):
+            end_grant(theirs, by=administrator)
+        grant_role(self.person, EDITOR_IN_CHIEF, self.here, by=administrator)
+        grant_role(self.person, EDITOR_IN_CHIEF, by=self.boss)
+
+    def test_a_chief_appoints_editors_and_reviewers_but_nobody_who_sees_fees(self):
+        chief = make_user()
+        grant(chief, EDITOR_IN_CHIEF, self.health)
+        for role in (EDITOR, REVIEWER):
+            grant_role(self.person, role, self.here, by=chief)
+        for role in (PRODUCTION_EDITOR, ADMINISTRATOR, EDITOR_IN_CHIEF):
+            self.assertRefused(self.person, role, self.here, by=chief)
+
+    def test_a_role_ends_for_the_signed_in_account_too(self):
+        manager = User.objects.get(pk=self.manager.pk)
+        self.assertTrue(can(manager, GRANT_ROLES, self.here))
+        end_grant(UserRoleAssignment.objects.get(user=manager), by=manager)
+        self.assertFalse(can(manager, GRANT_ROLES, self.here), 'The same request must not go on with it.')
+
     def test_nobody_changes_their_own_roles_but_anyone_may_give_one_up(self):
         self.assertRefused(self.chief, PRODUCTION_EDITOR, self.here, by=self.chief)
         self.assertRefused(self.boss, EDITOR, self.here, by=self.boss)
@@ -213,6 +239,10 @@ class GrantRuleTests(TestCase):
         end_grant(given)
         with self.assertRaises(ValidationError):
             change_dates(given, starts_at=None, ends_at=None, by=self.boss)
+        expired = grant(self.person, EDITOR, self.neighbour)
+        UserRoleAssignment.objects.filter(pk=expired.pk).update(ends_at=timezone.now() - timedelta(days=1))
+        with self.assertRaises(ValidationError):
+            change_dates(expired, starts_at=None, ends_at=None, by=self.boss)
 
     def test_narrowing_keeps_the_dates_and_stays_inside(self):
         until = timezone.now() + timedelta(days=30)
@@ -350,6 +380,10 @@ class RoleAdminTests(TestCase):
         self.client.force_login(self.boss)
         self.assertContains(self.client.get(self.change_url(wide)), 'Narrow to')
         empty = {'starts_at_0': '', 'starts_at_1': '', 'ends_at_0': '', 'ends_at_1': ''}
+        has_it = grant(self.person, EDITOR, self.here)
+        answer = self.client.post(self.change_url(wide), {**empty, 'narrow_to': [f'journal:{self.here.pk}']})
+        self.assertContains(answer, 'already has this role')
+        end_grant(has_it)
         answer = self.client.post(self.change_url(wide), {**empty, 'narrow_to': [f'journal:{self.here.pk}']})
         self.assertEqual(answer.status_code, 302)
         wide.refresh_from_db()

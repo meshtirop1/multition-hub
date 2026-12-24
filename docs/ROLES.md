@@ -21,7 +21,8 @@ Open the admin, then **Accounts, Role grants**. You need a staff account. You se
 The rules, which the admin checks for you:
 
 - You grant roles only for a place you control.
-- A role that can itself grant roles comes from one level higher. An editor-in-chief appoints editors. The manager of the division, or a group administrator, appoints the editor-in-chief.
+- A role that can itself grant roles comes from one level higher, and for the whole group from a superuser. An editor-in-chief appoints handling editors and reviewers. The manager of the division, or a publishing administrator, also appoints editors-in-chief and production editors.
+- Who appoints editors can open papers through a friend. Give the administrator role to people you trust with that. Every grant is in the audit log.
 - Nobody grants or extends their own role, not even a superuser. You may end your own.
 - The group's own workspace roles (project manager, finance and so on) are always for the whole group and need the right to manage users.
 - Every change is in the audit log: `role.granted`, `role.dates_changed`, `role.ended`.
@@ -35,11 +36,11 @@ A person with separate accounts for the publishing portal and the workspace need
 | Role | Granted for | Allows |
 | --- | --- | --- |
 | Handling editor `publishing-editor` | journal, division, group | `open_paper`, `handle_paper` |
-| Editor-in-chief `publishing-editor-in-chief` | journal, division, group | `open_paper`, `handle_paper`, `resolve_appeal`, `accept_without_reviews`, `grant_roles` |
+| Editor-in-chief `publishing-editor-in-chief` | journal, division, group | `open_paper`, `handle_paper`, `resolve_appeal`, `accept_without_reviews`, `grant_editors` |
 | Production editor `publishing-production-editor` | journal, division, group | `open_paper`, `produce_paper` |
 | Journal reviewer `publishing-reviewer` | journal, division, group | `review_papers` |
-| Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_roles` |
-| Division manager `division-manager` | division, group | `accounts.grant_roles`, `payments.propose_fees`, `view_reports`, `grant_roles` |
+| Publishing administrator `publishing-administrator` | journal, division, group | `view_reports`, `view_fees`, `manage_fees`, `grant_editors`, `grant_roles` |
+| Division manager `division-manager` | division, group | `accounts.grant_roles`, `payments.propose_fees`, `view_reports`, `grant_editors`, `grant_roles` |
 
 | Action | Means |
 | --- | --- |
@@ -52,7 +53,8 @@ A person with separate accounts for the publishing portal and the workspace need
 | `publishing.manage_fees` | Issue, waive and refund invoices |
 | `publishing.view_reports` | See the totals of a journal. They name no paper |
 | `publishing.review_papers` | Belong to the reviewers of a journal. Opens no paper |
-| `publishing.grant_roles` | Grant and end the roles of a journal |
+| `publishing.grant_editors` | Appoint handling editors and reviewers, and change the settings of a journal |
+| `publishing.grant_roles` | Appoint editors-in-chief, production editors and administrators |
 | `accounts.grant_roles` | Appoint the manager of a division |
 | `payments.propose_fees` | Propose the fees of a journal or programme. Another person from finance approves them, see [FEES.md](FEES.md) |
 

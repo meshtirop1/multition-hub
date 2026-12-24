@@ -7,6 +7,7 @@ listed here with what protects it.
 
 import shutil
 import tempfile
+from decimal import Decimal
 from io import StringIO
 from unittest import mock
 
@@ -32,6 +33,7 @@ from accounts.scoped_admin import ScopedRecordAdmin
 from divisions.models import Division
 from multition.testing import grant, health_division, make_journal, make_manuscript, make_publication, make_user
 from publishing import api_urls, urls
+from publishing import portal_views
 from publishing.access_rules import (
     ADMINISTRATOR,
     EDITOR,
@@ -56,6 +58,7 @@ from publishing.models import (
     ManuscriptAuthor,
     ManuscriptVersion,
     PeerReview,
+    PublicationRecord,
     PublishingFeeInvoice,
     PublishingNotification,
     VerificationReport,
@@ -162,6 +165,12 @@ class JournalsSetUp(TestCase):
             'reviewer_evaluate': {'review_id': paper.review.pk},
         }.get(name, {'manuscript_number': paper.manuscript_number})
         return reverse(f'publishing:{name}', kwargs=kwargs)
+
+    def name(self, person, paper=None, **extra):
+        return ManuscriptAuthor.objects.create(
+            manuscript=paper or self.paper, order=2, full_name='Co Author', affiliation='A', city='N', country='K',
+            email=person.email.upper(), **extra,
+        )
 
 
 class AddressTests(JournalsSetUp):
@@ -495,6 +504,16 @@ class ReviewerTests(JournalsSetUp):
         self.client.post(reverse('publishing:reviewer_evaluate', args=[review.pk]), {'action': 'decline_invitation'})
         self.assertTrue(can(editor, RESOLVE_APPEAL, self.paper))
 
+    def test_nobody_is_invited_when_the_paper_changes_at_that_moment(self):
+        paper = self.make_paper(self.mine, status=Manuscript.Status.EDITORIAL_ASSESSMENT)
+        self.client.force_login(self.person(EDITOR, self.mine))
+        invited = self.person(REVIEWER, self.mine)
+        with mock.patch('publishing.portal_views.transition_manuscript_status', side_effect=StatusChangedError):
+            self.client.post(self.paper_address('editorial_manage', paper), {'action': 'assign_reviewer', 'reviewer': invited.pk})
+        self.assertFalse(paper.peer_reviews.filter(reviewer=invited).exists())
+        self.assertFalse(PublishingNotification.objects.filter(recipient=invited).exists())
+        self.assertFalse(AuditEvent.objects.filter(action='publishing.reviewer.assigned').exists())
+
     def test_a_decided_paper_gets_no_more_reviewers(self):
         paper = self.make_paper(self.mine, status=Manuscript.Status.REJECTED)
         self.client.force_login(self.person(EDITOR, self.mine))
@@ -547,12 +566,6 @@ class ReviewerTests(JournalsSetUp):
 
 class AuthorAddressTests(JournalsSetUp):
     """Being named on a paper is a conflict at once, but opens the paper only for a confirmed address."""
-
-    def name(self, person, paper=None, **extra):
-        return ManuscriptAuthor.objects.create(
-            manuscript=paper or self.paper, order=2, full_name='Co Author', affiliation='A', city='N', country='K',
-            email=person.email.upper(), **extra,
-        )
 
     def confirm(self, person):
         User.objects.filter(pk=person.pk).update(email_verified_at=timezone.now())
@@ -623,6 +636,7 @@ class AuthorAddressTests(JournalsSetUp):
         self.client.force_login(editor)
         self.client.post(address)
         self.assertFalse(can(editor, HANDLE_PAPER, self.paper), 'They may say that they are an author after all.')
+        self.assertTrue(PublishingNotification.objects.filter(recipient=chief, event_type='authorship_denial_reversed').exists())
         self.assertTrue(can(editor, OPEN_PAPER, self.paper))
 
     def test_a_chief_who_wrote_the_paper_cannot_settle_it_alone(self):
@@ -696,6 +710,9 @@ class HiddenNamesTests(JournalsSetUp):
         self.assertFalse(events_visible_to(self.author).filter(pk__in=[event.pk for event in own]).exists())
         self.assertEqual(events_visible_to(self.author).filter(pk__in=[other.pk, fee.pk]).count(), 2)
         self.assertEqual(events_visible_to(self.person()).filter(pk__in=[event.pk for event in own]).count(), 4)
+        stopped = self.log('security.waf.blocked', f'/publishing/portal/reviewer/{self.paper.review.pk}/')
+        AuditEvent.objects.filter(pk=stopped.pk).update(resource_type='http_request')
+        self.assertFalse(events_visible_to(self.author).filter(pk=stopped.pk).exists())
         discount = self.log('payments.discount_code.redeemed', '1', target='publishing_invoice:INV-1')
         internship = self.log('payments.discount_code.redeemed', '2', target='internship:1')
         seen = events_visible_to(self.person(EDITOR, self.theirs))
@@ -710,6 +727,28 @@ class HiddenNamesTests(JournalsSetUp):
         listed = {row['id'] for row in self.client.get(reverse('api-audit-events-list')).json()['results']}
         self.assertTrue(str(other.pk) in listed or other.pk in listed)
         self.assertFalse({str(event.pk) for event in own} & {str(pk) for pk in listed})
+
+    def test_the_audit_log_does_not_tell_a_reviewer_who_wrote_the_paper(self):
+        invoice = PublishingFeeInvoice.objects.create(manuscript=self.paper, amount=Decimal('100.00'))
+        number, reviewer = self.paper.manuscript_number, self.paper.review.reviewer
+
+        def by_author(action, resource_id, **metadata):
+            return log_audit_event(action=action, resource_type='x', resource_id=resource_id, actor=self.author, metadata=metadata).pk
+
+        told = [
+            by_author('publishing.manuscript.submitted', number),
+            by_author('publishing.fee.paid', invoice.invoice_number),
+            by_author('payments.discount_code.redeemed', '1', target=f'publishing_invoice:{invoice.invoice_number}'),
+            by_author('publishing.file.downloaded', 'a file'),
+        ]
+        own = self.log('publishing.review.submitted', number).pk
+        Journal.objects.filter(pk=self.mine.pk).update(review_model=Journal.ReviewModel.DOUBLE_BLIND)
+        seen = events_visible_to(reviewer)
+        self.assertFalse(seen.filter(pk__in=told).exists())
+        self.assertTrue(seen.filter(pk=own).exists(), 'What they did themselves stays.')
+        self.assertEqual(events_visible_to(self.person()).filter(pk__in=told).count(), 4)
+        Journal.objects.filter(pk=self.mine.pk).update(review_model=Journal.ReviewModel.OPEN_REVIEW)
+        self.assertEqual(events_visible_to(reviewer).filter(pk__in=told).count(), 4)
 
     def test_finance_pages_hide_the_payer_from_whoever_works_on_the_paper(self):
         editor = self.person(EDITOR, self.mine)
@@ -770,6 +809,77 @@ class AdminLimitTests(JournalsSetUp):
         page = self.client.get(reverse('admin:publishing_journal_change', args=[self.mine.pk]))
         self.assertContains(page, 'name="title"')
         self.assertNotContains(page, 'name="division"')
+        self.assertNotContains(page, 'name="review_model"')
+
+
+class AuthorListTests(JournalsSetUp):
+    def test_a_reader_never_sees_somebody_who_did_not_write_the_paper(self):
+        real, wrong = self.name(make_user(), coauthor_confirmed=True), self.name(make_user())
+        ManuscriptAuthor.objects.filter(pk=wrong.pk).update(denied_at=timezone.now())
+        self.assertTrue(self.paper.has_open_authorship_question)
+        self.assertIn(wrong, self.paper.credited_authors, 'One claim alone does not change the list.')
+        ManuscriptAuthor.objects.filter(pk=wrong.pk).update(denial_accepted_at=timezone.now())
+        self.assertFalse(self.paper.has_open_authorship_question)
+        self.assertIn(real, self.paper.credited_authors)
+        self.assertNotIn(wrong, self.paper.credited_authors)
+
+    def test_an_open_question_about_the_authors_stops_publishing(self):
+        paper = self.make_paper(self.mine, status=Manuscript.Status.PROOF_REVIEW)
+        record = PublicationRecord.objects.create(
+            manuscript=paper, journal=self.mine, article_number='MINE-1',
+            author_proof_status=PublicationRecord.AuthorProofStatus.APPROVED,
+        )
+        ManuscriptAuthor.objects.filter(pk=self.name(make_user(), paper).pk).update(denied_at=timezone.now())
+        self.client.force_login(self.person(PRODUCTION_EDITOR, self.mine))
+        answer = self.client.post(self.paper_address('production_manage', paper), {'action': 'publish_official'}, follow=True)
+        self.assertContains(answer, 'did not write this paper')
+        record.refresh_from_db()
+        self.assertFalse(record.is_published)
+
+    def test_a_reviewer_reads_no_letters_or_appeals_that_name_the_authors(self):
+        Journal.objects.filter(pk=self.mine.pk).update(review_model=Journal.ReviewModel.DOUBLE_BLIND)
+        EditorialDecisionRecord.objects.create(
+            manuscript=self.paper, editor=self.person(EDITOR, self.mine), decision='minor_revision',
+            decision_letter='Dear Doctor Surname', round_number=1,
+        )
+        ManuscriptAppeal.objects.create(manuscript=self.paper, submitted_by=self.author, grounds='We from the Named Institute')
+        address = self.paper_address('manuscript_detail', self.paper)
+        for user, sees in ((self.paper.review.reviewer, False), (self.author, True)):
+            self.client.force_login(user)
+            page = self.client.get(address)
+            for text in ('Dear Doctor Surname', 'Named Institute'):
+                self.assertEqual(text in page.content.decode(), sees, text)
+
+    def test_the_answer_of_another_journal_does_not_say_who_wrote_a_paper(self):
+        editor = self.person(EDITOR, self.theirs)
+        self.name(editor)
+        self.client.force_login(editor)
+        self.client.get(self.paper_address('editorial_manage', self.paper))
+        self.assertFalse(AuditEvent.objects.filter(action='publishing.editorial.coi_blocked').exists())
+
+    def test_a_draft_that_was_sent_in_another_tab_stays_sent(self):
+        paper = self.make_paper(self.mine, status=Manuscript.Status.DRAFT)
+        self.client.force_login(self.author)
+        address, real = reverse('publishing:resume_draft', args=[paper.manuscript_number]), portal_views._lock_draft
+
+        def sent_meanwhile(draft):
+            Manuscript.objects.filter(pk=draft.pk).update(status=Manuscript.Status.SUBMITTED)
+            real(draft)
+
+        with mock.patch('publishing.portal_views._lock_draft', side_effect=sent_meanwhile):
+            answer = self.client.post(address, {
+                'submission_mode': 'draft', 'journal': paper.journal_id, 'title': 'Changed', 'abstract': 'Text.',
+                'keywords': 'a, b', 'article_type': paper.article_type,
+                'ai_use_disclosure_type': paper.ai_use_disclosure_type, 'co_authors_lines': '',
+            })
+        self.assertRedirects(answer, address, fetch_redirect_response=False)
+        paper.refresh_from_db()
+        self.assertNotEqual(paper.title, 'Changed')
+
+    def test_the_numbers_page_of_an_editor_is_about_their_journals(self):
+        self.client.force_login(self.person(EDITOR, self.mine))
+        numbers = self.client.get(reverse('api-publishing-stats')).json()
+        self.assertEqual((numbers['journals_active'], numbers['external_providers']), (1, []))
 
 
 class SuperuserTests(JournalsSetUp):
@@ -850,6 +960,8 @@ class NewsForEditorsTests(JournalsSetUp):
         def decide(decision):
             self.client.force_login(self.person(EDITOR, self.mine))
             self.assertContains(self.client.get(address), 'name="seen_status"')
+            self.client.post(address, {'action': 'record_decision', 'decision': decision, 'decision_letter': 'A letter that is long enough.'})
+            self.assertLess(paper.editorial_decisions.count(), 2, 'Without the status they saw, nothing is decided.')
             return self.client.post(address, {
                 'action': 'record_decision', 'seen_status': 'under_review', 'decision': decision,
                 'decision_letter': 'A letter that is long enough to send.',

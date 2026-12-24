@@ -821,6 +821,15 @@ class Manuscript(models.Model):
     def keyword_list(self) -> list[str]:
         return [k.strip() for k in (self.keywords or '').split(',') if k.strip()]
 
+    @property
+    def credited_authors(self) -> list:
+        """The authors a reader sees: without people an editor-in-chief agreed did not write the paper."""
+        return [author for author in self.authors.all() if author.denial_accepted_at is None]
+
+    @property
+    def has_open_authorship_question(self) -> bool:
+        return self.authors.filter(denied_at__isnull=False, denial_accepted_at__isnull=True).exists()
+
     def __str__(self):
         return f'{self.manuscript_number} - {self.title}'
 
@@ -1580,7 +1589,7 @@ class PublicationRecord(models.Model):
         return ''
 
     def citation_text(self) -> str:
-        authors = ', '.join(a.full_name for a in self.manuscript.authors.all()) or str(self.manuscript.submitting_author)
+        authors = ', '.join(a.full_name for a in self.manuscript.credited_authors) or str(self.manuscript.submitting_author)
         year = self.publication_date.year if self.publication_date else timezone.now().year
         doi_part = f' https://doi.org/{self.doi}' if (self.doi_status == self.DOIStatus.REGISTERED and self.doi) else ''
         return (

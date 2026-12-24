@@ -4,7 +4,7 @@ from django.utils.html import format_html
 
 from accounts.access import allowed, can
 from accounts.scoped_admin import ScopedRecordAdmin
-from publishing.access_rules import GRANT_ROLES, HANDLE_PAPER, MANAGE_FEES, OPEN_PAPER, PRODUCE_PAPER, RESOLVE_APPEAL, VIEW_FEES
+from publishing.access_rules import GRANT_EDITORS, GRANT_ROLES, HANDLE_PAPER, MANAGE_FEES, OPEN_PAPER, PRODUCE_PAPER, RESOLVE_APPEAL, VIEW_FEES
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -56,7 +56,7 @@ class JournalSettingsAdmin(admin.ModelAdmin):
         records = super().get_queryset(request)
         if can(request.user, GRANT_ROLES):
             return records
-        return records.filter(**{f'{self.journal_path}__in': allowed(request.user, GRANT_ROLES, Journal.objects.all())})
+        return records.filter(**{f'{self.journal_path}__in': allowed(request.user, GRANT_EDITORS, Journal.objects.all())})
 
     def has_add_permission(self, request):
         return super().has_add_permission(request) and can(request.user, GRANT_ROLES)
@@ -71,7 +71,8 @@ class JournalSettingsAdmin(admin.ModelAdmin):
 
 @admin.register(Journal)
 class JournalAdmin(JournalSettingsAdmin):
-    journal_path, group_fields = 'pk', ('division',)
+    # The review model decides who learns the names, so somebody with a paper in the journal must not switch it.
+    journal_path, group_fields = 'pk', ('division', 'review_model')
     list_display = (
         'code',
         'title',
@@ -119,7 +120,7 @@ class JournalAuthorTemplateAdmin(JournalSettingsAdmin):
     inlines = [TemplateFormattingRuleInline]
     actions = ['regenerate_template_files', 'run_template_self_test']
 
-    @admin.action(description='Regenerate downloadable DOCX & Guidelines PDF from Formatting Rules')
+    @admin.action(description='Regenerate downloadable DOCX & Guidelines PDF from Formatting Rules', permissions=['change'])
     def regenerate_template_files(self, request, queryset):
         count = 0
         for tpl in queryset:
@@ -131,7 +132,7 @@ class JournalAuthorTemplateAdmin(JournalSettingsAdmin):
             messages.SUCCESS,
         )
 
-    @admin.action(description='Run pre-activation blank template self-test against Formatting Rules')
+    @admin.action(description='Run pre-activation blank template self-test against Formatting Rules', permissions=['change'])
     def run_template_self_test(self, request, queryset):
         passed_count = 0
         failed_count = 0

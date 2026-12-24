@@ -266,9 +266,9 @@
 
         <article class="pub-card">
           <h2>Editorial Decisions &amp; Peer Review Feedback</h2>
-          {% if manuscript.editorial_decisions.all %}
+          {% if editorial_decisions %}
             <ul>
-              {% for dec in manuscript.editorial_decisions.all %}
+              {% for dec in editorial_decisions %}
                 <li style="margin-bottom: 0.75rem;">
                   <span class="pub-badge pub-badge-info">Round {{ dec.round_number }}</span>
                   <strong>{{ dec.get_decision_display }}</strong>

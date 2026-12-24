@@ -12,6 +12,7 @@ from django.db.models import Q
 from pypdf import PdfReader
 
 from accounts.models import User
+from accounts.portals import PUBLISHING, WORKSPACE, email_taken_message
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -97,7 +98,6 @@ class AuthorRegistrationForm(forms.Form):
         email = self.cleaned_data['email'].strip().lower()
         existing = User.objects.filter(email__iexact=email).first()
         if existing is not None:
-            from accounts.portals import PUBLISHING, email_taken_message
 
             raise ValidationError(email_taken_message(existing, PUBLISHING))
         return email
@@ -347,7 +347,10 @@ class AssignReviewerForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['reviewer'].queryset = User.objects.filter(is_active=True).order_by('full_name', 'email')
+        # Not the accounts of interns and applicants. An editor has no reason to see those.
+        self.fields['reviewer'].queryset = User.objects.filter(
+            is_active=True, portal__in=(PUBLISHING, WORKSPACE)
+        ).order_by('full_name', 'email')
 
 
 SCORE_CHOICES = [

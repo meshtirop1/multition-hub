@@ -78,8 +78,8 @@
               <li style="margin-bottom: 0.6rem;">
                 <strong>{{ j.code }} - {{ j.title }}</strong><br>
                 <span class="text-xs text-muted">
-                  Author Templates: {{ j.author_templates.count }} |
-                  Publisher Brands: {{ j.brand_templates.count }} |
+                  Author Templates: {{ j.author_templates.all|length }} |
+                  Publisher Brands: {{ j.brand_templates.all|length }} |
                   Model: {{ j.get_review_model_display }} |
                   License: {{ j.license_name|default:"CC BY 4.0" }}
                 </span>
