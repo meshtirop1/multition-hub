@@ -1,113 +1,118 @@
-{% extends "base_public.html" %}
+{% extends frame_template|default:"base_site.html" %}
+{% load static %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
+  {% include "publishing/_public_subnav.html" %}
 
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">{{ journal.code }} &middot; {{ journal.get_review_model_display }}</p>
-      <h1>{{ journal.title }}</h1>
-      <p class="pub-hero-lead">{{ journal.description }}</p>
-      <menu class="pub-actions">
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-pub-kicker">{{ journal.code }} &middot; {{ journal.get_review_model_display }}</p>
+      <h1 class="mt-title">{{ journal.title }}</h1>
+      <p class="mt-lead">{{ journal.description }}</p>
+      <menu class="mt-pub-actions">
         {% if active_template %}
-          <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:download_template_docx' active_template.pk %}">Download Official DOCX Template ({{ active_template.version_label }})</a></li>
-          <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:download_template_pdf' active_template.pk %}">Download Formatting Guide (.PDF)</a></li>
+          <li><a class="mt-button" href="{% url 'publishing:download_template_docx' active_template.pk %}">Download Official DOCX Template ({{ active_template.version_label }})</a></li>
+          <li><a class="mt-button mt-button--outline" href="{% url 'publishing:download_template_pdf' active_template.pk %}">Download Formatting Guide (.PDF)</a></li>
         {% endif %}
-        {% if journal.accepts_submissions %}<li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to This Journal</a></li>{% endif %}
-        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:journal_archive' journal.slug %}">Browse All Issues</a></li>
+        {% if journal.accepts_submissions %}
+          <li><a class="mt-button mt-button--outline" href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to This Journal</a></li>
+        {% endif %}
+        <li><a class="mt-button mt-button--outline" href="{% url 'publishing:journal_archive' journal.slug %}">Browse All Issues</a></li>
       </menu>
-      {% if not journal.accepts_submissions %}<p>This journal does not accept new submissions at the moment. Its published articles stay available.</p>{% endif %}
-    </section>
-  </header>
-
-  <section class="pub-section">
-    <section class="container">
-      <section class="pub-grid-2">
-        <article class="pub-card">
-          <h2>Scope &amp; Journal Profile</h2>
-          <p>{{ journal.research_scope }}</p>
-          <dl>
-            <dt><strong>Publication Frequency</strong></dt>
-            <dd>{{ journal.publication_frequency }}</dd>
-            <dt><strong>ISSN / eISSN</strong></dt>
-            <dd>{{ journal.issn_print|default:"Print ISSN Pending" }} / {{ journal.issn_electronic|default:"eISSN Pending" }}</dd>
-            <dt><strong>Peer Review Model</strong></dt>
-            <dd>{{ journal.get_review_model_display }} (Minimum {{ journal.required_reviewers_count }} independent reviewers, {{ journal.review_deadline_days }}-day review target)</dd>
-            <dt><strong>Required Citation Style</strong></dt>
-            <dd>{{ journal.citation_style }}</dd>
-            <dt><strong>Accepted Article Types</strong></dt>
-            <dd>{{ journal.article_types_csv|default:"Original Research, Review Article, Case Study, Short Communication" }}</dd>
-            <dt><strong>License &amp; Access Model</strong></dt>
-            <dd>{{ journal.license_name|default:"CC BY 4.0 International" }} ({{ journal.get_access_model_display }})</dd>
-            <dt><strong>Publication Fee / APC Policy</strong></dt>
-            <dd>
-              {% if journal.fee_policy_summary %}
-                {{ journal.fee_policy_summary }}
-              {% elif journal.submission_fee_amount or journal.apc_amount %}
-                Submission Fee: {{ journal.submission_fee_amount }} {{ journal.fee_currency }} | APC: {{ journal.apc_amount }} {{ journal.fee_currency }}
-              {% else %}
-                No submission or article processing charges configured for this journal.
-              {% endif %}
-            </dd>
-            <dt><strong>Policy Version</strong></dt>
-            <dd>{{ journal.policy_version|default:"v1.0" }}{% if journal.policy_effective_date %} (Effective {{ journal.policy_effective_date|date:"Y-m-d" }}){% endif %}</dd>
-          </dl>
-        </article>
-
-        <article class="pub-card">
-          <h2>Editorial Board</h2>
-          {% if journal.editorial_board_lines %}
-            <ul>
-              {% for member in journal.editorial_board_lines %}
-                <li>{{ member }}</li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="text-muted">Editorial board roster is maintained by the publishing administration.</p>
-          {% endif %}
-          <h3>AI &amp; Research Integrity Policy</h3>
-          <p class="text-sm">{{ journal.ai_policy_statement }}</p>
-        </article>
-      </section>
-
-      <section class="pub-grid-2" style="margin-top: 1.25rem;">
-        <article class="pub-card">
-          <h2>Author Guidelines &amp; Submission Requirements</h2>
-          <p>{{ journal.author_guidelines }}</p>
-          <p><strong>Mandatory Declarations:</strong> {{ journal.submission_requirements }}</p>
-        </article>
-        <article class="pub-card">
-          <h2>Editorial Policy &amp; Publication Ethics</h2>
-          <p>{{ journal.editorial_policy }}</p>
-          <p>{{ journal.publication_ethics }}</p>
-        </article>
-      </section>
+      {% if not journal.accepts_submissions %}
+        <p class="mt-notice">This journal does not accept new submissions at the moment. Its published articles stay available.</p>
+      {% endif %}
     </section>
   </section>
 
-  <section class="pub-section pub-section-muted">
-    <section class="container">
-      <h2>Published Articles in {{ journal.short_title|default:journal.title }}</h2>
+  <section class="mt-section">
+    <section class="mt-wrap mt-columns">
+      <article class="mt-pub-card mt-stack">
+        <h2 class="mt-heading">Scope &amp; Journal Profile</h2>
+        <p>{{ journal.research_scope }}</p>
+        <dl class="mt-pub-dl">
+          <dt>Publication Frequency</dt>
+          <dd>{{ journal.publication_frequency }}</dd>
+          <dt>ISSN / eISSN</dt>
+          <dd>{{ journal.issn_print|default:"Print ISSN Pending" }} / {{ journal.issn_electronic|default:"eISSN Pending" }}</dd>
+          <dt>Peer Review Model</dt>
+          <dd>{{ journal.get_review_model_display }} (Minimum {{ journal.required_reviewers_count }} independent reviewers, {{ journal.review_deadline_days }}-day review target)</dd>
+          <dt>Required Citation Style</dt>
+          <dd>{{ journal.citation_style }}</dd>
+          <dt>Accepted Article Types</dt>
+          <dd>{{ journal.article_types|join:", "|default:"Original Research, Review Article, Case Study, Short Communication" }}</dd>
+          <dt>License &amp; Access Model</dt>
+          <dd>{{ journal.license_name|default:"CC BY 4.0 International" }} ({{ journal.get_open_access_model_display }})</dd>
+          <dt>Publication Fee / APC Policy</dt>
+          <dd>
+            {% if fees %}
+              Submission fee: {{ fees.submission|default:"none" }}. Publication fee: {{ fees.publication|default:"none" }}{% if fees.publication and not fees.publication.is_free %}, charged only when a paper is accepted{% endif %}.
+            {% else %}
+              No submission or publication fee is set for this journal, and none is charged automatically.
+            {% endif %}
+            {{ journal.fee_policy_statement }}
+          </dd>
+          <dt>Policy Version</dt>
+          <dd>{{ journal.policy_version|default:"v1.0" }}</dd>
+        </dl>
+      </article>
+
+      <article class="mt-pub-card mt-stack">
+        <h2 class="mt-heading">Editorial Board</h2>
+        {% if journal.editorial_board_lines %}
+          <ul>
+            {% for member in journal.editorial_board_lines %}
+              <li>{{ member }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mt-muted">Editorial board roster is maintained by the publishing administration.</p>
+        {% endif %}
+        <h3>AI &amp; Research Integrity Policy</h3>
+        <p>{{ journal.ai_policy_statement }}</p>
+      </article>
+    </section>
+  </section>
+
+  <section class="mt-section mt-section--soft">
+    <section class="mt-wrap mt-columns">
+      <article class="mt-pub-card mt-stack">
+        <h2 class="mt-heading">Author Guidelines &amp; Submission Requirements</h2>
+        <p>{{ journal.author_guidelines }}</p>
+        <p><strong>Mandatory Declarations:</strong> {{ journal.submission_requirements }}</p>
+      </article>
+      <article class="mt-pub-card mt-stack">
+        <h2 class="mt-heading">Editorial Policy &amp; Publication Ethics</h2>
+        <p>{{ journal.editorial_policy }}</p>
+        <p>{{ journal.publication_ethics }}</p>
+      </article>
+    </section>
+  </section>
+
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose mt-records">
+      <h2 class="mt-heading">Published Articles in {{ journal.short_title|default:journal.title }}</h2>
       {% if publications %}
-        <section class="pub-grid-2">
+        <ul class="mt-rows">
           {% for pub in publications %}
-            <article class="pub-card">
-              <p style="margin: 0 0 0.4rem;">
-                <span class="pub-badge pub-badge-published">Article {{ pub.article_number }}</span>
-                <a class="pub-badge" href="{% url 'publishing:journal_issue' journal.slug pub.volume pub.issue %}">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</a>
-              </p>
-              <h3><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
-              <p class="text-sm text-muted">
-                {% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
-              </p>
-              <menu class="pub-actions">
-                <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">View Article</a></li>
-                <li><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">Download Official PDF</a></li>
+            <li>
+              <section class="mt-stack mt-pub-tight">
+                <h3 class="mt-row-title"><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
+                <p class="mt-muted">{% for author in pub.manuscript.credited_authors %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              </section>
+              <ul class="mt-facts">
+                <li>Article {{ pub.article_number }}</li>
+                <li><a href="{% url 'publishing:journal_issue' journal.slug pub.volume pub.issue %}">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</a></li>
+              </ul>
+              <menu class="mt-pub-actions">
+                <li><a class="mt-button mt-button--outline mt-button--small" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">View Article</a></li>
+                <li><a class="mt-button mt-button--small" href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">Download Official PDF</a></li>
               </menu>
-            </article>
+            </li>
           {% endfor %}
-        </section>
+        </ul>
       {% else %}
-        <p class="text-muted">No officially published articles in this journal yet.</p>
+        <p class="mt-muted">No officially published articles in this journal yet.</p>
       {% endif %}
     </section>
   </section>

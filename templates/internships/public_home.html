@@ -13,7 +13,7 @@
       <p class="mt-lead">Interns work on real projects with a named supervisor, submit versioned deliverables, receive formal evaluations, and finish with a certificate that anyone can verify online.</p>
       <p class="mt-notice">
         {{ stats.open_opportunities }} opportunit{{ stats.open_opportunities|pluralize:"y is,ies are" }} open across {{ stats.departments }} department{{ stats.departments|pluralize }}.
-        The application fee is <strong>USD 10.00</strong>, and hardship waivers are available.
+        {{ fee_sentence }} Hardship waivers are available.
       </p>
       <menu class="mt-ims-actions">
         <li><a class="mt-button" href="{% url 'internships:opportunities_list' %}">See open opportunities</a></li>
@@ -46,7 +46,7 @@
                   <li>{{ opp.get_category_display }}</li>
                   <li>{{ opp.get_work_arrangement_display }}</li>
                   <li>{{ opp.duration_label }}</li>
-                  <li>Fee {{ opp.application_fee_currency }} {{ opp.application_fee_amount }}</li>
+                  <li>{% if opp.fee.is_free %}No application fee{% else %}Fee {{ opp.fee }}{% endif %}</li>
                 </ul>
                 <p><a class="mt-text-link" href="{% url 'internships:opportunity_apply' slug=opp.slug %}" aria-label="Apply for {{ opp.title }}">Apply</a></p>
               </section>

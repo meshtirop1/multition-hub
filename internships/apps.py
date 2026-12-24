@@ -7,6 +7,7 @@ class InternshipsConfig(AppConfig):
     verbose_name = 'Internship Recruitment, Management & Certification'
 
     def ready(self):
+        from accounts.audit import hide_events
         from accounts.role_registry import register_place
         from internships import division_modules
         from internships.models import InternshipProgram
@@ -16,3 +17,7 @@ class InternshipsConfig(AppConfig):
             'programme', label='Internship programme', model=InternshipProgram, parent='division', parent_path='division'
         )
         division_modules.register()
+
+        from internships.permissions import hidden_audit_events
+
+        hide_events(hidden_audit_events)

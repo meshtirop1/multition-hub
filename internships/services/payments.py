@@ -7,10 +7,13 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from internships.models import InternshipApplication
-from payments import discounts
+from internships.services import fees
+from payments import discounts, settlement
 from payments import paystack as paystack_core
+from payments.issues import close_refund_due
 from payments.models import DiscountCode
 from payments.receipts import Receipt
+
 
 def send_application_fee_receipt(app: InternshipApplication) -> None:
     """Email + in-app receipt to the applicant once their application fee is paid or verified."""
@@ -36,15 +39,10 @@ def send_application_fee_receipt(app: InternshipApplication) -> None:
     )
 
 
-PAYABLE_STATUSES = {
-    InternshipApplication.FeeStatus.UNPAID,
-    InternshipApplication.FeeStatus.PENDING_VERIFICATION,
-}
-
 
 def start_application_fee_checkout(app: InternshipApplication, *, callback_url: str) -> dict:
     """Begin a Paystack checkout for an application fee that is still owed."""
-    if app.is_fee_cleared or app.fee_status not in PAYABLE_STATUSES:
+    if not app.is_fee_payable:
         return {'mode': 'not_payable', 'error': 'No application fee is due.'}
     reference = paystack_core.new_reference('internships')
     res = paystack_core.initialize_checkout(
@@ -72,8 +70,21 @@ def discount_key(app: InternshipApplication) -> str:
 
 def apply_discount_code(app: InternshipApplication, raw_code: str, *, request=None) -> tuple[bool, str]:
     """Apply a discount code to an owed application fee: lower the fee, or waive it for a 100% code."""
-    if app.is_fee_cleared or app.fee_status not in PAYABLE_STATUSES:
-        return False, 'Your application fee is already settled.'
+    with transaction.atomic():
+        # Locked, so that a payment that arrives now is not overwritten.
+        locked = (
+            InternshipApplication.objects.select_for_update(of=('self',))
+            .select_related('opportunity', 'applicant')
+            .get(pk=app.pk)
+        )
+        ok, message = _apply_discount_code(locked, raw_code, request=request)
+    app.refresh_from_db()
+    return ok, message
+
+
+def _apply_discount_code(app: InternshipApplication, raw_code: str, *, request) -> tuple[bool, str]:
+    if not app.is_fee_payable:
+        return False, 'No application fee is due.'
     try:
         redemption = discounts.redeem(
             raw_code=raw_code,
@@ -101,42 +112,77 @@ def apply_discount_code(app: InternshipApplication, raw_code: str, *, request=No
     else:
         message = f'Code {redemption.code.code} applied: you now pay {app.fee_currency} {app.fee_amount}.'
     app.save(update_fields=fields)
+    fees.after_settlement(app, request=request)
     return True, message
+
+
+def _application_of(event: paystack_core.ChargeEvent) -> InternshipApplication | None:
+    """
+    The application this payment is for, locked. Somebody may start two checkouts and pay the first one, so the
+    reference that was paid and the number we sent with the checkout are tried after the last reference.
+    """
+    applications = InternshipApplication.objects.select_for_update(of=('self',)).select_related(
+        'opportunity', 'applicant'
+    )
+    number = str((event.metadata or {}).get('application_number') or '')
+    return (
+        applications.filter(paystack_reference=event.reference).first()
+        or applications.filter(payment_reference=event.reference, fee_status__in=SETTLED_STATUSES).first()
+        or (applications.filter(application_number=number).first() if number else None)
+    )
+
+
+# A payment reference that an applicant typed in counts only once the payment was confirmed.
+SETTLED_STATUSES = (InternshipApplication.FeeStatus.PAID, InternshipApplication.FeeStatus.REFUNDED)
+
+
+def as_fee(app: InternshipApplication) -> settlement.Fee:
+    states = {
+        InternshipApplication.FeeStatus.PAID: settlement.PAID,
+        InternshipApplication.FeeStatus.REFUNDED: settlement.REFUNDED,
+    }
+    return settlement.Fee(
+        flow='internships',
+        record=app.application_number,
+        state=settlement.OPEN if app.accepts_payment else states.get(app.fee_status, settlement.CLOSED),
+        amount=app.fee_amount,
+        currency=app.fee_currency,
+        paid_reference=app.payment_reference if app.fee_status in SETTLED_STATUSES else '',
+        paid_amount=app.paid_amount,
+        paid_currency=app.paid_currency,
+    )
 
 
 def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple[bool, str]:
     """Idempotently apply a verified Paystack event to the internship application that started the checkout."""
     with transaction.atomic():
-        app = (
-            InternshipApplication.objects.select_for_update()
-            .filter(paystack_reference=event.reference)
-            .first()
-        )
+        app = _application_of(event)
         if not app:
             return False, f'No internship application matches Paystack reference {event.reference}.'
 
         if event.event == 'charge.success':
-            if app.fee_status == InternshipApplication.FeeStatus.PAID and app.payment_reference == event.reference:
-                return True, f'Application fee for {app.application_number} already paid (idempotent).'
-            if app.fee_status not in PAYABLE_STATUSES:
-                return True, f'Application {app.application_number} fee is {app.fee_status}; charge acknowledged without change.'
-            ok, why = paystack_core.amount_matches(event, app.fee_amount, app.fee_currency)
-            if not ok:
-                log_audit_event(
-                    action='internships.fee.amount_mismatch',
-                    resource_type='internship_application',
-                    resource_id=app.application_number,
-                    request=request,
-                    metadata={'reference': event.reference, 'detail': why},
-                )
-                return False, why
+            decision = settlement.decide_charge(event, as_fee(app), request)
+            if not decision.apply:
+                if not decision.ok:
+                    log_audit_event(
+                        action='internships.fee.amount_mismatch',
+                        resource_type='internship_application',
+                        resource_id=app.application_number,
+                        request=request,
+                        metadata={'reference': event.reference, 'detail': decision.message},
+                    )
+                return decision.ok, decision.message
             app.fee_status = InternshipApplication.FeeStatus.PAID
             app.paid_at = timezone.now()
             app.payment_reference = event.reference[:140]
             app.payment_method = 'Paystack (sandbox)' if event.sandbox else 'Paystack'
             app.fee_webhook_event_id = event.event_id[:120]
+            record = paystack_core.payment_record(event, app.fee_currency)
+            for name, value in record.items():
+                setattr(app, name, value)
             app.save(
                 update_fields=[
+                    *record,
                     'fee_status',
                     'paid_at',
                     'payment_reference',
@@ -154,16 +200,19 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                     'reference': event.reference,
                     'amount': str(app.fee_amount),
                     'currency': app.fee_currency,
+                    'exchange_rate': str(app.exchange_rate or ''),
                     'sandbox': event.sandbox,
                     'verified_via_api': event.verified_via_api,
                 },
             )
+            fees.after_settlement(app, request=request)
             transaction.on_commit(lambda: send_application_fee_receipt(app))
             return True, f'Application fee for {app.application_number} paid. Thank you.'
 
         if event.event == 'refund.processed':
-            if app.fee_status != InternshipApplication.FeeStatus.PAID:
-                return True, f'Refund for {app.application_number} acknowledged; fee was {app.fee_status}.'
+            decision = settlement.decide_refund(event, as_fee(app), request)
+            if not decision.apply:
+                return decision.ok, decision.message
             app.fee_status = InternshipApplication.FeeStatus.REFUNDED
             app.save(update_fields=['fee_status', 'updated_at'])
             log_audit_event(
@@ -173,6 +222,13 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
                 request=request,
                 metadata={'reference': event.reference},
             )
+            close_refund_due(
+                flow='internships', record=app.application_number, resolution='Refunded through Paystack.'
+            )
             return True, f'Refund recorded for application {app.application_number}.'
+
+        if event.event == 'refund.failed' and app.payment_reference == event.reference:
+            decision = settlement.note_failed_refund(event, as_fee(app), request)
+            return decision.ok, decision.message
 
         return True, f'Paystack event "{event.event}" acknowledged for {app.application_number}.'

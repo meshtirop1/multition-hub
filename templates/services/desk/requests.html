@@ -1,0 +1,32 @@
+{% extends 'services/desk/base.html' %}
+{% load services_tags %}
+{% block title %}Service requests{% endblock %}
+{% block page %}
+  <h2>Requests</h2>
+  <form method="get" class="svc-filter">
+    <p><label for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Reference, client or service"></p>
+    <p><label for="status">Status</label>
+      <select class="form-control" id="status" name="status">
+        <option value="">All</option>
+        {% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></p>
+    <button type="submit" class="btn btn-outline">Show</button>
+  </form>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for record in page_obj %}
+        <li>
+          <a href="{% url 'services:request' pk=record.pk %}">
+            <strong>{{ record.service_name }}</strong>
+            <span>{{ record.organization.name|default:record.organization_name }}</span>
+            <span class="svc-meta">{{ record.reference }}, {{ record.division.name }}, {{ record.created_at|date:"j M Y" }}{% if record.taken_by %}, with {{ record.taken_by }}{% endif %}</span>
+          </a>
+          <span class="svc-row">{% if record.is_reply_late %}<span class="badge badge-danger">Answer is late</span>{% endif %}{% status_badge record %}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with querystring=filter_query aria_label='Request pages' %}
+  {% else %}
+    <p class="card">{% if q or status %}Nothing matches.{% else %}There are no requests yet.{% endif %}</p>
+  {% endif %}
+{% endblock %}

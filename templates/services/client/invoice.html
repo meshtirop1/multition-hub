@@ -1,0 +1,22 @@
+{% extends 'services/client/base.html' %}
+{% load services_tags %}
+{% block title %}Invoice {{ invoice.number }}{% endblock %}
+{% block page %}
+  <header class="svc-head">
+    <h1 class="svc-title">Invoice {{ invoice.number }}</h1>
+    <p>{% status_badge invoice %} <a class="svc-file-link" href="{% url 'partner_portal:service_request' pk=invoice.engagement.request_id %}">{{ invoice.engagement.request.reference }}</a></p>
+    {% if invoice.note and invoice.status == 'void' %}<p class="callout">{{ invoice.note }}</p>{% endif %}
+  </header>
+  <section class="card svc-block">
+    {% include 'services/parts/invoice_body.html' %}
+    {% if unmatched_payment %}
+      <p class="callout" role="status">{{ unmatched_payment }}</p>
+    {% elif invoice.is_payable %}
+      {% if online_payment %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="step" value="pay"><button type="submit" class="btn btn-primary">Pay {% money invoice.total invoice.currency %}</button></form>
+      {% else %}<p class="callout">Online payment is not available at the moment. Please send us a message about this invoice.</p>{% endif %}
+      {% include 'payments/_discount_code_form.html' with hidden_name='step' hidden_value='discount' button_class='btn btn-outline' %}
+    {% endif %}
+    {% if invoice.status == 'paid' %}<p><a class="btn btn-outline" href="{% url 'partner_portal:service_invoice_receipt' pk=invoice.pk %}">Download the receipt</a></p>{% endif %}
+  </section>
+{% endblock %}

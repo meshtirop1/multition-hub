@@ -14,7 +14,7 @@
           <li>{{ position.available_positions }} place{{ position.available_positions|pluralize }}, {{ position.duration_label }}</li>
           <li>{{ position.get_work_arrangement_display }}, {{ position.location }}</li>
           <li>{{ position.get_compensation_type_display }}</li>
-          <li>{% if position.application_fee_amount %}Application fee: {{ position.application_fee_currency }} {{ position.application_fee_amount }}{% else %}No application fee{% endif %}</li>
+          <li>{% if position.fee.is_free %}No application fee{% else %}Application fee: {{ position.fee }}{% endif %}</li>
         </ul>
       </li>
     {% endfor %}

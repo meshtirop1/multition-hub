@@ -1,0 +1,172 @@
+{% extends 'services/desk/base.html' %}
+{% load services_tags %}
+{% block title %}{{ record.reference }}{% endblock %}
+{% block page %}
+  <header class="svc-head">
+    <h2>{{ record.service_name }}</h2>
+    <p>{{ record.organization.name|default:record.organization_name }} {% status_badge record %}</p>
+    <p class="svc-meta">{{ record.reference }}, {{ record.division.name }}, sent {{ record.created_at|date:"j M Y, H:i" }}{% if record.taken_by %}, with {{ record.taken_by }}{% endif %}</p>
+    {% if record.is_reply_late %}<p class="alert alert-warning"><span>The promised answer was due on {{ record.reply_due_at|date:"j M Y, H:i" }}.</span></p>{% elif record.status == 'new' and record.reply_due_at %}<p class="svc-meta">Answer promised by {{ record.reply_due_at|date:"j M Y, H:i" }}.</p>{% endif %}
+    {% if record.close_reason and may.open_work %}<p class="callout"><strong>Reason:</strong> {{ record.close_reason }}</p>{% endif %}
+  </header>
+  {% include 'services/parts/mistake.html' %}
+
+  {% if may.handle_request and record.status == 'new' %}
+    <section class="card svc-block">
+      <h2>Next step</h2>
+      <p>Take the request to look after it. Then ask the client what is missing.</p>
+      {% step_form 'take' 'Take this request' %}
+    </section>
+  {% endif %}
+
+  {% if may.open_work %}
+    <section class="card svc-block">
+      <h2>What the client asked for</h2>
+      {% include 'services/parts/request_details.html' %}
+      <h3>Contact</h3>
+      <dl class="svc-facts">
+        <dt>Name</dt><dd>{{ record.contact_name }}</dd>
+        <dt>Email</dt><dd><a class="svc-file-link" href="mailto:{{ record.contact_email }}">{{ record.contact_email }}</a></dd>
+        <dt>Organization</dt><dd>{{ record.organization_name }}, {{ record.country }}</dd>
+      </dl>
+    </section>
+  {% endif %}
+
+  {% if may.handle_request and record.status == 'scoping' %}
+    <section class="card svc-block">
+      <h2>Before the quote</h2>
+      {% if not record.organization %}
+        <h3>Open the client space</h3>
+        <p>The client sees messages, quotes and files there. The person who sent the request is invited by email.</p>
+        {% step_form 'client-space' 'Open the client space' space_form %}
+      {% endif %}
+      <h3>Legal needs</h3>
+      {% step_form 'scope' 'Save' scope_form look='outline' %}
+    </section>
+  {% elif may.open_work %}
+    <section class="card svc-block">
+      <h2>Legal needs</h2>
+      <p>Personal data: {{ record.personal_data|yesno:"yes,no,not known yet" }}</p>
+      {% if record.legal_note %}<p class="svc-text">{{ record.legal_note|linebreaksbr }}</p>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if quotes or may.write_quote %}
+    <section class="card svc-block" id="quotes">
+      <h2>Quotes</h2>
+      {% if may.write_quote %}
+        {% if record.status == 'scoping' or record.status == 'quoted' %}
+          {% if not in_preparation %}<p><a class="btn btn-primary" href="{% url 'services:quote' pk=record.pk %}">{% if quotes %}Write a new version{% else %}Write a quote{% endif %}</a></p>{% endif %}
+        {% elif record.status == 'new' %}<p class="text-muted">Take the request first.</p>{% endif %}
+      {% endif %}
+      {% for quote in quotes %}
+        <article class="svc-quote" id="quote-{{ quote.version }}">
+          <h3>Quote {{ quote.version }} {% status_badge quote %}</h3>
+          <p class="svc-meta">
+            {% if quote.submitted_by %}Submitted by {{ quote.submitted_by }}. {% endif %}{% if quote.approved_by %}Approved by {{ quote.approved_by }} on {{ quote.sent_at|date:"j M Y" }}.{% endif %}
+          </p>
+          {% if quote.note %}<p class="callout">{{ quote.note }}</p>{% endif %}
+          {% include 'services/parts/quote_body.html' %}
+          {% if quote.status == 'draft' and may.write_quote %}
+            <section class="svc-row">
+              <a class="btn btn-outline" href="{% url 'services:quote' pk=record.pk %}">Change the draft</a>
+              {% step_form 'submit-quote' 'Submit for approval' target=quote.pk %}
+            </section>
+          {% elif quote.status == 'review' %}
+            {% if may_approve %}
+              <section class="svc-row">{% step_form 'approve-quote' 'Approve and send to the client' target=quote.pk %}</section>
+              {% step_form 'return-quote' 'Send back' note_form target=quote.pk summary='Send back to the writer' look='outline' %}
+            {% else %}
+              <p class="text-muted">Somebody who did not write this quote has to approve it.</p>
+              {% if may.write_quote %}{% step_form 'return-quote' 'Make it a draft again' note_form target=quote.pk summary='Take it back' look='outline' %}{% endif %}
+            {% endif %}
+          {% endif %}
+          {% if may.write_quote and quote.status in 'draft review sent' %}
+            {% step_form 'withdraw-quote' 'Withdraw this quote' note_form target=quote.pk summary='Withdraw' look='outline' %}
+          {% endif %}
+        </article>
+      {% empty %}
+        <p class="text-muted">There is no quote yet.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if engagement and may.open_work %}
+    <section class="card svc-block" id="project">
+      <h2>Project {% status_badge engagement %}</h2>
+      <p class="svc-meta">Accepted by {{ engagement.accepted_name }} on {{ engagement.accepted_at|date:"j M Y, H:i" }}.</p>
+      {% if engagement.close_reason %}<p class="callout"><strong>Reason:</strong> {{ engagement.close_reason }}</p>{% endif %}
+      <ol class="svc-milestones">
+        {% for milestone in engagement.milestones.all %}
+          <li>
+            <h3>{{ milestone.position }}. {{ milestone.title }} {% status_badge milestone %}</h3>
+            <p class="svc-text">{{ milestone.description|linebreaksbr }}</p>
+            <p class="svc-meta">{% if milestone.due_on %}Ready by {{ milestone.due_on|date:"j M Y" }}. {% endif %}Rounds of changes used: {{ milestone.rounds_used }} of {{ milestone.change_rounds }}.</p>
+            {% include 'services/parts/deliveries.html' with file_url='services:file' %}
+            {% if engagement.status == 'active' %}
+              {% if may.work_on_project and milestone.status in 'planned changes' %}{% step_form 'deliver' 'Deliver to the client' delivery_form target=milestone.pk summary='Deliver' %}{% endif %}
+              {% if may.run_project and milestone.status in 'planned changes delivered' %}{% step_form 'add-round' 'Allow one more round of changes' target=milestone.pk look='outline' %}{% endif %}
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section class="card svc-block" id="data">
+      <h2>Personal data</h2>
+      {% if engagement.personal_data %}
+        <p>This project holds personal data. Files can be uploaded only while a signed data agreement is recorded.</p>
+        <ul class="svc-plain">
+          {% for agreement in engagement.data_agreements.all %}
+            <li>
+              <p><strong>{{ agreement.reference }}</strong> {% if agreement.is_valid %}<span class="badge badge-success">In force</span>{% else %}<span class="badge badge-muted">Ended</span>{% endif %}</p>
+              <p class="svc-meta">Signed on {{ agreement.signed_on|date:"j M Y" }} by {{ agreement.signed_for_client }} and {{ agreement.signed_for_multition }}{% if agreement.ends_on %}, until {{ agreement.ends_on|date:"j M Y" }}{% endif %}. Recorded by {{ agreement.recorded_by|default:"a former user" }}.</p>
+              {% if may.run_project and agreement.is_valid %}{% step_form 'end-agreement' 'End this agreement' target=agreement.pk look='outline' %}{% endif %}
+            </li>
+          {% empty %}<li>No agreement is recorded yet.</li>{% endfor %}
+        </ul>
+        {% if may.run_project and engagement.status == 'active' %}{% step_form 'agreement' 'Record' agreement_form summary='Record a signed data agreement' %}{% endif %}
+      {% else %}
+        <p>This project was agreed without personal data.</p>
+        {% if may.run_project and engagement.status == 'active' %}{% step_form 'personal-data' 'It holds personal data after all' look='outline' %}{% endif %}
+      {% endif %}
+    </section>
+
+    <section class="card svc-block" id="team">
+      <h2>Team</h2>
+      <ul class="svc-files">
+        {% for person in team %}
+          <li><section><strong>{{ person }}</strong><p class="svc-meta">{{ person.email }}</p></section>{% if may_grant %}{% step_form 'remove-member' 'Take off the team' target=person.pk look='outline' %}{% endif %}</li>
+        {% empty %}
+          <li>Nobody has been added. The coordinators and the manager of {{ record.division.name }} can work on every project.</li>
+        {% endfor %}
+      </ul>
+      {% if may_grant and engagement.status == 'active' %}{% step_form 'add-member' 'Add to the team' member_form summary='Add a colleague' %}{% endif %}
+    </section>
+  {% endif %}
+
+  {% if may.see_money and engagement %}
+    <section class="card svc-block" id="invoices">
+      <h2>Invoices</h2>
+      <ul class="svc-list">
+        {% for invoice in invoices %}
+          <li><a href="{% url 'services:invoice' pk=invoice.pk %}"><strong>{{ invoice.number }}</strong><span>{{ invoice.milestone.title }}, {% money invoice.total invoice.currency %}</span></a>{% status_badge invoice %}</li>
+        {% empty %}<li>An invoice is made when the client accepts a milestone.</li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if may.open_work %}
+    {% include 'services/parts/messages.html' %}
+    {% include 'services/parts/files.html' with file_url='services:file' %}
+  {% endif %}
+
+  {% if may.handle_request and record.is_open or may.run_project and engagement.status == 'active' %}
+    <section class="card svc-block">
+      <h2>Stop</h2>
+      {% if record.is_open %}{% step_form 'decline' 'Decline the request' decline_form summary='Decline this request' look='danger' %}{% endif %}
+      {% if engagement.status == 'active' %}{% step_form 'cancel' 'Cancel the project' decline_form summary='Cancel this project' look='danger' %}{% endif %}
+      <p class="svc-meta">The client can read the reason in the client space.</p>
+    </section>
+  {% endif %}
+{% endblock %}

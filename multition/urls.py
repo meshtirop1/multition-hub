@@ -20,6 +20,7 @@ from website.sitemaps import (
     PublishingIssueSitemap,
     PublishingJournalSitemap,
     ResearchCallSitemap,
+    ServiceOfferingSitemap,
     StaticWebsiteSitemap,
 )
 
@@ -33,6 +34,7 @@ sitemaps = {
     'portals': PortalLandingSitemap,
     'division-modules': DivisionModuleSitemap,
     'pages': CustomSitePageSitemap,
+    'services': ServiceOfferingSitemap,
     'products': ProductSitemap,
     'insights': NewsArticleSitemap,
     'careers': CareerRoleSitemap,
@@ -59,10 +61,12 @@ urlpatterns = [
     path('workspace/deployments/', include('deployments.urls')),
     path('workspace/security-ops/', include('security_ops.urls')),
     path('workspace/payments/', include('payments.urls')),
+    path('workspace/services/', include('services.urls')),
     path('workspace/', include('workspace.urls')),
     path('', include('research.public_urls')),
     path('', include('website.urls')),
     # Last on purpose: a division can never take an address that already exists.
+    path('', include('services.public_urls')),
     path('', include('divisions.urls')),
 ]
 

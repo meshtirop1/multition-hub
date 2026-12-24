@@ -700,6 +700,16 @@ class Manuscript(models.Model):
     withdrawal_reason = models.TextField(blank=True)
     status = models.CharField(max_length=28, choices=Status.choices, default=Status.SUBMITTED)
     current_version_number = models.PositiveSmallIntegerField(default=1)
+    submission_held = models.BooleanField(
+        default=False,
+        editable=False,
+        help_text='The author has sent the paper, but the submission fee is open. Editors do not see it yet.',
+    )
+    set_fees_apply = models.BooleanField(
+        default=True,
+        editable=False,
+        help_text='Off for papers sent before fee rules existed: nothing is charged for them automatically.',
+    )
     submitted_at = models.DateTimeField(default=timezone.now)
     accepted_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True)
@@ -1386,6 +1396,11 @@ class EditorialDecisionRecord(models.Model):
     decision = models.CharField(max_length=24, choices=Decision.choices)
     decision_letter = models.TextField(help_text='Formal feedback sent to the submitting author.')
     internal_notes = models.TextField(blank=True)
+    review_exception_reason = models.TextField(
+        blank=True,
+        editable=False,
+        help_text='Why the editor-in-chief accepted the paper with fewer reviews than the journal asks for.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1542,6 +1557,16 @@ class PublicationRecord(models.Model):
                 if attempt == 7:
                     raise
         raise RuntimeError('Unable to allocate unique publication article number.')
+
+    def save(self, *args, **kwargs):
+        """However a paper is published, an open publication fee stops it here. Published papers stay public."""
+        update_fields = kwargs.get('update_fields')
+        if self.is_published and (update_fields is None or 'is_published' in update_fields):
+            if not PublicationRecord.objects.filter(pk=self.pk, is_published=True).exists():
+                from publishing.services.fees import require_no_publication_hold
+
+                require_no_publication_hold(self.manuscript)
+        super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return reverse('publishing:article_detail', kwargs={'slug': self.manuscript.slug})
@@ -1764,6 +1789,10 @@ class PublishingFeeInvoice(models.Model):
         PAID = 'paid', 'Paid (Verified)'
         WAIVED = 'waived', 'Waived'
         REFUNDED = 'refunded', 'Refunded'
+        VOID = 'void', 'Cancelled'
+
+    # An invoice that no longer counts, so a new one may take its place.
+    CLOSED_STATUSES = (Status.REFUNDED, Status.VOID)
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     invoice_number = models.CharField(max_length=40, unique=True, editable=False)
@@ -1774,12 +1803,33 @@ class PublishingFeeInvoice(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.UNPAID)
     waiver_reason = models.TextField(blank=True)
     refund_reason = models.TextField(blank=True)
-    external_reference = models.CharField(max_length=120, blank=True)
+    external_reference = models.CharField(max_length=120, blank=True, db_index=True)
     paystack_reference = models.CharField(
         max_length=100,
         blank=True,
         db_index=True,
         help_text='Reference of the most recent Paystack checkout started by the author for this invoice.',
+    )
+    fee_rule = models.ForeignKey(
+        'payments.FeeRule', on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name='invoices'
+    )
+    charge_key = models.CharField(
+        max_length=80,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
+        help_text='Makes a second invoice for the same fee impossible. Empty on invoices from before fee rules.',
+    )
+    charged_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, editable=False,
+        help_text='The amount when the fee was charged, before any discount or waiver.',
+    )
+    paid_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
+    paid_currency = models.CharField(max_length=8, blank=True, editable=False)
+    exchange_rate = models.DecimalField(
+        max_digits=18, decimal_places=8, null=True, blank=True, editable=False,
+        help_text='Units of the paid currency for one unit of the invoice currency, as used for this payment.',
     )
     webhook_event_id = models.CharField(max_length=140, blank=True, unique=True, null=True)
     paid_at = models.DateTimeField(null=True, blank=True)
@@ -1792,6 +1842,10 @@ class PublishingFeeInvoice(models.Model):
     @property
     def is_payable(self) -> bool:
         return self.status == self.Status.UNPAID and self.amount > Decimal('0.00')
+
+    @property
+    def is_settled(self) -> bool:
+        return self.status in (self.Status.PAID, self.Status.WAIVED)
 
     def save(self, *args, **kwargs):
         if not self.invoice_number:

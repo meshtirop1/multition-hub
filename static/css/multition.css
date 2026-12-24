@@ -700,6 +700,15 @@ legend { font-weight: 700; color: var(--ink); padding: 0 0.35rem; }
 .hero .lead p:last-child { margin-bottom: 0; }
 .contact-band { background: var(--paper); border-top: 1px solid var(--rule); }
 
+/* On touch screens the links of the signed-in menus are as tall as a finger. */
+@media (pointer: coarse), (max-width: 960px) {
+  .ws-nav a, .portal-nav a { display: flex; align-items: center; min-height: 44px; }
+}
+/* The portal menu gets a line of its own instead of a narrow column. */
+@media (max-width: 960px) {
+  .portal-nav { order: 1; flex-basis: 100%; }
+}
+
 /* Navigation, buttons and whole-card links are not underlined (body links are). */
 .ws-nav a, .ws-brand a, .subnav a, .pub-subnav-list a, .ims-subnav-list a, .portal-nav a, .tabs a,
 .btn, .pub-btn, .ims-btn, .card-link, .post-card, .pagination a, .breadcrumbs a, .nav-link, .brand-link,

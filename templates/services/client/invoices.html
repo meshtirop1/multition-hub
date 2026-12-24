@@ -1,0 +1,20 @@
+{% extends 'services/client/base.html' %}
+{% load services_tags %}
+{% block title %}Invoices{% endblock %}
+{% block page %}
+  <h1 class="svc-title">Invoices</h1>
+  {% if page_obj %}
+    <ul class="svc-list">
+      {% for invoice in page_obj %}
+        <li>
+          <a href="{% url 'partner_portal:service_invoice' pk=invoice.pk %}">
+            <strong>{{ invoice.number }}</strong><span>{{ invoice.milestone.title }}, {% money invoice.total invoice.currency %}</span>
+            <span class="svc-meta">{{ invoice.engagement.request.reference }}, due {{ invoice.due_on|date:"j M Y" }}</span>
+          </a>
+          <span class="svc-row">{% if invoice.is_overdue %}<span class="badge badge-danger">Late</span>{% endif %}{% status_badge invoice %}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% include 'partials/pagination.html' with aria_label='Invoice pages' %}
+  {% else %}<p class="card">There are no invoices for you.</p>{% endif %}
+{% endblock %}

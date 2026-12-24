@@ -60,6 +60,7 @@
               {% endif %}
             </aside>
           {% endif %}
+          {% if publication_hold %}<p class="pub-callout pub-callout-warn" role="status">{{ publication_hold }}</p>{% endif %}
           <p><strong>Current Branded PDF:</strong>
             {% if pub_record.final_pdf_file %}Final Locked PDF Ready{% elif pub_record.preview_pdf_file %}Preview PDF Generated{% else %}Not Generated Yet{% endif %}
           </p>

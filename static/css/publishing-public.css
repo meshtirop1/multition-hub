@@ -1,0 +1,644 @@
+/* ==========================================================================
+   Public Academic Publishing styles on the new public page frame.
+   Loaded via {% block page_css %} after static/css/public.css.
+
+   Rules:
+   - Every class starts with "mt-pub-".
+   - Division colours come only from --division, --division-tint,
+     --division-deep and --division-on.
+   - Nearly square corners (var(--mt-radius)), 1px lines, no shadows.
+   ========================================================================== */
+
+/* Secondary publishing navigation inside <main> */
+.mt-pub-subnav {
+  background: var(--mt-white);
+  border-bottom: 1px solid var(--mt-line);
+}
+
+.mt-pub-subnav__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-pub-subnav__list a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-block: 0.25rem;
+  border-bottom: 2px solid transparent;
+  color: var(--mt-text);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.mt-pub-subnav__list a:hover {
+  color: var(--division);
+  text-decoration: underline;
+}
+
+.mt-pub-subnav__list a[aria-current="page"] {
+  border-bottom: 2px solid var(--division);
+  color: var(--division);
+  font-weight: 700;
+}
+
+.mt-pub-subnav__portal a {
+  color: var(--division);
+  font-weight: 700;
+}
+
+/* Body and prose links on light and tint bands use the division colour; dark bands inherit. */
+:where(.mt-hero, .mt-section):where(:not(.mt-section--division, .mt-section--deep, .mt-section--navy)) a:where(:not(.mt-button, .mt-pub-tag)) {
+  color: var(--division);
+}
+
+:where(.mt-hero, .mt-section):where(:not(.mt-section--division, .mt-section--deep, .mt-section--navy)) :is(.mt-head a, .mt-text-link) {
+  color: var(--division);
+}
+
+.mt-row-title a:hover {
+  color: var(--division);
+}
+
+:is(.mt-section--division, .mt-section--deep, .mt-section--navy) a:not(.mt-button) {
+  color: inherit;
+}
+
+/* Eyebrow label */
+.mt-pub-kicker {
+  color: var(--division);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-kicker a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  color: inherit;
+}
+
+/* Compact stack for paired title + metadata columns */
+.mt-pub-tight {
+  gap: 0.35rem;
+}
+
+/* Horizontal wrapping metadata facts (article detail hero) */
+.mt-pub-meta-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+}
+
+.mt-facts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Action button groups */
+.mt-pub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-pub-actions > li {
+  max-width: 100%;
+}
+
+.mt-pub-actions :is(.mt-button, .mt-text-link) {
+  max-width: 100%;
+}
+
+/* Flat 1px-bordered content cards */
+.mt-pub-card {
+  min-width: 0;
+  padding: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+}
+
+.mt-pub-card h3 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.mt-pub-card ul:not([class]) {
+  padding-left: 1.25rem;
+}
+
+.mt-pub-card ul:not([class]) > li + li {
+  margin-top: 0.35rem;
+}
+
+.mt-pub-card > .mt-pub-actions:last-child {
+  margin-top: auto;
+}
+
+.mt-rows > li > *,
+.mt-pub-card .mt-split > * {
+  min-width: 0;
+}
+
+.mt-pub-card .mt-split > * {
+  max-width: 100%;
+}
+
+.mt-columns > .mt-pub-steps {
+  align-self: start;
+}
+
+/* Flat wrapping keyword and status tags */
+.mt-pub-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-pub-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  background: var(--mt-soft);
+  color: var(--mt-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-tag--pass {
+  border-color: #B7E1CD;
+  background: #E6F5EE;
+  color: #0B5A40;
+}
+
+.mt-pub-tag--warn {
+  border-color: #F1D49C;
+  background: #FDF3E1;
+  color: #6E4204;
+}
+
+.mt-pub-tag--danger {
+  border-color: #F2BFB9;
+  background: #FDECEA;
+  color: #8A1C12;
+}
+
+.mt-pub-tag--info {
+  border-color: #BBD9EE;
+  background: #E7F2FA;
+  color: #0F4A70;
+}
+
+/* Notice modifiers for correction, retraction, and wide statements */
+.mt-pub-notice--wide {
+  max-width: none;
+}
+
+.mt-pub-notice--warn {
+  max-width: none;
+  border-color: #F1D49C;
+  border-left-color: #6E4204;
+  background: #FDF3E1;
+  color: #6E4204;
+}
+
+.mt-pub-notice--danger {
+  max-width: none;
+  border-color: #F2BFB9;
+  border-left-color: #8A1C12;
+  background: #FDECEA;
+  color: #8A1C12;
+}
+
+.mt-pub-notice--warn strong,
+.mt-pub-notice--danger strong,
+.mt-pub-notice--warn a,
+.mt-pub-notice--danger a {
+  color: inherit;
+}
+
+/* Metadata definition lists */
+.mt-pub-dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--mt-rule);
+}
+
+.mt-pub-dl dt {
+  padding-top: 0.75rem;
+  color: var(--mt-heading);
+  font-weight: 700;
+}
+
+.mt-pub-dl dd {
+  min-width: 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--mt-rule);
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-dl dd a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .mt-pub-dl {
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+  }
+
+  .mt-pub-dl dt {
+    padding: 0.75rem 1.25rem 0.75rem 0;
+    border-bottom: 1px solid var(--mt-rule);
+  }
+
+  .mt-pub-dl dd {
+    padding: 0.75rem 0;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1120px) {
+  .mt-pub-article-grid aside .mt-pub-dl {
+    grid-template-columns: minmax(8.5rem, 10rem) minmax(0, 1fr);
+  }
+}
+
+/* Forms and repository search */
+.mt-pub-form label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--mt-heading);
+  font-weight: 700;
+}
+
+.mt-pub-form :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+  color: var(--mt-heading);
+  font: inherit;
+}
+
+.mt-pub-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: end;
+}
+
+.mt-pub-search > * {
+  min-width: 0;
+}
+
+.mt-pub-search .mt-button {
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .mt-pub-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .mt-pub-search {
+    grid-template-columns: 2fr 1.2fr 0.8fr auto;
+  }
+
+  .mt-pub-search .mt-button {
+    width: auto;
+  }
+}
+
+/* Numbered workflow steps */
+.mt-pub-steps {
+  counter-reset: mt-pub-step;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-pub-steps > li {
+  counter-increment: mt-pub-step;
+  position: relative;
+  padding: 1rem 0 1rem 2.5rem;
+  border-top: 1px solid var(--mt-rule);
+}
+
+.mt-pub-steps > li::before {
+  content: counter(mt-pub-step) ".";
+  position: absolute;
+  left: 0;
+  top: 1rem;
+  color: var(--division);
+  font-weight: 700;
+}
+
+.mt-pub-steps > li strong {
+  color: var(--mt-heading);
+}
+
+/* Issue table of contents */
+.mt-pub-toc {
+  counter-reset: mt-pub-toc;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-pub-toc > li {
+  counter-increment: mt-pub-toc;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.25rem 0 1.25rem 3rem;
+  border-top: 1px solid var(--mt-rule);
+}
+
+.mt-pub-toc > li::before {
+  content: counter(mt-pub-toc);
+  position: absolute;
+  left: 0;
+  top: 1.25rem;
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  background: var(--division-tint);
+  color: var(--division-deep);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.mt-pub-toc .mt-row-title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.mt-pub-toc__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.85rem;
+  color: var(--mt-muted);
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-toc__meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* Two-column article and profile layout */
+.mt-pub-article-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.mt-pub-article-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .mt-pub-article-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+/* Standard citation blockquote */
+.mt-pub-citation {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--mt-rule);
+  border-left: 4px solid var(--division);
+  background: var(--mt-soft);
+  color: var(--mt-text);
+  overflow-wrap: anywhere;
+}
+
+/* Ruled lists for references, authors, works, and version history */
+.mt-pub-authors,
+.mt-pub-works,
+.mt-pub-versions {
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-pub-authors > li,
+.mt-pub-works > li,
+.mt-pub-versions > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--mt-rule);
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-author-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--mt-heading);
+  font-weight: 700;
+}
+
+.mt-pub-authors a,
+.mt-pub-works > li > a,
+.mt-pub-versions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-works > li > a strong {
+  color: inherit;
+}
+
+.mt-pub-refs {
+  padding-left: 1.5rem;
+  border-bottom: 1px solid var(--mt-rule);
+}
+
+.mt-pub-refs > li {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--mt-rule);
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-refs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Journal list links inside template cards */
+.mt-pub-journal-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* Author directory and profile header */
+.mt-pub-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-pub-people a {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 76px;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--mt-line);
+  border-radius: var(--mt-radius);
+  background: var(--mt-white);
+  color: var(--mt-heading);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.mt-pub-people a:hover {
+  border-color: var(--division);
+}
+
+.mt-pub-people a:hover strong {
+  color: var(--division);
+  text-decoration: underline;
+}
+
+.mt-pub-people__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.mt-pub-people__meta small {
+  color: var(--mt-muted);
+  font-size: 0.9375rem;
+}
+
+.mt-pub-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mt-pub-person-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem 2rem;
+}
+
+.mt-pub-person-head > section {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.mt-pub-photo {
+  width: 96px;
+  height: 96px;
+  border: 1px solid var(--mt-rule);
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mt-pub-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--division);
+  color: var(--division-on);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mt-pub-thumb.mt-pub-initials {
+  font-size: 1.0625rem;
+}
+
+.mt-pub-photo.mt-pub-initials {
+  font-size: 1.875rem;
+}
+
+.mt-pub-person-ids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.mt-pub-person-ids a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .mt-pub-photo {
+    width: 120px;
+    height: 120px;
+  }
+
+  .mt-pub-photo.mt-pub-initials {
+    font-size: 2.25rem;
+  }
+}
+
+@media print {
+  .mt-pub-subnav,
+  .mt-pub-actions,
+  .mt-pub-search {
+    display: none;
+  }
+}

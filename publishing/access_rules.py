@@ -6,6 +6,8 @@ Questions are asked with ``can`` and ``allowed`` from ``accounts.access``. These
 - nobody handles, produces or bills a paper they wrote, not even a superuser
 - nobody handles a paper they review, and their other roles do not count on it before the decision
 - someone who handles a paper as an editor does not see its fees until the decision is made
+
+A paper that waits for its submission fee is still a draft, so editors do not see it either.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from accounts.role_registry import (
 OPEN_PAPER = 'publishing.open_paper'
 HANDLE_PAPER = 'publishing.handle_paper'
 RESOLVE_APPEAL = 'publishing.resolve_appeal'
+ACCEPT_WITHOUT_REVIEWS = 'publishing.accept_without_reviews'
 PRODUCE_PAPER = 'publishing.produce_paper'
 VIEW_FEES = 'publishing.view_fees'
 MANAGE_FEES = 'publishing.manage_fees'
@@ -90,29 +93,39 @@ def _paper_limits(person, action: str) -> Q | None:
     if action == VIEW_REPORTS:
         return None  # Totals only. They name no paper.
     limits = written_by(person)
-    if action in (HANDLE_PAPER, RESOLVE_APPEAL):
+    if action in (HANDLE_PAPER, RESOLVE_APPEAL, ACCEPT_WITHOUT_REVIEWS):
         limits |= on_review_by(person)
     elif not person.is_superuser:
         limits |= Q(status__in=Manuscript.UNDECIDED) & on_review_by(person)
     if action == PRODUCE_PAPER:
         limits |= ~Q(status__in=Manuscript.PRODUCTION_STATUSES)
     elif action in (VIEW_FEES, MANAGE_FEES):
-        handled = NOTHING if person.is_superuser else granted(person, HANDLE_PAPER, Manuscript)
-        if handled is not NOTHING:
-            limits |= Q(status__in=Manuscript.UNDECIDED) & handled
+        limits |= fees_hidden_from(person)
     elif not person.is_superuser:
-        limits |= Q(status=Manuscript.Status.DRAFT)  # The author has not sent it yet.
+        # The author has not sent it yet, or withdrew it before it reached the journal.
+        limits |= Q(status=Manuscript.Status.DRAFT) | Q(submission_held=True)
     return limits
 
 
 def fees_hidden_from(person) -> Q:
-    """Papers whose invoices the finance pages leave out: those the person still handles or reviews."""
+    """
+    Papers whose invoices the finance pages leave out: those the person still handles or reviews. A paper that
+    waits for its submission fee, or was withdrawn while it waited, is one of them.
+    """
     from publishing.models import Manuscript
 
     if person.is_superuser:
         return NOTHING
-    return Q(status__in=Manuscript.UNDECIDED) & (
-        granted(person, HANDLE_PAPER, Manuscript) | on_review_by(person) | reviewed_by(person)
+    secret = Q(status__in=Manuscript.UNDECIDED) | Q(submission_held=True)
+    return secret & (granted(person, HANDLE_PAPER, Manuscript) | on_review_by(person) | reviewed_by(person))
+
+
+def invoices_hidden_from(person):
+    """The same as invoices, for lists that leave them out, such as the payments that need a look."""
+    from publishing.models import Manuscript, PublishingFeeInvoice
+
+    return PublishingFeeInvoice.objects.filter(
+        manuscript__in=Manuscript.objects.filter(fees_hidden_from(person)).order_by().values('pk')
     )
 
 
@@ -146,12 +159,18 @@ def hidden_audit_events(person) -> Q:
     )
     hidden |= ~Q(actor=person) & (
         _events_about(masked, invoices)
+        | Q(metadata__record__in=invoices)
         | Q(metadata__target__in=[f'publishing_invoice:{number}' for number in invoices])
         | Q(action__startswith='publishing.', actor__in=masked.values('submitting_author'))
     )
     if never_learns_who_paid(person):
-        hidden |= Q(action__startswith='publishing.fee')
+        hidden |= Q(action__startswith='publishing.fee') | Q(action__startswith='payments.issue')
+        hidden |= Q(action__startswith='payments.refund')
         hidden |= Q(action='payments.discount_code.redeemed', metadata__target__startswith='publishing_invoice:')
+        # A paper that never reached the journal, because its submission fee is or was open.
+        hidden |= Q(resource_type='manuscript', resource_id__in=Manuscript.objects.filter(
+            submission_held=True
+        ).order_by().values('manuscript_number'))
     return hidden
 
 
@@ -192,6 +211,7 @@ def register() -> None:
         OPEN_PAPER: 'Read a paper with its files, reports and reviews.',
         HANDLE_PAPER: 'Work on a paper as an editor: checks, reviewers, integrity cases and the decision.',
         RESOLVE_APPEAL: 'Decide an appeal against a rejection.',
+        ACCEPT_WITHOUT_REVIEWS: 'Accept a paper with fewer reviews than the journal asks for, with a written reason.',
         PRODUCE_PAPER: 'Typeset an accepted paper, send the proof, publish it and register its DOI.',
         VIEW_FEES: 'See the invoices of a paper.',
         MANAGE_FEES: 'Issue, waive and refund the invoices of a paper.',
@@ -212,17 +232,20 @@ def register() -> None:
     register_role(
         EDITOR_IN_CHIEF,
         name='Editor-in-chief',
-        description='Everything a handling editor does, plus appeals. Appoints the editors and reviewers of the journal.',
+        description=(
+            'Everything a handling editor does, plus appeals and, with a written reason, accepting a paper with fewer '
+            'reviews. Appoints the editors and reviewers of the journal.'
+        ),
         places=everywhere,
-        actions=(OPEN_PAPER, HANDLE_PAPER, RESOLVE_APPEAL, GRANT_EDITORS),
+        actions=(OPEN_PAPER, HANDLE_PAPER, RESOLVE_APPEAL, ACCEPT_WITHOUT_REVIEWS, GRANT_EDITORS),
         grant_action=GRANT_ROLES,
     )
     register_role(
         PRODUCTION_EDITOR,
         name='Production editor',
-        description='Typesets accepted papers, sends proofs and publishes. Cannot change a decision.',
+        description='Typesets accepted papers, sends proofs and publishes. Cannot change a decision or see fees.',
         places=everywhere,
-        actions=(OPEN_PAPER, PRODUCE_PAPER, VIEW_FEES),
+        actions=(OPEN_PAPER, PRODUCE_PAPER),
         grant_action=GRANT_ROLES,
     )
     register_role(

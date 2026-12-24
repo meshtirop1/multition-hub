@@ -37,6 +37,19 @@ from internships.models import (
 )
 
 
+class ReceivedApplicationsMixin:
+    """Lists and choices leave out applications that wait for their fee, like the recruitment pages do."""
+
+    def get_queryset(self, request):
+        waiting = InternshipApplication.objects.exclude(pk__in=InternshipApplication.objects.received())
+        return super().get_queryset(request).exclude(application__in=waiting)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'application':
+            kwargs['queryset'] = InternshipApplication.objects.received()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
 @admin.register(InternshipProfile)
 class InternshipProfileAdmin(admin.ModelAdmin):
     list_display = (
@@ -58,6 +71,8 @@ class InternshipProgramAdmin(admin.ModelAdmin):
     list_display = ('code', 'name', 'division', 'department', 'default_category', 'default_application_fee', 'fee_currency', 'attendance_required', 'is_active')
     list_filter = ('division', 'default_category', 'attendance_required', 'is_active', 'department')
     search_fields = ('code', 'name')
+    # Fees are set by two people on the fees page of finance. These old fields are kept as a record.
+    readonly_fields = ('default_application_fee', 'fee_currency')
 
 
 @admin.register(InternshipOpportunity)
@@ -68,8 +83,6 @@ class InternshipOpportunityAdmin(admin.ModelAdmin):
         'department',
         'category',
         'work_arrangement',
-        'application_fee_amount',
-        'application_fee_currency',
         'status',
         'visibility',
         'close_date',
@@ -78,10 +91,32 @@ class InternshipOpportunityAdmin(admin.ModelAdmin):
     search_fields = ('reference_number', 'title', 'technical_specialization', 'required_skills')
     prepopulated_fields = {'slug': ('title',)}
 
+    def get_readonly_fields(self, request, obj=None):
+        cancelled = obj is not None and obj.status == InternshipOpportunity.Status.CANCELLED
+        fields = ('application_fee_amount', 'application_fee_currency')
+        return (*fields, 'status') if cancelled else fields
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        field = super().formfield_for_choice_field(db_field, request, **kwargs)
+        if db_field.name == 'status':
+            # Cancelling is done on the recruitment pages, which look after the fees that were paid.
+            field.choices = [
+                choice for choice in field.choices if choice[0] != InternshipOpportunity.Status.CANCELLED
+            ]
+        return field
+
+    def has_delete_permission(self, request, obj=None):
+        # The delete page would name applicants who still have to pay. Archive or cancel a position instead.
+        return False
+
 
 class ApplicationDocumentInline(admin.TabularInline):
     model = ApplicationDocument
     extra = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(InternshipApplication)
@@ -100,29 +135,42 @@ class InternshipApplicationAdmin(admin.ModelAdmin):
     list_filter = ('status', 'fee_status', 'opportunity__department', 'preferred_category')
     search_fields = ('application_number', 'full_legal_name', 'email', 'payment_reference')
     inlines = [ApplicationDocumentInline]
+    # The stage changes on the recruitment pages and the fee on the finance pages, both with an audit entry.
+    readonly_fields = (
+        'opportunity', 'applicant', 'status', 'submitted_at', 'fee_amount', 'fee_currency', 'fee_status', 'fee_rule',
+        'fee_charged_amount', 'fee_charged_at', 'paid_at', 'paid_amount', 'paid_currency', 'exchange_rate',
+        'payment_method', 'payment_reference', 'paystack_reference', 'fee_webhook_event_id', 'fee_verified_by',
+        'fee_waiver_reason',
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(pk__in=InternshipApplication.objects.received())
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(ApplicationReview)
-class ApplicationReviewAdmin(admin.ModelAdmin):
+class ApplicationReviewAdmin(ReceivedApplicationsMixin, admin.ModelAdmin):
     list_display = ('application', 'reviewer', 'weighted_score', 'recommendation', 'updated_at')
     list_filter = ('recommendation',)
 
 
 @admin.register(InterviewSchedule)
-class InterviewScheduleAdmin(admin.ModelAdmin):
+class InterviewScheduleAdmin(ReceivedApplicationsMixin, admin.ModelAdmin):
     list_display = ('application', 'interview_type', 'scheduled_at', 'applicant_response', 'score', 'outcome')
     list_filter = ('interview_type', 'applicant_response', 'outcome')
 
 
 @admin.register(InternshipOffer)
-class InternshipOfferAdmin(admin.ModelAdmin):
+class InternshipOfferAdmin(ReceivedApplicationsMixin, admin.ModelAdmin):
     list_display = ('offer_number', 'application', 'department', 'supervisor', 'status', 'acceptance_deadline', 'agreement_version')
     list_filter = ('status', 'department', 'work_arrangement')
     search_fields = ('offer_number', 'application__full_legal_name')
 
 
 @admin.register(InternshipEnrollment)
-class InternshipEnrollmentAdmin(admin.ModelAdmin):
+class InternshipEnrollmentAdmin(ReceivedApplicationsMixin, admin.ModelAdmin):
     list_display = ('reference_number', 'intern', 'title', 'department', 'supervisor', 'category', 'status', 'start_date', 'expected_end_date')
     list_filter = ('status', 'category', 'department', 'attendance_enabled')
     search_fields = ('reference_number', 'title', 'intern__email', 'intern__full_name')
@@ -241,6 +289,11 @@ class WorkspaceCommentAdmin(admin.ModelAdmin):
 class InternshipNotificationAdmin(admin.ModelAdmin):
     list_display = ('recipient', 'event_type', 'subject', 'is_read', 'created_at')
     list_filter = ('event_type', 'is_read')
+
+    def get_queryset(self, request):
+        # Messages about fees would tell a recruiter who has not paid yet.
+        messages = super().get_queryset(request)
+        return messages if request.user.is_superuser else messages.exclude(event_type__startswith='application_fee')
 
 
 @admin.register(CertificateTemplate)

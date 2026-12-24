@@ -88,10 +88,10 @@ from internships.permissions import (
     is_ims_supervisor_or_mentor,
     require_ims_role,
 )
+from internships.services import fees
 from internships.services.payments import (
     apply_discount_code as apply_fee_discount_code,
     discount_key as fee_discount_key,
-    send_application_fee_receipt,
     start_application_fee_checkout,
 )
 from internships.services.workflows import (
@@ -111,7 +111,7 @@ from internships.services.workflows import (
 )
 from payments import discounts
 from payments import paystack as paystack_core
-from payments.refunds import refund_payment
+from payments.fees import attach_position_fees, position_fee
 from workspace.models import Department
 
 
@@ -190,6 +190,22 @@ def applicant_dashboard_view(request):
     )
 
 
+def _sent_application(user, opportunity):
+    """An application that stops the person from sending another one for the same position."""
+    Status = InternshipApplication.Status
+    sent = InternshipApplication.objects.filter(opportunity=opportunity, applicant=user)
+    if opportunity.allow_resubmission:
+        # Applying again is fine, but not while the earlier application still waits for its fee.
+        return sent.filter(status=Status.AWAITING_PAYMENT).first()
+    return sent.exclude(status__in=[Status.DRAFT, Status.WITHDRAWN]).first()
+
+
+def _application_draft(user, opportunity):
+    return InternshipApplication.objects.filter(
+        opportunity=opportunity, applicant=user, status=InternshipApplication.Status.DRAFT
+    ).first()
+
+
 @login_required(login_url='/internships/login/')
 def opportunity_apply_view(request, slug: str):
     opportunity = get_object_or_404(
@@ -208,20 +224,12 @@ def opportunity_apply_view(request, slug: str):
         if not (code and opportunity.invitation_code and code == opportunity.invitation_code) and not is_ims_recruitment_officer(request.user):
             raise PermissionDenied('A valid invitation code is required to apply for this internship.')
 
-    # Prevent duplicate active applications unless resubmission is permitted
-    existing_active = InternshipApplication.objects.filter(
-        opportunity=opportunity,
-        applicant=request.user,
-    ).exclude(status__in=[InternshipApplication.Status.DRAFT, InternshipApplication.Status.WITHDRAWN]).first()
-    if existing_active and not opportunity.allow_resubmission:
-        messages.info(request, f'You have already applied for this opportunity ({existing_active.application_number}).')
-        return redirect('internships:applicant_application_detail', application_number=existing_active.application_number)
+    already_sent = _sent_application(request.user, opportunity)
+    if already_sent:
+        messages.info(request, f'You have already applied for this opportunity ({already_sent.application_number}).')
+        return redirect('internships:applicant_application_detail', application_number=already_sent.application_number)
 
-    draft = InternshipApplication.objects.filter(
-        opportunity=opportunity,
-        applicant=request.user,
-        status=InternshipApplication.Status.DRAFT,
-    ).first()
+    draft = _application_draft(request.user, opportunity)
     has_existing_cv = bool(draft and draft.documents.filter(category=ApplicationDocument.Category.CV).exists())
 
     if request.method == 'POST':
@@ -244,21 +252,26 @@ def opportunity_apply_view(request, slug: str):
         )
         if form.is_valid():
             with transaction.atomic():
+                # One request at a time per person, so that a double click cannot send or charge twice.
+                User.objects.select_for_update().get(pk=request.user.pk)
+                already_sent = _sent_application(request.user, opportunity)
+                current_draft = _application_draft(request.user, opportunity)
+                if already_sent or (current_draft and current_draft.pk) != (draft and draft.pk):
+                    messages.info(request, 'This application was already saved or sent.')
+                    if already_sent:
+                        return redirect(
+                            'internships:applicant_application_detail',
+                            application_number=already_sent.application_number,
+                        )
+                    return redirect('internships:opportunity_apply', slug=opportunity.slug)
+
                 app: InternshipApplication = form.save(commit=False)
                 app.opportunity = opportunity
                 app.applicant = request.user
-                app.fee_amount = opportunity.application_fee_amount
-                app.fee_currency = opportunity.application_fee_currency
-                if app.fee_amount <= Decimal('0.00'):
-                    app.fee_status = InternshipApplication.FeeStatus.WAIVED
-                elif app.payment_reference and app.fee_status == InternshipApplication.FeeStatus.UNPAID:
-                    app.fee_status = InternshipApplication.FeeStatus.PENDING_VERIFICATION
-
                 if is_draft_save:
                     app.status = InternshipApplication.Status.DRAFT
                 else:
-                    app.status = InternshipApplication.Status.SUBMITTED
-                    app.submitted_at = timezone.now()
+                    fees.charge(app, request=request)
                 app.save()
 
                 file_map = [
@@ -278,39 +291,23 @@ def opportunity_apply_view(request, slug: str):
                             original_filename=os.path.basename(uploaded.name or label)[:240],
                             file_size_bytes=getattr(uploaded, 'size', 0) or 0,
                         )
+                if app.status == InternshipApplication.Status.AWAITING_PAYMENT:
+                    fees.tell_applicant_to_pay(app, request=request)
+                elif not is_draft_save:
+                    fees.announce(app, request=request)
 
             if is_draft_save:
                 messages.success(request, f'Application draft {app.application_number} saved. You can resume any time.')
                 return redirect('internships:opportunity_apply', slug=opportunity.slug)
 
-            log_audit_event(
-                action='internships.application.submitted',
-                resource_type='internship_application',
-                resource_id=app.application_number,
-                actor=request.user,
-                request=request,
-                metadata={'opportunity': opportunity.reference_number, 'fee_usd': str(app.fee_amount)},
-            )
-            notify_ims_user(
-                recipient=request.user,
-                event_type='application_received',
-                subject=f'Application Received: {app.application_number} ({opportunity.title})',
-                body=(
-                    f'Your application {app.application_number} for {opportunity.title} has been submitted. '
-                    f'Application processing fee: {app.fee_currency} {app.fee_amount} (Status: {app.get_fee_status_display()}).'
-                ),
-                target_url=f'/internships/portal/applicant/applications/{app.application_number}/',
-                dedup_key=f'app_received:{app.application_number}',
-            )
-            if opportunity.assigned_recruitment_officer:
-                notify_ims_user(
-                    recipient=opportunity.assigned_recruitment_officer,
-                    event_type='new_application_officer',
-                    subject=f'New Internship Application: {app.application_number}',
-                    body=f'{app.full_legal_name} submitted an application for {opportunity.title}.',
-                    target_url=f'/internships/portal/recruitment/applications/{app.application_number}/',
+            if app.status == InternshipApplication.Status.AWAITING_PAYMENT:
+                messages.success(
+                    request,
+                    f'Application {app.application_number} is saved. Settle the application fee below, '
+                    'and we pass it to our recruiters.',
                 )
-            messages.success(request, f'Application {app.application_number} submitted successfully!')
+            else:
+                messages.success(request, f'Application {app.application_number} submitted successfully!')
             return redirect('internships:applicant_application_detail', application_number=app.application_number)
     else:
         initial = {
@@ -336,6 +333,7 @@ def opportunity_apply_view(request, slug: str):
         'internships/portal_apply.html',
         {
             'opportunity': opportunity,
+            'fee': position_fee(opportunity),
             'form': form,
             'draft': draft,
             'existing_documents': draft.documents.all() if draft else [],
@@ -351,8 +349,11 @@ def applicant_application_detail_view(request, application_number: str):
         InternshipApplication.objects.select_related('opportunity__department', 'applicant').prefetch_related('documents', 'interviews'),
         application_number=application_number,
     )
-    if app.applicant_id != request.user.pk and not is_ims_recruitment_officer(request.user):
-        raise PermissionDenied('You do not have permission to view this application.')
+    if app.applicant_id != request.user.pk:
+        if not is_ims_recruitment_officer(request.user):
+            raise PermissionDenied('You do not have permission to view this application.')
+        if not app.is_received:
+            raise Http404('No such application.')
 
     offer = getattr(app, 'offer', None)
     detail_url = reverse('internships:applicant_application_detail', kwargs={'application_number': app.application_number})
@@ -374,8 +375,8 @@ def applicant_application_detail_view(request, application_number: str):
             return redirect(detail_url)
 
         if action == 'pay_fee_online':
-            if app.is_fee_cleared:
-                messages.info(request, 'Your application fee is already settled.')
+            if not app.is_fee_payable:
+                messages.info(request, 'No application fee is due.')
                 return redirect(detail_url)
             gate = require_verified_email(request, redirect_to=detail_url, action='pay your application fee')
             if gate:
@@ -403,7 +404,7 @@ def applicant_application_detail_view(request, application_number: str):
         if action == 'sandbox_settle_fee':
             if not paystack_core.sandbox_enabled():
                 raise Http404('Sandbox payments are disabled on this server.')
-            if not app.paystack_reference or app.is_fee_cleared:
+            if not app.paystack_reference or not app.is_fee_payable:
                 messages.error(request, 'Start a sandbox checkout first.')
                 return redirect(detail_url)
             ok, msg = paystack_core.simulate_sandbox_success(
@@ -420,23 +421,27 @@ def applicant_application_detail_view(request, application_number: str):
             ref = (request.POST.get('payment_reference') or '').strip()
             if not ref:
                 messages.error(request, 'Please enter your payment transaction reference.')
-            elif app.is_fee_cleared:
-                messages.info(request, 'Your application fee is already settled.')
             else:
-                app.payment_method = method[:64] or 'Direct Payment'
-                app.payment_reference = ref[:140]
-                if app.fee_status == InternshipApplication.FeeStatus.UNPAID:
-                    app.fee_status = InternshipApplication.FeeStatus.PENDING_VERIFICATION
-                app.save(update_fields=['payment_method', 'payment_reference', 'fee_status', 'updated_at'])
-                log_audit_event(
-                    action='internships.fee.reference_submitted',
-                    resource_type='internship_application',
-                    resource_id=app.application_number,
-                    actor=request.user,
-                    request=request,
-                    metadata={'payment_method': app.payment_method, 'payment_reference': app.payment_reference},
-                )
-                messages.success(request, 'Payment reference recorded and queued for recruitment verification.')
+                with transaction.atomic():
+                    locked = InternshipApplication.objects.select_for_update(of=('self',)).select_related(
+                        'opportunity'
+                    ).get(pk=app.pk)
+                    if not locked.is_fee_payable:
+                        messages.info(request, 'No application fee is due.')
+                        return redirect(detail_url)
+                    locked.payment_method = method[:64] or 'Direct Payment'
+                    locked.payment_reference = ref[:140]
+                    locked.fee_status = InternshipApplication.FeeStatus.PENDING_VERIFICATION
+                    locked.save(update_fields=['payment_method', 'payment_reference', 'fee_status', 'updated_at'])
+                    log_audit_event(
+                        action='internships.fee.reference_submitted',
+                        resource_type='internship_application',
+                        resource_id=locked.application_number,
+                        actor=request.user,
+                        request=request,
+                        metadata={'payment_method': locked.payment_method, 'payment_reference': locked.payment_reference},
+                    )
+                messages.success(request, 'Payment reference recorded. Finance checks it and you get a message.')
             return redirect('internships:applicant_application_detail', application_number=app.application_number)
 
         elif action == 'respond_interview':
@@ -490,8 +495,11 @@ def applicant_application_detail_view(request, application_number: str):
 
         elif action == 'withdraw_application':
             if app.status not in {InternshipApplication.Status.ACCEPTED, InternshipApplication.Status.REJECTED, InternshipApplication.Status.WITHDRAWN}:
-                app.status = InternshipApplication.Status.WITHDRAWN
-                app.save(update_fields=['status', 'updated_at'])
+                with transaction.atomic():
+                    # Fresh, so that a payment that arrives now is not lost.
+                    app = InternshipApplication.objects.select_for_update().get(pk=app.pk)
+                    app.status = InternshipApplication.Status.WITHDRAWN
+                    app.save(update_fields=['status', 'updated_at'])
                 log_audit_event(
                     action='internships.application.withdrawn',
                     resource_type='internship_application',
@@ -1568,18 +1576,29 @@ def supervisor_intern_detail_view(request, reference_number: str):
 
 
 # =============================================================================
-# RECRUITMENT OFFICER PORTAL (OPPORTUNITIES, PIPELINE, INTERVIEWS, OFFERS, $10 FEE)
+# RECRUITMENT OFFICER PORTAL (OPPORTUNITIES, PIPELINE, INTERVIEWS, OFFERS)
 # =============================================================================
+
+
+# Recruiters never see applications that wait for their fee, so they do not see that stage either.
+RECRUITER_STATUSES = [
+    choice for choice in InternshipApplication.Status.choices
+    if choice[0] not in (InternshipApplication.Status.DRAFT, InternshipApplication.Status.AWAITING_PAYMENT)
+]
+# Cancelling has its own form with a reason, because it is final and paid fees go back.
+SETTABLE_POSITION_STATUSES = [
+    choice for choice in InternshipOpportunity.Status.choices if choice[0] != InternshipOpportunity.Status.CANCELLED
+]
 
 
 @require_ims_role(is_ims_recruitment_officer, 'Recruitment Officer, Coordinator, or Administrator access is required.')
 def recruitment_dashboard_view(request):
     opportunities = InternshipOpportunity.objects.select_related('department', 'program').annotate(
-        app_count=Count('applications')
+        app_count=Count(
+            'applications', filter=Q(applications__in=InternshipApplication.objects.received().values('pk'))
+        )
     )
-    apps = InternshipApplication.objects.select_related('opportunity__department', 'applicant').exclude(
-        status=InternshipApplication.Status.DRAFT
-    )
+    apps = InternshipApplication.objects.received().select_related('opportunity__department', 'applicant')
     st_filter = (request.GET.get('status') or '').strip()
     fee_filter = (request.GET.get('fee_status') or '').strip()
     opp_filter = (request.GET.get('opportunity') or '').strip()
@@ -1593,7 +1612,9 @@ def recruitment_dashboard_view(request):
     if request.method == 'POST' and request.POST.get('action') == 'set_opportunity_status':
         opp = get_object_or_404(InternshipOpportunity, pk=request.POST.get('opportunity_id'))
         new_st = (request.POST.get('status') or '').strip()
-        if new_st in dict(InternshipOpportunity.Status.choices):
+        if opp.status == InternshipOpportunity.Status.CANCELLED:
+            messages.error(request, 'A cancelled position cannot be opened again. Create a new one instead.')
+        elif new_st in dict(SETTABLE_POSITION_STATUSES):
             opp.status = new_st
             opp.save(update_fields=['status', 'updated_at'])
             log_audit_event(
@@ -1611,11 +1632,11 @@ def recruitment_dashboard_view(request):
         request,
         'internships/portal_recruitment_dashboard.html',
         {
-            'opportunities': opportunities,
+            'opportunities': attach_position_fees(opportunities),
             'applications': apps[:100],
-            'status_choices': InternshipApplication.Status.choices,
+            'status_choices': RECRUITER_STATUSES,
             'fee_choices': InternshipApplication.FeeStatus.choices,
-            'opp_status_choices': InternshipOpportunity.Status.choices,
+            'opp_status_choices': SETTABLE_POSITION_STATUSES,
             'filters': {'status': st_filter, 'fee_status': fee_filter, 'opportunity': opp_filter},
             **_ims_nav_context(request.user),
         },
@@ -1625,6 +1646,19 @@ def recruitment_dashboard_view(request):
 @require_ims_role(is_ims_recruitment_officer, 'Recruitment Officer or Administrator access is required.')
 def recruitment_opportunity_form_view(request, slug: str | None = None):
     opp = get_object_or_404(InternshipOpportunity, slug=slug) if slug else None
+    if opp and opp.status == InternshipOpportunity.Status.CANCELLED:
+        messages.info(request, f'{opp.reference_number} was cancelled and can no longer be changed.')
+        return redirect('internships:recruitment_dashboard')
+    if request.method == 'POST' and opp and request.POST.get('action') == 'cancel_position':
+        try:
+            fees.cancel_position(opp, request.user, reason=request.POST.get('reason', ''), request=request)
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+            return redirect('internships:opportunity_edit', slug=opp.slug)
+        messages.success(
+            request, f'{opp.reference_number} is cancelled. We tell the applicants, and finance returns paid fees.'
+        )
+        return redirect('internships:recruitment_dashboard')
     if request.method == 'POST':
         form = InternshipOpportunityForm(request.POST, instance=opp)
         if form.is_valid():
@@ -1638,7 +1672,7 @@ def recruitment_opportunity_form_view(request, slug: str | None = None):
                 resource_id=obj.reference_number,
                 actor=request.user,
                 request=request,
-                metadata={'status': obj.status, 'fee': f'{obj.application_fee_currency} {obj.application_fee_amount}'},
+                metadata={'status': obj.status, 'fee': str(position_fee(obj))},
             )
             messages.success(request, f'Opportunity {obj.reference_number} ("{obj.title}") saved.')
             return redirect('internships:recruitment_dashboard')
@@ -1648,14 +1682,19 @@ def recruitment_opportunity_form_view(request, slug: str | None = None):
     return render(
         request,
         'internships/portal_opportunity_form.html',
-        {'form': form, 'opportunity': opp, **_ims_nav_context(request.user)},
+        {
+            'form': form,
+            'opportunity': opp,
+            'fee': position_fee(opp) if opp else None,
+            **_ims_nav_context(request.user),
+        },
     )
 
 
 @require_ims_role(is_ims_recruitment_officer, 'Recruitment Officer or Administrator access is required.')
 def recruitment_application_review_view(request, application_number: str):
     app = get_object_or_404(
-        InternshipApplication.objects.select_related('opportunity__department', 'applicant').prefetch_related(
+        InternshipApplication.objects.received().select_related('opportunity__department', 'applicant').prefetch_related(
             'documents', 'reviews__reviewer', 'interviews__panel_members'
         ),
         application_number=application_number,
@@ -1683,7 +1722,7 @@ def recruitment_application_review_view(request, application_number: str):
         action = request.POST.get('action', '')
         if action == 'update_pipeline_status':
             new_st = (request.POST.get('status') or '').strip()
-            if new_st in dict(InternshipApplication.Status.choices):
+            if new_st in dict(RECRUITER_STATUSES):
                 old_st = app.status
                 app.status = new_st
                 app.save(update_fields=['status', 'updated_at'])
@@ -1704,75 +1743,6 @@ def recruitment_application_review_view(request, application_number: str):
                 )
                 messages.success(request, f'Application status moved to {app.get_status_display()}.')
             return redirect('internships:recruitment_application_review', application_number=app.application_number)
-
-        elif action == 'update_fee_status':
-            new_fee = (request.POST.get('fee_status') or '').strip()
-            reason = (request.POST.get('fee_waiver_reason') or '').strip()
-            ref = (request.POST.get('payment_reference') or '').strip()
-            review_url = reverse(
-                'internships:recruitment_application_review', kwargs={'application_number': app.application_number}
-            )
-            if new_fee not in dict(InternshipApplication.FeeStatus.choices):
-                messages.error(request, 'Unknown fee status.')
-                return redirect(review_url)
-            old_fee = app.fee_status
-            refund_meta = {}
-
-            if new_fee == InternshipApplication.FeeStatus.REFUNDED and old_fee != InternshipApplication.FeeStatus.REFUNDED:
-                if old_fee != InternshipApplication.FeeStatus.PAID:
-                    messages.error(request, 'Only a paid application fee can be refunded.')
-                    return redirect(review_url)
-                paid_via_paystack = bool(app.paystack_reference) and app.payment_reference == app.paystack_reference
-                outcome = refund_payment(
-                    reference=app.payment_reference,
-                    paid_via_paystack=paid_via_paystack,
-                    reason=reason,
-                )
-                if not outcome.ok:
-                    messages.error(request, f'Refund not recorded: {outcome.error}')
-                    return redirect(review_url)
-                refund_meta = {'refund_reference': outcome.refund_reference, 'refund_mode': outcome.mode, 'reason': reason[:200]}
-            elif new_fee == InternshipApplication.FeeStatus.WAIVED and not reason:
-                messages.error(request, 'Please give a reason for the fee waiver.')
-                return redirect(review_url)
-
-            app.fee_status = new_fee
-            if ref and not refund_meta:
-                app.payment_reference = ref[:140]
-            if new_fee == InternshipApplication.FeeStatus.PAID and not app.paid_at:
-                app.paid_at = timezone.now()
-            if new_fee == InternshipApplication.FeeStatus.PAID and not app.payment_method:
-                app.payment_method = 'Verified by recruitment'
-            if new_fee == InternshipApplication.FeeStatus.WAIVED:
-                app.fee_waiver_reason = reason
-            app.fee_verified_by = request.user
-            app.save()
-            log_audit_event(
-                action='internships.fee.status_updated',
-                resource_type='internship_application',
-                resource_id=app.application_number,
-                actor=request.user,
-                request=request,
-                metadata={'fee_status': new_fee, 'previous': old_fee, 'reference': app.payment_reference, **refund_meta},
-            )
-            if new_fee == InternshipApplication.FeeStatus.PAID and old_fee != InternshipApplication.FeeStatus.PAID:
-                send_application_fee_receipt(app)
-            if refund_meta:
-                notify_ims_user(
-                    recipient=app.applicant,
-                    event_type='application_fee_refunded',
-                    subject=f'Application fee refunded: {app.application_number}',
-                    body=(
-                        f'Your {app.fee_currency} {app.fee_amount} application fee for {app.opportunity.title} has been refunded.\n'
-                        f'Refund reference: {refund_meta["refund_reference"]}\n'
-                        'Card and mobile-money refunds usually take a few business days to appear.'
-                    ),
-                    target_url=f'/internships/portal/applicant/applications/{app.application_number}/',
-                )
-                messages.success(request, f'Refund {refund_meta["refund_reference"]} issued and the applicant was notified.')
-            else:
-                messages.success(request, f'Application fee status updated to {app.get_fee_status_display()}.')
-            return redirect(review_url)
 
         elif action == 'save_review':
             scores = []
@@ -1854,6 +1824,9 @@ def recruitment_application_review_view(request, application_number: str):
             offer_form = InternshipOfferForm(request.POST, instance=getattr(app, 'offer', None))
             if offer_form.is_valid():
                 cd = offer_form.cleaned_data
+                if app.opportunity.status == InternshipOpportunity.Status.CANCELLED:
+                    messages.error(request, 'This position was cancelled, so no offer can be made.')
+                    return redirect('internships:recruitment_application_review', application_number=app.application_number)
                 offer = issue_internship_offer(
                     application=app,
                     department=cd['department'],
@@ -1878,8 +1851,7 @@ def recruitment_application_review_view(request, application_number: str):
             'criteria': criteria,
             'interview_form': interview_form,
             'offer_form': offer_form,
-            'status_choices': InternshipApplication.Status.choices,
-            'fee_choices': InternshipApplication.FeeStatus.choices,
+            'status_choices': RECRUITER_STATUSES,
             'rec_choices': ApplicationReview.Recommendation.choices,
             'outcome_choices': InterviewSchedule.Outcome.choices,
             **_ims_nav_context(request.user),
@@ -1981,7 +1953,7 @@ def admin_coordinator_dashboard_view(request):
     kpis = {
         'total_opportunities': InternshipOpportunity.objects.count(),
         'open_opportunities': InternshipOpportunity.objects.filter(status=InternshipOpportunity.Status.PUBLISHED).count(),
-        'total_applications': InternshipApplication.objects.exclude(status=InternshipApplication.Status.DRAFT).count(),
+        'total_applications': InternshipApplication.objects.received().count(),
         'awaiting_review': InternshipApplication.objects.filter(status__in=[InternshipApplication.Status.SUBMITTED, InternshipApplication.Status.UNDER_REVIEW]).count(),
         'shortlisted': InternshipApplication.objects.filter(status=InternshipApplication.Status.SHORTLISTED).count(),
         'interviews_scheduled': InterviewSchedule.objects.filter(outcome=InterviewSchedule.Outcome.PENDING).count(),
@@ -1993,7 +1965,7 @@ def admin_coordinator_dashboard_view(request):
         'revision_requests': WorkSubmission.objects.filter(status=WorkSubmission.Status.REVISION_REQUIRED).count(),
         'completed_internships': InternshipEnrollment.objects.filter(status__in=[InternshipEnrollment.Status.COMPLETED, InternshipEnrollment.Status.ALUMNI]).count(),
         'certificates_issued': IssuedCertificate.objects.filter(status=IssuedCertificate.Status.VALID).count(),
-        'paid_fees_count': InternshipApplication.objects.filter(fee_status=InternshipApplication.FeeStatus.PAID).count(),
+        'paid_fees_count': InternshipApplication.objects.received().filter(fee_status=InternshipApplication.FeeStatus.PAID).count(),
     }
 
     dept_breakdown = list(
@@ -2049,7 +2021,7 @@ def admin_export_view(request, dataset: str, fmt: str):
                 a.payment_reference,
                 a.submitted_at.strftime('%Y-%m-%d') if a.submitted_at else '',
             ]
-            for a in InternshipApplication.objects.select_related('opportunity__department').all()[:1000]
+            for a in InternshipApplication.objects.received().select_related('opportunity__department')[:1000]
         ]
         title = 'Internship Applications Report'
     elif dataset == 'certificates':
@@ -2115,6 +2087,8 @@ def admin_export_view(request, dataset: str, fmt: str):
 @login_required(login_url='/internships/login/')
 def download_application_document_view(request, doc_id):
     doc = get_object_or_404(ApplicationDocument.objects.select_related('application__opportunity'), pk=doc_id)
+    if doc.application.applicant_id != request.user.pk and not doc.application.is_received:
+        raise Http404('File not available.')
     if not can_view_application(request.user, doc.application):
         raise PermissionDenied('Not authorized to access this application document.')
     if not doc.file:

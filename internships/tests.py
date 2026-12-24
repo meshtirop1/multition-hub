@@ -467,7 +467,9 @@ class InternshipManagementSystemTests(TestCase):
         )
         self.assertEqual(submit_resp.status_code, 302)
         app = InternshipApplication.objects.get(pk=draft_app.pk)
-        self.assertEqual(app.status, InternshipApplication.Status.SUBMITTED)
+        # Recruiters receive it once the fee is settled, which the webhook below does.
+        self.assertEqual(app.status, InternshipApplication.Status.AWAITING_PAYMENT)
+        self.assertIsNone(app.submitted_at)
         self.assertEqual(app.fee_amount, Decimal('10.00'))
         self.assertEqual(app.fee_currency, 'USD')
         self.assertEqual(app.fee_status, InternshipApplication.FeeStatus.UNPAID)
@@ -520,6 +522,9 @@ class InternshipManagementSystemTests(TestCase):
         self.assertEqual(ok_wh.status_code, 200)
         self.assertEqual(ok_wh.json()['duplicate'], False)
         self.assertEqual(ok_wh.json()['fee_status'], InternshipApplication.FeeStatus.PAID)
+        app.refresh_from_db()
+        self.assertEqual(app.status, InternshipApplication.Status.SUBMITTED)
+        self.assertIsNotNone(app.submitted_at)
 
         # Replaying same event_id is idempotent (duplicate=True)
         dup_wh = self.client.post(

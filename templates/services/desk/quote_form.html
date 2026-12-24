@@ -1,0 +1,25 @@
+{% extends 'services/desk/base.html' %}
+{% load static %}
+{% block title %}Quote for {{ record.reference }}{% endblock %}
+{% block page %}
+  <header class="svc-head">
+    <h2>{% if draft %}Change quote {{ draft.version }}{% else %}New quote{% endif %}</h2>
+    <p class="svc-meta">For {{ record.organization.name|default:record.organization_name }}, {{ record.service_name }}, {{ record.reference }}</p>
+  </header>
+  <form method="post" class="svc-form card svc-block" data-milestones>
+    {% csrf_token %}
+    {% if milestones.non_form_errors %}<p class="alert alert-danger" role="alert">{{ milestones.non_form_errors|join:" " }}</p>{% endif %}
+    {% include 'partials/form_generic.html' %}
+    <h3>Milestones</h3>
+    <p class="text-muted">The total is the sum of the milestones. The client pays each one after accepting it. Leave a row empty if you do not need it.</p>
+    {{ milestones.management_form }}
+    <section data-rows>
+      {% for row in milestones %}
+        <fieldset class="svc-milestone-row"><legend>Milestone</legend>{% include 'partials/form_generic.html' with form=row %}</fieldset>
+      {% endfor %}
+    </section>
+    <template data-empty-row><fieldset class="svc-milestone-row"><legend>Milestone</legend>{% include 'partials/form_generic.html' with form=milestones.empty_form %}</fieldset></template>
+    <p class="svc-row"><button type="button" class="btn btn-outline" data-add-row hidden>Add a milestone</button></p>
+    <p class="svc-row"><button type="submit" class="btn btn-primary">Save the draft</button> <a class="btn btn-outline" href="{% url 'services:request' pk=record.pk %}">Back</a></p>
+  </form>
+{% endblock %}

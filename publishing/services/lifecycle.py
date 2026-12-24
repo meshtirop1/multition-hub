@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from accounts.audit import log_audit_event
 from publishing.models import (
     JournalAuthorTemplate,
     Manuscript,
@@ -135,6 +136,7 @@ def transition_manuscript_status(
     version: ManuscriptVersion | None = None,
     save: bool = True,
     extra_update_fields: list[str] | None = None,
+    review_exception_reason: str = '',
 ) -> ManuscriptStateTransition | None:
     """
     Validate and apply a manuscript lifecycle transition, recording an immutable audit row.
@@ -142,7 +144,12 @@ def transition_manuscript_status(
     Of two people who decide at the same moment only the first succeeds. The other gets ``StatusChangedError``,
     because they decided about a paper in another state. Save what belongs to the change in the same
     transaction. ``None`` means that the paper already had this status and nothing was done.
+
+    Every way to change a status comes through here, so the rules that must never be skipped are here too: enough
+    reviews before acceptance, and fees before the checks and before publishing.
     """
+    from publishing.services import fees, review_rules
+
     from_status = manuscript.status
     if save:
         now = Manuscript.objects.select_for_update().values_list('status', flat=True).get(pk=manuscript.pk)
@@ -154,23 +161,52 @@ def transition_manuscript_status(
         raise ValidationError(
             f'Invalid manuscript lifecycle transition from "{from_status}" to "{to_status}".'
         )
-    manuscript.status = to_status
-    if save:
-        update_fields = ['status', 'updated_at']
-        if extra_update_fields:
-            for fld in extra_update_fields:
-                if fld not in update_fields:
-                    update_fields.append(fld)
-        manuscript.save(update_fields=update_fields)
-
-    return ManuscriptStateTransition.objects.create(
-        manuscript=manuscript,
-        manuscript_version=version,
-        from_status=from_status,
-        to_status=to_status,
-        actor=actor if (actor and getattr(actor, 'is_authenticated', False)) else None,
-        reason=(reason or '')[:2000],
+    if manuscript.submission_held and to_status != S.WITHDRAWN:
+        raise ValidationError('This paper has not been handed to the journal yet.')
+    newly_accepted = to_status == S.ACCEPTED and from_status in Manuscript.UNDECIDED
+    exception_used = newly_accepted and review_rules.require_reviews(
+        manuscript, actor=actor, exception_reason=review_exception_reason
     )
+    if to_status == S.PUBLISHED:
+        fees.require_no_publication_hold(manuscript)
+    with transaction.atomic():
+        manuscript.status = to_status
+        if newly_accepted:
+            manuscript.accepted_at = timezone.now()
+            extra_update_fields = [*(extra_update_fields or []), 'accepted_at']
+        if save:
+            update_fields = ['status', 'updated_at']
+            if extra_update_fields:
+                for fld in extra_update_fields:
+                    if fld not in update_fields:
+                        update_fields.append(fld)
+            manuscript.save(update_fields=update_fields)
+
+        transition = ManuscriptStateTransition.objects.create(
+            manuscript=manuscript,
+            manuscript_version=version,
+            from_status=from_status,
+            to_status=to_status,
+            actor=actor if (actor and getattr(actor, 'is_authenticated', False)) else None,
+            reason=(reason or '')[:2000],
+        )
+        if exception_used:
+            log_audit_event(
+                action='publishing.editorial.accepted_with_fewer_reviews',
+                resource_type='manuscript',
+                resource_id=manuscript.manuscript_number,
+                actor=actor,
+                metadata={
+                    'reviews': review_rules.completed_reviews(manuscript, deciding_editor=actor),
+                    'needed': manuscript.journal.required_reviewers_count,
+                    'reason': review_exception_reason.strip()[:1000],
+                },
+            )
+        if newly_accepted:
+            fees.charge_publication(manuscript, actor=actor)
+        elif to_status in (S.REJECTED, S.WITHDRAWN):
+            fees.close_fees_of_stopped_paper(manuscript, actor=actor)
+    return transition
 
 
 # ---------------------------------------------------------------------------
@@ -470,29 +506,68 @@ def verify_and_record_fee_webhook(
     if not event_id or not invoice_number:
         return None, False, 'Missing required event_id or invoice_number.'
 
+    with transaction.atomic():
+        return _apply_fee_webhook(data, event_id, invoice_number, event_type)
+
+
+def _apply_fee_webhook(
+    data: dict, event_id: str, invoice_number: str, event_type: str
+) -> tuple[PublishingFeeInvoice | None, bool, str]:
+    """The part that changes the invoice. The caller has checked the signature and opened a transaction."""
+    from payments.issues import Kind, close_refund_due, record_issue
+    from publishing.services import fees
+
+    invoice = (
+        PublishingFeeInvoice.objects.select_for_update(of=('self',))
+        .select_related('manuscript')
+        .filter(invoice_number=invoice_number)
+        .first()
+    )
     existing_by_event = PublishingFeeInvoice.objects.filter(webhook_event_id=event_id).first()
     if existing_by_event:
         return existing_by_event, True, 'Duplicate webhook event ignored (idempotent).'
-
-    invoice = PublishingFeeInvoice.objects.filter(invoice_number=invoice_number).first()
     if not invoice:
         return None, False, f'Invoice {invoice_number} not found.'
 
+    reference = str(data.get('external_reference') or data.get('provider_reference') or '')[:120]
+
+    def needs_a_person(kind: str, detail: str) -> None:
+        try:
+            amount = Decimal(str(data['amount'])).quantize(Decimal('0.01'))
+        except (KeyError, ArithmeticError):
+            amount = None
+        record_issue(
+            flow='publishing', kind=kind, record=invoice.invoice_number, reference=reference or event_id,
+            amount=amount, currency=str(data.get('currency') or ''), detail=detail,
+        )
+
     if event_type in {'payment.succeeded', 'invoice.paid', 'paid'}:
         if invoice.status == PublishingFeeInvoice.Status.PAID:
+            if reference and invoice.external_reference and reference != invoice.external_reference:
+                needs_a_person(Kind.DUPLICATE, f'Already paid with {invoice.external_reference}. Refund this payment.')
             return invoice, True, f'Invoice {invoice.invoice_number} already paid (idempotent).'
         if invoice.status != PublishingFeeInvoice.Status.UNPAID:
+            needs_a_person(Kind.LATE, 'The payment arrived after the invoice was closed. Refund it.')
             return None, False, f'Invoice {invoice.invoice_number} is {invoice.status} and cannot be marked paid.'
         # When the sender reports the amount/currency, it must cover what is owed.
         if data.get('currency') and str(data['currency']).upper() != invoice.currency.upper():
+            needs_a_person(Kind.MISMATCH, f'Expected {invoice.currency}, got {data["currency"]}. The invoice stays open.')
             return None, False, f'Currency mismatch: expected {invoice.currency}, got {data["currency"]}.'
         if data.get('amount') is not None:
             try:
                 paid_amount = Decimal(str(data['amount']))
             except Exception:
                 return None, False, 'Malformed amount in webhook payload.'
+            if not paid_amount.is_finite():
+                return None, False, 'Malformed amount in webhook payload.'
             if paid_amount < invoice.amount:
+                needs_a_person(Kind.MISMATCH, f'Expected {invoice.amount}, got {paid_amount}. The invoice stays open.')
                 return None, False, f'Amount mismatch: expected {invoice.amount}, got {paid_amount}.'
+            if paid_amount > invoice.amount:
+                needs_a_person(Kind.OVERPAID, f'Expected {invoice.amount}, got {paid_amount}. Refund the difference.')
+            invoice.paid_amount = paid_amount
+            invoice.paid_currency = invoice.currency
+            invoice.exchange_rate = Decimal('1')
         invoice.status = PublishingFeeInvoice.Status.PAID
         invoice.paid_at = timezone.now()
     elif event_type in {'payment.refunded', 'refund.succeeded', 'refunded'}:
@@ -501,19 +576,26 @@ def verify_and_record_fee_webhook(
         invoice.status = PublishingFeeInvoice.Status.REFUNDED
         if data.get('refund_reason'):
             invoice.refund_reason = str(data['refund_reason'])[:500]
+        close_refund_due(flow='publishing', record=invoice.invoice_number, resolution='Refunded.')
     elif event_type in {'invoice.waived', 'waived'}:
         if invoice.status != PublishingFeeInvoice.Status.UNPAID:
             return None, False, f'Invoice {invoice.invoice_number} is {invoice.status} and cannot be waived.'
+        reason = str(data.get('waiver_reason') or data.get('reason') or '').strip()
+        if not reason:
+            return None, False, 'A waiver needs a written waiver_reason.'
+        invoice.waiver_reason = reason[:500]
         invoice.status = PublishingFeeInvoice.Status.WAIVED
         invoice.amount = Decimal('0.00')
     else:
         return None, False, f'Unsupported webhook event_type: {event_type}'
 
     invoice.webhook_event_id = event_id
-    if data.get('provider_reference') or data.get('external_reference'):
-        invoice.external_reference = str(data.get('external_reference') or data.get('provider_reference'))[:120]
+    # A refund keeps the reference of the payment, so that a payment sent again is still recognised.
+    if reference and invoice.status != PublishingFeeInvoice.Status.REFUNDED:
+        invoice.external_reference = reference
 
     invoice.save()
+    fees.after_settlement(invoice)
     if invoice.status == PublishingFeeInvoice.Status.PAID:
         from publishing.services.payments import send_invoice_receipt
 

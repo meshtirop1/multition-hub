@@ -48,6 +48,7 @@ REFERENCE_PREFIXES: dict[str, str] = {
     'MLT-PAY-': 'research',
     'PUB-PAY-': 'publishing',
     'IMS-PAY-': 'internships',
+    'SRV-PAY-': 'services',
 }
 
 # Flow kind -> dotted path of its idempotent charge handler (imported lazily to avoid app-loading cycles).
@@ -56,6 +57,7 @@ HANDLERS: dict[str, str] = {
     'publishing': 'publishing.services.payments.handle_charge_event',
     'internships': 'internships.services.payments.handle_charge_event',
     'deployments': 'deployments.billing.handle_charge_event',
+    'services': 'services.invoicing.handle_charge_event',
 }
 
 KIND_PREFIX: dict[str, str] = {kind: prefix for prefix, kind in REFERENCE_PREFIXES.items()}
@@ -154,6 +156,44 @@ def convert_amount(amount: Decimal, rate: Decimal) -> Decimal:
     return (Decimal(amount) * rate).quantize(Decimal('1'), rounding=ROUND_CEILING)
 
 
+def rate_used(event: ChargeEvent, expected_currency: str) -> Decimal | None:
+    """
+    Units of the paid currency for one unit of the price's currency: the rate stored with the transaction
+    at checkout, or else the configured one. None when no rate is known.
+    """
+    paid, expected = (event.currency or '').upper(), (expected_currency or '').upper()
+    rate = fx_rate(expected, paid)
+    if rate is None or paid == expected:
+        return rate
+    meta = event.metadata or {}
+    if str(meta.get('priced_currency', '')).upper() == expected and str(meta.get('charge_currency', '')).upper() == paid:
+        try:
+            return Decimal(str(meta.get('fx_rate')))
+        except (InvalidOperation, TypeError):
+            return rate
+    return rate
+
+
+def payment_record(event: ChargeEvent, expected_currency: str) -> dict:
+    """What was really paid, to keep with the fee: ``paid_amount``, ``paid_currency`` and ``exchange_rate``."""
+    rate = rate_used(event, expected_currency)
+    return {
+        'paid_amount': None if event.amount_minor is None else Decimal(event.amount_minor) / 100,
+        'paid_currency': (event.currency or '').upper()[:8],
+        'exchange_rate': None if rate is None else rate.quantize(Decimal('0.00000001')),
+    }
+
+
+def overpaid_by(event: ChargeEvent, expected_amount: Decimal, expected_currency: str) -> Decimal:
+    """How much more than the price was paid, in the paid currency. Ask only after ``amount_matches``."""
+    rate = rate_used(event, expected_currency)
+    if rate is None or event.amount_minor is None:
+        return Decimal('0')
+    same = (event.currency or '').upper() == (expected_currency or '').upper()
+    due = Decimal(expected_amount) if same else convert_amount(expected_amount, rate)
+    return max(Decimal(event.amount_minor) / 100 - due, Decimal('0'))
+
+
 def amount_matches(event: ChargeEvent, expected_amount: Decimal, expected_currency: str) -> tuple[bool, str]:
     """
     Reject credits whose currency differs or whose amount is below what is owed.
@@ -174,15 +214,7 @@ def amount_matches(event: ChargeEvent, expected_amount: Decimal, expected_curren
         configured = fx_rate(expected_currency, paid_currency)
         if configured is None or paid_currency != charge_currency():
             return False, f'Currency mismatch: expected {expected_currency}, got {paid_currency}.'
-        rate = configured
-        meta = event.metadata or {}
-        priced = str(meta.get('priced_currency', '')).upper()
-        charged = str(meta.get('charge_currency', '')).upper()
-        if priced == expected_currency and charged == paid_currency:
-            try:
-                rate = Decimal(str(meta.get('fx_rate')))
-            except (InvalidOperation, TypeError):
-                rate = configured
+        rate = rate_used(event, expected_currency)
         if rate < configured * FX_RATE_FLOOR:
             return False, f'Exchange rate {rate} on this payment is below the accepted floor for {expected_currency} to {paid_currency}.'
         expected_minor = to_minor(convert_amount(expected_amount, rate))

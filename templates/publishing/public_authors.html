@@ -1,34 +1,40 @@
-{% extends "base_public.html" %}
-{% load profile_tags %}
+{% extends "base_site.html" %}
+{% load profile_tags static %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/publishing-public.css' %}">{% endblock %}
 {% block content %}
-  {% include "publishing/_subnav.html" %}
-  <header class="pub-hero">
-    <section class="container">
-      <p class="pub-hero-kicker">Multition Academic Publishing</p>
-      <h1>Authors</h1>
-      <p class="pub-hero-lead">Researchers with peer-reviewed articles published in our journals.</p>
+  {% include "publishing/_public_subnav.html" %}
+
+  <section class="mt-hero mt-section--tint">
+    <section class="mt-wrap mt-stack">
+      <p class="mt-pub-kicker">Multition Academic Publishing</p>
+      <h1 class="mt-title">Authors</h1>
+      <p class="mt-lead">Researchers with peer-reviewed articles published in our journals.</p>
     </section>
-  </header>
-  <section class="pub-section">
-    <section class="container">
+  </section>
+
+  <section class="mt-section">
+    <section class="mt-wrap mt-stack mt-stack--loose">
       {% if profiles %}
-        <ul class="person-grid">
+        <ul class="mt-pub-people">
           {% for p in profiles %}
             <li>
               <a href="{% url 'publishing:public_author' p.public_slug %}">
                 {% if p.user.profile_photo %}
-                  <img class="person-thumb" src="{% url 'publishing:public_author_photo' p.public_slug %}" alt="" width="56" height="56" loading="lazy">
+                  <img class="mt-pub-thumb" src="{% url 'publishing:public_author_photo' p.public_slug %}" alt="" width="56" height="56" loading="lazy">
                 {% else %}
-                  <span class="person-thumb person-initials" aria-hidden="true">{{ p.user.full_name|initials }}</span>
+                  <span class="mt-pub-thumb mt-pub-initials" aria-hidden="true">{{ p.user.full_name|initials }}</span>
                 {% endif %}
-                <span><strong>{{ p.user.full_name }}</strong><small>{{ p.affiliation|default:"Independent researcher" }}</small></span>
+                <span class="mt-pub-people__meta">
+                  <strong>{{ p.user.full_name }}</strong>
+                  <small>{{ p.affiliation|default:"Independent researcher" }}</small>
+                </span>
               </a>
             </li>
           {% endfor %}
         </ul>
-        {% include "publishing/_pagination.html" %}
+        {% url 'publishing:authors' as list_url %}{% include 'partials/site/pagination.html' %}
       {% else %}
-        <p class="text-muted">Author pages appear here once their articles are published.</p>
+        <p class="mt-muted">Author pages appear here once their articles are published.</p>
       {% endif %}
     </section>
   </section>

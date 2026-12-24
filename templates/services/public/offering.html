@@ -1,0 +1,61 @@
+{% extends 'base_division.html' %}
+{% load static %}
+
+{% block page_css %}<link rel="stylesheet" href="{% static 'services/css/public.css' %}">{% endblock %}
+
+{% block content %}
+<section class="mt-hero mt-section--tint">
+  <section class="mt-wrap mt-stack">
+    <h1 class="mt-title">{{ offering.name }}</h1>
+    <section class="mt-prose mt-lead">{{ offering.summary|linebreaks }}</section>
+    {% if offering.reply_promise %}<p>{{ offering.reply_promise }}</p>{% endif %}
+    <a class="mt-button" href="#form">Request this service</a>
+  </section>
+</section>
+
+<section class="mt-section">
+  <section class="mt-wrap mt-columns">
+    <section class="mt-stack" id="form">
+      <h2 class="mt-heading">Tell us what you need</h2>
+      <p class="mt-measure">Please describe your work only. Do not send private data or records of people with this form.</p>
+      <form method="post" action="#form" class="svc-request">
+        {% csrf_token %}
+        <p class="svc-trap" aria-hidden="true">{{ form.website_url }}</p>
+        {{ form.submission_key }}
+        {% if form.errors %}<p class="svc-problem" role="alert">{% if form.non_field_errors %}{{ form.non_field_errors|join:" " }}{% else %}Some answers are missing or not right. They are marked below.{% endif %}</p>{% endif %}
+        {% for field in form.visible_fields %}
+          {% if field.name == 'website_url' or field.name == 'consent_given' %}
+          {% elif field.widget_type == 'radioselect' %}
+            <fieldset{% if field.errors %} aria-invalid="true"{% endif %}>
+              <legend>{{ field.label }}</legend>
+              {% if field.help_text %}<p class="mt-muted">{{ field.help_text }}</p>{% endif %}
+              {% for option in field %}<label class="svc-choice">{{ option.tag }} <span>{{ option.choice_label }}</span></label>{% endfor %}
+              {% if field.errors %}<p class="svc-problem">{{ field.errors|join:" " }}</p>{% endif %}
+            </fieldset>
+          {% else %}
+            <p>
+              <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="mt-muted">(optional)</span>{% endif %}</label>
+              {% if field.help_text %}<span class="mt-muted" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</span>{% endif %}
+              {{ field }}
+              {% if field.errors %}<span class="svc-problem" id="{{ field.id_for_label }}_error">{{ field.errors|join:" " }}</span>{% endif %}
+            </p>
+          {% endif %}
+        {% endfor %}
+        <p><label class="svc-choice">{{ form.consent_given }} <span>{{ form.consent_given.label }}</span></label>
+          {% if form.consent_given.errors %}<span class="svc-problem">{{ form.consent_given.errors|join:" " }}</span>{% endif %}
+          <a class="mt-text-link" href="{% url 'website:legal_privacy' %}">Read the privacy notice</a></p>
+        <button type="submit" class="mt-button">Send the request</button>
+      </form>
+    </section>
+    <section class="mt-stack">
+      <h2 class="mt-heading">What happens next</h2>
+      <ol class="mt-terms">
+        <li><h3>We read your request</h3><p>We ask questions if something is not clear, and check what the law needs.</p></li>
+        <li><h3>You get a quote</h3><p>It names a price, the milestones, the terms and the last day to accept it.</p></li>
+        <li><h3>You decide</h3><p>Nothing starts, and no files are sent, before you accept the quote online.</p></li>
+        <li><h3>You accept each part</h3><p>You pay a milestone after you have accepted it.</p></li>
+      </ol>
+    </section>
+  </section>
+</section>
+{% endblock %}

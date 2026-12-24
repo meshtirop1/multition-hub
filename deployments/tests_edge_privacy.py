@@ -9,9 +9,11 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import sqlite3
 import tempfile
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -40,6 +42,10 @@ LEAKS = [
 ]  # fmt: skip
 
 
+# A time such as 09:52:10.573712 looks like the reading 0.5737 by chance.
+TIME = re.compile(rb'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00')
+
+
 def run_engine(package_code: str) -> dict:
     return LocalModelRuntime().run_inference(
         package_code=package_code,
@@ -58,6 +64,7 @@ class EdgePrivacyTests(SimpleTestCase):
 
     def leaks(self) -> list[str]:
         stored = b''.join(path.read_bytes() for path in self.folder.iterdir())
+        stored = TIME.sub(b'(time)', stored)
         return [value for value in LEAKS if value.encode() in stored]
 
     def write_old_database(self, copies: int = 1) -> None:
@@ -120,6 +127,15 @@ class EdgePrivacyTests(SimpleTestCase):
                     self.assertEqual(saved['extension'], full['extension'])
                     self.assertTrue(saved['conclusion'].startswith('DEMONSTRATION ONLY: Risk Tier '))
         self.assertEqual(telemetry.pending_count(), len(SUBMISSIONS))
+        self.assertEqual(self.leaks(), [])
+
+    def test_a_time_is_not_taken_for_a_reading(self):
+        moment = datetime(2026, 12, 24, 9, 52, 10, 573712, tzinfo=timezone.utc)
+        with mock.patch('multition_edge.engine.datetime') as clock:
+            clock.now.return_value = moment
+            self.write_old_database()
+        OfflineTelemetryQueue(self.db_path)
+        self.assertIn(moment.isoformat().encode(), self.db_path.read_bytes())
         self.assertEqual(self.leaks(), [])
 
     def test_old_database_is_cleaned_once_and_keeps_its_counts(self):

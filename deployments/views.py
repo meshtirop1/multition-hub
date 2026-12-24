@@ -12,10 +12,11 @@ from decimal import Decimal
 from cryptography.exceptions import InvalidTag
 from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -23,6 +24,7 @@ from django.views.decorators.http import require_POST
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import enforce_workspace_permission, require_workspace_permission
+from deployments.engine import UnsupportedModalityError, validate_modality
 from deployments.forms import (
     ClientDeploymentForm,
     IssueApiKeyForm,
@@ -406,8 +408,11 @@ def inference_sandbox_view(request):
         client_id = request.POST.get('client_id')
         external_ref = (request.POST.get('external_study_ref') or 'SANDBOX-DEMO-001').strip()[:120]
         payload_text = request.POST.get('payload_json') or '{}'
-        selected_package = get_object_or_404(ModelPackage, pk=package_id)
-        selected_client = get_object_or_404(ClientDeployment, pk=client_id)
+        try:
+            selected_package = get_object_or_404(ModelPackage, pk=package_id)
+            selected_client = get_object_or_404(ClientDeployment, pk=client_id)
+        except (ValueError, ValidationError) as exc:
+            raise Http404('Model package or client deployment not found.') from exc
         selected_modality = selected_package.modality
 
         sandbox_limit = getattr(settings, 'DEPLOYMENT_SANDBOX_RATE_LIMIT_PER_MINUTE', DEFAULT_SANDBOX_RATE_LIMIT_PER_MINUTE)
@@ -424,26 +429,32 @@ def inference_sandbox_view(request):
 
         if allowed:
             try:
-                parsed_payload = json.loads(payload_text)
-                if not isinstance(parsed_payload, dict):
-                    raise ValueError('Payload must be a JSON object.')
-            except (ValueError, RecursionError):
-                # Messages are kept in the session, so never repeat what was submitted.
-                messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
+                validate_modality(selected_package.modality)
+            except UnsupportedModalityError as exc:
+                messages.error(request, str(exc))
+                response_status = 400
             else:
-                job = InferenceJob.objects.create(
-                    deployment=selected_client,
-                    package=selected_package,
-                    external_study_ref=external_ref,
-                    modality=selected_package.modality,
-                    billable_units=0,
-                )
-                full_report = execute_inference_job(job, parsed_payload)
-                if full_report:
-                    report, fhir = full_report
-                    messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
+                try:
+                    parsed_payload = json.loads(payload_text)
+                    if not isinstance(parsed_payload, dict):
+                        raise ValueError('Payload must be a JSON object.')
+                except (ValueError, RecursionError):
+                    # Messages are kept in the session, so never repeat what was submitted.
+                    messages.error(request, 'The data must be a valid JSON object. Check it and run it again.')
                 else:
-                    messages.error(request, f'The analysis {job.reference_code} could not be completed.')
+                    job = InferenceJob.objects.create(
+                        deployment=selected_client,
+                        package=selected_package,
+                        external_study_ref=external_ref,
+                        modality=selected_package.modality,
+                        billable_units=0,
+                    )
+                    full_report = execute_inference_job(job, parsed_payload)
+                    if full_report:
+                        report, fhir = full_report
+                        messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
+                    else:
+                        messages.error(request, f'The analysis {job.reference_code} could not be completed.')
 
     return render(
         request,

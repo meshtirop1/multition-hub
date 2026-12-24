@@ -8,7 +8,7 @@
       <p class="pub-hero-kicker">{{ manuscript.manuscript_number }} &middot; {{ manuscript.journal.title }}</p>
       <h1>{{ manuscript.title }}</h1>
       <p class="pub-hero-lead" style="margin-bottom: 0.75rem;">
-        Status: <strong>{{ manuscript.get_status_display }}</strong> |
+        Status: <strong>{% if manuscript.submission_held and manuscript.status == 'draft' %}Waiting for the submission fee{% else %}{{ manuscript.get_status_display }}{% endif %}</strong> |
         Current Version: <strong>v{{ manuscript.current_version_number }}</strong> |
         Submitted Template Version: <strong>{% if manuscript.template_version %}{{ manuscript.template_version.version_label }}{% else %}Default{% endif %}</strong>
       </p>
@@ -106,6 +106,16 @@
           <p class="text-muted text-small">
             Payments are processed by Paystack. Card and mobile-money details never touch Multition servers.
             Fees never influence editorial or peer-review decisions.
+          </p>
+          {% if manuscript.submission_held and manuscript.status == 'draft' %}
+            <p class="pub-callout pub-callout-warn" role="status">
+              Your paper is saved, and the journal does not have it yet. Its checks start once the submission fee is
+              settled. You can also withdraw the paper, and the invoice is then cancelled.
+            </p>
+          {% endif %}
+          <p class="text-small">
+            A publication fee is charged only when a paper is accepted. If you cannot pay, ask the publishing office for a
+            waiver before you pay.
           </p>
           {% if payment_mode == 'unavailable' %}
             <aside class="pub-callout" role="status">
@@ -222,7 +232,7 @@
       <section class="pub-grid-2">
         <article class="pub-card">
           <h2>Manuscript Metadata &amp; Authorship</h2>
-          <p><strong>Article Type:</strong> {{ manuscript.get_article_type_display }}</p>
+          <p><strong>Article Type:</strong> {{ manuscript.article_type }}</p>
           <p><strong>Abstract:</strong> {{ manuscript.abstract }}</p>
           <p><strong>Keywords:</strong> {{ manuscript.keywords }}</p>
           {% if masked_double_blind %}

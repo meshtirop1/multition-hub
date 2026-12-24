@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
@@ -25,15 +25,19 @@ def render_module_list(
     heading: str,
     description: str,
     link: Callable[[object], tuple[str, str]] | None = None,
+    prepare: Callable[[Iterable], list] | None = None,
     context: dict | None = None,
 ):
     """
     Draw one page of ``records`` with a template that extends ``base_division_list.html``.
 
     ``records`` needs a fixed order. ``link`` returns the name and the permanent address of a record. Leave
-    it out when the records have no public page of their own.
+    it out when the records have no public page of their own. ``prepare`` gets the records of the page and
+    returns them with whatever the template needs on top, so that it costs one query a page.
     """
     page = Paginator(records, PER_PAGE).get_page(request.GET.get('page'))
+    if prepare:
+        page.object_list = prepare(page.object_list)
     address = module_url(division, module)
     title = f'{module.label} | {division.full_name}'
     canonical = request.build_absolute_uri(address)

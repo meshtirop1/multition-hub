@@ -1,0 +1,10 @@
+{% if summary %}<details class="svc-fold" id="{{ key }}"{% if has_mistake %} open{% endif %}>
+  <summary>{{ summary }}</summary>{% endif %}
+  <form method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} class="svc-form"{% if not summary %} id="{{ key }}"{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="step" value="{{ step }}">
+    {% if target %}<input type="hidden" name="target" value="{{ target }}">{% endif %}
+    {% if form %}{% include 'partials/form_generic.html' %}{% endif %}
+    <button type="submit" class="btn btn-{{ look }}">{{ button }}</button>
+  </form>
+{% if summary %}</details>{% endif %}

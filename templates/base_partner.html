@@ -27,6 +27,7 @@
       <nav class="portal-nav" aria-label="Partner portal">
         {% with un=request.resolver_match.url_name %}
         <a href="{% url 'partner_portal:dashboard' %}" {% if un == 'dashboard' %}class="is-active" aria-current="page"{% endif %}>Shared studies</a>
+        <a href="{% url 'partner_portal:service_requests' %}" {% if 'service_' in un %}class="is-active" aria-current="page"{% endif %}>Services</a>
         <a href="{% url 'partner_portal:integrations' %}" {% if 'integration' in un or 'license' in un %}class="is-active" aria-current="page"{% endif %}>API, licences &amp; hardware</a>
         <a href="{% url 'partner_portal:billing' %}" {% if 'billing' in un %}class="is-active" aria-current="page"{% endif %}>Billing</a>
         <a href="{% url 'accounts:security' %}">Account &amp; MFA</a>
@@ -44,9 +45,9 @@
   </header>
 
   <main id="main-content" class="container portal-main">
-    <section class="alert alert-info" role="note" style="margin-bottom: 1.5rem;">
+    {% block portal_notice %}<section class="alert alert-info" role="note" style="margin-bottom: 1.5rem;">
       <span><strong>Data Isolation Boundary:</strong> This portal grants strictly scoped access to approved, de-identified research protocols, Model Cards, and evaluation summaries. Do not submit identifiable patient data (PII/PHI) in review notes. All views and exports are audit logged.</span>
-    </section>
+    </section>{% endblock %}
 
     {% if messages %}
       {% for message in messages %}

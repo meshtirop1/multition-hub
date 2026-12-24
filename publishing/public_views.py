@@ -16,6 +16,8 @@ from accounts.audit import log_audit_event
 from accounts.email_verification import send_verification_email
 from accounts.models import User
 from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
+from divisions.services import division_frame
+from payments.fees import journal_fees
 from publishing.forms import AuthorRegistrationForm
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
@@ -23,7 +25,6 @@ from publishing.models import (
     AuthorProfile,
     Journal,
     JournalAuthorTemplate,
-    Manuscript,
     PublicationRecord,
 )
 from publishing.permissions import tell_chiefs_about_authorship
@@ -94,7 +95,9 @@ def journal_detail_view(request, slug):
         request,
         'publishing/public_journal_detail.html',
         {
+            **division_frame(journal.division_id),
             'journal': journal,
+            'fees': journal_fees(journal),
             'active_template': active_template,
             'active_brand': journal.active_brand_template,
             'publications': publications,
@@ -138,6 +141,7 @@ def journal_archive_view(request, slug):
         request,
         'publishing/public_journal_archive.html',
         {
+            **division_frame(journal.division_id),
             'journal': journal,
             'archive': archive,
             'page_seo': {
@@ -164,6 +168,7 @@ def journal_issue_view(request, slug, volume, issue):
         request,
         'publishing/public_journal_issue.html',
         {
+            **division_frame(journal.division_id),
             'journal': journal,
             'volume': volume,
             'issue': issue,
@@ -340,6 +345,7 @@ def article_detail_view(request, slug):
         request,
         'publishing/public_article_detail.html',
         {
+            **division_frame(publication.journal.division_id),
             'publication': publication,
             'manuscript': publication.manuscript,
             'authors': authors,

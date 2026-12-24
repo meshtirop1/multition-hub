@@ -18,7 +18,13 @@ from kombu.exceptions import OperationalError
 
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
-from deployments.engine import build_fhir_diagnostic_report, run_model_analysis, strip_echoed_inputs
+from deployments.engine import (
+    UnsupportedModalityError,
+    build_fhir_diagnostic_report,
+    run_model_analysis,
+    strip_echoed_inputs,
+    validate_modality,
+)
 from deployments.licensing import canonical_json, fingerprint_payload, sign_webhook_payload
 from deployments.limits import release_monthly_quota
 from deployments.webhooks import UnsafeWebhookUrl, WebhookDeliveryFailed, post_webhook
@@ -67,6 +73,17 @@ def execute_inference_job(job, payload: dict) -> tuple[dict, dict] | None:
     from deployments.models import InferenceJob
 
     started = time.perf_counter()
+    try:
+        validate_modality(job.modality)
+    except UnsupportedModalityError as exc:
+        logger.warning(
+            'Inference job %s refused: unsupported modality %r',
+            job.reference_code,
+            job.modality,
+        )
+        _fail_job(job, str(exc))
+        return None
+
     try:
         job.status = InferenceJob.Status.PROCESSING
         job.input_fingerprint = fingerprint_payload(payload)
@@ -137,6 +154,17 @@ def queue_inference_job(job, payload: dict) -> None:
     The queue message is therefore the only copy. If it cannot be sent the job is marked failed and any
     reserved quota unit is returned, so the client knows to submit again instead of waiting.
     """
+    try:
+        validate_modality(job.modality)
+    except UnsupportedModalityError as exc:
+        logger.warning(
+            'Inference job %s refused before queueing: unsupported modality %r',
+            job.reference_code,
+            job.modality,
+        )
+        _fail_job(job, str(exc))
+        return
+
     try:
         job.input_fingerprint = fingerprint_payload(payload)
         job.save(update_fields=['input_fingerprint'])
@@ -267,13 +295,23 @@ def run_inference_job_task(job_id: str, encrypted_payload: str = '') -> dict:
     job = InferenceJob.objects.select_related('deployment', 'package', 'package__model_version').get(pk=job_id)
     if job.status not in {InferenceJob.Status.COMPLETED, InferenceJob.Status.FAILED}:
         try:
-            payload = json.loads(decrypt_text(encrypted_payload, aad=str(job.id), require_encrypted=True))
-        except (InvalidTag, ValueError) as exc:
-            # A message queued before this release has no payload, or the encryption key has changed.
-            logger.error('Inference job %s has no readable payload: %s', job.reference_code, type(exc).__name__)
-            _fail_job(job, type(exc).__name__)
+            validate_modality(job.modality)
+        except UnsupportedModalityError as exc:
+            logger.warning(
+                'Inference job %s refused in worker: unsupported modality %r',
+                job.reference_code,
+                job.modality,
+            )
+            _fail_job(job, str(exc))
         else:
-            execute_inference_job(job, payload)
+            try:
+                payload = json.loads(decrypt_text(encrypted_payload, aad=str(job.id), require_encrypted=True))
+            except (InvalidTag, ValueError) as exc:
+                # A message queued before this release has no payload, or the encryption key has changed.
+                logger.error('Inference job %s has no readable payload: %s', job.reference_code, type(exc).__name__)
+                _fail_job(job, type(exc).__name__)
+            else:
+                execute_inference_job(job, payload)
     if job.deployment.webhook_url and not job.webhook_dispatched_at:
         enqueue_inference_webhook(job)
     return {
