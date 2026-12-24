@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from payments.models import DiscountCode, DiscountRedemption, FeeRule, PaymentIssue
+from publishing.access_rules import never_learns_who_paid
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -34,7 +35,15 @@ class PaymentIssueAdmin(ReadOnlyAdmin):
         return request.user.is_superuser
 
 
-class DiscountRedemptionInline(admin.TabularInline):
+class PayersHiddenFromEditors:
+    def get_queryset(self, request):
+        used = super().get_queryset(request)
+        if never_learns_who_paid(request.user):
+            used = used.exclude(applies_to=DiscountCode.AppliesTo.PUBLISHING_INVOICE)
+        return used
+
+
+class DiscountRedemptionInline(PayersHiddenFromEditors, admin.TabularInline):
     model = DiscountRedemption
     extra = 0
     can_delete = False
@@ -79,7 +88,7 @@ class DiscountCodeAdmin(admin.ModelAdmin):
 
 
 @admin.register(DiscountRedemption)
-class DiscountRedemptionAdmin(admin.ModelAdmin):
+class DiscountRedemptionAdmin(PayersHiddenFromEditors, admin.ModelAdmin):
     list_display = ('created_at', 'code', 'target_label', 'payer_email', 'percent_off', 'original_amount', 'final_amount', 'currency')
     list_filter = ('applies_to',)
     search_fields = ('code__code', 'target_key', 'target_label', 'payer_email')

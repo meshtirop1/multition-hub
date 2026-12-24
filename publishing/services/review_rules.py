@@ -3,13 +3,12 @@ How many reviews a paper needs before it can be accepted.
 
 A completed review is one that a person finished: it has the status completed, a completion date and a
 recommendation, it declares no conflict of interest, and its writer is neither an author of the paper nor the
-editor who decides. Each reviewer counts once, whatever the round, so a revision does not need everybody again.
+editor who decides. Who says "I am not an author" still is one here until an editor-in-chief agrees. Each reviewer counts once, whatever the round, so a revision does not need everybody again.
 """
 
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError
-from django.db.models.functions import Lower
 
 from accounts.access import can
 from publishing.models import Manuscript, PeerReview
@@ -19,23 +18,16 @@ MIN_REASON = 20
 
 def completed_reviews(manuscript: Manuscript, *, deciding_editor=None) -> int:
     """The number of different people whose review counts."""
-    reviews = (
-        PeerReview.objects.filter(
-            manuscript=manuscript, status=PeerReview.Status.COMPLETED, completed_at__isnull=False,
-            coi_confirmed_none=True,
-        )
-        .exclude(recommendation=PeerReview.Recommendation.PENDING)
-        .exclude(reviewer=manuscript.submitting_author_id)
-        .annotate(reviewer_email=Lower('reviewer__email'))
-        .exclude(reviewer_email__in=[
-            email.lower()
-            for email in manuscript.authors.filter(denied_at__isnull=True).values_list('email', flat=True)
-            if email
-        ])
-    )
+    from publishing.permissions import is_manuscript_author
+
+    reviews = PeerReview.objects.filter(
+        manuscript=manuscript, status=PeerReview.Status.COMPLETED, completed_at__isnull=False, coi_confirmed_none=True,
+    ).exclude(recommendation=PeerReview.Recommendation.PENDING)
     if deciding_editor is not None and deciding_editor.pk:
         reviews = reviews.exclude(reviewer=deciding_editor)
-    return reviews.order_by().values('reviewer').distinct().count()
+    # A paper has a handful of reviewers, so asking the strict rule for each of them is cheap.
+    reviewers = {review.reviewer_id: review.reviewer for review in reviews.select_related('reviewer')}
+    return sum(not is_manuscript_author(person, manuscript) for person in reviewers.values())
 
 
 def missing_reviews(manuscript: Manuscript, *, deciding_editor=None) -> int:

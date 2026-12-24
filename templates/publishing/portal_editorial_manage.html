@@ -262,6 +262,20 @@
 
         <article class="pub-card">
           <h2>Formal Appeals &amp; Lifecycle Audit Log</h2>
+          {% for row in denied_authors %}
+            <aside class="pub-callout pub-callout-warn">
+              <strong>{{ row.full_name }}</strong> ({{ row.email }}) is listed as an author and says that this is wrong.
+              It stays a conflict of interest until an editor-in-chief agrees. Ask the submitting author first.
+              {% if can_resolve_appeal %}
+                <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="accept_denied_authorship">
+                  <input type="hidden" name="author_id" value="{{ row.pk }}">
+                  <button type="submit" class="pub-btn pub-btn-primary pub-btn-sm">Agree: not an author</button>
+                </form>
+              {% endif %}
+            </aside>
+          {% endfor %}
           {% for ap in appeals %}
             <aside class="pub-callout">
               <strong>Appeal Status:</strong> {{ ap.get_status_display }} ({{ ap.created_at|date:"Y-m-d" }})<br>
@@ -309,6 +323,7 @@
         <form method="post" class="pub-form">
           {% csrf_token %}
           <input type="hidden" name="action" value="record_decision">
+          <input type="hidden" name="seen_status" value="{{ manuscript.status }}">
           <p class="{% if reviews_missing %}pub-callout pub-callout-warn{% else %}text-sm{% endif %}">
             Completed reviews: <strong>{{ reviews_done }} of {{ manuscript.journal.required_reviewers_count }}</strong>.
             {% if reviews_missing %}The paper cannot be accepted yet. You can still ask for a revision or reject it.{% endif %}

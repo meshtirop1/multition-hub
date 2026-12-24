@@ -56,6 +56,9 @@
 
   <section class="card" style="margin-bottom: 1.25rem;">
     <h3 style="margin-top: 0;">Totals for this view ({{ result_count }} record{{ result_count|pluralize }})</h3>
+    {% if leaves_papers_out %}
+      <p class="text-small text-muted">You are an editor, so fees of papers you still work on are left out here and in the export until the decision.</p>
+    {% endif %}
     {% if totals_rows %}
       <section class="table-wrap">
         <table class="data-table">

@@ -42,6 +42,13 @@
                     <a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:reviewer_evaluate' rev.pk %}">
                       {% if rev.status == 'assigned' %}Respond to Invitation{% else %}Evaluate Manuscript{% endif %}
                     </a>
+                    {% elif rev.status == 'accepted' %}
+                    <form method="post" action="{% url 'publishing:reviewer_evaluate' rev.pk %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="decline_invitation">
+                      <input type="hidden" name="declined_reason" value="The paper was decided before the review was finished.">
+                      <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Give this review back</button>
+                    </form>
                     {% else %}<span class="text-xs text-muted">Closed</span>{% endif %}
                   </td>
                 </tr>

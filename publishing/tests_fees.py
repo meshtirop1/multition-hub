@@ -15,7 +15,7 @@ from payments.fee_rules import close
 from payments.models import FeeRule, PaymentIssue
 from payments.paystack import ChargeEvent
 from payments.tests_fee_rules import approved_rule, make_finance
-from publishing.access_rules import EDITOR, EDITOR_IN_CHIEF, PRODUCTION_EDITOR
+from publishing.access_rules import ADMINISTRATOR, EDITOR, EDITOR_IN_CHIEF, PRODUCTION_EDITOR
 from publishing.models import (
     Manuscript,
     ManuscriptAuthor,
@@ -340,6 +340,50 @@ class SubmissionFeeTests(PaperCase):
         self.assertContains(self.client.get(url), 'No submission or publication fee is set')
 
 
+class EditorInFinanceTests(PaperCase):
+    """Someone who is an editor and works in finance does not learn who paid for a paper they still handle."""
+
+    def setUp(self):
+        super().setUp()
+        self.both = make_finance()
+        grant(self.both, EDITOR, self.journal)
+        grant(self.both, ADMINISTRATOR, self.journal)
+        self.open, self.done = self.paper(), self.paper(status=S.ACCEPTED)
+        for paper in (self.open, self.done):
+            paper.invoice = Invoice.objects.create(manuscript=paper, amount=Decimal('99.00'))
+            PaymentIssue.objects.create(
+                flow='publishing', kind='late', record=paper.invoice.invoice_number, reference=f'REF-{paper.pk}',
+                amount=99, currency='USD', detail='Paid late',
+            )
+
+    def test_every_finance_page(self):
+        traces = (self.open.invoice.invoice_number, self.open.manuscript_number, f'REF-{self.open.pk}', self.author.email)
+        for name in ('fee_rules', 'application_fees', 'issues', 'finance_overview', 'finance_ledger_csv'):
+            self.client.force_login(self.both)
+            page = self.client.get(reverse(f'payments:{name}'))
+            self.assertEqual(page.status_code, 200, name)
+            for trace in traces if name not in ('finance_overview', 'finance_ledger_csv') else traces[:3]:
+                self.assertNotIn(trace, page.content.decode(), name)
+        page = self.client.get(reverse('payments:issues'))
+        self.assertContains(page, self.done.invoice.invoice_number)
+        self.client.force_login(self.finance)
+        self.assertContains(self.client.get(reverse('payments:issues')), self.open.invoice.invoice_number)
+
+    def test_the_waiver_page_and_closing_a_case(self):
+        self.client.force_login(self.both)
+        url = reverse('publishing:admin_dashboard')
+        page = self.client.get(url)
+        self.assertNotContains(page, self.open.invoice.invoice_number)
+        self.assertContains(page, self.done.invoice.invoice_number)
+        for action in ('waive_fee_invoice', 'record_fee_payment', 'refund_fee_invoice'):
+            data = {'action': action, 'invoice_id': self.open.invoice.pk, 'waiver_reason': 'A good reason',
+                    'payment_reference': 'B-1', 'refund_reason': 'A good reason'}
+            self.assertEqual(self.client.post(url, data).status_code, 404, action)
+        case = PaymentIssue.objects.get(record=self.open.invoice.invoice_number)
+        answer = self.client.post(reverse('payments:issues'), {'issue': case.pk, 'resolution': 'Done'})
+        self.assertEqual(answer.status_code, 404)
+
+
 class EnoughReviewsTests(PaperCase):
     REASON = 'The second reviewer fell ill and the first review is thorough.'
 
@@ -379,6 +423,26 @@ class EnoughReviewsTests(PaperCase):
         finish_review(paper, co_author)
         finish_review(paper, self.editor)
         self.assertEqual(review_rules.completed_reviews(paper, deciding_editor=self.editor), 1)
+
+    def test_someone_who_denies_being_an_author_counts_only_when_a_chief_agrees(self):
+        paper, reviewer = self.paper(), make_user()
+        row = ManuscriptAuthor.objects.create(
+            manuscript=paper, order=1, full_name='Listed', affiliation='X', city='Y', country='Z', email=reviewer.email
+        )
+        finish_review(paper, reviewer)
+        self.assertEqual(review_rules.completed_reviews(paper), 0)
+        row.denied_at = timezone.now()
+        row.save()
+        self.assertEqual(review_rules.completed_reviews(paper), 0)
+        row.denial_accepted_at = timezone.now()
+        row.save()
+        self.assertEqual(review_rules.completed_reviews(paper), 1)
+
+    def test_a_page_opened_before_the_decision_records_nothing(self):
+        paper = self.paper()
+        self.decide(paper, seen_status=S.EDITORIAL_ASSESSMENT, decision='reject')
+        self.assertEqual(paper.status, S.UNDER_REVIEW)
+        self.assertFalse(paper.editorial_decisions.exists())
 
     def test_a_desk_rejection_needs_no_review(self):
         paper = self.paper(status=S.EDITORIAL_ASSESSMENT)

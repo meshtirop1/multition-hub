@@ -6,6 +6,7 @@ import os
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from functools import wraps
 from statistics import median
 
 from django.conf import settings
@@ -93,6 +94,7 @@ from publishing.permissions import (
 from publishing.services import orcid as orcid_client
 from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.lifecycle import (
+    StatusChangedError,
     strip_docx_identifying_metadata,
     transition_manuscript_status,
     verify_and_record_fee_webhook,
@@ -131,6 +133,29 @@ def _paginate(request, queryset, per_page: int = 20):
     params = request.GET.copy()
     params.pop('page', None)
     return page_obj, params.urlencode()
+
+
+def _report_changed_paper(view):
+    """When someone else was faster, say so and show the paper as it is now."""
+
+    @wraps(view)
+    def wrapped(request, manuscript_number):
+        try:
+            return view(request, manuscript_number)
+        except StatusChangedError as error:
+            messages.error(request, error.messages[0])
+            return redirect(request.path)
+
+    return wrapped
+
+
+def _replace_authors(paper, rows) -> list[ManuscriptAuthor]:
+    """The author list of a draft is written again on every save. Who said "not me" stays marked."""
+    denied = {row.email.lower(): row.denied_at for row in paper.authors.filter(denied_at__isnull=False)}
+    paper.authors.all().delete()
+    return ManuscriptAuthor.objects.bulk_create([
+        ManuscriptAuthor(manuscript=paper, denied_at=denied.get(row['email'].lower()), **row) for row in rows
+    ])
 
 
 def _posted_id(request, name: str) -> uuid.UUID:
@@ -373,10 +398,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                     ms.authors_locked = False
                     ms.policy_version_accepted = ms.journal.policy_version
                     ms.save()
-                    ms.authors.all().delete()
-                    ManuscriptAuthor.objects.bulk_create(
-                        [ManuscriptAuthor(manuscript=ms, **author_row) for author_row in author_rows]
-                    )
+                    _replace_authors(ms, author_rows)
                 messages.success(
                     request,
                     f'Draft {ms.manuscript_number} saved. You can resume and upload your manuscript file at any time.',
@@ -411,15 +433,12 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                             actor=request.user,
                             reason='Draft finalized and submitted for automated verification.',
                         )
-                    ms.authors.all().delete()
                 else:
                     # A paper that waits for its fee stays a draft, so no editor can see it.
                     ms.status = Manuscript.Status.DRAFT if ms.submission_held else Manuscript.Status.SUBMITTED
                     ms.save()
 
-                created_authors = ManuscriptAuthor.objects.bulk_create(
-                    [ManuscriptAuthor(manuscript=ms, **author_row) for author_row in author_rows]
-                )
+                created_authors = _replace_authors(ms, author_rows)
 
                 anon_file = form.cleaned_data.get('anonymized_review_file')
                 if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
@@ -475,7 +494,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             from accounts.models import User as AccountsUser
 
             for co_row in created_authors:
-                if co_row.coauthor_confirmed:
+                if co_row.coauthor_confirmed or co_row.denied_at:
                     continue
                 co_user = AccountsUser.objects.filter(email__iexact=co_row.email).first()
                 confirm_url = request.build_absolute_uri(
@@ -488,7 +507,13 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                         body=(
                             f'You were listed as a co-author on "{ms.title}" ({ms.manuscript_number}) '
                             f'submitted to {ms.journal.title}.\n\n'
-                            f'Please confirm your authorship and CRediT role here:\n{confirm_url}'
+                            + (
+                                f'Please confirm your authorship and CRediT role here:\n{confirm_url}'
+                                if co_user.is_email_verified
+                                # The message also shows in the account, which may not belong to this address.
+                                else 'Sign in, confirm your email address, and open the paper from your author dashboard '
+                                'to confirm your authorship and CRediT role.'
+                            )
                         ),
                         event_type='coauthor_confirmation_requested',
                         manuscript=ms,
@@ -549,6 +574,7 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
 
 
 @login_required(login_url='/publishing/login/')
+@_report_changed_paper
 def manuscript_detail_view(request, manuscript_number):
     ms = get_object_or_404(
         Manuscript.objects.select_related(
@@ -827,26 +853,27 @@ def manuscript_detail_view(request, manuscript_number):
                 )
                 messages.success(request, 'Thank you! Your proof approval has been recorded for the Production team.')
             else:
-                pub_record.author_proof_status = PublicationRecord.AuthorProofStatus.CORRECTIONS_REQUESTED
-                pub_record.author_proof_notes = notes or 'Author requested proof corrections.'
-                pub_record.author_proof_requires_editor = sci_change
-                pub_record.author_proof_responded_at = timezone.now()
-                pub_record.save(
-                    update_fields=[
-                        'author_proof_status',
-                        'author_proof_notes',
-                        'author_proof_requires_editor',
-                        'author_proof_responded_at',
-                        'updated_at',
-                    ]
-                )
-                if sci_change and ms.status in {Manuscript.Status.IN_PRODUCTION, Manuscript.Status.PROOF_REVIEW}:
-                    transition_manuscript_status(
-                        ms,
-                        Manuscript.Status.ACCEPTED,
-                        actor=request.user,
-                        reason='Author proof requested a scientific content change; returned to editor for sign-off.',
+                with transaction.atomic():
+                    pub_record.author_proof_status = PublicationRecord.AuthorProofStatus.CORRECTIONS_REQUESTED
+                    pub_record.author_proof_notes = notes or 'Author requested proof corrections.'
+                    pub_record.author_proof_requires_editor = sci_change
+                    pub_record.author_proof_responded_at = timezone.now()
+                    pub_record.save(
+                        update_fields=[
+                            'author_proof_status',
+                            'author_proof_notes',
+                            'author_proof_requires_editor',
+                            'author_proof_responded_at',
+                            'updated_at',
+                        ]
                     )
+                    if sci_change and ms.status in {Manuscript.Status.IN_PRODUCTION, Manuscript.Status.PROOF_REVIEW}:
+                        transition_manuscript_status(
+                            ms,
+                            Manuscript.Status.ACCEPTED,
+                            actor=request.user,
+                            reason='Author proof requested a scientific content change; returned to editor for sign-off.',
+                        )
                 log_audit_event(
                     action='publishing.proof.author_corrections_requested',
                     resource_type='publication_record',
@@ -912,7 +939,7 @@ def manuscript_detail_view(request, manuscript_number):
                 (
                     row for row in ms.authors.all()
                     if is_author and not row.denied_at and row.email.lower() == request.user.email.lower()
-                    and ms.submitting_author_id != request.user.pk and not row.coauthor_confirmed
+                    and ms.submitting_author_id != request.user.pk
                 ),
                 None,
             ),
@@ -1078,7 +1105,11 @@ def reviewer_evaluate_view(request, review_id):
         pk=review_id,
         reviewer=request.user,
     )
-    if not review.is_open:
+    declines_late = (
+        request.POST.get('action') == 'decline_invitation'
+        and review.status in {PeerReview.Status.ASSIGNED, PeerReview.Status.ACCEPTED}
+    )
+    if not review.is_open and not declines_late:
         messages.info(request, 'This review is finished, so the paper is no longer open to you.')
         return redirect('publishing:reviewer_dashboard')
     ms = review.manuscript
@@ -1226,6 +1257,7 @@ def editorial_desk_view(request):
 
 
 @login_required(login_url=LOGIN_URL)
+@_report_changed_paper
 def editorial_manage_view(request, manuscript_number):
     ms = get_object_or_404(
         Manuscript.objects.select_related('journal', 'template_version', 'submitting_author', 'assigned_editor')
@@ -1271,6 +1303,9 @@ def editorial_manage_view(request, manuscript_number):
                     return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
                 if reviewer_user == request.user:
                     messages.error(request, 'You handle this paper, so you cannot review it as well. Choose someone else.')
+                    return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+                if ms.status not in Manuscript.UNDECIDED:
+                    messages.error(request, 'This paper has been decided, so it needs no more reviewers.')
                     return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
 
                 due_date = assign_form.cleaned_data.get('due_date') or (
@@ -1333,15 +1368,16 @@ def editorial_manage_view(request, manuscript_number):
             latest_v_report.editorial_override_reason = override_reason
             latest_v_report.overridden_by = request.user
             latest_v_report.overridden_at = timezone.now()
-            latest_v_report.save(update_fields=['editorial_override_reason', 'overridden_by', 'overridden_at'])
-            if ms.status == Manuscript.Status.COMPLIANCE_REVISION:
-                transition_manuscript_status(
-                    ms,
-                    Manuscript.Status.EDITORIAL_ASSESSMENT,
-                    actor=request.user,
-                    version=latest_version,
-                    reason=f'Editor override of blocking formatting checks: {override_reason}',
-                )
+            with transaction.atomic():
+                latest_v_report.save(update_fields=['editorial_override_reason', 'overridden_by', 'overridden_at'])
+                if ms.status == Manuscript.Status.COMPLIANCE_REVISION:
+                    transition_manuscript_status(
+                        ms,
+                        Manuscript.Status.EDITORIAL_ASSESSMENT,
+                        actor=request.user,
+                        version=latest_version,
+                        reason=f'Editor override of blocking formatting checks: {override_reason}',
+                    )
             log_audit_event(
                 action='publishing.verification.blocking_overridden',
                 resource_type='manuscript',
@@ -1434,6 +1470,25 @@ def editorial_manage_view(request, manuscript_number):
                 messages.success(request, f'Case {case.case_number} updated to {case.get_status_display()}.')
             return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
 
+        elif action == 'accept_denied_authorship':
+            if not can_resolve_appeal:
+                raise PermissionDenied('Only an editor-in-chief of this journal may settle who wrote a paper.')
+            row = get_object_or_404(
+                ms.authors, pk=_posted_id(request, 'author_id'), denied_at__isnull=False, denial_accepted_at__isnull=True
+            )
+            ms.authors.filter(email__iexact=row.email, denied_at__isnull=False).update(
+                denial_accepted_at=timezone.now(), denial_accepted_by=request.user
+            )
+            log_audit_event(
+                action='publishing.coauthor.denial_accepted',
+                resource_type='manuscript',
+                resource_id=ms.manuscript_number,
+                request=request,
+                metadata={'coauthor_email': row.email},
+            )
+            messages.success(request, f'{row.full_name} no longer counts as an author of this paper.')
+            return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
         elif action == 'resolve_appeal':
             if not can_resolve_appeal:
                 raise PermissionDenied('Only an editor-in-chief of this journal may resolve appeals.')
@@ -1456,25 +1511,28 @@ def editorial_manage_view(request, manuscript_number):
                 ManuscriptAppeal.Status.REOPENED_REVIEW,
             }
             if outcome in valid_outcomes:
-                appeal.status = outcome
-                appeal.resolution_notes = res_notes or f'Appeal resolved ({appeal.get_status_display()}) by Editor-in-Chief.'
-                appeal.handled_by = request.user
-                appeal.resolved_at = timezone.now()
-                appeal.save()
-                if outcome == ManuscriptAppeal.Status.REOPENED_ASSESSMENT and ms.status == Manuscript.Status.REJECTED:
-                    transition_manuscript_status(
-                        ms,
-                        Manuscript.Status.EDITORIAL_ASSESSMENT,
-                        actor=request.user,
-                        reason=f'Appeal reopened for editorial assessment by Editor-in-Chief: {appeal.resolution_notes}',
-                    )
-                elif outcome == ManuscriptAppeal.Status.REOPENED_REVIEW and ms.status == Manuscript.Status.REJECTED:
-                    transition_manuscript_status(
-                        ms,
-                        Manuscript.Status.UNDER_REVIEW,
-                        actor=request.user,
-                        reason=f'Appeal reopened for independent peer review by Editor-in-Chief: {appeal.resolution_notes}',
-                    )
+                with transaction.atomic():
+                    if ManuscriptAppeal.objects.select_for_update().get(pk=appeal.pk).resolved_at:
+                        raise StatusChangedError()
+                    appeal.status = outcome
+                    appeal.resolution_notes = res_notes or f'Appeal resolved ({appeal.get_status_display()}) by Editor-in-Chief.'
+                    appeal.handled_by = request.user
+                    appeal.resolved_at = timezone.now()
+                    appeal.save()
+                    if outcome == ManuscriptAppeal.Status.REOPENED_ASSESSMENT and ms.status == Manuscript.Status.REJECTED:
+                        transition_manuscript_status(
+                            ms,
+                            Manuscript.Status.EDITORIAL_ASSESSMENT,
+                            actor=request.user,
+                            reason=f'Appeal reopened for editorial assessment by Editor-in-Chief: {appeal.resolution_notes}',
+                        )
+                    elif outcome == ManuscriptAppeal.Status.REOPENED_REVIEW and ms.status == Manuscript.Status.REJECTED:
+                        transition_manuscript_status(
+                            ms,
+                            Manuscript.Status.UNDER_REVIEW,
+                            actor=request.user,
+                            reason=f'Appeal reopened for independent peer review by Editor-in-Chief: {appeal.resolution_notes}',
+                        )
                 log_audit_event(
                     action='publishing.appeal.resolved',
                     resource_type='manuscript',
@@ -1548,6 +1606,8 @@ def editorial_manage_view(request, manuscript_number):
 
         elif action == 'record_decision':
             decision_form = EditorialDecisionForm(request.POST)
+            if request.POST.get('seen_status', ms.status) != ms.status:
+                raise StatusChangedError()
             if decision_form.is_valid():
                 rec: EditorialDecisionRecord = decision_form.save(commit=False)
                 status_map = {
@@ -1562,20 +1622,18 @@ def editorial_manage_view(request, manuscript_number):
                 target_status = status_map[rec.decision]
                 exception_reason = (request.POST.get('review_exception_reason') or '').strip()
                 try:
+                    ms.assigned_editor = request.user
+                    rec.manuscript = ms
+                    rec.manuscript_version = latest_version
+                    rec.editor = request.user
+                    rec.round_number = ms.current_version_number
                     with transaction.atomic():
-                        locked = Manuscript.objects.select_for_update().get(pk=ms.pk)
-                        if locked.status != ms.status or (
-                            locked.status == target_status
-                            and target_status in {Manuscript.Status.ACCEPTED, Manuscript.Status.REJECTED}
-                        ):
-                            raise ValidationError('This paper already has a decision. Nothing was recorded twice.')
                         exception_used = (
                             target_status == Manuscript.Status.ACCEPTED
                             and ms.status in Manuscript.UNDECIDED
                             and review_rules.missing_reviews(ms, deciding_editor=request.user) > 0
                         )
-                        ms.assigned_editor = request.user
-                        transition_manuscript_status(
+                        changed = transition_manuscript_status(
                             ms,
                             target_status,
                             actor=request.user,
@@ -1584,10 +1642,8 @@ def editorial_manage_view(request, manuscript_number):
                             extra_update_fields=['assigned_editor'],
                             review_exception_reason=exception_reason,
                         )
-                        rec.manuscript = ms
-                        rec.manuscript_version = latest_version
-                        rec.editor = request.user
-                        rec.round_number = ms.current_version_number
+                        if changed is None:
+                            raise ValidationError(f'The paper is already in this state: {ms.get_status_display()}.')
                         rec.review_exception_reason = exception_reason if exception_used else ''
                         rec.save()
                 except ValidationError as exc:
@@ -1635,6 +1691,7 @@ def editorial_manage_view(request, manuscript_number):
             'allegation_form': allegation_form,
             'allegation_cases': ms.allegation_cases.all(),
             'allegation_status_choices': IntegrityAllegationCase.Status.choices,
+            'denied_authors': [row for row in ms.authors.all() if row.denied_at and not row.denial_accepted_at],
             'appeals': ms.appeals.all(),
             'appeal_outcome_choices': [
                 (ManuscriptAppeal.Status.REOPENED_ASSESSMENT, ManuscriptAppeal.Status.REOPENED_ASSESSMENT.label),
@@ -1694,6 +1751,7 @@ def _proof_gate_message(pub_record) -> str:
 
 
 @login_required(login_url=LOGIN_URL)
+@_report_changed_paper
 def production_manage_view(request, manuscript_number):
     ms = get_object_or_404(
         Manuscript.objects.select_related('journal', 'submitting_author').prefetch_related('authors', 'versions'),
