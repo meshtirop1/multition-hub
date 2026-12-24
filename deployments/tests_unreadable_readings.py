@@ -434,7 +434,8 @@ class NotScoredTests(EngineReadingsTestCase):
             'chest_xray_dicom': ['suspicious_nodule_mm'],
             'clinical_lab_panel': ['ldl_mmol_l', 'hba1c_pct'],
         }.items():
-            result = edge(modality, COMPLETE[modality])
+            # Small enough for the interim limit on nodules, beyond which the edge counts them too.
+            result = edge(modality, {**COMPLETE[modality], **({'suspicious_nodule_mm': 7} if modality == 'chest_xray_dicom' else {})})
             report, fhir = result['clinical_report'], result['fhir_diagnostic_report']
             self.assertEqual(report['readings_not_scored'], names)
             self.assertIn(f'Sent but not used in the score: {", ".join(names)}.', report['summary'])

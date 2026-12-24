@@ -3,8 +3,9 @@ Offline Usage Queue & Cloud Heartbeat Synchronizer.
 
 Each run is saved in local SQLite as a random job ID, package code, risk tier, latency, time and a
 FHIR result holding only the risk score, risk tier, confidence, the names of readings that were not
-given or not scored, and the number of unknown fields. The submitted readings and the hospital's own study reference are not saved: they are
-only in the immediate answer.
+given, not scored or have no limit in the rules, and the number of unknown fields. The submitted readings,
+the names of readings beyond a limit and the hospital's own study reference are not saved: they are only in
+the immediate answer.
 A heartbeat sends the device details and the number of runs to Multition Cloud
 `/api/v1/deployments/devices/heartbeat/`, and never a result.
 """
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any, Iterator
 from urllib import request as urllib_request
 
+from multition_edge.readings import NOTE_FHIR_URLS, NOTHING_REACHED_NOTE
+
 # PRAGMA user_version of a database file that has been cleaned of readings.
 CLEANED_VERSION = 1
 
@@ -32,10 +35,14 @@ def strip_readings(fhir: dict[str, Any]) -> dict[str, Any]:
     risk = observations['obs-risk-score']
     prefix = 'DEMONSTRATION ONLY: ' if fhir['conclusion'].startswith('DEMONSTRATION ONLY: ') else ''
     tier, score = risk['interpretation'][0]['text'], risk['valueQuantity']['value']
+    note = f'{NOTHING_REACHED_NOTE} ' if NOTHING_REACHED_NOTE in fhir['conclusion'] else ''
+    # Which readings are beyond a limit says something about the values, so only the immediate answer has it.
+    extensions = [item for item in fhir.get('extension', []) if item.get('url') != NOTE_FHIR_URLS['readings_beyond_limits']]
     return {
         **{key: fhir[key] for key in STORED_FHIR_FIELDS if key in fhir},
+        **({'extension': extensions} if 'extension' in fhir else {}),
         'subject': {'identifier': {'system': 'urn:multition:deidentified-encounter', 'value': fhir['id']}},
-        'conclusion': f'{prefix}Risk Tier {tier} (Score {score:.2f}). Readings are not kept on this appliance.',
+        'conclusion': f'{prefix}Risk Tier {tier} (Score {score:.2f}). {note}Readings are not kept on this appliance.',
         'contained': list(observations.values()),
         'result': [{'reference': f'#{obs_id}'} for obs_id in observations],
     }

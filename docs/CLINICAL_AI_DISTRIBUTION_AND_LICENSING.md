@@ -333,7 +333,7 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 - **Refused requests** get `400` with `detail` and `fields`, the names of the readings at fault. They use no quota, are not billed and nothing is stored. The answer and our logs never repeat the value. A body that contains `NaN` or `Infinity` is not valid JSON, so that `400` has only `detail`.
 - **Main readings.** At least one reading marked "main" is needed, otherwise the request is refused.
 - **Readings you leave out.** Leave out a reading that was not measured, or send `null`. The rules then use a reference value for the score, and the report says so: `clinical_report.readings_not_given` lists the names, the summary repeats them, and the FHIR report has them in its `conclusion` and in the extension `https://multition.com/fhir/StructureDefinition/readings-not-given`. Their `metrics` are `null` and no risk factor quotes them as measured. When nothing is missing, `readings_not_given` is absent.
-- **Readings that do not count.** A reading that was sent but is not used in the score is named in `clinical_report.readings_not_scored`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-not-scored`. On the hosted service these are a fasting glucose of 10.0 mmol/L or less when a glucose series is sent, the second form when both forms of a reading are sent, and readings of another package type. The edge appliance has more, see its README.
+- **Readings that do not count.** A reading that was sent but is not used in the score is named in `clinical_report.readings_not_scored`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-not-scored`. On the hosted service these are a fasting glucose within its limits when a glucose series is sent, the second form when both forms of a reading are sent, and readings of another package type. The edge appliance has more, see its README.
 - **Unknown names.** Fields with a name we do not know, such as a misspelled reading, are counted in `clinical_report.unknown_fields_count`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/unknown-fields-count`. Their names are not repeated. `unit`, `scan_type` and `modality` are known.
 - **Worked out values.** Without `heart_rate_bpm`, the rate is worked out from `rr_intervals_ms` and the summary says so. Without `rr_intervals_ms` and `irregular_rhythm`, the report says "rhythm not given" and does not call the rhythm normal. Without a glucose series, time in range, mean glucose and variability are `null`.
 - **Flags.** `irregular_rhythm` takes `true`, `false`, `1`, `0`, `"true"` or `"false"`. Anything else is refused.
@@ -381,8 +381,34 @@ The edge appliance has the same table and gives the same refusals.
 
 #### What the rules do not judge
 
-- **High glucose.** The rules do not score how severe high glucose is. As an interim safeguard that no clinician has confirmed, glucose above range is never below the tier `elevated` (score 0.42 or more), its first factor is "Glucose Above Range (severity not scored)", and the first action is a prompt review by a clinician. Above range means a fasting value above 10.0 mmol/L, or a series with 25% or more of its readings above 10.0 mmol/L or with any reading of 13.9 mmol/L (250 mg/dL) or more. The 25% is the target in table 3 of Battelino T, et al. *Diabetes Care* 2019;42(8):1593-1603 ([doi:10.2337/dci19-0028](https://doi.org/10.2337/dci19-0028)). The single reading is the level at which the CDC tells people with diabetes to test for ketones ([About Diabetic Ketoacidosis](https://www.cdc.gov/diabetes/about/diabetic-ketoacidosis.html), May 15, 2024). The edge appliance does the same, with trained weights too.
-- **Dangerous values without a limit.** The rules have no limit for some dangerous values, such as a very low blood pressure, and the tier is then `low`. When no rule reacts, the report says "No Limit Reached in These Rules". That does not mean that the person is well.
+**Interim limits, not confirmed by a clinician.** The rules do not score how severe an extreme reading is. As a safeguard, a reading at or beyond a limit in this table is never below the tier `elevated` (score 0.42 or more). Its factor comes first, such as "Glucose Above Range (severity not scored)", `clinical_report.readings_beyond_limits` names it, and the first action is a prompt review by a clinician. The edge appliance does the same, with trained weights too. The limits are in one table, `LIMITS` in `deployments/readings.py`. All sources were read on 2026-12-24.
+
+| Reading | Low | High | Source |
+| :--- | :--- | :--- | :--- |
+| `fasting_glucose_mmol` or `fasting_glucose_mgdl` | below 3.0 mmol/L | above 10.0 mmol/L | [1]. It gives no target for one fasting value, so the top of its range is used |
+| `glucose_readings_24h` or `glucose_readings` | any reading below 3.0 mmol/L | 25% or more of the readings above 10.0 mmol/L, or any reading of 13.9 mmol/L (250 mg/dL) or more | [1], and [2] for the single reading |
+| `systolic_bp_mmhg` | 90 mmHg or less | 220 mmHg or more | [3] |
+| `heart_rate_bpm` (also worked out from `rr_intervals_ms`), `resting_hr_bpm` | 40 BPM or less | 131 BPM or more | [3] |
+| `spo2_pct` | 91% or less | none needed | [3], scale 1 |
+| `qtc_ms` | below 360 ms | above 500 ms | [4] for low: 350 ms for men and 360 ms for women. A request does not say which, so the more careful one is used. [5] for high |
+| `bmi` | no limit yet | 40 or more | [6] |
+| `egfr_ml_min` | below 15 | no limit yet | [7] |
+| `crp_mg_l` | none needed | above 100 mg/L | [8] |
+| `suspicious_nodule_mm` | none needed | above 8 mm | [9] |
+
+1. Battelino T, et al. *Diabetes Care* 2019;42(8):1593-1603, table 3 ([doi:10.2337/dci19-0028](https://doi.org/10.2337/dci19-0028)).
+2. CDC, [About Diabetic Ketoacidosis](https://www.cdc.gov/diabetes/about/diabetic-ketoacidosis.html), May 15, 2024: the level at which people with diabetes are told to test for ketones.
+3. Royal College of Physicians, National Early Warning Score (NEWS) 2, 2017, chart 1: values that score 3.
+4. *Cleveland Clinic Journal of Medicine* 2020;87(7):398.
+5. Drew BJ, et al. Prevention of torsade de pointes in hospital settings, AHA/ACCF 2010 ([PMC3057430](https://pmc.ncbi.nlm.nih.gov/articles/PMC3057430/)).
+6. CDC, Adult BMI Categories: class 3 obesity.
+7. KDIGO 2024 Clinical Practice Guideline for the Evaluation and Management of CKD, table 2: G5, kidney failure.
+8. NICE CG191, as given by the Royal College of Physicians, April 27, 2017: offer antibiotics above this value, for adults with lower respiratory symptoms in primary care. The NICE page itself was not read.
+9. Fleischner Society 2017, as given in *American Family Physician*, March 2023, table 5: solid nodules. The original article was not read.
+
+**Readings without a limit.** Some extreme values have no limit, because no source was found or the clinical owner has to choose one: a very low `pr_interval_ms`, `qrs_duration_ms`, `hba1c_pct`, `bmi`, `cardiothoracic_ratio` or `ldl_mmol_l`, and a very high `egfr_ml_min`. The tier can then be `low`. When such a reading was sent, `clinical_report.readings_without_limit`, the summary ("No limit in these rules for: ...") and the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-without-limit` say so, whatever its value is.
+
+**When no rule reacts,** the report says "No Limit Reached in These Rules", in the title too. That does not mean that the person is well.
 
 ### Example Request (`POST /api/v1/deployments/inference/`)
 
@@ -422,7 +448,7 @@ The edge appliance has the same table and gives the same refusals.
   "latency_ms": 2,
   "clinician_disposition": "pending",
   "clinical_report": {
-    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL. Sent but not used in the score: fasting_glucose_mmol.",
+    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL. Sent but not used in the score: fasting_glucose_mmol. No limit in these rules for: very low hba1c_pct, very low bmi.",
     "primary_classification": "Hypoglycemia Alert Pattern",
     "metrics": {
       "time_in_range_pct": 55.6,
@@ -446,6 +472,7 @@ The edge appliance has the same table and gives the same refusals.
       }
     ],
     "readings_not_scored": ["fasting_glucose_mmol"],
+    "readings_without_limit": ["very low hba1c_pct", "very low bmi"],
     "uncertainty_interval": [0.92, 1.0],
     "recommended_clinical_actions": [
       "Review nocturnal and pre-prandial hypoglycemia safety protocol immediately.",

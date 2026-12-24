@@ -124,7 +124,10 @@ class EdgePrivacyTests(SimpleTestCase):
                     with urllib_request.urlopen(base + answer['fhir_url'], timeout=10) as response:
                         saved = json.load(response)
                     self.assertEqual(saved['contained'], full['contained'])
-                    self.assertEqual(saved['extension'], full['extension'])
+                    beyond = 'https://multition.com/fhir/StructureDefinition/readings-beyond-limits'
+                    kept = [item for item in full['extension'] if item['url'] != beyond]
+                    self.assertEqual(saved['extension'], kept)
+                    self.assertNotIn('range', json.dumps(saved))
                     self.assertTrue(saved['conclusion'].startswith('DEMONSTRATION ONLY: Risk Tier '))
         self.assertEqual(telemetry.pending_count(), len(SUBMISSIONS))
         self.assertEqual(self.leaks(), [])
