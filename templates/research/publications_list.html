@@ -1,0 +1,63 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Publications{% endblock %}
+{% block page_heading %}Scientific Publications &amp; Manuscripts{% endblock %}
+
+{% block content %}
+  <section class="split-2">
+    <section class="card">
+      <h2>Manuscripts &amp; Publications</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Title &amp; Authors</th>
+              <th>Venue / DOI</th>
+              <th>Status</th>
+              <th>Visibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pub in publications %}
+              <tr>
+                <td>
+                  <strong>{{ pub.title }}</strong>
+                  <section class="text-xs text-muted">{{ pub.authors }}</section>
+                </td>
+                <td class="text-xs">
+                  {{ pub.venue|default:"-" }}
+                  {% if pub.doi %}<section class="font-mono text-muted">{{ pub.doi }}</section>{% endif %}
+                </td>
+                <td><span class="badge badge-info">{{ pub.get_submission_status_display }}</span></td>
+                <td>
+                  {% if pub.is_public %}
+                    <span class="badge badge-teal">Public Website</span>
+                  {% else %}
+                    <span class="badge badge-muted">Internal Only</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No publication records yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Record Publication / Manuscript</h3>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Save Publication Record</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

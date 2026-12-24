@@ -1,0 +1,51 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Activate Account &middot; Multition Workspace</title>
+  {% include 'partials/favicons.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
+</head>
+<body class="bg-surface accounts-auth-page" data-app="accounts">
+  <main class="accounts-auth-main">
+    <section class="accounts-auth-brand">
+      <a href="{% url 'website:home' %}">
+        <img src="{% static 'img/logo-wordmark-dark.svg' %}" alt="Multition Health Tech">
+      </a>
+      <section class="text-xs text-muted accounts-auth-kicker">
+        Staff &amp; Partner Account Onboarding
+      </section>
+    </section>
+    <section class="card accounts-auth-card">
+      <h1 class="accounts-auth-heading">Activate Your Workspace Account</h1>
+      <p class="text-small text-muted">
+        Welcome, <strong>{{ invited_user.full_name|default:invited_user.email }}</strong> ({{ invited_user.email }}).
+        Set a strong password (minimum 10 characters) to complete onboarding.
+      </p>
+      {% if form.non_field_errors %}
+        <section class="alert alert-danger">{{ form.non_field_errors }}</section>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Activate Account</button>
+      </form>
+    </section>
+  </main>
+  <script src="{% static 'js/multition.js' %}" defer></script>
+  <script src="{% static 'accounts/js/accounts.js' %}" defer></script>
+</body>
+</html>

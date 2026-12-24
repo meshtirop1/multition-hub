@@ -1,0 +1,260 @@
+from django.contrib import admin
+
+from research.models import (
+    AnalysisSession,
+    AssistantQueryLog,
+    Biosample,
+    DataAccessRequest,
+    Dataset,
+    DatasetFile,
+    EditorialDecision,
+    EvaluationReport,
+    ExperimentRun,
+    FeeRule,
+    KnowledgeArticle,
+    LabNotebookEntry,
+    LiteratureReference,
+    ManuscriptSubmission,
+    ModelMonitoringSnapshot,
+    ModelVersion,
+    PartnerOrganization,
+    PartnerReviewNote,
+    PartnerStudyAccess,
+    PaymentTransaction,
+    PeerReviewAssignment,
+    Publication,
+    ReferenceDataAsset,
+    ResearchCall,
+    ResearcherApplication,
+    ResearcherProfile,
+    ResearchGrant,
+    ResearchStudy,
+    WorkflowPipeline,
+    WorkflowRun,
+)
+
+
+@admin.register(ResearchStudy)
+class ResearchStudyAdmin(admin.ModelAdmin):
+    list_display = ('study_id', 'title', 'product_line', 'principal_investigator', 'status', 'is_public')
+    list_filter = ('status', 'is_public', 'product_line')
+    search_fields = ('study_id', 'title', 'objective')
+
+
+@admin.register(Dataset)
+class DatasetAdmin(admin.ModelAdmin):
+    list_display = (
+        'dataset_id',
+        'name',
+        'modality',
+        'file_format',
+        'storage_tier',
+        'access_class',
+        'deidentified_confirmed',
+        'irb_ethics_verified',
+    )
+    list_filter = ('access_class', 'storage_tier', 'file_format', 'deidentified_confirmed')
+    search_fields = ('dataset_id', 'name', 'source', 'modality', 'tags')
+
+
+@admin.register(DatasetFile)
+class DatasetFileAdmin(admin.ModelAdmin):
+    list_display = ('filename', 'dataset', 'file_format', 'storage_tier', 'qc_status', 'size_bytes')
+    list_filter = ('file_format', 'storage_tier', 'qc_status')
+    search_fields = ('filename', 'checksum_sha256', 'dataset__dataset_id')
+
+
+@admin.register(ReferenceDataAsset)
+class ReferenceDataAssetAdmin(admin.ModelAdmin):
+    list_display = ('asset_id', 'name', 'version', 'category', 'organism')
+    list_filter = ('category',)
+    search_fields = ('asset_id', 'name', 'organism')
+
+
+@admin.register(ExperimentRun)
+class ExperimentRunAdmin(admin.ModelAdmin):
+    list_display = ('run_id', 'study', 'dataset', 'dataset_version', 'random_seed', 'status', 'created_at')
+    list_filter = ('status', 'study')
+    search_fields = ('run_id', 'code_commit', 'study__study_id')
+
+
+class EvaluationReportInline(admin.TabularInline):
+    model = EvaluationReport
+    extra = 0
+
+
+class MonitoringSnapshotInline(admin.TabularInline):
+    model = ModelMonitoringSnapshot
+    extra = 0
+
+
+@admin.register(ModelVersion)
+class ModelVersionAdmin(admin.ModelAdmin):
+    list_display = (
+        'model_id',
+        'version',
+        'model_family',
+        'architecture',
+        'release_state',
+        'leakage_check_passed',
+        'approved_by',
+    )
+    list_filter = ('release_state', 'model_family', 'leakage_check_passed')
+    search_fields = ('model_id', 'architecture', 'artifact_checksum')
+    inlines = [EvaluationReportInline, MonitoringSnapshotInline]
+
+
+@admin.register(Publication)
+class PublicationAdmin(admin.ModelAdmin):
+    list_display = ('title', 'venue', 'submission_status', 'published_date', 'is_public')
+    list_filter = ('submission_status', 'is_public')
+    search_fields = ('title', 'authors', 'doi', 'venue')
+
+
+@admin.register(PartnerOrganization)
+class PartnerOrganizationAdmin(admin.ModelAdmin):
+    list_display = ('name', 'institution_type', 'country', 'dua_reference', 'is_active')
+    list_filter = ('institution_type', 'is_active')
+    search_fields = ('name', 'dua_reference', 'ethics_reference')
+
+
+@admin.register(PartnerStudyAccess)
+class PartnerStudyAccessAdmin(admin.ModelAdmin):
+    list_display = ('partner_user', 'organization', 'study', 'access_role', 'is_active', 'expires_at')
+    list_filter = ('access_role', 'is_active', 'organization')
+    search_fields = ('partner_user__email', 'study__study_id', 'organization__name')
+
+
+@admin.register(PartnerReviewNote)
+class PartnerReviewNoteAdmin(admin.ModelAdmin):
+    list_display = ('summary', 'study', 'category', 'severity', 'author', 'created_at')
+    list_filter = ('category', 'severity')
+    search_fields = ('summary', 'details', 'study__study_id')
+
+
+@admin.register(ResearcherProfile)
+class ResearcherProfileAdmin(admin.ModelAdmin):
+    list_display = ('user', 'orcid', 'affiliation', 'track', 'is_verified_reviewer')
+    list_filter = ('track', 'is_verified_reviewer')
+    search_fields = ('user__email', 'user__full_name', 'orcid', 'affiliation', 'expertise_tags')
+
+
+@admin.register(DataAccessRequest)
+class DataAccessRequestAdmin(admin.ModelAdmin):
+    list_display = ('request_code', 'dataset', 'study', 'requester', 'status', 'expires_at', 'reviewed_by')
+    list_filter = ('status', 'dua_verified', 'ethics_verified')
+    search_fields = ('request_code', 'dataset__dataset_id', 'requester__email')
+
+
+@admin.register(Biosample)
+class BiosampleAdmin(admin.ModelAdmin):
+    list_display = ('sample_id', 'barcode', 'study', 'tissue_source', 'freezer_location', 'biosafety_level', 'consent_verified')
+    list_filter = ('biosafety_level', 'biosafety_flagged', 'consent_verified')
+    search_fields = ('sample_id', 'barcode', 'tissue_source', 'freezer_location')
+
+
+@admin.register(LabNotebookEntry)
+class LabNotebookEntryAdmin(admin.ModelAdmin):
+    list_display = ('entry_id', 'title', 'study', 'template_type', 'version', 'author', 'signed_by', 'signed_at')
+    list_filter = ('template_type',)
+    search_fields = ('entry_id', 'title', 'content_hash_sha256')
+
+
+@admin.register(WorkflowPipeline)
+class WorkflowPipelineAdmin(admin.ModelAdmin):
+    list_display = ('pipeline_id', 'name', 'version', 'engine', 'category', 'est_cost_usd_per_run', 'is_curated')
+    list_filter = ('engine', 'category', 'is_curated')
+    search_fields = ('pipeline_id', 'name', 'container_image_digest')
+
+
+@admin.register(WorkflowRun)
+class WorkflowRunAdmin(admin.ModelAdmin):
+    list_display = ('run_id', 'pipeline', 'study', 'queue_name', 'status', 'cpu_hours', 'gpu_hours', 'est_cost_usd')
+    list_filter = ('status', 'queue_name', 'priority')
+    search_fields = ('run_id', 'pipeline__pipeline_id', 'study__study_id')
+
+
+@admin.register(AnalysisSession)
+class AnalysisSessionAdmin(admin.ModelAdmin):
+    list_display = ('session_id', 'tool', 'study', 'user', 'cpu_cores', 'memory_gb', 'gpu_enabled', 'status')
+    list_filter = ('tool', 'status', 'gpu_enabled')
+    search_fields = ('session_id', 'user__email', 'study__study_id')
+
+
+@admin.register(KnowledgeArticle)
+class KnowledgeArticleAdmin(admin.ModelAdmin):
+    list_display = ('title', 'category', 'version', 'author', 'updated_at')
+    list_filter = ('category',)
+    search_fields = ('title', 'tags', 'body')
+
+
+@admin.register(LiteratureReference)
+class LiteratureReferenceAdmin(admin.ModelAdmin):
+    list_display = ('title', 'journal', 'year', 'pmid', 'doi')
+    list_filter = ('year',)
+    search_fields = ('title', 'authors', 'pmid', 'doi', 'tags')
+
+
+@admin.register(AssistantQueryLog)
+class AssistantQueryLogAdmin(admin.ModelAdmin):
+    list_display = ('user', 'query_text', 'flagged_inaccurate', 'created_at')
+    list_filter = ('flagged_inaccurate',)
+    search_fields = ('user__email', 'query_text')
+
+
+@admin.register(ResearchGrant)
+class ResearchGrantAdmin(admin.ModelAdmin):
+    list_display = ('grant_code', 'title', 'funder', 'total_budget_usd', 'compute_spend_usd', 'compute_quota_usd', 'status')
+    list_filter = ('status', 'funder')
+    search_fields = ('grant_code', 'title', 'funder', 'billing_code')
+
+
+@admin.register(ResearchCall)
+class ResearchCallAdmin(admin.ModelAdmin):
+    list_display = ('title', 'call_type', 'field', 'submission_fee_usd', 'publication_fee_usd', 'deadline', 'is_open')
+    list_filter = ('call_type', 'is_open', 'review_mode')
+    search_fields = ('title', 'field')
+
+
+@admin.register(ResearcherApplication)
+class ResearcherApplicationAdmin(admin.ModelAdmin):
+    list_display = ('full_name', 'email', 'affiliation', 'call', 'stage', 'screener_score')
+    list_filter = ('stage', 'call')
+    search_fields = ('full_name', 'email', 'orcid', 'affiliation')
+
+
+@admin.register(ManuscriptSubmission)
+class ManuscriptSubmissionAdmin(admin.ModelAdmin):
+    list_display = ('submission_code', 'title', 'field', 'status', 'revision_round', 'doi', 'notice_type', 'published_at')
+    list_filter = ('status', 'review_mode', 'notice_type', 'copyediting_status')
+    search_fields = ('submission_code', 'title', 'authors_text', 'doi', 'keywords')
+
+
+@admin.register(PeerReviewAssignment)
+class PeerReviewAssignmentAdmin(admin.ModelAdmin):
+    list_display = ('submission', 'reviewer', 'round_number', 'recommendation', 'completed_at')
+    list_filter = ('recommendation', 'round_number')
+    search_fields = ('submission__submission_code', 'reviewer__email')
+
+
+@admin.register(EditorialDecision)
+class EditorialDecisionAdmin(admin.ModelAdmin):
+    list_display = ('submission', 'editor', 'round_number', 'decision', 'created_at')
+    list_filter = ('decision',)
+    readonly_fields = ('submission', 'editor', 'round_number', 'decision', 'rationale', 'created_at')
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FeeRule)
+class FeeRuleAdmin(admin.ModelAdmin):
+    list_display = ('name', 'fee_type', 'amount_usd', 'currency', 'call', 'is_active')
+    list_filter = ('fee_type', 'is_active')
+
+
+@admin.register(PaymentTransaction)
+class PaymentTransactionAdmin(admin.ModelAdmin):
+    list_display = ('reference', 'submission', 'fee_type', 'amount_usd', 'currency', 'status', 'verified_via_api', 'paid_at')
+    list_filter = ('status', 'fee_type', 'verified_via_api')
+    search_fields = ('reference', 'paystack_reference', 'payer_email', 'submission__submission_code')

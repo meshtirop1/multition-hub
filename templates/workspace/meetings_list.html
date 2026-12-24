@@ -1,0 +1,99 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Meetings & Decisions{% endblock %}
+{% block page_heading %}Meetings, Decisions &amp; Cadence{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Meetings &amp; Decision Log</h2>
+      <p class="text-small text-muted" style="margin: 0;">Structured operating cadence (weekly engineering/research, biweekly product, monthly leadership, and release reviews).</p>
+    </section>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="cadence">Meeting Cadence</label>
+      <select id="cadence" name="cadence" class="form-control">
+        <option value="">All cadences</option>
+        {% for key, label in cadence_choices %}
+          <option value="{{ key }}" {% if selected_cadence == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Recorded Meetings ({{ meetings|length }})</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Meeting</th>
+                <th>Cadence</th>
+                <th>Scheduled</th>
+                <th>Chair</th>
+                <th>Project</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for m in meetings %}
+                <tr>
+                  <td><a href="{{ m.get_absolute_url }}"><strong>{{ m.title }}</strong></a></td>
+                  <td><span class="badge badge-teal">{{ m.get_cadence_display }}</span></td>
+                  <td class="font-mono text-xs">{{ m.scheduled_for|date:"Y-m-d H:i" }}</td>
+                  <td class="text-small">{{ m.chair }}</td>
+                  <td class="font-mono text-xs">{{ m.project.code|default:"-" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="text-muted text-small">No meetings recorded yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+
+      <section class="card card-surface">
+        <h3>Recent Governance &amp; Technical Decisions</h3>
+        {% for dec in recent_decisions %}
+          <section style="padding: 0.65rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+              <strong class="text-small">{{ dec.title }}</strong>
+              <span class="badge {% if dec.status == 'approved' %}badge-success{% elif dec.status == 'superseded' %}badge-muted{% else %}badge-warning{% endif %}">{{ dec.get_status_display }}</span>
+            </section>
+            {% if dec.rationale %}
+              <p class="text-xs text-muted" style="margin: 0.25rem 0;">{{ dec.rationale|truncatechars:140 }}</p>
+            {% endif %}
+            <section class="text-xs text-muted">
+              <a href="{{ dec.meeting.get_absolute_url }}">{{ dec.meeting.title }}</a>
+              &middot; Owner: {{ dec.owner|default:"Unassigned" }}
+              &middot; {{ dec.decided_at|date:"Y-m-d" }}
+            </section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No formal decisions logged yet.</p>
+        {% endfor %}
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Schedule or Record Meeting</h3>
+      <p class="text-xs text-muted">Selected participants receive an automatic Workspace notification.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<section class="text-xs text-muted">{{ field.help_text }}</section>{% endif %}
+            {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Record Meeting</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

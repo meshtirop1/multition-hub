@@ -1,0 +1,129 @@
+{% extends "base_partner.html" %}
+
+{% block title %}Private Hospital, App &amp; Hardware Integration Hub{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h1 style="font-size: 1.6rem; margin: 0 0 0.25rem; color: var(--navy);">Private API, Offline Licenses &amp; Hardware Integration Hub</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        Strictly tenant-scoped integration kit for your hospital EMR/PACS, health-tech app, or OEM medical hardware. Public API docs remain disabled for security.
+      </p>
+    </section>
+  </section>
+
+  {% for dep in deployments %}
+    <section class="card" style="margin-bottom: 1.5rem;">
+      <section style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+        <section>
+          <span class="badge badge-navy">{{ dep.get_delivery_mode_display }}</span>
+          <span class="badge badge-teal">{{ dep.get_commercial_model_display }}</span>
+          <h2 style="margin: 0.45rem 0 0.15rem;">{{ dep.organization_name }}</h2>
+          <section class="text-xs text-muted font-mono">Client Code: {{ dep.client_code }} &middot; Monthly Usage: {{ dep.current_month_usage }} / {% if dep.monthly_call_quota == 0 %}Unlimited{% else %}{{ dep.monthly_call_quota }}{% endif %}</section>
+        </section>
+        <span class="badge {% if dep.is_operational %}badge-success{% else %}badge-danger{% endif %}">{{ dep.get_status_display }}</span>
+      </section>
+
+      <section class="split-2">
+        <section>
+          <h3 style="font-size: 1rem; margin: 0 0 0.5rem;">Licensed AI Model Packages</h3>
+          <ul class="text-small" style="margin: 0 0 1rem; padding-left: 1.15rem;">
+            {% for pkg in dep.licensed_packages.all %}
+              <li style="margin-bottom: 0.35rem;">
+                <strong class="font-mono">{{ pkg.code }}</strong>: {{ pkg.name }}
+                <section class="text-xs text-muted">Artifact: {{ pkg.get_artifact_format_display }} ({{ pkg.artifact_size_mb }} MB) &middot; SHA-256: <span class="font-mono">{{ pkg.artifact_sha256|truncatechars:18 }}</span></section>
+              </li>
+            {% empty %}
+              <li class="text-muted">No licensed packages yet.</li>
+            {% endfor %}
+          </ul>
+
+          <h3 style="font-size: 1rem; margin: 0 0 0.5rem;">Active API Key Prefixes</h3>
+          <ul class="text-small" style="margin: 0; padding-left: 1.15rem;">
+            {% for key in dep.api_keys.all %}
+              <li><span class="font-mono">{{ key.key_prefix }}...</span> ({{ key.name }}) &middot; {% if key.is_valid_now %}Active{% else %}Revoked{% endif %}</li>
+            {% empty %}
+              <li class="text-muted">Contact Multition Operations to provision an API key.</li>
+            {% endfor %}
+          </ul>
+        </section>
+
+        <section>
+          <h3 style="font-size: 1rem; margin: 0 0 0.5rem;">Signed Offline/Online License Certificates</h3>
+          {% for cert in dep.licenses.all %}
+            <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.55rem 0.75rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.5rem;">
+              <section class="text-xs">
+                <strong class="font-mono">{{ cert.license_key }}</strong> ({{ cert.package.code }})
+                <section class="text-muted">{{ cert.get_license_type_display }} &middot; Grace: {{ cert.offline_grace_days }}d</section>
+              </section>
+              <a href="{% url 'partner_portal:license_download' pk=cert.pk %}" class="btn btn-outline btn-sm">Download .json</a>
+            </section>
+          {% empty %}
+            <p class="text-xs text-muted">No portable on-premise or hardware certificates issued for this deployment.</p>
+          {% endfor %}
+
+          <h3 style="font-size: 1rem; margin: 0.9rem 0 0.5rem;">Enrolled Hardware / Edge Units ({{ dep.devices.count }})</h3>
+          {% for dev in dep.devices.all %}
+            <section class="text-xs" style="padding: 0.35rem 0; border-bottom: 1px solid var(--border);">
+              <strong class="font-mono">{{ dev.device_id }}</strong> &middot; {{ dev.device_name }} ({{ dev.local_inference_count }} local runs)
+            </section>
+          {% empty %}
+            <p class="text-xs text-muted">No hardware edge units registered.</p>
+          {% endfor %}
+        </section>
+      </section>
+    </section>
+  {% empty %}
+    <section class="card" style="margin-bottom: 1.5rem;">
+      <p class="text-small text-muted" style="margin: 0;">No active commercial deployments are linked to your partner organization yet. Contact Multition Health Tech to activate hosted API keys, on-premise Docker bundles, or OEM hardware licenses.</p>
+    </section>
+  {% endfor %}
+
+  <!-- Private Integration Quickstart (Replaces Public Swagger Safely) -->
+  <section class="card">
+    <h2 style="margin-top: 0;">Private Developer, EMR (HL7 FHIR R4) &amp; Hardware Integration Guide</h2>
+    <p class="text-small text-muted">
+      All calls require your scoped tenant key via <code class="font-mono">X-Multition-Key</code> and must only include de-identified encounter identifiers (never raw patient names, National IDs, or phone numbers).
+    </p>
+
+    <section class="grid grid-2" style="gap: 1rem;">
+      <section>
+        <h3 style="font-size: 0.95rem;">1. Run Blood Sugar / ECG / X-Ray Inference (REST + HL7 FHIR R4)</h3>
+        <pre style="padding: 0.85rem; background: #102D43; color: #E2F1F3; border-radius: 10px; font-size: 0.76rem; overflow-x: auto;">curl -X POST "{{ base_url }}/api/v1/deployments/inference/" \
+  -H "Content-Type: application/json" \
+  -H "X-Multition-Key: mht_live_YOUR_SECRET_KEY" \
+  -d '{
+    "package_code": "PKG-METABOLIC-CGM-01",
+    "external_study_ref": "ENC-2026-0091",
+    "include_fhir": true,
+    "payload": {
+      "fasting_glucose_mmol": 7.2,
+      "hba1c_pct": 7.6,
+      "glucose_readings_24h": [3.5, 6.1, 11.8, 8.9, 5.4],
+      "resting_hr_bpm": 88
+    }
+  }'</pre>
+      </section>
+      <section>
+        <h3 style="font-size: 0.95rem;">2. Medical Hardware / On-Premise License Verification &amp; Heartbeat</h3>
+        <pre style="padding: 0.85rem; background: #102D43; color: #E2F1F3; border-radius: 10px; font-size: 0.76rem; overflow-x: auto;"># Verify hardware-bound license certificate
+curl -X POST "{{ base_url }}/api/v1/deployments/licenses/verify/" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "license_key": "MHT-LIC-2026-OEMECG01",
+    "hardware_fingerprint": "TPM2-EASTMED-ECG-BOARD-8841A"
+  }'
+
+# Sync offline edge device inference counts
+curl -X POST "{{ base_url }}/api/v1/deployments/devices/heartbeat/" \
+  -H "Content-Type: application/json" \
+  -H "X-Multition-Key: mht_live_YOUR_SECRET_KEY" \
+  -d '{
+    "device_id": "DEV-ECG-WARD4-01",
+    "hardware_fingerprint": "TPM2-EASTMED-ECG-BOARD-8841A",
+    "offline_inferences_since_last_sync": 24
+  }'</pre>
+      </section>
+    </section>
+  </section>
+{% endblock %}

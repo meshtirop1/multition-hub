@@ -1,0 +1,68 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Research Grants &amp; Compute Quotas (M9 / M10){% endblock %}
+{% block page_heading %}Research Grants Tracker &amp; Compute Cost Allocation (Modules M9 &amp; M10){% endblock %}
+
+{% block content %}
+  <section class="grid grid-3" style="margin-bottom: 1.25rem;">
+    <section class="stat-card">
+      <section class="stat-label">Total Grant Portfolio</section>
+      <section class="stat-value">${{ totals.total_budget|default:"0.00" }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Allocated Compute Quotas</section>
+      <section class="stat-value">${{ totals.total_quota|default:"0.00" }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Tracked Compute Spend</section>
+      <section class="stat-value">${{ totals.total_spend|default:"0.00" }}</section>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Grants &amp; Reporting Deadlines ({{ grants|length }})</h2>
+      {% for g in grants %}
+        <section style="padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.85rem;">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <section>
+              <strong class="font-mono text-small">{{ g.grant_code }}</strong> - <strong>{{ g.title }}</strong>
+            </section>
+            <span class="badge {% if g.status == 'active' %}badge-success{% else %}badge-navy{% endif %}">{{ g.get_status_display }}</span>
+          </section>
+          <section class="text-xs text-muted" style="margin-top: 0.25rem;">
+            Funder: <strong>{{ g.funder }}</strong> &middot; PI: {{ g.principal_investigator }}
+            {% if g.study %}&middot; Study: <a href="{{ g.study.get_absolute_url }}">{{ g.study.study_id }}</a>{% endif %}
+          </section>
+          <section class="text-xs font-mono" style="margin-top: 0.45rem;">
+            Budget: ${{ g.total_budget_usd }} &middot; Compute: ${{ g.compute_spend_usd }} / ${{ g.compute_quota_usd }} ({{ g.compute_utilization_pct }}%)
+            {% if g.billing_code %}&middot; Billing: {{ g.billing_code }}{% endif %}
+          </section>
+          <section style="height: 6px; background: #E2E8F0; border-radius: 999px; overflow: hidden; margin: 0.4rem 0;">
+            <section style="height: 100%; width: {{ g.compute_utilization_pct }}%; background: var(--teal);"></section>
+          </section>
+          {% if g.next_report_due %}
+            <section class="text-xs text-muted">Next Funder Report Due: <strong>{{ g.next_report_due }}</strong></section>
+          {% endif %}
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No grants recorded yet.</p>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Register Research Grant</h2>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Save Grant &amp; Quota</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

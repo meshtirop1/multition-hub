@@ -1,0 +1,33 @@
+# Multition Health Tech - Hospital On-Premise / OEM Hardware Edge Appliance Compose Stack
+# Runs completely inside the hospital LAN with zero outbound patient data (PHI).
+
+services:
+  multition-edge:
+    build:
+      context: .
+      dockerfile: multition_edge/Dockerfile
+    container_name: multition-hospital-edge
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "${MULTITION_EDGE_BIND_IP:-127.0.0.1}:${MULTITION_EDGE_PORT:-8090}:8090"
+    environment:
+      MULTITION_EDGE_DEVICE_ID: "${MULTITION_EDGE_DEVICE_ID:-EDGE-HOSP-NODE-01}"
+      MULTITION_EDGE_FINGERPRINT: "${MULTITION_EDGE_FINGERPRINT:-}"
+      MULTITION_LICENSE_SIGNING_KEY: "${MULTITION_LICENSE_SIGNING_KEY:-change-me-shared-verification-key}"
+      MULTITION_EDGE_LOCAL_TOKEN: "${MULTITION_EDGE_LOCAL_TOKEN:-change-me-hospital-lan-bearer-token}"
+      MULTITION_CLOUD_URL: "${MULTITION_CLOUD_URL:-}"
+      MULTITION_CLOUD_API_KEY: "${MULTITION_CLOUD_API_KEY:-}"
+    volumes:
+      - "${MULTITION_EDGE_LICENSES_HOST_DIR:-./edge_licenses}:/etc/multition/licenses:ro"
+      - "${MULTITION_EDGE_ARTIFACTS_HOST_DIR:-./ml_pipelines/artifacts}:/etc/multition/artifacts:ro"
+      - edge_telemetry_data:/var/lib/multition
+
+volumes:
+  edge_telemetry_data:

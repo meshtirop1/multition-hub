@@ -1,0 +1,193 @@
+"""
+Fail-closed offline cryptographic license & model artifact integrity guard for hospital LANs
+and air-gapped medical hardware.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+def canonical_json(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
+
+
+def derive_signing_key(raw_secret: str) -> bytes:
+    return hashlib.sha256(f'multition-license-v1:{raw_secret}'.encode('utf-8')).digest()
+
+
+def compute_sha256(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(65536), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+@dataclass
+class LicenseStatus:
+    valid: bool
+    reason: str
+    license_key: str = ''
+    package_code: str = ''
+    model_ref: str = ''
+    organization: str = ''
+    license_type: str = ''
+    artifact_sha256: str = ''
+    expires_at: str = ''
+    offline_grace_days: int = 30
+    hardware_binding: str = ''
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            'valid': self.valid,
+            'reason': self.reason,
+            'license_key': self.license_key,
+            'package_code': self.package_code,
+            'model_ref': self.model_ref,
+            'organization': self.organization,
+            'license_type': self.license_type,
+            'artifact_sha256': self.artifact_sha256,
+            'expires_at': self.expires_at,
+            'offline_grace_days': self.offline_grace_days,
+            'hardware_binding': self.hardware_binding,
+        }
+
+
+class EdgeLicenseGuard:
+    """Loads and cryptographically verifies one or more Multition `.json` license bundles offline."""
+
+    def __init__(
+        self,
+        *,
+        signing_secret: str,
+        hardware_fingerprint: str,
+        artifact_dir: str | Path | None = None,
+    ):
+        self.signing_secret = signing_secret
+        self.hardware_fingerprint = hardware_fingerprint
+        self.artifact_dir = Path(artifact_dir) if artifact_dir else None
+        self._bundles_by_package: dict[str, dict[str, Any]] = {}
+
+    def load_license_file(self, path: str | Path) -> LicenseStatus:
+        raw = json.loads(Path(path).read_text(encoding='utf-8'))
+        status = self.verify_bundle(raw)
+        if status.valid and status.package_code:
+            self._bundles_by_package[status.package_code] = raw
+        return status
+
+    def load_license_dir(self, directory: str | Path) -> list[LicenseStatus]:
+        results: list[LicenseStatus] = []
+        p = Path(directory)
+        if p.is_file():
+            return [self.load_license_file(p)]
+        if not p.is_dir():
+            return [LicenseStatus(valid=False, reason=f'License path does not exist: {p}')]
+        for json_file in sorted(p.glob('*.json')):
+            results.append(self.load_license_file(json_file))
+        return results
+
+    def verify_bundle(
+        self,
+        bundle: dict[str, Any],
+        *,
+        now_utc: datetime | None = None,
+        verify_local_artifact: bool = False,
+    ) -> LicenseStatus:
+        if not isinstance(bundle, dict) or 'certificate' not in bundle or 'signature_hex' not in bundle:
+            return LicenseStatus(valid=False, reason='Invalid license file structure.')
+
+        claims = bundle['certificate']
+        sig_hex = str(bundle.get('signature_hex') or '').strip().lower()
+        if not isinstance(claims, dict) or not sig_hex:
+            return LicenseStatus(valid=False, reason='Missing certificate claims or signature.')
+
+        base = dict(
+            license_key=str(claims.get('license_key', '')),
+            package_code=str(claims.get('package_code', '')),
+            model_ref=str(claims.get('model_ref', '')),
+            organization=str(claims.get('organization', '')),
+            license_type=str(claims.get('license_type', '')),
+            artifact_sha256=str(claims.get('artifact_sha256', '')),
+            expires_at=str(claims.get('expires_at', '')),
+            offline_grace_days=int(claims.get('offline_grace_days') or 30),
+            hardware_binding=str(claims.get('hardware_binding', '')),
+        )
+
+        expected = hmac.new(
+            derive_signing_key(self.signing_secret),
+            canonical_json(claims).encode('utf-8'),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, sig_hex):
+            return LicenseStatus(valid=False, reason='HMAC-SHA256 license signature verification failed.', **base)
+
+        if bundle.get('status') == 'revoked':
+            return LicenseStatus(valid=False, reason='License bundle is revoked.', **base)
+
+        expires_raw = base['expires_at'].strip()
+        if expires_raw and expires_raw.upper() != 'PERPETUAL':
+            try:
+                exp_dt = datetime.fromisoformat(expires_raw.replace('Z', '+00:00'))
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                return LicenseStatus(valid=False, reason=f'Invalid expires_at field: {expires_raw}', **base)
+            now = now_utc or datetime.now(timezone.utc)
+            if exp_dt <= now:
+                return LicenseStatus(valid=False, reason='Rental or pilot license has expired.', **base)
+
+        bound_hw = base['hardware_binding'].strip()
+        if bound_hw and bound_hw != 'ANY_AUTHORIZED_HOST':
+            if self.hardware_fingerprint.strip() != bound_hw:
+                return LicenseStatus(
+                    valid=False,
+                    reason=f'Hardware fingerprint mismatch (device={self.hardware_fingerprint}, bound={bound_hw}).',
+                    **base,
+                )
+
+        if verify_local_artifact and self.artifact_dir and base['artifact_sha256']:
+            artifact_ok, artifact_msg = self.verify_package_artifact(base['package_code'], base['artifact_sha256'])
+            if not artifact_ok:
+                return LicenseStatus(valid=False, reason=artifact_msg, **base)
+
+        return LicenseStatus(valid=True, reason='Valid offline license entitlement.', **base)
+
+    def verify_package_artifact(self, package_code: str, expected_sha256: str) -> tuple[bool, str]:
+        if not self.artifact_dir:
+            return False, 'No artifact directory configured.'
+        candidates = [
+            self.artifact_dir / package_code / 'model.onnx',
+            self.artifact_dir / f'{package_code}.onnx',
+            self.artifact_dir / package_code / 'model_bundle.json',
+        ]
+        for cand in candidates:
+            if cand.is_file():
+                actual = compute_sha256(cand)
+                if hmac.compare_digest(actual.lower(), expected_sha256.strip().lower()):
+                    return True, f'Verified artifact SHA-256 for {cand.name}.'
+                return False, f'Artifact SHA-256 mismatch on {cand.name} (expected {expected_sha256[:12]}..., got {actual[:12]}...).'
+        return False, f'No local model artifact file found for {package_code} in {self.artifact_dir}.'
+
+    def authorize_package(self, package_code: str, *, now_utc: datetime | None = None) -> LicenseStatus:
+        bundle = self._bundles_by_package.get(package_code)
+        if not bundle:
+            return LicenseStatus(
+                valid=False,
+                reason=f'Package {package_code} is not licensed on this edge appliance.',
+                package_code=package_code,
+            )
+        return self.verify_bundle(bundle, now_utc=now_utc)
+
+    def list_licensed_packages(self) -> list[dict[str, Any]]:
+        items = []
+        for pkg_code, bundle in sorted(self._bundles_by_package.items()):
+            st = self.verify_bundle(bundle)
+            items.append(st.to_dict())
+        return items

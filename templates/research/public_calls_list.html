@@ -1,0 +1,44 @@
+{% extends "base_public.html" %}
+{% load cms_tags %}
+
+{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Open Calls for Researchers | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1>{{ cms_page.headline|default:"Open calls for researchers and submissions" }}</h1>
+      <section class="lead">{% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Join our fellowships, computational and wet-lab tracks or peer-review panels, or submit original research for validation and publication.</p>{% endif %}</section>
+      <menu class="hero-actions">
+        <li><a href="{% url 'research_public:submit_manuscript' %}" class="btn btn-primary">Submit an abstract</a></li>
+        <li><a href="{% url 'research_public:papers_list' %}" class="btn btn-outline">Approved papers</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container">
+      <section class="grid-2">
+        {% for call in calls %}
+          <article class="card" style="display: flex; flex-direction: column;">
+            <p class="cluster-between" style="margin: 0 0 0.75rem;"><span class="badge badge-teal">{{ call.get_call_type_display }}</span>{% if call.deadline %}<time class="text-small text-muted">Closes {{ call.deadline|date:"j M Y" }}</time>{% endif %}</p>
+            <h2 style="font-size: var(--step-2); font-family: var(--font-sans);">{{ call.title }}</h2>
+            <p class="card-meta">{{ call.field }} &middot; {{ call.get_review_mode_display }}</p>
+            <p class="text-muted">{{ call.description }}</p>
+            <p class="text-small text-muted">Submission fee USD {{ call.submission_fee_usd }} &middot; Publication fee USD {{ call.publication_fee_usd }} &middot; waivers available</p>
+            <p style="margin-top: auto; margin-bottom: 0;">
+              {% if call.call_type == 'abstract_call' %}
+                <a href="{% url 'research_public:submit_manuscript' %}?call={{ call.slug }}" class="btn btn-primary">Submit to this call</a>
+              {% else %}
+                <a href="{% url 'research_public:call_apply' slug=call.slug %}" class="btn btn-primary">Apply</a>
+              {% endif %}
+            </p>
+          </article>
+        {% empty %}
+          <p class="empty-state" style="grid-column: 1 / -1;">No calls are open right now. Please check back soon.</p>
+        {% endfor %}
+      </section>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,427 @@
+# Multition Clinical AI Model Distribution, Licensing, Inference & Hardware OEM Architecture
+
+This document describes the architecture, end-to-end flows, commercial models, real-world clinical use cases, API contracts, and hospital-grade security controls of the **Multition Clinical AI Distribution & Licensing Platform** (`deployments` module).
+
+It enables hospitals, diagnostic laboratories, health-tech app developers, and medical hardware OEMs to consume Multition AI models through **Hosted Cloud SaaS (Rent)**, **Metered Pay-Per-Analysis**, **On-Premise Hospital Appliances (Rent or Buy Perpetual)**, and **Embedded Offline Medical Hardware Licenses** while keeping internal API documentation (`/api/v1/docs/`) strictly hidden from the public internet.
+
+---
+
+## 1. Strategic Overview: Rent, Buy, Host, or Embed
+
+Every clinical AI model begins inside the governed Research Institute (`research.ModelVersion`), passes the Eight-Gate Clinical Maturity Pathway and leakage/bias audits, and is packaged as a commercial `deployments.ModelPackage`. From that single governed release, Multition supports four delivery architectures:
+
+| Delivery Mode | Commercial Model | Where Inference Runs | Where Patient Data Lives | How IP & Billing Are Enforced |
+| :--- | :--- | :--- | :--- | :--- |
+| **Multition-Hosted Cloud API (`hosted_cloud`)** | Rent: Monthly Subscription or Pay-Per-Analysis | Multition Cloud (Django + Celery + Redis workers) | De-identified features in transit over TLS (`no-store`) | Scoped hashed `mht_live_` API keys, monthly quotas, burst rate limits, IP allowlists |
+| **Hybrid Edge + Cloud (`hybrid_edge`)** | Rent: Subscription | Local pseudonymization gateway + Multition Cloud inference | Direct patient PII stays inside hospital LAN | Active tenant API key + hospital IP CIDR pinning |
+| **On-Premise Hospital Appliance (`on_prem_appliance`)** | Rent (Annual Renewal) or **Buy Perpetual** | Hospital server room or private VPC (Signed Docker OCI / ONNX / TensorRT) | **100% inside hospital network** (zero PHI leaves premises) | Cryptographically signed `.json` License Certificate (optional hardware/TPM binding + offline grace window) |
+| **OEM Medical Hardware (`oem_embedded`)** | **Buy Perpetual** or OEM Per-Device Royalty | Embedded inside portable ECG carts, X-ray edge boxes, ultrasound probes, glucometer hubs, or mobile SDKs | On-device / local clinic storage | Hardware-bound HMAC-SHA256 license verified offline + periodic fleet heartbeat syncing local run counts |
+
+---
+
+## 2. High-Level System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Clients["External Consumers (Hospitals, Apps & Medical Hardware)"]
+        HOSP["Hospital EMR / HMIS & PACS\n(KenyaEMR, OpenMRS, DICOM)"]
+        APP["Health-Tech & Diabetes Apps\n(Mobile CGM / Telehealth)"]
+        OEM["Medical Hardware OEMs\n(Portable ECG, X-Ray Box, Glucometer)"]
+        PARTNER["Hospital IT & Clinicians\n(Authenticated Partner Portal)"]
+    end
+
+    subgraph Edge["Layer 1 & 2 Defense Perimeter"]
+        NGINX["Nginx Edge Proxy\n(TLS, Rate Limit, 404 on /api/v1/docs/)"]
+        WAF["Hospital WAF & PHI DLP Middleware\n(Blocks SQLi/XSS & Raw Patient PII Leaks)"]
+    end
+
+    subgraph Core["Multition Clinical AI Platform (deployments)"]
+        AUTH["Tenant Key Auth & Guardrails\n(SHA-256 Key, IP CIDR, Scope, Quota)"]
+        GW["Clinical Inference API\n(/api/v1/deployments/inference/)"]
+        LIC["Cryptographic License Authority\n(HMAC-SHA256 Sign & Verify)"]
+        FLEET["Hardware Fleet & Heartbeat API\n(/api/v1/deployments/devices/heartbeat/)"]
+        PORTAL["Private Partner Integration Hub\n(/partner-portal/integrations/)"]
+        ADMIN["Staff Licensing & Sandbox Console\n(/workspace/deployments/)"]
+    end
+
+    subgraph Engine["Async Compute & Clinical Report Engine"]
+        CELERY["Celery + Redis Workers\n(Sync or Async Execution)"]
+        MOD1["CardioAI\n(ECG Rhythm & Intervals)"]
+        MOD2["MetabolicAI\n(Blood Sugar / CGM / HbA1c)"]
+        MOD3["VisionAI\n(Chest X-Ray & Scan Triage)"]
+        MOD4["Multi-Factor Lab Panel\n(Renal, Lipid, CRP, Vitals)"]
+        FHIR["HL7 FHIR R4 Builder\n(DiagnosticReport + Observations)"]
+        HOOK["HMAC-SHA256 Signed Webhook"]
+    end
+
+    subgraph Gov["Governance & Security Ledger"]
+        REG["Governed Model Registry\n(research.ModelVersion)"]
+        AUDIT["Immutable Audit Hash Chain\n(AuditEvent + security_ops)"]
+    end
+
+    HOSP --> NGINX
+    APP --> NGINX
+    OEM --> NGINX
+    PARTNER --> NGINX
+
+    NGINX --> WAF
+    WAF --> AUTH
+    WAF --> LIC
+    WAF --> PORTAL
+    WAF --> ADMIN
+
+    AUTH --> GW
+    AUTH --> FLEET
+
+    GW --> CELERY
+    CELERY --> MOD1
+    CELERY --> MOD2
+    CELERY --> MOD3
+    CELERY --> MOD4
+
+    MOD1 --> FHIR
+    MOD2 --> FHIR
+    MOD3 --> FHIR
+    MOD4 --> FHIR
+    FHIR --> HOOK
+    HOOK -. "Signed Callback" .-> HOSP
+    HOOK -. "Signed Callback" .-> APP
+
+    REG --> GW
+    REG --> LIC
+    GW --> AUDIT
+    LIC --> AUDIT
+    FLEET --> AUDIT
+```
+
+---
+
+## 3. Data Model & Entity Relationships
+
+```mermaid
+erDiagram
+    ResearchModelVersion ||--o{ ModelPackage : "packaged as"
+    PartnerOrganization ||--o{ ClientDeployment : "links portal access"
+    ClientDeployment }o--o{ ModelPackage : "licensed_packages"
+    ClientDeployment ||--o{ DeploymentApiKey : "authenticates via"
+    ClientDeployment ||--o{ ModelLicenseCertificate : "holds signed certs"
+    ModelPackage ||--o{ ModelLicenseCertificate : "entitles"
+    ClientDeployment ||--o{ RegisteredEdgeDevice : "operates fleet"
+    ModelLicenseCertificate ||--o{ RegisteredEdgeDevice : "binds hardware"
+    ClientDeployment ||--o{ InferenceJob : "metered usage"
+    ModelPackage ||--o{ InferenceJob : "executed by"
+    DeploymentApiKey ||--o{ InferenceJob : "authorized by"
+    RegisteredEdgeDevice ||--o{ InferenceJob : "originated from"
+
+    ModelPackage {
+        uuid id PK
+        string code UK
+        string modality
+        string artifact_format
+        string artifact_sha256
+        decimal monthly_rent_usd
+        decimal perpetual_buy_usd
+        decimal oem_per_device_usd
+    }
+    ClientDeployment {
+        uuid id PK
+        string client_code UK
+        string client_type
+        string delivery_mode
+        string commercial_model
+        int monthly_call_quota
+        int max_registered_devices
+    }
+    DeploymentApiKey {
+        uuid id PK
+        string key_prefix
+        string key_hash UK
+        json scopes
+        int rate_limit_per_minute
+        bool is_active
+    }
+    ModelLicenseCertificate {
+        uuid id PK
+        string license_key UK
+        string license_type
+        string hardware_binding
+        int offline_grace_days
+        datetime expires_at
+        string signature_hex
+    }
+    RegisteredEdgeDevice {
+        uuid id PK
+        string device_id UK
+        string device_category
+        string hardware_fingerprint
+        string runtime_target
+        int local_inference_count
+    }
+    InferenceJob {
+        uuid id PK
+        string reference_code UK
+        string status
+        string risk_tier
+        float risk_score
+        json clinical_report
+        json fhir_diagnostic_report
+        string clinician_disposition
+    }
+```
+
+---
+
+## 4. End-to-End Operational Flows
+
+### Flow A: Hosted Cloud / Pay-Per-Call Clinical Inference, FHIR R4 Export & Clinician Feedback
+
+Used by hospitals integrating KenyaEMR/OpenMRS/PACS and by health-tech apps analyzing blood sugar logs, ECG traces, or X-ray triage features.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Hospital EMR / Health App
+    participant Guard as WAF + PHI DLP + Key Auth
+    participant API as Inference API (/api/v1/deployments/inference/)
+    participant Worker as Clinical Engine (Sync or Celery/Redis)
+    participant Audit as Immutable Audit Chain
+    participant Doctor as Reviewing Clinician
+
+    Client->>Guard: POST /inference/ (X-Multition-Key + de-identified payload)
+    Guard->>Guard: Check WAF rules & block raw PHI (National ID / SSN / phone)
+    Guard->>Guard: SHA-256 hash key -> check active, IP allowlist, scope, rate limit
+    Guard->>API: Authorized Tenant Context
+    API->>API: Verify package is licensed & monthly quota remaining
+    API->>Worker: Execute ECG / Glycemic / X-Ray / Lab model pipeline
+    Worker->>Worker: Compute risk_score, risk_tier, factor drivers & HL7 FHIR R4 bundle
+    Worker->>Audit: Record clinical_inference_executed event
+    API-->>Client: 201 Created (Clinical Report + HL7 FHIR R4 DiagnosticReport)
+    opt Webhook Configured (Async Mode)
+        Worker-->>Client: POST webhook_url (X-Multition-Signature: HMAC-SHA256)
+    end
+    Doctor->>Client: Reviews assistive report alongside patient record
+    Client->>API: POST /inference/<job_id>/feedback/ (agreed / modified / overridden)
+    API->>Audit: Log clinician disposition for safety & drift monitoring
+```
+
+### Flow B: Buying or Renting Models for On-Premise Hospital Servers & Offline Medical Hardware
+
+Used by referral hospitals that cannot send patient data off-premise and by medical hardware OEMs shipping portable ECG carts, portable X-ray edge boxes, ultrasound probes, or glucometer hubs to clinics with intermittent connectivity.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ops as Multition Operations (/workspace/deployments/)
+    participant Lic as Cryptographic License Authority
+    participant OEM as Hospital Docker / Portable Medical Hardware
+    participant Fleet as Heartbeat API (/devices/heartbeat/)
+
+    Ops->>Lic: Issue ModelLicenseCertificate (Rent or Buy Perpetual + Hardware Binding)
+    Lic->>Lic: Build canonical JSON claims & sign with HMAC-SHA256
+    Lic-->>OEM: Download signed <LICENSE_KEY>.json + SHA-256 verified ONNX/TensorRT bundle
+
+    rect rgb(247, 250, 240)
+        Note over OEM: Offline Clinic Operation (within offline_grace_days)
+        OEM->>OEM: Verify certificate signature & hardware TPM/CPU fingerprint locally
+        OEM->>OEM: Verify model artifact SHA-256 before loading weights into memory
+        OEM->>OEM: Run local clinical inference (zero PHI leaves hospital/device)
+    end
+
+    Note over OEM,Fleet: When connectivity is available (online re-check & OEM metering)
+    OEM->>Lic: POST /licenses/verify/ (license_key, hardware_fingerprint, signature_hex)
+    Lic-->>OEM: 200 OK (valid=true, expires_at) OR 403 (revoked / expired / cloned hardware)
+    OEM->>Fleet: POST /devices/heartbeat/ (device_id, offline_inferences_since_last_sync)
+    Fleet-->>OEM: Synced cumulative count + latest approved model release checksums
+```
+
+### Flow C: Secure Partner Onboarding Without Exposing Public API Docs
+
+```mermaid
+flowchart LR
+    A["Public Internet Visitor\nGET /api/v1/docs/"] --> B["Nginx Edge + HiddenApiDocsView\n404 Not Found"]
+    C["Multition Admin\n/workspace/deployments/"] --> D["Onboard Hospital / App / OEM\nAssign Licensed ModelPackages"]
+    D --> E["Issue Hashed API Key\n(Shown Once) + Signed .json License"]
+    E --> F["Hospital IT Logs In with MFA\n/partner-portal/integrations/"]
+    F --> G["Tenant-Scoped View Only:\nLicensed Models, Usage Quota,\nLicense Downloads & Private Code Snippets"]
+```
+
+---
+
+## 5. Concrete Real-World Use Cases
+
+### Use Case 1: Referral Hospital Renting CardioAI & VisionAI via Hosted Cloud + HL7 FHIR R4
+- **Customer**: Tertiary or regional hospital running OpenMRS / KenyaEMR and a radiology PACS.
+- **Commercial Setup**: `client_type=hospital`, `delivery_mode=hosted_cloud`, `commercial_model=rent_subscription` (e.g. `$1,600/month` for `25,000` monthly analyses, IP-pinned to hospital static firewall CIDR).
+- **Workflow**:
+  1. Emergency ward records an ECG or frontal chest X-ray and assigns a de-identified encounter code (`ENC-NBO-9041`).
+  2. Hospital integration layer posts features to `POST /api/v1/deployments/inference/` with `package_code: "PKG-CARDIO-ECG-01"` or `"PKG-VISION-CXR-01"`.
+  3. Multition returns a structured triage priority (`CRITICAL` / `HIGH` / `ELEVATED` / `MODERATE` / `LOW`), per-factor attribution (e.g. QTc prolongation, ST deviation, cardiothoracic ratio > 0.50, pneumothorax signal), image SNR quality gate status, and an **HL7 FHIR R4 `DiagnosticReport`** ready for EMR import.
+  4. Attending physician confirms or overrides the flag via `POST /api/v1/deployments/inference/<job_id>/feedback/`.
+
+### Use Case 2: Diabetes & Telehealth Mobile App Renting MetabolicAI Pay-Per-Call
+- **Customer**: Startup building a mobile app for patients logging glucometer readings or connecting continuous glucose monitors (CGMs).
+- **Commercial Setup**: `client_type=app_developer`, `delivery_mode=hosted_cloud`, `commercial_model=rent_pay_per_call` (metered `$15 / 1,000` analyses).
+- **Workflow**:
+  1. App backend sends 24-hour glucose series (automatically normalizing `mmol/L` or `mg/dL`), HbA1c, fasting glucose, resting heart rate, and blood pressure to `PKG-METABOLIC-CGM-01`.
+  2. Engine computes **Time-in-Range (TIR %)**, **Time-Below-Range (TBR %)**, **Time-Above-Range (TAR %)**, **Glycemic Variability (%CV)**, **Estimated GMI**, and flags dangerous nocturnal hypoglycemia dips that average HbA1c alone hides.
+  3. App renders the explainable factor breakdown and clinician review alert to the care team.
+
+### Use Case 3: Medical Hardware OEM Buying Perpetual Embedded Models for Portable ECG Carts
+- **Customer**: Medical device manufacturer building battery-powered portable 12-lead ECG carts or point-of-care X-ray edge boxes for rural clinics across East Africa.
+- **Commercial Setup**: `client_type=hardware_oem`, `delivery_mode=oem_embedded`, `commercial_model=buy_perpetual` (one-time enterprise purchase or per-device OEM royalty, `monthly_call_quota=0` unlimited local runs).
+- **Workflow**:
+  1. Multition issues a hardware-bound `ModelLicenseCertificate` (`license_type=buy_perpetual`, `hardware_binding=TPM2-BOARD-SERIAL`, `offline_grace_days=365`).
+  2. Device verifies the HMAC-SHA256 certificate and ONNX/TFLite model SHA-256 locally at boot with zero internet dependency.
+  3. Whenever the clinic reconnects to cellular/Wi-Fi, the device calls `POST /api/v1/deployments/devices/heartbeat/` to report cumulative offline inferences, verify it has not been quarantined, and discover newer validated model releases.
+
+### Use Case 4: Diagnostic Lab Running Multi-Factor Organ Risk Stratification
+- **Customer**: High-throughput pathology and biochemistry lab chain offering preventive cardiometabolic and renal screening panels.
+- **Commercial Setup**: `client_type=diagnostic_lab`, `delivery_mode=hybrid_edge`, `commercial_model=rent_subscription`.
+- **Workflow**:
+  1. Lab LIMS submits de-identified renal (`egfr_ml_min`), inflammatory (`crp_mg_l`), lipid (`ldl_mmol_l`), glycemic (`hba1c_pct`), and vital (`spo2_pct`, `systolic_bp_mmhg`) markers to `PKG-LAB-RISK-01`.
+  2. Engine returns a holistic multi-organ risk score, individual biomarker contributions, calibrated uncertainty interval, and structured clinician action prompts.
+
+### Use Case 5: Controlled Academic / Clinical Validation Pilot
+- **Customer**: Teaching hospital or university clinical research team evaluating a model prior to commercial adoption.
+- **Commercial Setup**: `client_type=research_partner`, `commercial_model=pilot_trial`, time-limited `pilot_trial` license linked to `PartnerOrganization`.
+- **Workflow**:
+  1. Clinical investigators review the Model Card, evaluation metrics, and bias audit in `/partner-portal/`.
+  2. Hospital IT accesses `/partner-portal/integrations/` to run test inferences and log structured clinician agreement/override rates to feed directly back into Multition's Eight-Gate clinical validation dossier.
+
+---
+
+## 6. External API Reference (`/api/v1/deployments/`)
+
+All client endpoints authenticate via `X-Multition-Key: mht_live_<secret>` (or `Authorization: Bearer mht_live_<secret>`), except `/licenses/verify/` which validates the signed certificate directly.
+
+| Method & Path | Required Scope | Purpose | Key Status Codes |
+| :--- | :--- | :--- | :--- |
+| `GET /api/v1/deployments/models/` | `models:read` | List only the `ModelPackage`s licensed to the caller's tenant + quota & artifact SHA-256 | `200`, `401`, `403`, `429` |
+| `POST /api/v1/deployments/inference/` | `inference:run` | Run sync (`"async": false`) or async Celery (`"async": true`) clinical analysis across ECG, Glycemic, X-Ray, or Lab models | `201`, `202`, `400`, `401`, `402` (quota), `403` (unlicensed/IP/DLP), `429` |
+| `GET /api/v1/deployments/inference/<job_id>/` | `inference:read` | Retrieve tenant-scoped job status, clinical report, and risk factor breakdown | `200`, `401`, `404` |
+| `GET /api/v1/deployments/inference/<job_id>/fhir/` | `fhir:export` | Export pure `application/fhir+json` HL7 FHIR R4 `DiagnosticReport` bundle | `200`, `401`, `404` |
+| `POST /api/v1/deployments/inference/<job_id>/feedback/` | `inference:run` | Record clinician disposition (`agreed`, `modified`, `overridden`) and clinical notes | `200`, `400`, `401`, `404` |
+| `POST /api/v1/deployments/licenses/verify/` | Signed License | Online verification of signature, expiry, revocation, and hardware fingerprint binding | `200` (valid), `403` (invalid/revoked/expired/mismatch), `404` |
+| `POST /api/v1/deployments/devices/heartbeat/` | `device:heartbeat` | Register/heartbeat medical hardware, sync offline inference counts, check quarantine & model updates | `200`, `400`, `401`, `403` (limit/quarantined/mismatch) |
+
+### Example Request (`POST /api/v1/deployments/inference/`)
+
+```json
+{
+  "package_code": "PKG-METABOLIC-CGM-01",
+  "external_study_ref": "ENC-2026-0091",
+  "include_fhir": true,
+  "async": false,
+  "payload": {
+    "unit": "mmol/L",
+    "fasting_glucose_mmol": 7.4,
+    "hba1c_pct": 7.8,
+    "glucose_readings_24h": [3.3, 3.7, 6.4, 12.2, 9.8, 7.5, 13.1, 8.9, 5.2],
+    "resting_hr_bpm": 92,
+    "systolic_bp_mmhg": 142,
+    "bmi": 30.8
+  }
+}
+```
+
+### Example Response (`201 Created`)
+
+```json
+{
+  "job_id": "a91f7f04-...",
+  "reference_code": "INF-20261124-9C2E1A",
+  "status": "completed",
+  "package_code": "PKG-METABOLIC-CGM-01",
+  "model_reference": "cardioai-ecg-baseline v0.1.0",
+  "modality": "glycemic_metabolic",
+  "external_study_ref": "ENC-2026-0091",
+  "risk_tier": "critical",
+  "risk_score": 0.94,
+  "confidence_score": 0.9,
+  "latency_ms": 2,
+  "clinician_disposition": "pending",
+  "clinical_report": {
+    "summary": "Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL.",
+    "primary_classification": "Hypoglycemia Alert Pattern",
+    "metrics": {
+      "time_in_range_pct": 55.6,
+      "time_below_range_pct": 22.2,
+      "time_above_range_pct": 22.2,
+      "estimated_gmi_pct": 6.66,
+      "glycemic_variability_cv_pct": 42.1
+    },
+    "risk_factors": [
+      {
+        "factor": "Diabetic-Range HbA1c",
+        "measured": "7.8%",
+        "impact": 0.22,
+        "direction": "risk_up"
+      },
+      {
+        "factor": "Hypoglycemia Exposure (<3.9 mmol/L)",
+        "measured": "TBR 22.2% (min 3.3 mmol/L)",
+        "impact": 0.26,
+        "direction": "risk_up"
+      }
+    ],
+    "uncertainty_interval": [0.88, 1.0],
+    "recommended_clinical_actions": [
+      "Review nocturnal and pre-prandial hypoglycemia safety protocol immediately.",
+      "Correlate automated glycemic metrics with laboratory HbA1c and clinical medication history."
+    ],
+    "safety_disclaimer": "Assistive analysis output generated by a governed Multition Health Tech model pipeline. Must be reviewed and interpreted alongside patient history by a licensed clinician."
+  },
+  "fhir_url": "/api/v1/deployments/inference/a91f7f04-.../fhir/",
+  "fhir_diagnostic_report": {
+    "resourceType": "DiagnosticReport",
+    "status": "preliminary"
+  }
+}
+```
+
+---
+
+## 7. Multi-Layered Security & Clinical Safety Controls
+
+1. **Zero Public API Surface Discovery**:
+   - `/api/v1/docs/` returns `404` at both Nginx (`docker/nginx/default.conf`) and Django (`HiddenApiDocsView`) unless `MULTITION_ENABLE_API_DOCS=true` **and** caller is an authenticated admin.
+   - `/api/v1/schema/` returns `404` to anonymous and non-staff callers.
+   - `/api/v1/` uses `SimpleRouter` so no public endpoint directory is listed.
+2. **Hospital PHI Data Loss Prevention (DLP)**:
+   - `HospitalWAFAndDLPMiddleware` inspects mutating JSON payloads on `/api/v1/deployments/*` and blocks accidental transmission of raw patient National IDs, SSNs, or personal phone numbers before hitting the inference engine, recording a `CRITICAL` `SecurityIncident`.
+3. **Strict Cache Isolation**:
+   - `/api/v1/deployments/` is in `SENSITIVE_PATH_PREFIXES`, enforcing `Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private`.
+4. **Hashed Credentials & Constant-Time Cryptography**:
+   - Tenant API keys (`mht_live_...`) are stored strictly as SHA-256 digests (`DeploymentApiKey.key_hash`).
+   - Offline/online license certificates and outbound webhooks are signed with HMAC-SHA256 (`MULTITION_LICENSE_SIGNING_KEY`) and verified with `hmac.compare_digest`.
+5. **Tenant Isolation**:
+   - Every inference job, FHIR bundle, clinician feedback call, hardware heartbeat, and Partner Portal view is strictly filtered by `deployment=api_key.deployment` or the partner's authorized `PartnerOrganization`.
+6. **Clinical Oversight Boundary**:
+   - Every report carries calibrated uncertainty intervals, image/signal quality flags, and an explicit clinician-assistive safety notice prohibiting autonomous unverified diagnosis.
+
+---
+
+## 8. Operations & Local Quickstart
+
+### Seed Local Demo Data (4 Model Packages + 3 Client Modes + Signed Licenses + Devices)
+```bash
+uv run python manage.py migrate
+uv run python manage.py seed_multition --demo
+```
+
+### Explore the Consoles Locally
+- **Staff Distribution, Licensing & Hardware Hub**: `http://127.0.0.1:8000/workspace/deployments/` (login as `admin@multitionhealth.com`, password printed by the seed command)
+- **Live Clinical Analysis & HL7 FHIR R4 Sandbox**: `http://127.0.0.1:8000/workspace/deployments/sandbox/`
+- **Private Partner Integration Hub**: `http://127.0.0.1:8000/partner-portal/integrations/` (login as `partner@demo-hospital.org`, password printed by the seed command)
+
+### Run Verification Tests
+```bash
+uv run python manage.py test deployments api --verbosity=2
+uv run python manage.py spectacular --validate --fail-on-warn --file NUL
+```
+
+### Production Environment Variables
+```env
+MULTITION_ENABLE_API_DOCS=false
+MULTITION_LICENSE_SIGNING_KEY=<strong-256-bit-random-secret>
+```

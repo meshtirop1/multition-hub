@@ -1,0 +1,93 @@
+{% extends "base_public.html" %}
+{% load cms_tags %}
+
+{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Research | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1>{{ cms_page.headline|default:"Scientific rigour, reproducible pipelines and ethical data governance" }}</h1>
+      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
+      <menu class="hero-actions">
+        <li><a class="btn btn-primary" href="{% url 'research_public:papers_list' %}">Browse approved papers</a></li>
+        <li><a class="btn btn-outline" href="{% url 'research_public:calls_list' %}">See open calls</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container">
+      <ul class="rows">
+        <li><h3><a href="{% url 'research_public:papers_list' %}">Approved papers</a></h3><p>Peer-reviewed papers with citations, reproducibility records and scholarly indexing.</p></li>
+        <li><h3><a href="{% url 'research_public:calls_list' %}">Open calls</a></h3><p>Computational, laboratory, clinical AI and peer-review fellowships.</p></li>
+        <li><h3><a href="{% url 'research_public:submit_manuscript' %}">Submit an abstract</a></h3><p>Double-blind review and a six-point reproducibility and ethics check. Fee waivers are available.</p></li>
+      </ul>
+    </section>
+  </section>
+
+  {% if cms_groups.standards %}
+    <section class="section section-muted">
+      <section class="container">
+        <h2>How we hold our research to account</h2>
+        <section class="grid-2">
+          {% for section in cms_groups.standards %}
+            <article class="card" id="{{ section.anchor_id }}">
+              {% if section.eyebrow %}<p class="card-kicker">{{ section.eyebrow }}</p>{% endif %}
+              <h3>{{ section.heading }}</h3>
+              <section class="text-muted">{{ section.body|render_cms_body:SITE }}</section>
+            </article>
+          {% endfor %}
+        </section>
+      </section>
+    </section>
+  {% endif %}
+
+  <section class="section">
+    <section class="container">
+      <header class="section-head">
+        {% if cms_groups.registry %}
+          <h2>{{ cms_groups.registry.0.heading }}</h2>
+          <section class="lead">{{ cms_groups.registry.0.body|render_cms_body:SITE }}</section>
+        {% else %}
+          <h2>Approved public studies &amp; publications</h2>
+          <p class="lead">Only studies and manuscripts explicitly cleared for public disclosure appear here.</p>
+        {% endif %}
+      </header>
+
+      {% if public_studies %}
+        <section class="grid-2" style="margin-bottom: 2.5rem;">
+          {% for study in public_studies %}
+            <article class="card">
+              <p class="cluster-between" style="margin: 0 0 0.6rem;"><span class="font-mono text-xs text-muted">{{ study.study_id }}</span><span class="badge badge-teal">{{ study.get_status_display }}</span></p>
+              <h3>{{ study.title }}</h3>
+              {% if study.product_line %}<p class="card-meta">Area: {{ study.product_line }}</p>{% endif %}
+              <p class="text-muted">{{ study.objective }}</p>
+            </article>
+          {% endfor %}
+        </section>
+      {% else %}
+        <p class="empty-state">No studies are marked for public disclosure yet. Internal research planning stays inside the governed research platform.</p>
+      {% endif %}
+
+      {% if public_publications %}
+        <h3 style="margin-top: 2.5rem;">Publications &amp; preprints</h3>
+        <ul class="post-list">
+          {% for pub in public_publications %}
+            <li>
+              <article class="post-card">
+                <p class="meta-row"><span class="badge badge-navy">{{ pub.get_submission_status_display }}</span>{% if pub.published_date %}<time>{{ pub.published_date|date:"M Y" }}</time>{% endif %}</p>
+                <h3>{{ pub.title }}</h3>
+                <p>{{ pub.authors }}{% if pub.venue %} &middot; <em>{{ pub.venue }}</em>{% endif %}</p>
+                {% if pub.doi %}<p class="text-xs font-mono">DOI: {{ pub.doi }}</p>{% endif %}
+              </article>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </section>
+
+  {% include "partials/cms_extra_sections.html" %}
+{% endblock %}

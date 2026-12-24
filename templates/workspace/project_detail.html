@@ -1,0 +1,154 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ project.code }} | {{ project.name }}{% endblock %}
+{% block page_heading %}Project {{ project.code }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <section style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem;">
+        <span class="font-mono text-small text-muted">{{ project.code }}</span>
+        <span class="badge badge-teal">{{ project.get_status_display }}</span>
+        <span class="badge badge-navy">{{ project.get_priority_display }}</span>
+      </section>
+      <h2 style="margin: 0;">{{ project.name }}</h2>
+    </section>
+
+    <section style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      {% if project.status == 'proposed' and can_approve %}
+        <form method="post" style="margin: 0;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="approve_project">
+          <button type="submit" class="btn btn-primary btn-sm">Approve Project</button>
+        </form>
+      {% endif %}
+      {% if project.status == 'approved' %}
+        <form method="post" style="margin: 0;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="activate_project">
+          <button type="submit" class="btn btn-navy btn-sm">Move to Active</button>
+        </form>
+      {% endif %}
+      <a href="{% url 'workspace:task_create' %}?project={{ project.pk }}" class="btn btn-outline btn-sm">+ Add Task</a>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Objective &amp; Charter</h3>
+        <p class="text-small">{{ project.objective|linebreaksbr }}</p>
+        <section class="grid grid-2 text-small">
+          <section><strong>Owner:</strong> {{ project.owner }}</section>
+          <section><strong>Sponsor:</strong> {{ project.sponsor|default:"-" }}</section>
+          <section><strong>Department:</strong> {{ project.department|default:"-" }}</section>
+          <section><strong>Budget Ref:</strong> <span class="font-mono">{{ project.budget_reference|default:"-" }}</span></section>
+          <section><strong>Start:</strong> {{ project.start_date|date:"Y-m-d"|default:"-" }}</section>
+          <section><strong>Target End:</strong> {{ project.target_end_date|date:"Y-m-d"|default:"-" }}</section>
+        </section>
+        {% if project.risks_summary %}
+          <section style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border);">
+            <strong class="text-small">Documented Risks:</strong>
+            <p class="text-small text-muted" style="margin: 0.35rem 0 0;">{{ project.risks_summary|linebreaksbr }}</p>
+          </section>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h3>Tasks ({{ tasks|length }})</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Assignee</th>
+                <th>Status</th>
+                <th>Due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for t in tasks %}
+                <tr>
+                  <td><a href="{{ t.get_absolute_url }}"><strong>{{ t.title }}</strong></a></td>
+                  <td class="text-small">{{ t.assignee|default:"Unassigned" }}</td>
+                  <td><span class="badge badge-info">{{ t.get_status_display }}</span></td>
+                  <td class="font-mono text-xs">{{ t.due_date|date:"Y-m-d"|default:"-" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-muted text-small">No tasks created yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Linked Documents ({{ documents|length }})</h3>
+        {% for doc in documents %}
+          <section style="display: flex; justify-content: space-between; padding: 0.55rem 0; border-bottom: 1px solid var(--border);">
+            <a href="{{ doc.get_absolute_url }}"><strong>{{ doc.title }}</strong></a>
+            <span class="badge badge-navy">{{ doc.get_classification_display }}</span>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No documents linked to this project.</p>
+        {% endfor %}
+      </section>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h3>Milestones</h3>
+        {% for ms in milestones %}
+          <section style="padding: 0.6rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between;">
+              <strong class="text-small">{{ ms.title }}</strong>
+              <span class="badge badge-teal">{{ ms.get_status_display }}</span>
+            </section>
+            <section class="text-xs text-muted">Target: {{ ms.target_date|date:"Y-m-d" }}</section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No milestones yet.</p>
+        {% endfor %}
+
+        <form method="post" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_milestone">
+          <h4 style="margin-bottom: 0.5rem;">Add Milestone</h4>
+          {% for field in milestone_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-outline btn-sm">Add Milestone</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Project Members</h3>
+        {% for m in members %}
+          <section style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+            <section>
+              <strong class="text-small">{{ m.user }}</strong>
+              <section class="text-xs text-muted">{{ m.project_role }}</section>
+            </section>
+            <span class="badge badge-muted">{{ m.get_access_scope_display }}</span>
+          </section>
+        {% endfor %}
+
+        <form method="post" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_member">
+          <h4 style="margin-bottom: 0.5rem;">Assign Team Member</h4>
+          {% for field in member_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-outline btn-sm">Assign Member</button>
+        </form>
+      </section>
+    </section>
+  </section>
+{% endblock %}

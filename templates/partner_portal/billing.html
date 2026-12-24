@@ -1,0 +1,81 @@
+{% extends "base_partner.html" %}
+
+{% block title %}Billing &amp; Commercial Invoices{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h1 style="font-size: 1.6rem; margin: 0 0 0.25rem; color: var(--navy);">Hospital, App &amp; OEM Billing &amp; Invoices</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        View metered AI API usage, settle open invoices securely via Paystack (USD or KES), and download tamper-evident SHA-256 JSON receipts.
+      </p>
+    </section>
+    <a href="{% url 'partner_portal:integrations' %}" class="btn btn-outline btn-sm">&larr; API &amp; License Hub</a>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top: 0;">Your Organization Invoices ({{ invoices|length }})</h2>
+    <section class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Invoice #</th>
+            <th>Deployment &amp; Period</th>
+            <th>Usage Summary</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Settlement</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in invoices %}
+            <tr>
+              <td>
+                <strong class="font-mono">{{ inv.invoice_number }}</strong>
+                <section class="text-xs text-muted font-mono">SHA-256: {{ inv.receipt_sha256|truncatechars:16 }}</section>
+              </td>
+              <td>
+                <strong>{{ inv.deployment.organization_name }}</strong>
+                <section class="text-xs text-muted">{{ inv.billing_period_start }} to {{ inv.billing_period_end }} (Due {{ inv.due_date|default:"-" }})</section>
+                <ul class="text-xs text-muted" style="margin: 0.35rem 0 0; padding-left: 1rem;">
+                  {% for item in inv.line_items.all %}
+                    <li>{{ item.description }}: ${{ item.amount_usd|floatformat:2 }}</li>
+                  {% endfor %}
+                </ul>
+              </td>
+              <td class="text-xs">
+                {{ inv.metered_cloud_calls }} cloud analyses
+                <section class="text-muted">{{ inv.active_edge_devices }} hardware unit(s)</section>
+              </td>
+              <td class="font-mono text-small">
+                <strong>{{ inv.currency }} {{ inv.total_currency_amount|floatformat:2 }}</strong>
+              </td>
+              <td>
+                <span class="badge {% if inv.status == 'paid' %}badge-success{% elif inv.status == 'void' %}badge-danger{% else %}badge-warning{% endif %}">
+                  {{ inv.get_status_display }}
+                </span>
+              </td>
+              <td style="white-space: nowrap;">
+                {% if inv.status == 'issued' or inv.status == 'overdue' %}
+                  <form method="post" action="{% url 'partner_portal:billing_pay' pk=inv.pk %}" style="display: inline; margin: 0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-sm">Pay via Paystack</button>
+                  </form>
+                  {% url 'partner_portal:billing_discount' pk=inv.pk as discount_url %}
+                  {% include 'payments/_discount_code_form.html' with discount=inv.discount form_action=discount_url button_class='btn btn-outline btn-sm' %}
+                {% elif inv.discount %}
+                  {% include 'payments/_discount_code_form.html' with discount=inv.discount %}
+                {% endif %}
+                <a href="{% url 'partner_portal:billing_receipt' pk=inv.pk %}" class="btn btn-outline btn-sm">Receipt .json</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="6" class="text-small text-muted">No commercial invoices have been issued for your organization yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+{% endblock %}

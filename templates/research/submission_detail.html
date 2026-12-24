@@ -1,0 +1,206 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ submission.submission_code }} | Editorial Review{% endblock %}
+{% block page_heading %}Editorial Workspace &middot; {{ submission.submission_code }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar" style="margin-bottom: 1rem;">
+    <a href="{% url 'research:submissions_desk' %}" class="text-small">&larr; Back to Under-Review Desk</a>
+    <section style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+      <span class="badge {% if submission.status == 'published' %}badge-success{% elif submission.status == 'rejected' or submission.status == 'retracted' %}badge-danger{% else %}badge-warning{% endif %}">
+        {{ submission.get_status_display }}
+      </span>
+      <span class="badge badge-navy">Validations: {{ submission.passed_validations_count }}/6</span>
+      {% if submission.is_publicly_visible %}
+        <a href="{{ submission.get_absolute_url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">View Public Paper &rarr;</a>
+      {% endif %}
+      <a href="{{ submission.get_checkout_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Private author link: share only with the corresponding author">Author Status &amp; Payment Page</a>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h2 style="margin-top: 0; font-size: 1.25rem;">{{ submission.title }}</h2>
+        <section class="text-xs text-muted" style="margin-bottom: 0.75rem;">
+          Field: <strong>{{ submission.field }}</strong> &middot; {{ submission.get_review_mode_display }} &middot; Round {{ submission.revision_round }} &middot; Corresponding: {{ submission.corresponding_email }}
+        </section>
+        <p class="text-small"><strong>Authors:</strong> {{ submission.authors_text|linebreaksbr }}</p>
+        <p class="text-small"><strong>Abstract:</strong> {{ submission.abstract }}</p>
+        <section class="grid grid-2 text-xs text-muted" style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border);">
+          <section><strong>Ethics:</strong> {{ submission.ethics_statement|default:"Not provided" }}</section>
+          <section><strong>Data Availability:</strong> {{ submission.data_availability_statement|default:"Not provided" }}</section>
+          <section><strong>Code Availability:</strong> {{ submission.code_availability_statement|default:"Not provided" }}</section>
+          <section><strong>COI Declaration:</strong> {{ submission.coi_declaration }}</section>
+        </section>
+
+        {% if submission.ai_screening_note %}
+          <section class="callout" style="margin-top: 0.85rem;">
+            <strong>AI Pre-Screening Suggestion (Confirmed by {{ submission.ai_screening_confirmed_by }}):</strong><br>
+            <span class="text-xs">{{ submission.ai_screening_note }}</span>
+          </section>
+        {% endif %}
+        {% if can_edit %}
+          <form method="post" style="margin-top: 0.75rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="run_ai_prescreen">
+            <button type="submit" class="btn btn-outline btn-sm">Run &amp; Confirm Automated Pre-Screening</button>
+          </form>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h3 style="margin-top: 0;">Peer Reviews ({{ peer_reviews|length }} assigned)</h3>
+        {% for pr in peer_reviews %}
+          <section style="padding: 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.7rem;">
+            <section style="display: flex; justify-content: space-between; align-items: center;">
+              <strong class="text-small">{{ pr.reviewer }} (Round {{ pr.round_number }})</strong>
+              <span class="badge {% if pr.recommendation == 'accept' %}badge-success{% elif pr.recommendation == 'reject' %}badge-danger{% else %}badge-warning{% endif %}">{{ pr.get_recommendation_display }}</span>
+            </section>
+            {% if pr.completed_at %}
+              <section class="text-xs font-mono text-muted" style="margin-top: 0.25rem;">
+                Orig: {{ pr.score_originality|default:"-" }}/5 &middot; Meth: {{ pr.score_methodology|default:"-" }}/5 &middot;
+                Repro: {{ pr.score_reproducibility|default:"-" }}/5 &middot; Clarity: {{ pr.score_clarity|default:"-" }}/5
+              </section>
+              <p class="text-xs" style="margin: 0.35rem 0 0;"><strong>To Author:</strong> {{ pr.comments_to_author }}</p>
+              {% if pr.confidential_to_editor %}
+                <p class="text-xs text-muted" style="margin: 0.25rem 0 0;"><strong>Confidential:</strong> {{ pr.confidential_to_editor }}</p>
+              {% endif %}
+            {% else %}
+              <section class="text-xs text-muted">Review pending submission.</section>
+            {% endif %}
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">Assign at least 2 independent reviewers below.</p>
+        {% endfor %}
+
+        {% if can_edit %}
+          <form method="post" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="assign_reviewer">
+            <select name="reviewer_pk" class="form-control" style="flex: 1;">
+              {% for u in reviewers_pool %}
+                <option value="{{ u.pk }}">{{ u.full_name|default:u.email }} ({{ u.email }})</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline btn-sm">Assign Reviewer</button>
+          </form>
+        {% endif %}
+
+        <details style="margin-top: 0.85rem;">
+          <summary class="text-small" style="cursor: pointer; font-weight: 700; color: var(--navy);">Submit Structured Peer Review</summary>
+          <form method="post" style="margin-top: 0.75rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="submit_review">
+            {% for field in review_form %}
+              <section class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </section>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary btn-sm">Submit Peer Review</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h3 style="margin-top: 0;">Immutable Editorial Decisions ({{ decisions|length }})</h3>
+        <p class="text-xs text-muted">Every editorial decision is permanent and cannot be modified or deleted. A paper reaches Approved only via a named editor's Accept decision.</p>
+        {% for d in decisions %}
+          <section style="padding: 0.7rem; background: var(--surface); border-left: 3px solid var(--navy); margin-bottom: 0.6rem;">
+            <section style="display: flex; justify-content: space-between;">
+              <strong>{{ d.get_decision_display }}</strong>
+              <span class="text-xs text-muted">{{ d.editor }} &middot; {{ d.created_at|date:"Y-m-d H:i" }}</span>
+            </section>
+            <p class="text-small" style="margin: 0.3rem 0 0;">{{ d.rationale }}</p>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No editorial decision recorded yet.</p>
+        {% endfor %}
+
+        {% if can_edit %}
+          <form method="post" style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid var(--border);">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="record_decision">
+            {% for field in decision_form %}
+              <section class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </section>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary btn-sm">Record Immutable Editorial Decision</button>
+          </form>
+        {% endif %}
+      </section>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h3 style="margin-top: 0;">Publication &amp; Paystack Fee Lock (M13 &amp; M14)</h3>
+        <section class="text-small" style="margin-bottom: 0.75rem;">
+          <section>Submission Fee: <strong class="font-mono">${{ sub_fee_required }} USD</strong> &middot;
+            <span class="badge {% if sub_fee_satisfied %}badge-success{% else %}badge-warning{% endif %}">{% if sub_fee_satisfied %}Satisfied / Free{% else %}Pending{% endif %}</span>
+          </section>
+          <section style="margin-top: 0.35rem;">Publication Fee: <strong class="font-mono">${{ pub_fee_required }} USD</strong> &middot;
+            <span class="badge {% if pub_fee_satisfied %}badge-success{% else %}badge-warning{% endif %}">{% if pub_fee_satisfied %}Paid / Waived{% else %}Locked Until Paid or Waived{% endif %}</span>
+          </section>
+        </section>
+
+        {% for tx in payments %}
+          <section class="text-xs font-mono" style="padding: 0.45rem 0; border-bottom: 1px solid var(--border);">
+            {{ tx.reference }} &middot; {{ tx.get_fee_type_display }} &middot; ${{ tx.amount_usd }} &middot; <strong>{{ tx.get_status_display }}</strong>
+          </section>
+        {% endfor %}
+
+        {% if can_edit and submission.status != 'published' %}
+          <form method="post" style="margin-top: 0.9rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="publish_paper">
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Publish to Public Approved Papers Library</button>
+          </form>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h3 style="margin-top: 0;">Six Mandatory Validation Checks &amp; Production</h3>
+        {% if can_edit %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_validations">
+            {% for field in val_form %}
+              <section class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </section>
+            {% endfor %}
+            <button type="submit" class="btn btn-outline">Save Validation &amp; Production State</button>
+          </form>
+        {% endif %}
+      </section>
+
+      {% if can_edit and submission.is_publicly_visible %}
+        <section class="card">
+          <h3 style="margin-top: 0;">Post Correction / Retraction Notice (M13)</h3>
+          <p class="text-xs text-muted">Published papers are never silently deleted. Post a visible Correction or Retraction banner.</p>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="post_notice">
+            <section class="form-group">
+              <label>Notice Type</label>
+              <select name="notice_type" class="form-control">
+                <option value="correction">Published Correction / Erratum</option>
+                <option value="retraction">Formal Retraction Notice</option>
+                <option value="withdrawal">Author Withdrawal Notice</option>
+              </select>
+            </section>
+            <section class="form-group">
+              <label>Public Notice Statement</label>
+              <textarea name="notice_text" rows="2" class="form-control" required></textarea>
+            </section>
+            <button type="submit" class="btn btn-outline btn-sm">Publish Notice Banner</button>
+          </form>
+        </section>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

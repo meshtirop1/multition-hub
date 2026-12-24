@@ -1,0 +1,50 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}Author profile | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <h1>Author profile</h1>
+      <p class="pub-hero-lead">Your affiliation, location and ORCID pre-fill the authorship details on every manuscript you submit.</p>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container pub-grid-2">
+      <article class="pub-card">
+        <h2>Your details</h2>
+        <aside class="pub-callout" style="margin-bottom: 1rem;">
+          {% if profile.orcid_verified_at %}
+            <strong>ORCID iD verified:</strong>
+            <a href="https://orcid.org/{{ profile.orcid }}" rel="noopener noreferrer" target="_blank">{{ profile.orcid }}</a>
+            (since {{ profile.orcid_verified_at|date:"d M Y" }}). You can sign in with ORCID.
+            <form method="post" action="{% url 'publishing:orcid_disconnect' %}" style="display: inline; margin: 0 0 0 0.5rem;">
+              {% csrf_token %}
+              <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Disconnect</button>
+            </form>
+          {% elif orcid_enabled %}
+            <strong>Verify your ORCID iD.</strong> Editors and indexers trust a verified iD, and you can then sign in with ORCID.
+            <a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:orcid_start' %}?next={% url 'publishing:author_profile' %}">Connect ORCID</a>
+          {% else %}
+            Your ORCID iD is self-reported until ORCID sign-in is enabled on this site.
+          {% endif %}
+        </aside>
+        <form method="post" class="pub-form">
+          {% csrf_token %}
+          {{ form.as_p }}
+          <menu class="pub-actions">
+            <li><button type="submit" class="pub-btn pub-btn-primary">Save Author Profile</button></li>
+            <li><a class="pub-btn pub-btn-outline" href="{% url 'publishing:author_dashboard' %}">Back to Dashboard</a></li>
+          </menu>
+        </form>
+      </article>
+      <section class="profile-side">
+        {% url 'publishing:profile_photo_update' as photo_update_url %}{% url 'publishing:own_photo' as own_photo_url %}{% url 'publishing:account_delete' as delete_url %}
+        {% include "accounts/_profile_photo.html" with update_url=photo_update_url photo_url=own_photo_url card_class="pub-card" btn_prefix="pub" %}
+        {% include "accounts/_public_page_state.html" with card_class="pub-card" rule_text="Your author page goes live, and is offered to Google and other search engines, only once one of your articles has been accepted and published. It lists your published articles, affiliation, ORCID iD and picture. Untick the setting on the left to keep it private." %}
+        {% include "accounts/_danger_zone.html" with delete_url=delete_url card_class="pub-card" btn_prefix="pub" portal_label="publishing" %}
+      </section>
+    </section>
+  </section>
+{% endblock %}

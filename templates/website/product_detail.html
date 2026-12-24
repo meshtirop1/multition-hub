@@ -1,0 +1,69 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ product.name }} | {{ SITE.COMPANY_NAME }}{% endblock %}
+{% block meta_description %}{{ product.tagline }}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      <ol class="breadcrumbs"><li><a href="{% url 'website:technologies' %}">Solutions</a></li><li>{{ product.name }}</li></ol>
+      <p class="cluster" style="margin-bottom: 0.75rem;"><span class="eyebrow" style="margin: 0;">{{ product.technology_area }}</span><span class="badge badge-warning">{{ product.get_maturity_stage_display }}</span></p>
+      <h1>{{ product.name }}</h1>
+      <p class="lead">{{ product.tagline }}</p>
+      <menu class="hero-actions">
+        <li><a class="btn btn-primary" href="{% url 'website:partnerships' %}?product={{ product.slug }}">Discuss research or a pilot</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container sidebar-layout">
+      <article>
+        <aside class="notice" style="margin-bottom: 2rem;">
+          <span><strong>Current status: {{ product.get_maturity_stage_display }}.</strong> {{ product.claim_boundary }}</span>
+        </aside>
+
+        <h2 style="font-size: var(--step-3);">Specification</h2>
+        <dl class="spec-list">
+          <dt>Problem statement</dt><dd>{{ product.problem_statement }}</dd>
+          <dt>Intended users</dt><dd>{{ product.intended_users }}</dd>
+          <dt>Intended use</dt><dd>{{ product.intended_use }}</dd>
+          <dt>Explicit exclusions</dt><dd>{{ product.explicit_exclusions }}</dd>
+          <dt>Inputs &amp; data</dt><dd>{{ product.inputs_spec }}</dd>
+          <dt>Processing &amp; workflow</dt><dd>{{ product.processing_summary }}</dd>
+          <dt>Outputs</dt><dd>{{ product.outputs_spec }}</dd>
+        </dl>
+
+        <h2 style="font-size: var(--step-3); margin-top: 2.5rem;">Safety, evidence &amp; limits</h2>
+        <dl class="spec-list">
+          <dt>Human oversight</dt><dd>{{ product.human_oversight }}</dd>
+          <dt>Evidence &amp; evaluation</dt><dd>{{ product.evidence_summary }}</dd>
+          <dt>Known limitations</dt><dd>{{ product.known_limitations }}</dd>
+          <dt>Privacy &amp; security</dt><dd>{{ product.privacy_security_summary }}</dd>
+          <dt>Regulatory status</dt><dd>{{ product.regulatory_status }}</dd>
+        </dl>
+      </article>
+
+      <aside class="sticky-aside">
+        <section class="card card-feature">
+          <h3>Work with us on {{ product.name }}</h3>
+          <p class="text-muted text-small">Talk to our team about clinical requirements, governed data access or co-validation.</p>
+          <a class="btn btn-primary btn-block" href="{% url 'website:partnerships' %}?product={{ product.slug }}">Request a discussion</a>
+        </section>
+      </aside>
+    </section>
+  </section>
+
+  {% if other_products %}
+    <section class="section section-muted">
+      <section class="container">
+        <h2 style="font-size: var(--step-3);">Other research directions</h2>
+        <ul class="rows">
+          {% for other in other_products %}
+            <li><section><h3><a href="{{ other.get_absolute_url }}">{{ other.name }}</a></h3><p class="row-meta">{{ other.technology_area }}</p></section><p>{{ other.tagline }}</p></li>
+          {% endfor %}
+        </ul>
+      </section>
+    </section>
+  {% endif %}
+{% endblock %}

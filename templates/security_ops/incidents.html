@@ -1,0 +1,127 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}WAF Incidents &amp; IP Defense{% endblock %}
+{% block page_heading %}WAF Intrusion Incidents &amp; IP Blocklist{% endblock %}
+
+{% block content %}
+<section class="card" style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+  <section>
+    <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">Active Threat Containment &amp; IP Rules</h1>
+    <p class="text-sm text-muted" style="margin: 0;">
+      Triage blocked SQLi/XSS/Traversal probes, Hospital PHI DLP violations, brute-force lockouts, and manage enforced WAF IP blocks.
+    </p>
+  </section>
+  <a href="{% url 'security_ops:center' %}" class="btn btn-outline btn-sm">&larr; SOC Overview</a>
+</section>
+
+<section class="card" style="margin-bottom: 1.25rem;">
+  <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem;">Add Manual IP Block Rule</h2>
+  <form method="post" action="{% url 'security_ops:block_ip' %}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; align-items: end;">
+    {% csrf_token %}
+    <section>
+      <label class="text-xs text-muted" for="ip-addr">IP Address</label>
+      <input id="ip-addr" type="text" name="ip_address" class="form-control" placeholder="e.g. 203.0.113.42" required>
+    </section>
+    <section>
+      <label class="text-xs text-muted" for="ip-reason">Reason</label>
+      <input id="ip-reason" type="text" name="reason" class="form-control" placeholder="Repeated exploit scanning" required>
+    </section>
+    <section>
+      <label class="text-xs text-muted" for="ip-hours">Duration (hours, 0 = permanent)</label>
+      <input id="ip-hours" type="number" name="duration_hours" class="form-control" value="24" min="0">
+    </section>
+    <section>
+      <button type="submit" class="btn btn-primary btn-sm">Enforce IP Block</button>
+    </section>
+  </form>
+
+  {% if ip_rules %}
+  <section class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <thead>
+        <tr>
+          <th>IP Address</th>
+          <th>Reason</th>
+          <th>Status / Expiry</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rule in ip_rules %}
+          <tr>
+            <td class="font-mono text-sm"><strong>{{ rule.ip_address }}</strong></td>
+            <td class="text-sm">{{ rule.reason }}</td>
+            <td class="text-xs">
+              {% if rule.is_currently_enforced %}
+                <span class="badge badge-danger">Blocked</span>
+              {% else %}
+                <span class="badge badge-teal">Inactive</span>
+              {% endif %}
+              {% if rule.expires_at %}<section class="text-muted">Until {{ rule.expires_at|date:"Y-m-d H:i" }}</section>{% else %}<section class="text-muted">Permanent</section>{% endif %}
+            </td>
+            <td>
+              {% if rule.is_active %}
+                <form method="post" action="{% url 'security_ops:unblock_ip' rule.id %}" style="margin: 0;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-outline btn-sm">Unblock</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem;">Security Incident Log</h2>
+  <section class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp &amp; Severity</th>
+          <th>Incident Details</th>
+          <th>Source IP / Path</th>
+          <th>Triage Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inc in incidents %}
+          <tr>
+            <td>
+              <section class="text-xs">{{ inc.created_at|date:"Y-m-d H:i:s" }}</section>
+              <span class="badge {% if inc.severity == 'critical' %}badge-danger{% elif inc.severity == 'high' %}badge-warning{% else %}badge-teal{% endif %}">
+                {{ inc.severity|upper }}
+              </span>
+              {% if inc.blocked %}<span class="badge badge-success">Blocked</span>{% endif %}
+            </td>
+            <td>
+              <section class="text-sm"><strong>{{ inc.title }}</strong></section>
+              <section class="text-xs text-muted">{{ inc.description }}</section>
+            </td>
+            <td class="text-xs font-mono">
+              <section>{{ inc.source_ip|default:"internal" }}</section>
+              <section class="text-muted">{{ inc.request_path|truncatechars:45 }}</section>
+            </td>
+            <td>
+              <form method="post" action="{% url 'security_ops:update_incident' inc.id %}" style="display: flex; gap: 0.35rem;">
+                {% csrf_token %}
+                <select name="status" class="form-control" style="font-size: 0.8rem; min-width: 120px;">
+                  {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if inc.status == val %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-outline btn-sm">Update</button>
+              </form>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="text-sm text-muted">No security incidents recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</section>
+{% endblock %}

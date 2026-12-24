@@ -1,0 +1,484 @@
+"""
+REST API Serializers, ViewSets & Paystack Webhook for the Research Institute Platform (Modules M1-M14).
+"""
+
+from __future__ import annotations
+
+
+from django.views.decorators.csrf import csrf_exempt
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import permissions, serializers, viewsets
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+
+from api.permissions import CanAccessResearch
+from research.models import (
+    AnalysisSession,
+    Biosample,
+    DataAccessRequest,
+    KnowledgeArticle,
+    LabNotebookEntry,
+    LiteratureReference,
+    ManuscriptSubmission,
+    PaymentTransaction,
+    ReferenceDataAsset,
+    ResearchCall,
+    ResearchGrant,
+    WorkflowPipeline,
+    WorkflowRun,
+)
+from payments import paystack as paystack_core
+
+
+# ---------------------------------------------------------------------------
+# Serializers (all SerializerMethodField getters have explicit return types)
+# ---------------------------------------------------------------------------
+
+
+class BiosampleSerializer(serializers.ModelSerializer):
+    study_code = serializers.CharField(source='study.study_id', read_only=True)
+    parent_sample_id = serializers.CharField(source='parent_sample.sample_id', read_only=True)
+
+    class Meta:
+        model = Biosample
+        fields = [
+            'id',
+            'sample_id',
+            'barcode',
+            'study',
+            'study_code',
+            'parent_sample',
+            'parent_sample_id',
+            'organism_taxon',
+            'tissue_source',
+            'sample_type',
+            'collection_date',
+            'freezer_location',
+            'plate_batch_ref',
+            'consent_verified',
+            'consent_allowed_uses',
+            'consent_expires_at',
+            'biosafety_level',
+            'biosafety_flagged',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'created_at']
+
+
+class LabNotebookEntrySerializer(serializers.ModelSerializer):
+    is_signed = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LabNotebookEntry
+        fields = [
+            'id',
+            'entry_id',
+            'title',
+            'study',
+            'protocol_version',
+            'template_type',
+            'version',
+            'author',
+            'signed_by',
+            'signed_at',
+            'content_hash_sha256',
+            'is_signed',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'author', 'signed_by', 'signed_at', 'content_hash_sha256', 'created_at']
+
+    def get_is_signed(self, obj) -> bool:
+        return obj.signed_at is not None
+
+
+class DataAccessRequestSerializer(serializers.ModelSerializer):
+    dataset_code = serializers.CharField(source='dataset.dataset_id', read_only=True)
+    is_currently_valid = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DataAccessRequest
+        fields = [
+            'id',
+            'request_code',
+            'dataset',
+            'dataset_code',
+            'study',
+            'requester',
+            'justification',
+            'status',
+            'expires_at',
+            'dua_verified',
+            'ethics_verified',
+            'reviewed_by',
+            'second_approver',
+            'is_currently_valid',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'requester', 'status', 'reviewed_by', 'second_approver', 'created_at']
+
+    def get_is_currently_valid(self, obj) -> bool:
+        return obj.is_currently_valid
+
+
+class ReferenceDataAssetSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReferenceDataAsset
+        fields = ['id', 'asset_id', 'name', 'version', 'category', 'organism', 'source_url', 'storage_uri', 'checksum_sha256']
+
+
+class WorkflowPipelineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkflowPipeline
+        fields = [
+            'id',
+            'pipeline_id',
+            'name',
+            'version',
+            'engine',
+            'category',
+            'git_repository',
+            'git_tag',
+            'container_image_digest',
+            'est_cost_usd_per_run',
+            'is_curated',
+        ]
+
+
+class WorkflowRunSerializer(serializers.ModelSerializer):
+    pipeline_code = serializers.CharField(source='pipeline.pipeline_id', read_only=True)
+    study_code = serializers.CharField(source='study.study_id', read_only=True)
+
+    class Meta:
+        model = WorkflowRun
+        fields = [
+            'id',
+            'run_id',
+            'pipeline',
+            'pipeline_code',
+            'study',
+            'study_code',
+            'parent_run',
+            'queue_name',
+            'priority',
+            'status',
+            'parameters',
+            'container_digest_used',
+            'cpu_hours',
+            'gpu_hours',
+            'est_cost_usd',
+            'energy_kwh',
+            'started_at',
+            'completed_at',
+        ]
+        read_only_fields = ['id', 'container_digest_used', 'started_at']
+
+
+class AnalysisSessionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AnalysisSession
+        fields = [
+            'id',
+            'session_id',
+            'study',
+            'user',
+            'tool',
+            'environment_image',
+            'cpu_cores',
+            'memory_gb',
+            'gpu_enabled',
+            'status',
+            'notebook_report_url',
+            'started_at',
+            'stopped_at',
+        ]
+        read_only_fields = ['id', 'user', 'started_at']
+
+
+class KnowledgeArticleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = KnowledgeArticle
+        fields = ['id', 'slug', 'title', 'category', 'version', 'tags', 'body', 'updated_at']
+
+
+class LiteratureReferenceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LiteratureReference
+        fields = ['id', 'pmid', 'doi', 'title', 'authors', 'journal', 'year', 'tags', 'pdf_url', 'related_study']
+
+
+class ResearchGrantSerializer(serializers.ModelSerializer):
+    compute_utilization_pct = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ResearchGrant
+        fields = [
+            'id',
+            'grant_code',
+            'title',
+            'funder',
+            'study',
+            'billing_code',
+            'total_budget_usd',
+            'compute_quota_usd',
+            'compute_spend_usd',
+            'compute_utilization_pct',
+            'next_report_due',
+            'status',
+        ]
+
+    def get_compute_utilization_pct(self, obj) -> int:
+        return obj.compute_utilization_pct
+
+
+class PublicResearchCallSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ResearchCall
+        fields = [
+            'slug',
+            'title',
+            'call_type',
+            'field',
+            'description',
+            'review_mode',
+            'submission_fee_usd',
+            'publication_fee_usd',
+            'deadline',
+        ]
+
+
+class PublicApprovedPaperSerializer(serializers.ModelSerializer):
+    passed_validations_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ManuscriptSubmission
+        fields = [
+            'submission_code',
+            'slug',
+            'title',
+            'abstract',
+            'keywords',
+            'authors_text',
+            'field',
+            'doi',
+            'license_spdx',
+            'version_label',
+            'pdf_url',
+            'notice_type',
+            'notice_text',
+            'passed_validations_count',
+            'approved_at',
+            'published_at',
+        ]
+
+    def get_passed_validations_count(self, obj) -> int:
+        return obj.passed_validations_count
+
+
+class InternalSubmissionSerializer(serializers.ModelSerializer):
+    passed_validations_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ManuscriptSubmission
+        fields = [
+            'id',
+            'submission_code',
+            'slug',
+            'call',
+            'title',
+            'field',
+            'status',
+            'review_mode',
+            'revision_round',
+            'passed_validations_count',
+            'doi',
+            'notice_type',
+            'approved_at',
+            'published_at',
+            'created_at',
+        ]
+
+    def get_passed_validations_count(self, obj) -> int:
+        return obj.passed_validations_count
+
+
+class PaymentTransactionSerializer(serializers.ModelSerializer):
+    submission_code = serializers.CharField(source='submission.submission_code', read_only=True)
+
+    class Meta:
+        model = PaymentTransaction
+        fields = [
+            'id',
+            'reference',
+            'submission',
+            'submission_code',
+            'fee_type',
+            'payer_email',
+            'amount_usd',
+            'currency',
+            'status',
+            'verified_via_api',
+            'paid_at',
+            'refund_reference',
+            'refunded_at',
+            'created_at',
+        ]
+
+
+# ---------------------------------------------------------------------------
+# ViewSets
+# ---------------------------------------------------------------------------
+
+
+class BiosampleViewSet(viewsets.ModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = Biosample.objects.select_related('study', 'parent_sample').all()
+    serializer_class = BiosampleSerializer
+    filterset_fields = ['study', 'biosafety_level', 'consent_verified']
+    search_fields = ['sample_id', 'barcode', 'tissue_source', 'freezer_location']
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class LabNotebookEntryViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = LabNotebookEntry.objects.select_related('study', 'author', 'signed_by').all()
+    serializer_class = LabNotebookEntrySerializer
+    filterset_fields = ['study', 'template_type']
+    search_fields = ['entry_id', 'title', 'content']
+
+
+class DataAccessRequestViewSet(viewsets.ModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = DataAccessRequest.objects.select_related('dataset', 'study', 'requester').all()
+    serializer_class = DataAccessRequestSerializer
+    filterset_fields = ['status', 'dataset', 'study']
+    search_fields = ['request_code', 'dataset__dataset_id', 'requester__email']
+
+    def perform_create(self, serializer):
+        serializer.save(requester=self.request.user)
+
+
+class ReferenceDataAssetViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = ReferenceDataAsset.objects.all()
+    serializer_class = ReferenceDataAssetSerializer
+    filterset_fields = ['category']
+    search_fields = ['asset_id', 'name', 'organism']
+
+
+class WorkflowPipelineViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = WorkflowPipeline.objects.all()
+    serializer_class = WorkflowPipelineSerializer
+    filterset_fields = ['engine', 'category', 'is_curated']
+    search_fields = ['pipeline_id', 'name', 'description']
+
+
+class WorkflowRunViewSet(viewsets.ModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = WorkflowRun.objects.select_related('pipeline', 'study', 'launched_by').all()
+    serializer_class = WorkflowRunSerializer
+    filterset_fields = ['status', 'queue_name', 'pipeline', 'study']
+    search_fields = ['run_id', 'pipeline__pipeline_id', 'study__study_id']
+
+    def perform_create(self, serializer):
+        serializer.save(launched_by=self.request.user)
+
+
+class AnalysisSessionViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = AnalysisSession.objects.select_related('study', 'user').all()
+    serializer_class = AnalysisSessionSerializer
+    filterset_fields = ['tool', 'status', 'study']
+
+
+class KnowledgeArticleViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = KnowledgeArticle.objects.all()
+    serializer_class = KnowledgeArticleSerializer
+    filterset_fields = ['category']
+    search_fields = ['title', 'tags', 'body']
+
+
+class LiteratureReferenceViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = LiteratureReference.objects.all()
+    serializer_class = LiteratureReferenceSerializer
+    filterset_fields = ['year', 'related_study']
+    search_fields = ['title', 'authors', 'pmid', 'doi', 'tags']
+
+
+class ResearchGrantViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = ResearchGrant.objects.select_related('study').all()
+    serializer_class = ResearchGrantSerializer
+    filterset_fields = ['status']
+    search_fields = ['grant_code', 'title', 'funder']
+
+
+class PublicResearchCallViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [permissions.AllowAny]
+    queryset = ResearchCall.objects.filter(is_open=True)
+    serializer_class = PublicResearchCallSerializer
+    lookup_field = 'slug'
+    filterset_fields = ['call_type', 'review_mode']
+
+
+class PublicApprovedPaperViewSet(viewsets.ReadOnlyModelViewSet):
+    """M13 Public API: STRICTLY returns only published (or formally retracted) approved papers."""
+
+    permission_classes = [permissions.AllowAny]
+    queryset = ManuscriptSubmission.objects.filter(
+        status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
+        published_at__isnull=False,
+    )
+    serializer_class = PublicApprovedPaperSerializer
+    lookup_field = 'slug'
+    filterset_fields = ['field', 'notice_type']
+    search_fields = ['title', 'abstract', 'authors_text', 'keywords', 'doi']
+
+
+class InternalSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = ManuscriptSubmission.objects.select_related('call').all()
+    serializer_class = InternalSubmissionSerializer
+    filterset_fields = ['status', 'review_mode']
+    search_fields = ['submission_code', 'title', 'authors_text']
+
+
+class PaymentTransactionViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [CanAccessResearch]
+    queryset = PaymentTransaction.objects.select_related('submission').all()
+    serializer_class = PaymentTransactionSerializer
+    filterset_fields = ['status', 'fee_type', 'currency']
+    search_fields = ['reference', 'payer_email', 'submission__submission_code']
+
+
+# ---------------------------------------------------------------------------
+# M14: Paystack HMAC-SHA512 Verified Idempotent Webhook Endpoint
+# ---------------------------------------------------------------------------
+
+
+@csrf_exempt
+@extend_schema(
+    request=OpenApiTypes.OBJECT,
+    responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT},
+)
+@api_view(['POST'])
+@permission_classes([permissions.AllowAny])
+def paystack_webhook_view(request):
+    """
+    The single Paystack webhook endpoint for the whole platform (Paystack allows one URL per account).
+    Validates `Paystack-Signature` (webhook signing secret) or the legacy `X-Paystack-Signature`, normalizes the event, re-verifies successful charges
+    server-to-server when live, and dispatches to the owning flow (research, publishing, internships,
+    deployments) which checks amount/currency and applies the change idempotently.
+    """
+    status_code, body = paystack_core.process_webhook(
+        request.body,
+        request.headers.get('X-Paystack-Signature', ''),
+        request=request,
+        paystack_signature=request.headers.get('Paystack-Signature', ''),
+    )
+    return Response(body, status=status_code)

@@ -1,0 +1,97 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Apply: {{ opportunity.title }} | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ opportunity.reference_number }} | {{ opportunity.department.name }}</p>
+      <h1>Apply: {{ opportunity.title }}</h1>
+      <p class="ims-hero-lead">Save a draft anytime or complete your application with supporting documents. Application processing fee: {{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }}.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <aside class="ims-fee-banner">
+        <strong>Application Fee Required ({{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }}):</strong>
+        Enter your payment method and transaction reference below if you have already completed payment, or submit now and record your payment reference from your application tracking page. Documented waivers are verified by recruitment officers.
+      </aside>
+
+      <article class="ims-card">
+        <form method="post" enctype="multipart/form-data" class="ims-form" data-ims-upload-form>
+          {% csrf_token %}
+          <input type="hidden" name="invitation_code" value="{{ invitation_code }}">
+          {% if form.non_field_errors %}<aside class="ims-fee-banner">{{ form.non_field_errors }}</aside>{% endif %}
+
+          <h2>1. Personal &amp; Location Details</h2>
+          <section class="ims-grid-3">
+            <p>{{ form.full_legal_name.label_tag }} {{ form.full_legal_name }} {{ form.full_legal_name.errors }}</p>
+            <p>{{ form.email.label_tag }} {{ form.email }} {{ form.email.errors }}</p>
+            <p>{{ form.phone.label_tag }} {{ form.phone }} {{ form.phone.errors }}</p>
+            <p>{{ form.country.label_tag }} {{ form.country }}</p>
+            <p>{{ form.location.label_tag }} {{ form.location }}</p>
+            <p>{{ form.time_zone.label_tag }} {{ form.time_zone }}</p>
+          </section>
+
+          <h2>2. Education, Skills &amp; Motivation</h2>
+          <section class="ims-grid-3">
+            <p>{{ form.institution.label_tag }} {{ form.institution }} {{ form.institution.errors }}</p>
+            <p>{{ form.course_specialization.label_tag }} {{ form.course_specialization }}</p>
+            <p>{{ form.academic_level.label_tag }} {{ form.academic_level }}</p>
+            <p>{{ form.availability.label_tag }} {{ form.availability }}</p>
+            <p>{{ form.preferred_category.label_tag }} {{ form.preferred_category }}</p>
+            <p>{{ form.portfolio_url.label_tag }} {{ form.portfolio_url }}</p>
+            <p>{{ form.github_url.label_tag }} {{ form.github_url }}</p>
+          </section>
+          <p>{{ form.educational_background.label_tag }} {{ form.educational_background }}</p>
+          <p>{{ form.relevant_experience.label_tag }} {{ form.relevant_experience }}</p>
+          <p>{{ form.technical_skills.label_tag }} {{ form.technical_skills }} {{ form.technical_skills.errors }}</p>
+          <p>{{ form.professional_interests.label_tag }} {{ form.professional_interests }}</p>
+          <p>{{ form.motivation_statement.label_tag }} {{ form.motivation_statement }} {{ form.motivation_statement.errors }}</p>
+
+          <h2>3. Application Documents (PDF, DOC, DOCX, PNG/JPG up to 25 MB)</h2>
+          {% if existing_documents %}
+            <p><strong>Previously uploaded draft files:</strong> {% for d in existing_documents %}<span class="ims-badge">{{ d.get_category_display }}: {{ d.original_filename }}</span> {% endfor %}</p>
+          {% endif %}
+          <section class="ims-grid-2">
+            <p>
+              <label for="id_cv_file">CV / Resume (Required on Final Submission)</label>
+              <input id="id_cv_file" type="file" name="cv_file" accept=".pdf,.doc,.docx" data-ims-upload data-ims-feedback="fb_cv">
+              <small id="fb_cv"></small>
+              {{ form.cv_file.errors }}
+            </p>
+            <p>
+              <label for="id_cover_letter_file">Cover Letter</label>
+              <input id="id_cover_letter_file" type="file" name="cover_letter_file" accept=".pdf,.doc,.docx" data-ims-upload data-ims-feedback="fb_cl">
+              <small id="fb_cl"></small>
+              {{ form.cover_letter_file.errors }}
+            </p>
+            <p>
+              <label for="id_transcript_file">Academic Transcript (optional)</label>
+              <input id="id_transcript_file" type="file" name="transcript_file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" data-ims-upload data-ims-feedback="fb_tr">
+              <small id="fb_tr"></small>
+            </p>
+            <p>
+              <label for="id_portfolio_file">Portfolio / Supporting Document (optional)</label>
+              <input id="id_portfolio_file" type="file" name="portfolio_file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" data-ims-upload data-ims-feedback="fb_pf">
+              <small id="fb_pf"></small>
+            </p>
+          </section>
+
+          <h2>4. Application Processing Fee ({{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }})</h2>
+          <section class="ims-grid-2">
+            <p>{{ form.payment_method.label_tag }} {{ form.payment_method }}</p>
+            <p>{{ form.payment_reference.label_tag }} {{ form.payment_reference }}</p>
+          </section>
+
+          <menu class="ims-actions" style="margin-top: 1.2rem;">
+            <li><button type="submit" name="save_mode" value="submit" class="ims-btn ims-btn-primary" data-loading-text="Uploading &amp; Submitting Application...">Submit Application</button></li>
+            <li><button type="submit" name="save_mode" value="draft" formnovalidate class="ims-btn ims-btn-navy">Save Draft for Later</button></li>
+            <li><a class="ims-btn ims-btn-outline" href="{{ opportunity.get_absolute_url }}">Cancel</a></li>
+          </menu>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

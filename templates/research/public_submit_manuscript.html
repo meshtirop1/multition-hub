@@ -1,0 +1,40 @@
+{% extends "base_public.html" %}
+{% load cms_tags %}
+
+{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Submit Research Abstract | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1>{{ cms_page.headline|default:"Submit an abstract or manuscript" }}</h1>
+      <section class="lead">{% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Submissions go into a private editorial queue for six validation checks and independent peer review. Papers become public only after an editor approves them and any publication fee is paid or waived.</p>{% endif %}</section>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container sidebar-layout">
+      <article class="card">
+        <h2 style="font-size: var(--step-3);">Abstract &amp; declarations</h2>
+        <form method="post">
+          {% csrf_token %}
+          {% include "partials/form_generic.html" %}
+          <button type="submit" class="btn btn-primary btn-lg">Submit for editorial screening</button>
+        </form>
+      </article>
+      <aside class="sticky-aside">
+        <section class="card card-surface">
+          <h3>What happens next</h3>
+          <ol class="steps" style="grid-template-columns: 1fr; font-size: 0.92rem;">
+            <li>We email you a private link to track your submission.</li>
+            <li>Editors run six validation checks.</li>
+            <li>Independent reviewers assess your work.</li>
+            <li>An editor records a decision.</li>
+            <li>Approved papers are published openly.</li>
+          </ol>
+        </section>
+      </aside>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,286 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Clinical AI Distribution, Licensing &amp; Hardware OEMs{% endblock %}
+{% block topbar_title %}Clinical AI Distribution, Licensing &amp; Hardware OEMs{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h1 style="font-size: 1.55rem; margin: 0 0 0.25rem; color: var(--navy);">Clinical AI Delivery, Model Licensing &amp; Edge Hardware Fleet</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        Rent via Multition Cloud API, sell perpetual on-premise hospital appliances, or embed cryptographically licensed models inside OEM medical hardware.
+      </p>
+    </section>
+    <section style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'deployments:billing_hub' %}" class="btn btn-outline btn-sm">Automated Billing &amp; Invoices</a>
+      <a href="{% url 'deployments:sandbox' %}" class="btn btn-primary btn-sm">Open Live Inference Sandbox</a>
+      <a href="{% url 'partner_portal:integrations' %}" class="btn btn-outline btn-sm">Preview Partner Integration Hub &rarr;</a>
+    </section>
+  </section>
+
+  <!-- KPI Strip -->
+  <section class="grid grid-4" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <section class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em;">Active Clients</section>
+      <section style="font-size: 1.85rem; font-weight: 700; color: var(--navy);">{{ stats.active_clients }}</section>
+      <section class="text-xs text-muted">Hospitals, Apps &amp; Hardware OEMs</section>
+    </section>
+    <section class="card">
+      <section class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em;">Hosted Rent MRR / Perpetual Buy</section>
+      <section style="font-size: 1.45rem; font-weight: 700; color: var(--teal);">${{ stats.mrr_usd|floatformat:0 }}<span class="text-xs text-muted">/mo</span> &middot; ${{ stats.perpetual_usd|floatformat:0 }}</section>
+      <section class="text-xs text-muted">Recurring SaaS + One-Time Purchases</section>
+    </section>
+    <section class="card">
+      <section class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em;">Signed Licenses &amp; Hardware</section>
+      <section style="font-size: 1.85rem; font-weight: 700; color: var(--navy);">{{ stats.active_licenses }} <span class="text-small text-muted">/ {{ stats.enrolled_devices }} units</span></section>
+      <section class="text-xs text-muted">Offline-Verifiable Certificates &amp; Fleet</section>
+    </section>
+    <section class="card">
+      <section class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em;">Total Analyses Metered</section>
+      <section style="font-size: 1.85rem; font-weight: 700; color: var(--navy);">{{ stats.cloud_inferences }} <span class="text-small text-muted">cloud</span> + {{ stats.edge_inferences }} <span class="text-small text-muted">edge</span></section>
+      <section class="text-xs text-muted">Audited Clinical Reports + FHIR R4</section>
+    </section>
+  </section>
+
+  <!-- Commercial Model Package Catalog -->
+  <section class="card" style="margin-bottom: 1.5rem;">
+    <section style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+      <section>
+        <h2 style="margin: 0 0 0.2rem;">Commercial Model Package Catalog ({{ stats.packages_count }})</h2>
+        <p class="text-xs text-muted" style="margin: 0;">Each package links to a governed ModelVersion and supports Cloud Rent, Perpetual On-Prem Buy, or Embedded OEM Hardware.</p>
+      </section>
+    </section>
+    <section class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Package &amp; Modality</th>
+            <th>Runtime &amp; Artifact</th>
+            <th>Hosted Rent</th>
+            <th>Perpetual Buy</th>
+            <th>OEM Hardware</th>
+            <th>Stage</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pkg in packages %}
+            <tr>
+              <td>
+                <strong class="font-mono">{{ pkg.code }}</strong>
+                <section style="font-weight: 700; color: var(--navy);">{{ pkg.name }}</section>
+                <section class="text-xs text-muted">{{ pkg.get_modality_display }} &middot; {{ pkg.supported_standards|join:", " }}</section>
+              </td>
+              <td class="text-xs">
+                <span class="badge badge-navy">{{ pkg.get_artifact_format_display }}</span>
+                <section class="text-muted" style="margin-top: 0.25rem;">{{ pkg.artifact_size_mb }} MB &middot; {{ pkg.min_hardware_spec|truncatechars:46 }}</section>
+              </td>
+              <td class="text-small font-mono">
+                ${{ pkg.monthly_rent_usd|floatformat:0 }}/mo
+                <section class="text-xs text-muted">${{ pkg.price_per_1k_calls_usd }}/1k calls</section>
+              </td>
+              <td class="text-small font-mono">${{ pkg.perpetual_buy_usd|floatformat:0 }}</td>
+              <td class="text-small font-mono">${{ pkg.oem_per_device_usd|floatformat:0 }}/unit</td>
+              <td><span class="badge badge-info">{{ pkg.get_regulatory_stage_display }}</span></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-muted text-small">No commercial model packages configured yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+
+  <!-- Clients & Onboarding -->
+  <section class="split-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <h2 style="margin-top: 0;">Hospital, App &amp; OEM Client Deployments ({{ clients|length }})</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Organization</th>
+              <th>Type &amp; Mode</th>
+              <th>Commercial Model</th>
+              <th>Licenses / Fleet</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dep in clients %}
+              <tr>
+                <td>
+                  <a href="{% url 'deployments:client_detail' pk=dep.pk %}"><strong>{{ dep.organization_name }}</strong></a>
+                  <section class="text-xs text-muted font-mono">{{ dep.client_code }} &middot; {{ dep.country }}</section>
+                </td>
+                <td class="text-xs">
+                  <span class="badge badge-navy">{{ dep.get_client_type_display }}</span>
+                  <section class="text-muted" style="margin-top: 0.2rem;">{{ dep.get_delivery_mode_display }}</section>
+                </td>
+                <td class="text-xs">
+                  <strong>{{ dep.get_commercial_model_display }}</strong>
+                  <section class="text-muted">Quota: {% if dep.monthly_call_quota == 0 %}Unlimited{% else %}{{ dep.monthly_call_quota }}/mo{% endif %}</section>
+                </td>
+                <td class="text-xs">
+                  {{ dep.api_keys.count }} key(s) &middot; {{ dep.licenses.count }} cert(s) &middot; {{ dep.devices.count }} device(s)
+                </td>
+                <td>
+                  <a href="{% url 'deployments:client_detail' pk=dep.pk %}" class="btn btn-outline btn-sm">Manage</a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted text-small">No client deployments yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Onboard Hospital, App Builder, or Hardware OEM</h2>
+      <form method="post">
+        {% csrf_token %}
+        <section class="grid grid-2" style="gap: 0.75rem;">
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Client Code</label>
+            {{ form.client_code }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Organization Name</label>
+            {{ form.organization_name }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Client Category</label>
+            {{ form.client_type }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Delivery Architecture</label>
+            {{ form.delivery_mode }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Commercial Model</label>
+            {{ form.commercial_model }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Status</label>
+            {{ form.status }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Monthly Quota (0 = Unlimited)</label>
+            {{ form.monthly_call_quota }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Max Hardware Devices</label>
+            {{ form.max_registered_devices }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Monthly Rent (USD)</label>
+            {{ form.monthly_contract_value_usd }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">One-Time Purchase (USD)</label>
+            {{ form.one_time_purchase_usd }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Contact Email</label>
+            {{ form.contact_email }}
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Partner Portal Org (Optional)</label>
+            {{ form.partner_organization }}
+          </section>
+        </section>
+        <section style="margin-top: 0.75rem;">
+          <label class="text-xs" style="font-weight: 700; display: block; margin-bottom: 0.25rem;">Licensed AI Model Packages</label>
+          <section style="display: grid; gap: 0.25rem; font-size: 0.85rem;">{{ form.licensed_packages }}</section>
+        </section>
+        <section style="margin-top: 0.75rem;">
+          <label class="text-xs" style="font-weight: 700;">Webhook URL (Optional Async Report Delivery)</label>
+          {{ form.webhook_url }}
+        </section>
+        <button type="submit" class="btn btn-primary" style="margin-top: 1rem;">Create Client Deployment</button>
+      </form>
+    </section>
+  </section>
+
+  <!-- Hardware Fleet & Recent Clinical Inference Reports -->
+  <section class="split-2">
+    <section class="card">
+      <h2 style="margin-top: 0;">Recent Clinical AI Reports &amp; Risk Assessments</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Client &amp; Model</th>
+              <th>Risk Tier</th>
+              <th>Clinician</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for job in recent_jobs %}
+              <tr>
+                <td>
+                  <strong class="font-mono text-xs">{{ job.reference_code }}</strong>
+                  <section class="text-xs text-muted">{{ job.external_study_ref|default:"-" }}</section>
+                </td>
+                <td class="text-xs">
+                  <strong>{{ job.deployment.organization_name|truncatechars:28 }}</strong>
+                  <section class="text-muted">{{ job.package.code }} &middot; {{ job.latency_ms }} ms</section>
+                </td>
+                <td>
+                  <span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">
+                    {{ job.risk_tier|upper }} ({{ job.risk_score|floatformat:2 }})
+                  </span>
+                </td>
+                <td class="text-xs">{{ job.get_clinician_disposition_display }}</td>
+                <td><a href="{% url 'deployments:report_detail' pk=job.pk %}" class="btn btn-outline btn-sm">Report</a></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted text-small">No inference jobs recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Registered Medical Hardware &amp; Edge Appliances</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Category &amp; Runtime</th>
+              <th>Local Runs</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dev in devices %}
+              <tr>
+                <td>
+                  <strong class="font-mono text-xs">{{ dev.device_id }}</strong>
+                  <section class="text-xs">{{ dev.device_name }}</section>
+                  <section class="text-xs text-muted">{{ dev.deployment.organization_name|truncatechars:32 }}</section>
+                </td>
+                <td class="text-xs">
+                  {{ dev.get_device_category_display }}
+                  <section class="text-muted font-mono">{{ dev.runtime_target }} &middot; fw {{ dev.firmware_version }}</section>
+                </td>
+                <td class="font-mono text-small">{{ dev.local_inference_count }}</td>
+                <td>
+                  <span class="badge {% if dev.status == 'active' %}badge-success{% elif dev.status == 'quarantined' %}badge-danger{% else %}badge-warning{% endif %}">
+                    {{ dev.get_status_display }}
+                  </span>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No medical hardware devices enrolled yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </section>
+{% endblock %}

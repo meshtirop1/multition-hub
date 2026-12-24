@@ -1,0 +1,79 @@
+{% extends "base_public.html" %}
+{% load cms_tags %}
+
+{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}Approved Papers Library | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}Peer-reviewed, validated open-access papers published by the Multition Research Institute with DOI, reproducibility badges, and BibTeX/RIS citations.{% endif %}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1>{{ cms_page.headline|default:"Approved papers" }}</h1>
+      <section class="lead">
+        {% if cms_page and cms_page.lead_paragraph %}{{ cms_page.lead_paragraph|render_cms_body:SITE }}{% else %}<p>Every paper here passed independent peer review, six validation checks and a recorded editor decision. Work under review is never shown.</p>{% endif %}
+      </section>
+      <menu class="hero-actions">
+        <li><a href="{% url 'research_public:submit_manuscript' %}" class="btn btn-primary">Submit an abstract</a></li>
+        <li><a href="{% url 'research_public:calls_list' %}" class="btn btn-outline">Open calls</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container">
+      <form method="get" class="card filter-bar" role="search" aria-label="Filter papers">
+        <p style="flex: 2 1 260px; margin: 0;">
+          <label for="q">Search</label>
+          <input id="q" type="search" name="q" value="{{ query }}" placeholder="Title, author, keyword or DOI">
+        </p>
+        <p style="margin: 0;">
+          <label for="field">Field</label>
+          <select id="field" name="field">
+            <option value="">All fields</option>
+            {% for f in fields %}<option value="{{ f }}" {% if field_filter == f %}selected{% endif %}>{{ f }}</option>{% endfor %}
+          </select>
+        </p>
+        <p style="margin: 0; flex: 0 1 140px;">
+          <label for="year">Year</label>
+          <select id="year" name="year">
+            <option value="">All years</option>
+            {% for y in years %}<option value="{{ y }}" {% if year_filter == y|stringformat:"s" %}selected{% endif %}>{{ y }}</option>{% endfor %}
+          </select>
+        </p>
+        <menu class="cluster" style="flex: 0 0 auto;">
+          <li><button type="submit" class="btn btn-primary">Filter</button></li>
+          {% if query or field_filter or year_filter %}<li><a href="{% url 'research_public:papers_list' %}" class="btn btn-ghost">Reset</a></li>{% endif %}
+        </menu>
+      </form>
+
+      <ul class="post-list" style="margin-top: 1.5rem;">
+        {% for paper in papers %}
+          <li>
+            <article class="post-card">
+              {% if paper.notice_type != 'none' %}
+                <aside class="notice"><span><strong>{{ paper.get_notice_type_display }}:</strong> {{ paper.notice_text }}</span></aside>
+              {% endif %}
+              <p class="meta-row">
+                <span class="badge badge-teal">{{ paper.field }}</span>
+                <span class="badge badge-success badge-dot">{{ paper.passed_validations_count }}/6 checks passed</span>
+                <span class="badge badge-outline">{{ paper.license_spdx }}</span>
+                <time datetime="{{ paper.published_at|date:'Y-m-d' }}">{{ paper.published_at|date:"j M Y" }}</time>
+                {% if paper.doi %}<span class="font-mono">doi:{{ paper.doi }}</span>{% endif %}
+              </p>
+              <h3><a href="{{ paper.get_absolute_url }}" style="color: inherit;">{{ paper.title }}</a></h3>
+              <p class="text-small">{{ paper.authors_text|linebreaksbr }}</p>
+              <p>{{ paper.abstract|truncatechars:320 }}</p>
+              <menu class="cluster" style="margin-top: 0.5rem;">
+                <li><a href="{{ paper.get_absolute_url }}" class="btn btn-navy btn-sm">Read the paper</a></li>
+                <li><a href="{% url 'research_public:paper_bibtex' slug=paper.slug %}" class="btn btn-ghost btn-sm">BibTeX</a></li>
+                <li><a href="{% url 'research_public:paper_ris' slug=paper.slug %}" class="btn btn-ghost btn-sm">RIS</a></li>
+              </menu>
+            </article>
+          </li>
+        {% empty %}
+          <li class="empty-state"><h3>No papers match these filters</h3><p>Try a different search, or clear the filters.</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+{% endblock %}

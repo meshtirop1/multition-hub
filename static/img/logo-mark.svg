@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="Multition Health Tech mark">
+  <rect x="2" y="2" width="36" height="36" rx="9" fill="#102D43"/>
+  <path d="M9 22h5l3-8 4.5 14 3.5-9.5 2.2 3.5H31" fill="none" stroke="#159A9C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="9" cy="22" r="2.2" fill="#FFFFFF"/>
+  <circle cx="31" cy="22" r="2.2" fill="#FFFFFF"/>
+</svg>

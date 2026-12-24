@@ -1,0 +1,58 @@
+{% extends "base_public.html" %}
+
+{% block content %}
+  {% include "internships/_subnav.html" %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <ol class="breadcrumbs"><li><a href="{% url 'internships:opportunities_list' %}">Opportunities</a></li><li>{{ opportunity.department.name }}</li></ol>
+      <p class="cluster" style="margin-bottom: 0.75rem;"><span class="badge badge-teal">{{ opportunity.get_category_display }}</span><span class="badge badge-outline">{{ opportunity.get_work_arrangement_display }}</span>{% if opportunity.is_accepting_applications %}<span class="badge badge-success badge-dot">Accepting applications</span>{% endif %}</p>
+      <h1>{{ opportunity.title }}</h1>
+      <p class="ims-hero-lead">{{ opportunity.location }} &middot; {{ opportunity.duration_label }} &middot; {{ opportunity.department.name }}</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container sidebar-layout" style="grid-template-columns: minmax(0, 1fr) 360px;">
+      <article>
+        {% if not opportunity.is_accepting_applications %}
+          <aside class="callout callout-danger" style="margin-bottom: 1.5rem;"><strong>Applications closed.</strong> This opportunity is {{ opportunity.get_status_display|lower }} and is not accepting new applications.</aside>
+        {% elif not invite_valid %}
+          <aside class="notice" style="margin-bottom: 1.5rem;"><span><strong>Invitation only.</strong> You need a valid invitation link or code from our recruitment team to apply.</span></aside>
+        {% endif %}
+        <section class="prose">
+          <h2>About this internship</h2>
+          <p>{{ opportunity.description|linebreaksbr }}</p>
+          {% if opportunity.objectives %}<h3>Objectives</h3><p>{{ opportunity.objectives|linebreaksbr }}</p>{% endif %}
+          {% if opportunity.responsibilities %}<h3>What you will do</h3><p>{{ opportunity.responsibilities|linebreaksbr }}</p>{% endif %}
+          {% if opportunity.expected_learning_outcomes %}<h3>What you will learn</h3><p>{{ opportunity.expected_learning_outcomes|linebreaksbr }}</p>{% endif %}
+          {% if opportunity.required_skills %}<h3>Skills we look for</h3><p>{{ opportunity.required_skills }}</p>{% endif %}
+          {% if opportunity.academic_qualifications %}<h3>Academic qualifications</h3><p>{{ opportunity.academic_qualifications }}</p>{% endif %}
+          {% if opportunity.eligibility_requirements %}<h3>Eligibility</h3><p>{{ opportunity.eligibility_requirements }}</p>{% endif %}
+          {% if opportunity.interview_requirements %}<h3>Interview process</h3><p>{{ opportunity.interview_requirements }}</p>{% endif %}
+        </section>
+      </article>
+
+      <aside class="sticky-aside">
+        <section class="card">
+          <h2 style="font-size: 1.2rem;">Key details</h2>
+          <dl class="spec-list" style="grid-template-columns: 1fr; gap: 0.1rem;">
+            <dt>Track</dt><dd>{{ opportunity.get_category_display }}</dd>
+            <dt>Specialization</dt><dd>{{ opportunity.technical_specialization|default:"Multidisciplinary" }}</dd>
+            <dt>Positions</dt><dd>{{ opportunity.available_positions }}</dd>
+            <dt>Work arrangement</dt><dd>{{ opportunity.get_work_arrangement_display }} ({{ opportunity.location }})</dd>
+            <dt>Hours</dt><dd>{{ opportunity.time_zone }} &middot; {{ opportunity.working_hours }}</dd>
+            <dt>Compensation</dt><dd>{{ opportunity.get_compensation_type_display }}{% if opportunity.compensation_details %}: {{ opportunity.compensation_details }}{% endif %}</dd>
+            <dt>Application window</dt><dd>{{ opportunity.open_date }} to {{ opportunity.close_date|default:"rolling" }}</dd>
+            <dt>Duration</dt><dd>{{ opportunity.duration_label }}{% if opportunity.expected_start_date %} (starts {{ opportunity.expected_start_date }}){% endif %}</dd>
+            <dt>Application fee</dt><dd><strong>{{ opportunity.application_fee_currency }} {{ opportunity.application_fee_amount }}</strong></dd>
+            <dt>Reference</dt><dd class="font-mono">{{ opportunity.reference_number }}</dd>
+          </dl>
+          {% if opportunity.is_accepting_applications and invite_valid %}
+            <a class="btn btn-primary btn-block btn-lg" href="{% url 'internships:opportunity_apply' slug=opportunity.slug %}{% if invite_code %}?code={{ invite_code }}{% endif %}">Start your application</a>
+          {% endif %}
+        </section>
+      </aside>
+    </section>
+  </section>
+{% endblock %}

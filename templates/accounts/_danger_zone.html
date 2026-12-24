@@ -1,0 +1,6 @@
+{# Account deletion entry point. Expects: delete_url, card_class, btn_prefix, portal_label. #}
+<article class="{{ card_class }} danger-zone">
+  <h2>Delete account</h2>
+  <p>Permanently delete your {{ portal_label }} account and personal details. You will be asked for your password, and you will see exactly what is removed and what must be kept before anything happens.</p>
+  <p><a class="{{ btn_prefix }}-btn {{ btn_prefix }}-btn-outline" href="{{ delete_url }}">Delete my account</a></p>
+</article>

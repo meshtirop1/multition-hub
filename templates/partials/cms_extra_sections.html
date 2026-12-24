@@ -1,0 +1,12 @@
+{% load cms_tags %}
+{% for section in cms_extra_sections %}
+  <section class="section {% cycle 'section-muted' '' %}" id="{{ section.anchor_id }}">
+    <section class="container">
+      <section class="prose">
+        {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+        <h2>{{ section.heading }}</h2>
+        {{ section.body|render_cms_body:SITE }}
+      </section>
+    </section>
+  </section>
+{% endfor %}

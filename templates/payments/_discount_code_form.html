@@ -1,0 +1,24 @@
+{% comment %}
+Discount code entry for a fee. Include with:
+  discount       DiscountRedemption already applied to this fee, or None
+  hidden_name / hidden_value   optional extra hidden field (e.g. invoice_id, fee_type)
+  form_action    optional URL to post to (defaults to the current page)
+  button_class   CSS classes for the Apply button
+{% endcomment %}
+{% if discount %}
+  <p class="text-small" style="margin: 0.6rem 0 0;">
+    Discount code <strong class="font-mono">{{ discount.code.code }}</strong> applied:
+    {{ discount.percent_off }}% off (was {{ discount.currency }} {{ discount.original_amount }}).
+  </p>
+{% else %}
+  <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %} style="margin-top: 0.7rem; display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="apply_discount_code">
+    {% if hidden_name %}<input type="hidden" name="{{ hidden_name }}" value="{{ hidden_value }}">{% endif %}
+    <label style="flex: 1 1 12rem; margin: 0;">
+      <span class="text-small">Have a discount code?</span>
+      <input type="text" name="discount_code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" required style="text-transform: uppercase; width: 100%;">
+    </label>
+    <button type="submit" class="{{ button_class|default:'btn btn-secondary' }}">Apply code</button>
+  </form>
+{% endif %}

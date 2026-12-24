@@ -1,0 +1,27 @@
+{% extends "base_public.html" %}
+{% block title %}Sign in | Multition Internships{% endblock %}
+
+{% block content %}
+  {% include "internships/_subnav.html" %}
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="max-width: 520px; margin: 0 auto;">
+        <h1>Sign In to Multition Internship Portal</h1>
+        <p>Sign in with your internship portal account (applicants, interns, alumni, supervisors, mentors, recruitment officers and coordinators). Publishing portal accounts are separate and sign in on the publishing portal.</p>
+        <form method="post" class="ims-form">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ next }}">
+          {{ form.as_p }}
+          <menu class="ims-actions">
+            <li><button type="submit" class="ims-btn ims-btn-primary">Sign In</button></li>
+            <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:register' %}">Create Applicant Account</a></li>
+          </menu>
+          <p class="text-small" style="margin: 0.85rem 0 0;">
+            <a href="{% url 'accounts:password_reset' %}">Forgot your password?</a>
+          </p>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,487 @@
+import logging
+
+from django.conf import settings
+from django.contrib import messages
+from django.core.mail import send_mail
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.audit import log_audit_event
+from research.models import Publication, ResearchStudy
+from website.cms import get_cms_context
+from website.forms import CareerInquiryForm, ContactInquiryForm, PartnershipInquiryForm
+from website.models import CareerRole, Inquiry, NewsArticle, Product, SitePage
+from website.seo import (
+    build_item_list_schema,
+    build_job_posting_schema,
+    build_news_article_schema,
+    build_page_seo_bundle,
+    build_product_schema,
+    build_webpage_schema,
+)
+
+
+def _cms_page_seo(request, cms_ctx: dict, *, fallback_title: str, page_type: str = 'WebPage', breadcrumbs=None, extra_schemas=None):
+    page = cms_ctx.get('cms_page')
+    title = page.meta_title if page and page.meta_title else fallback_title
+    description = (
+        page.meta_description
+        if page and page.meta_description
+        else (page.lead_paragraph[:240] if page and page.lead_paragraph else '')
+    )
+    schemas = [
+        build_webpage_schema(
+            request,
+            title=title,
+            description=description,
+            page_type=page_type,
+            date_modified=page.updated_at if page else None,
+        )
+    ]
+    if extra_schemas:
+        schemas.extend(extra_schemas)
+    return build_page_seo_bundle(
+        request,
+        title=title,
+        description=description,
+        breadcrumbs=breadcrumbs,
+        schemas=schemas,
+    )
+
+
+logger = logging.getLogger(__name__)
+
+
+def _notify_inquiry(inquiry: Inquiry, request):
+    """Send internal notification via Django email backend and log non-sensitive audit record."""
+    log_audit_event(
+        action='website.inquiry.submitted',
+        resource_type='inquiry',
+        resource_id=str(inquiry.id),
+        request=request,
+        metadata={'inquiry_type': inquiry.inquiry_type, 'organization': inquiry.organization},
+    )
+    try:
+        send_mail(
+            subject=f'[Multition Website] {inquiry.get_inquiry_type_display()}: {inquiry.subject}',
+            message=(
+                f'New inquiry received via the Multition Health Tech website.\n\n'
+                f'Type: {inquiry.get_inquiry_type_display()}\n'
+                f'Name: {inquiry.full_name}\n'
+                f'Email: {inquiry.email}\n'
+                f'Organization: {inquiry.organization or "-"}\n'
+                f'Role: {inquiry.role_title or "-"}\n'
+                f'Product: {inquiry.related_product.name if inquiry.related_product else "-"}\n\n'
+                f'Message:\n{inquiry.message}\n'
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[settings.MULTITION_CONTACT_INBOX],
+            fail_silently=False,
+        )
+    except Exception as exc:
+        logger.warning('Website inquiry notification email failed for inquiry %s: %s', inquiry.id, exc)
+
+
+def _check_session_rate_limit(request, key: str, cooldown_seconds: int = 30) -> bool:
+    last_ts = request.session.get(key)
+    now_ts = int(timezone.now().timestamp())
+    if last_ts and (now_ts - int(last_ts)) < cooldown_seconds:
+        return False
+    request.session[key] = now_ts
+    return True
+
+
+def home_view(request):
+    products = Product.objects.filter(is_published=True)
+    featured_product = products.filter(is_featured=True).first() or products.first()
+    latest_insights = NewsArticle.objects.filter(is_published=True)[:3]
+    public_studies_count = ResearchStudy.objects.filter(is_public=True).count()
+    public_publications = Publication.objects.filter(is_public=True)[:3]
+    public_publications_count = Publication.objects.filter(is_public=True).count()
+    cms_ctx = get_cms_context('home')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Multition Health Tech | Cardiovascular Research, Diabetes Care & Clinical Software',
+        page_type='WebPage',
+        extra_schemas=[
+            build_item_list_schema(
+                request,
+                'Multition Health Tech Proposed AI Product Portfolio',
+                [(p.name, p.get_absolute_url()) for p in products],
+            )
+        ],
+    )
+    context = {
+        'products': products,
+        'featured_product': featured_product,
+        'latest_insights': latest_insights,
+        'public_studies_count': public_studies_count,
+        'public_publications': public_publications,
+        'public_publications_count': public_publications_count,
+        'public_products_count': products.count(),
+        **cms_ctx,
+        **seo_ctx,
+    }
+    return render(request, 'website/home.html', context)
+
+
+def about_view(request):
+    cms_ctx = get_cms_context('about')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='About | Multition Health Tech',
+        page_type='AboutPage',
+        breadcrumbs=[('Company', reverse('website:about'))],
+    )
+    return render(request, 'website/about.html', {**cms_ctx, **seo_ctx})
+
+
+def technologies_list_view(request):
+    products = Product.objects.filter(is_published=True)
+    cms_ctx = get_cms_context('technologies')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Technologies & Products | Multition Health Tech',
+        page_type='CollectionPage',
+        breadcrumbs=[('Solutions', reverse('website:technologies'))],
+        extra_schemas=[
+            build_item_list_schema(
+                request,
+                'Proposed Medical AI Product Family',
+                [(p.name, p.get_absolute_url()) for p in products],
+            )
+        ],
+    )
+    return render(
+        request,
+        'website/technologies.html',
+        {'products': products, **cms_ctx, **seo_ctx},
+    )
+
+
+def product_detail_view(request, slug):
+    product = get_object_or_404(Product, slug=slug, is_published=True)
+    other_products = Product.objects.filter(is_published=True).exclude(pk=product.pk)
+    seo_ctx = build_page_seo_bundle(
+        request,
+        title=f'{product.name} | Multition Health Tech',
+        description=product.tagline,
+        breadcrumbs=[
+            ('Solutions', reverse('website:technologies')),
+            (product.name, product.get_absolute_url()),
+        ],
+        schemas=[build_product_schema(request, product)],
+    )
+    return render(
+        request,
+        'website/product_detail.html',
+        {'product': product, 'other_products': other_products, **seo_ctx},
+    )
+
+
+def research_public_view(request):
+    public_studies = ResearchStudy.objects.filter(is_public=True)
+    public_publications = Publication.objects.filter(is_public=True)
+    cms_ctx = get_cms_context('research')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Research & Innovation | Multition Health Tech',
+        page_type='CollectionPage',
+        breadcrumbs=[('Research', reverse('website:research'))],
+    )
+    return render(
+        request,
+        'website/research.html',
+        {
+            'public_studies': public_studies,
+            'public_publications': public_publications,
+            **cms_ctx,
+            **seo_ctx,
+        },
+    )
+
+
+def partnerships_view(request):
+    initial = {}
+    product_slug = request.GET.get('product')
+    if product_slug:
+        prod = Product.objects.filter(slug=product_slug, is_published=True).first()
+        if prod:
+            initial['related_product'] = prod
+
+    form = PartnershipInquiryForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        if not _check_session_rate_limit(request, 'last_partnership_submit', cooldown_seconds=20):
+            messages.warning(request, 'Please wait a moment before submitting another partnership inquiry.')
+        else:
+            inquiry = form.save(commit=False)
+            inquiry.inquiry_type = (
+                Inquiry.InquiryType.PILOT if inquiry.related_product else Inquiry.InquiryType.PARTNERSHIP
+            )
+            inquiry.save()
+            _notify_inquiry(inquiry, request)
+            messages.success(
+                request,
+                'Thank you. Your partnership inquiry has been recorded and routed to our team for review.',
+            )
+            return redirect('website:partnerships')
+
+    cms_ctx = get_cms_context('partnerships')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Partnerships | Multition Health Tech',
+        page_type='WebPage',
+        breadcrumbs=[('Partnerships', reverse('website:partnerships'))],
+    )
+    return render(request, 'website/partnerships.html', {'form': form, **cms_ctx, **seo_ctx})
+
+
+def careers_list_view(request):
+    open_roles = CareerRole.objects.filter(is_open=True)
+    form = CareerInquiryForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        if not _check_session_rate_limit(request, 'last_career_submit', cooldown_seconds=20):
+            messages.warning(request, 'Please wait a moment before submitting again.')
+        else:
+            inquiry = form.save(commit=False)
+            inquiry.inquiry_type = Inquiry.InquiryType.CAREERS
+            inquiry.save()
+            _notify_inquiry(inquiry, request)
+            messages.success(
+                request,
+                'Thank you for your interest in Multition Health Tech. Your expression of interest has been logged.',
+            )
+            return redirect('website:careers')
+
+    cms_ctx = get_cms_context('careers')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Careers | Multition Health Tech',
+        page_type='CollectionPage',
+        breadcrumbs=[('Careers', reverse('website:careers'))],
+        extra_schemas=[
+            build_item_list_schema(
+                request,
+                'Open Roles at Multition Health Tech',
+                [(r.title, r.get_absolute_url()) for r in open_roles],
+            )
+        ],
+    )
+    return render(
+        request,
+        'website/careers.html',
+        {'open_roles': open_roles, 'form': form, **cms_ctx, **seo_ctx},
+    )
+
+
+def career_detail_view(request, slug):
+    role = get_object_or_404(CareerRole, slug=slug, is_open=True)
+    form = CareerInquiryForm(
+        request.POST or None,
+        initial={'role_title': role.title, 'subject': f'Application: {role.title}'},
+    )
+    if request.method == 'POST' and form.is_valid():
+        if not _check_session_rate_limit(request, 'last_career_submit', cooldown_seconds=20):
+            messages.warning(request, 'Please wait a moment before submitting again.')
+        else:
+            inquiry = form.save(commit=False)
+            inquiry.inquiry_type = Inquiry.InquiryType.CAREERS
+            inquiry.related_career = role
+            inquiry.save()
+            _notify_inquiry(inquiry, request)
+            messages.success(request, f'Thank you. Your application for {role.title} has been submitted.')
+            return redirect('website:career_detail', slug=role.slug)
+
+    seo_ctx = build_page_seo_bundle(
+        request,
+        title=f'{role.title} | Careers | Multition Health Tech',
+        description=role.summary[:240],
+        breadcrumbs=[
+            ('Careers', reverse('website:careers')),
+            (role.title, role.get_absolute_url()),
+        ],
+        schemas=[build_job_posting_schema(request, role)],
+    )
+    return render(request, 'website/career_detail.html', {'role': role, 'form': form, **seo_ctx})
+
+
+def insights_list_view(request):
+    category = request.GET.get('category', '').strip()
+    articles = NewsArticle.objects.filter(is_published=True)
+    if category:
+        articles = articles.filter(category=category)
+    cms_ctx = get_cms_context('insights')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='News & Insights | Multition Health Tech',
+        page_type='CollectionPage',
+        breadcrumbs=[('News & Insights', reverse('website:insights'))],
+        extra_schemas=[
+            build_item_list_schema(
+                request,
+                'Multition Health Tech News & Research Briefings',
+                [(a.title, a.get_absolute_url()) for a in articles[:15]],
+            )
+        ],
+    )
+    return render(
+        request,
+        'website/insights.html',
+        {
+            'articles': articles,
+            'active_category': category,
+            'categories': NewsArticle.Category.choices,
+            **cms_ctx,
+            **seo_ctx,
+        },
+    )
+
+
+def insight_detail_view(request, slug):
+    article = get_object_or_404(NewsArticle, slug=slug, is_published=True)
+    recent_articles = NewsArticle.objects.filter(is_published=True).exclude(pk=article.pk)[:3]
+    seo_ctx = build_page_seo_bundle(
+        request,
+        title=f'{article.title} | Multition Health Tech',
+        description=article.summary,
+        og_type='article',
+        breadcrumbs=[
+            ('News & Insights', reverse('website:insights')),
+            (article.title, article.get_absolute_url()),
+        ],
+        schemas=[build_news_article_schema(request, article)],
+    )
+    return render(
+        request,
+        'website/insight_detail.html',
+        {'article': article, 'recent_articles': recent_articles, **seo_ctx},
+    )
+
+
+def contact_view(request):
+    initial = {}
+    product_slug = request.GET.get('product')
+    if product_slug:
+        prod = Product.objects.filter(slug=product_slug, is_published=True).first()
+        if prod:
+            initial['related_product'] = prod
+            initial['inquiry_type'] = Inquiry.InquiryType.PILOT
+
+    form = ContactInquiryForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        if not _check_session_rate_limit(request, 'last_contact_submit', cooldown_seconds=20):
+            messages.warning(request, 'Please wait a moment before sending another message.')
+        else:
+            inquiry = form.save()
+            _notify_inquiry(inquiry, request)
+            messages.success(
+                request,
+                'Your inquiry has been received. A member of the Multition Health Tech team will review and respond.',
+            )
+            return redirect('website:contact')
+
+    cms_ctx = get_cms_context('contact')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Contact | Multition Health Tech',
+        page_type='ContactPage',
+        breadcrumbs=[('Contact', reverse('website:contact'))],
+    )
+    return render(request, 'website/contact.html', {'form': form, **cms_ctx, **seo_ctx})
+
+
+def legal_privacy_view(request):
+    cms_ctx = get_cms_context('legal-privacy')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Privacy Policy & Data Protection Notice | Multition Health Tech',
+        page_type='WebPage',
+        breadcrumbs=[('Privacy Policy', reverse('website:legal_privacy'))],
+    )
+    return render(request, 'website/legal_privacy.html', {**cms_ctx, **seo_ctx})
+
+
+def legal_terms_view(request):
+    cms_ctx = get_cms_context('legal-terms')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Terms of Use & Platform Conditions | Multition Health Tech',
+        page_type='WebPage',
+        breadcrumbs=[('Terms of Use', reverse('website:legal_terms'))],
+    )
+    return render(request, 'website/legal_terms.html', {**cms_ctx, **seo_ctx})
+
+
+def legal_accessibility_view(request):
+    cms_ctx = get_cms_context('legal-accessibility')
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title='Accessibility Statement | Multition Health Tech',
+        page_type='WebPage',
+        breadcrumbs=[('Accessibility Statement', reverse('website:legal_accessibility'))],
+    )
+    return render(request, 'website/legal_accessibility.html', {**cms_ctx, **seo_ctx})
+
+
+def custom_page_view(request, slug):
+    page = get_object_or_404(SitePage.objects.prefetch_related('sections'), slug=slug, is_published=True)
+    ordered_sections = [s for s in page.sections.all() if s.is_published]
+    cms_ctx = {'cms_page': page, 'cms_ordered_sections': ordered_sections}
+    seo_ctx = _cms_page_seo(
+        request,
+        cms_ctx,
+        fallback_title=page.headline,
+        page_type='WebPage',
+        breadcrumbs=[(page.nav_label, page.get_absolute_url())],
+    )
+    return render(request, 'website/custom_page.html', {**cms_ctx, **seo_ctx})
+
+
+def robots_txt_view(request):
+    """Strict crawler policy: allow all public content, disallow all sensitive/internal paths."""
+    lines = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /admin/',
+        'Disallow: /workspace/',
+        'Disallow: /partner-portal/',
+        'Disallow: /api/',
+        'Disallow: /research/submissions/',
+        'Disallow: /publishing/portal/',
+        'Disallow: /publishing/login/',
+        'Disallow: /publishing/register/',
+        'Disallow: /internships/portal/',
+        'Disallow: /internships/login/',
+        'Disallow: /internships/register/',
+        'Disallow: /internships/webhooks/',
+        'Disallow: /internships/account/',
+        'Disallow: /publishing/account/',
+        'Disallow: /publishing/webhooks/',
+        'Disallow: /publishing/logout/',
+        'Disallow: /internships/logout/',
+        'Disallow: /media/',
+        '',
+        f'Sitemap: {request.build_absolute_uri("/sitemap.xml")}',
+    ]
+    return HttpResponse('\n'.join(lines) + '\n', content_type='text/plain; charset=utf-8')
+
+
+def favicon_ico_view(request):
+    """Serve the icon at /favicon.ico, the address search engines and browsers try first."""
+    icon = settings.BASE_DIR / 'static' / 'img' / 'favicon.ico'
+    response = HttpResponse(icon.read_bytes(), content_type='image/x-icon')
+    response['Cache-Control'] = 'public, max-age=86400'
+    return response

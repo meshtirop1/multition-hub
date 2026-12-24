@@ -1,0 +1,132 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Data Access Requests &amp; Reference Genomes (M1 / M3){% endblock %}
+{% block page_heading %}Controlled Data Access Requests (M1) &amp; Reference Data Manager (M3){% endblock %}
+
+{% block content %}
+  <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
+    <strong>Controlled &amp; Restricted Data Access Policy:</strong> Access to Controlled datasets requires an approved
+    Data Access Request tied to a study with a mandatory expiry date. Restricted (re-identifiable) datasets enforce a
+    <strong>two-person approval rule</strong> before access becomes active.
+  </section>
+
+  <section class="grid grid-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Data Access Requests ({{ access_requests|length }})</h2>
+      {% for dar in access_requests %}
+        <section style="padding: 0.85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.85rem;">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <section>
+              <strong class="font-mono text-small">{{ dar.request_code }}</strong> &middot;
+              <a href="{{ dar.dataset.get_absolute_url }}">{{ dar.dataset.dataset_id }}</a>
+              <span class="badge badge-navy">{{ dar.dataset.get_access_class_display }}</span>
+            </section>
+            <span class="badge {% if dar.is_currently_valid %}badge-success{% elif dar.status == 'denied' or dar.status == 'revoked' %}badge-danger{% else %}badge-warning{% endif %}">
+              {{ dar.get_status_display }}{% if dar.status == 'approved' and not dar.is_currently_valid %} (Awaiting 2nd Approver / Expired){% endif %}
+            </span>
+          </section>
+          <section class="text-xs text-muted" style="margin-top: 0.3rem;">
+            Requester: <strong>{{ dar.requester }}</strong> &middot; Study: {{ dar.study.study_id }} &middot; Expires: <strong>{{ dar.expires_at }}</strong>
+          </section>
+          <p class="text-small" style="margin: 0.4rem 0;">{{ dar.justification }}</p>
+          <section class="text-xs text-muted">
+            DUA: {% if dar.dua_verified %}Verified{% else %}Pending{% endif %} &middot;
+            Ethics: {% if dar.ethics_verified %}Verified{% else %}Pending{% endif %}
+            {% if dar.reviewed_by %}&middot; Approver 1: {{ dar.reviewed_by }}{% endif %}
+            {% if dar.second_approver %}&middot; Approver 2: {{ dar.second_approver }}{% endif %}
+          </section>
+
+          {% if can_approve %}
+            <section style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.65rem;">
+              {% if dar.status == 'pending' %}
+                <form method="post" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="approve_access">
+                  <input type="hidden" name="dar_pk" value="{{ dar.pk }}">
+                  <button type="submit" class="btn btn-primary btn-sm">Approve Access</button>
+                </form>
+                <form method="post" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="deny_access">
+                  <input type="hidden" name="dar_pk" value="{{ dar.pk }}">
+                  <button type="submit" class="btn btn-outline btn-sm">Deny</button>
+                </form>
+              {% elif dar.status == 'approved' %}
+                {% if dar.dataset.access_class == 'restricted' and not dar.second_approver %}
+                  <form method="post" style="margin: 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="second_approve_access">
+                    <input type="hidden" name="dar_pk" value="{{ dar.pk }}">
+                    <button type="submit" class="btn btn-primary btn-sm">Sign Off as 2nd Approver</button>
+                  </form>
+                {% endif %}
+                <form method="post" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="revoke_access">
+                  <input type="hidden" name="dar_pk" value="{{ dar.pk }}">
+                  <button type="submit" class="btn btn-outline btn-sm">Revoke</button>
+                </form>
+              {% endif %}
+            </section>
+          {% endif %}
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No Data Access Requests submitted yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-primary btn-sm" style="display: inline-block; cursor: pointer;">+ Request Dataset Access</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="request_access">
+          {% for field in dar_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Submit Access Request</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Reference Data Manager (M3 &middot; {{ references|length }})</h2>
+      <p class="text-xs text-muted">Versioned reference genomes (e.g., GRCh38), gene annotations, aligner indexes, and public databases with verified checksums.</p>
+      {% for ref in references %}
+        <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center;">
+            <section>
+              <strong class="font-mono text-small">{{ ref.asset_id }}</strong> - <strong>{{ ref.name }}</strong>
+            </section>
+            <span class="badge badge-teal">{{ ref.get_category_display }}</span>
+          </section>
+          <section class="text-xs text-muted" style="margin-top: 0.2rem;">
+            Version: <strong class="font-mono">{{ ref.version }}</strong> &middot; {{ ref.organism }}
+          </section>
+          {% if ref.storage_uri %}<section class="text-xs font-mono text-muted">{{ ref.storage_uri }}</section>{% endif %}
+          {% if ref.checksum_sha256 %}<section class="text-xs font-mono text-muted">sha256: {{ ref.checksum_sha256|slice:":24" }}...</section>{% endif %}
+          {% if ref.description %}<p class="text-xs text-muted" style="margin: 0.3rem 0 0;">{{ ref.description }}</p>{% endif %}
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No reference assets registered yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-outline btn-sm" style="display: inline-block; cursor: pointer;">+ Register Reference Genome / Index</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_reference">
+          {% for field in ref_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Register Reference Asset</button>
+        </form>
+      </details>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base_public.html" %}
+{% block title %}Create an account | Multition Internships{% endblock %}
+
+{% block content %}
+  {% include "internships/_subnav.html" %}
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="max-width: 620px; margin: 0 auto;">
+        <h1>Create an Internship Applicant Account</h1>
+        <p>Your internship account carries you from application and interview to offer, internship work and alumni certificates. It is separate from any Multition Publishing account.</p>
+        <form method="post" class="ims-form">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ next }}">
+          {{ form.as_p }}
+          <menu class="ims-actions">
+            <li><button type="submit" class="ims-btn ims-btn-primary">Register &amp; Continue</button></li>
+            <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:login' %}">Already Have an Account? Sign In</a></li>
+          </menu>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

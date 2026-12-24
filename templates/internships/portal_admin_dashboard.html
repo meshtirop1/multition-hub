@@ -1,0 +1,164 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Internship administration | Multition Internships{% endblock %}
+
+{% block content %}
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Coordinator, Director &amp; Administrator Governance Center</p>
+      <h1>Internship Operations, Completion Approvals, Certificates &amp; Alumni</h1>
+      <p class="ims-hero-lead">Monitor all cohorts, assign supervisors, enforce completion criteria, issue or revoke QR-verifiable A4 landscape certificates, and export CSV/Excel/PDF reports.</p>
+      <menu class="ims-actions">
+        <li><a class="ims-btn ims-btn-primary" href="{% url 'internships:admin_export' dataset='enrollments' fmt='csv' %}">Export Interns CSV</a></li>
+        <li><a class="ims-btn ims-btn-ghost" href="{% url 'internships:admin_export' dataset='enrollments' fmt='xlsx' %}">Export Interns Excel (.xlsx)</a></li>
+        <li><a class="ims-btn ims-btn-ghost" href="{% url 'internships:admin_export' dataset='enrollments' fmt='pdf' %}">Export Interns PDF</a></li>
+        <li><a class="ims-btn ims-btn-ghost" href="{% url 'internships:admin_export' dataset='applications' fmt='csv' %}">Applications CSV</a></li>
+        <li><a class="ims-btn ims-btn-ghost" href="{% url 'internships:admin_export' dataset='certificates' fmt='csv' %}">Certificates CSV</a></li>
+      </menu>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-4" style="margin-bottom: 1.5rem;">
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.open_opportunities }} / {{ kpis.total_opportunities }}</span><span class="ims-kpi-label">Open / Total Opportunities</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.total_applications }}</span><span class="ims-kpi-label">Total Applications ({{ kpis.awaiting_review }} Awaiting)</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.shortlisted }} / {{ kpis.interviews_scheduled }}</span><span class="ims-kpi-label">Shortlisted / Interviews Pending</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.paid_fees_count }}</span><span class="ims-kpi-label">Verified $10 USD Fees Paid</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.active_interns }}</span><span class="ims-kpi-label">Active / Onboarding Interns</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.active_projects }}</span><span class="ims-kpi-label">Active Projects ({{ kpis.overdue_tasks }} Overdue Tasks)</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.pending_submissions }} / {{ kpis.revision_requests }}</span><span class="ims-kpi-label">Pending Submissions / Revisions</span></article>
+        <article class="ims-kpi"><span class="ims-kpi-value">{{ kpis.completed_internships }} / {{ kpis.certificates_issued }}</span><span class="ims-kpi-label">Completed / Valid Certificates</span></article>
+      </section>
+
+      <article class="ims-card" style="margin-bottom: 1.5rem;">
+        <h2>Active Internships, Supervisor Assignments &amp; Completion Approval</h2>
+        <form method="get" class="ims-form" style="margin-bottom: 1rem;">
+          <section class="ims-grid-4">
+            <p>
+              <label for="ad_d">Department</label>
+              <select id="ad_d" name="department">
+                <option value="">All</option>
+                {% for d in departments %}<option value="{{ d.pk }}" {% if filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+              </select>
+            </p>
+            <p>
+              <label for="ad_c">Category</label>
+              <select id="ad_c" name="category">
+                <option value="">All</option>
+                {% for val, lbl in categories %}<option value="{{ val }}" {% if filters.category == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </p>
+            <p>
+              <label for="ad_s">Status</label>
+              <select id="ad_s" name="status">
+                <option value="">All</option>
+                {% for val, lbl in enrollment_statuses %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </p>
+            <p style="align-self: end;"><button type="submit" class="ims-btn ims-btn-primary">Filter</button></p>
+          </section>
+        </form>
+
+        <section class="ims-table-wrap">
+          <table class="ims-table">
+            <thead><tr><th>Enrollment</th><th>Intern &amp; Dept</th><th>Track / Status</th><th>Completion Readiness</th><th>Supervisor / Mentor</th><th>Completion &amp; Certificate Actions</th></tr></thead>
+            <tbody>
+              {% for row in enrollment_rows %}
+                {% with enr=row.enrollment r=row.readiness %}
+                  <tr>
+                    <td><strong>{{ enr.reference_number }}</strong><br><small>{{ enr.title }}</small></td>
+                    <td>{{ enr.intern.full_name|default:enr.intern.email }}<br><small>{{ enr.department.name }}</small></td>
+                    <td>{{ enr.get_category_display }}<br><span class="ims-badge ims-badge-teal">{{ enr.get_status_display }}</span></td>
+                    <td>
+                      <strong>{{ r.passed_count }}/{{ r.total_count }} ({{ r.progress_pct }}%)</strong>
+                      {% if r.all_met %}<span class="ims-badge ims-badge-green">Ready</span>{% else %}<span class="ims-badge ims-badge-amber">Incomplete</span>{% endif %}
+                    </td>
+                    <td>
+                      <form method="post" class="ims-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="assign_supervisor_mentor">
+                        <input type="hidden" name="enrollment_id" value="{{ enr.pk }}">
+                        <select name="supervisor_id" aria-label="Supervisor">
+                          <option value="">-- Supervisor --</option>
+                          {% for u in staff_users %}<option value="{{ u.pk }}" {% if enr.supervisor_id == u.pk %}selected{% endif %}>{{ u.full_name|default:u.email }}</option>{% endfor %}
+                        </select>
+                        <select name="mentor_id" aria-label="Mentor" style="margin-top: 0.25rem;">
+                          <option value="">-- Mentor --</option>
+                          {% for u in staff_users %}<option value="{{ u.pk }}" {% if enr.mentor_id == u.pk %}selected{% endif %}>{{ u.full_name|default:u.email }}</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="ims-btn ims-btn-outline" style="margin-top: 0.25rem;">Assign</button>
+                      </form>
+                    </td>
+                    <td>
+                      {% if enr.status not in 'completed alumni' %}
+                        <form method="post" class="ims-form" style="margin-bottom: 0.4rem;">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="approve_completion">
+                          <input type="hidden" name="enrollment_id" value="{{ enr.pk }}">
+                          <input type="text" name="approval_notes" placeholder="Director/Coordinator approval notes">
+                          <button type="submit" class="ims-btn ims-btn-navy" style="margin-top: 0.25rem;">Approve Completion</button>
+                        </form>
+                      {% else %}
+                        <form method="post" class="ims-form">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="issue_certificate">
+                          <input type="hidden" name="enrollment_id" value="{{ enr.pk }}">
+                          <select name="certificate_type" aria-label="Certificate Type">
+                            {% for val, lbl in certificate_types %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                          </select>
+                          <button type="submit" class="ims-btn ims-btn-primary" style="margin-top: 0.25rem;">Issue / Reissue PDF Certificate</button>
+                        </form>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endwith %}
+              {% empty %}
+                <tr><td colspan="6">No internship enrollments found.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </article>
+
+      <section class="ims-grid-2">
+        <article class="ims-card">
+          <h2>Issued Certificates Registry &amp; Revocation</h2>
+          {% for cert in certificates %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ cert.certificate_number }}</strong> (v{{ cert.version_number }}) - {{ cert.recipient_full_name }}</p>
+              <p style="margin: 0.25rem 0;"><span class="ims-badge {% if cert.status == 'valid' %}ims-badge-green{% else %}ims-badge-red{% endif %}">{{ cert.get_status_display }}</span> | {{ cert.get_certificate_type_display }}</p>
+              <menu class="ims-actions">
+                <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:download_certificate_pdf' certificate_number=cert.certificate_number %}">PDF</a></li>
+                <li><a class="ims-btn ims-btn-outline" href="{{ cert.get_verification_url }}">Verify Page</a></li>
+              </menu>
+              {% if cert.status == 'valid' %}
+                <form method="post" class="ims-form" style="margin-top: 0.45rem;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="revoke_certificate">
+                  <input type="hidden" name="certificate_id" value="{{ cert.pk }}">
+                  <p><input type="text" name="revocation_reason" placeholder="Reason for revoking certificate" required></p>
+                  <button type="submit" class="ims-btn ims-btn-danger">Revoke Certificate</button>
+                </form>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p>No certificates issued yet.</p>
+          {% endfor %}
+        </article>
+
+        <article class="ims-card">
+          <h2>Internship Alumni Database</h2>
+          {% for enr in alumni_enrollments %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ enr.intern.full_name|default:enr.intern.email }}</strong> ({{ enr.reference_number }})</p>
+              <small>{{ enr.title }} | {{ enr.department.name }} | Completed: {{ enr.actual_end_date|default:enr.completion_approved_at|date:"d M Y" }}</small>
+              {% if enr.skills_acquired_csv %}<br><small><strong>Skills:</strong> {{ enr.skills_acquired_csv }}</small>{% endif %}
+            </article>
+          {% empty %}
+            <p>Completed interns automatically transition into the Alumni database while preserving full historical records.</p>
+          {% endfor %}
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ role.title }} | Careers | {{ SITE.COMPANY_NAME }}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      <ol class="breadcrumbs"><li><a href="{% url 'website:careers' %}">Careers</a></li><li>{{ role.title }}</li></ol>
+      <p class="cluster" style="margin-bottom: 0.75rem;"><span class="badge badge-teal">{{ role.get_employment_type_display }}</span><span class="text-muted">{{ role.department }} &middot; {{ role.location }}</span></p>
+      <h1>{{ role.title }}</h1>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container sidebar-layout" style="grid-template-columns: minmax(0, 1fr) 400px;">
+      <article class="prose">
+        <h2>About the role</h2>
+        <p>{{ role.summary|linebreaksbr }}</p>
+        <h2>What you will do</h2>
+        <p>{{ role.responsibilities|linebreaksbr }}</p>
+        <h2>What you bring</h2>
+        <p>{{ role.requirements|linebreaksbr }}</p>
+      </article>
+      <aside class="sticky-aside">
+        <section class="card" id="apply">
+          <h2 style="font-size: 1.35rem;">Apply for this role</h2>
+          <form method="post" novalidate>
+            {% csrf_token %}
+            {% include "partials/form_fields.html" with privacy_link=True %}
+            <button type="submit" class="btn btn-primary btn-block btn-lg">Submit application</button>
+          </form>
+        </section>
+      </aside>
+    </section>
+  </section>
+{% endblock %}

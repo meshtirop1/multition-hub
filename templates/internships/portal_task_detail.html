@@ -1,0 +1,92 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Task | Multition Internships{% endblock %}
+
+{% block content %}
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ task.task_code }} | Project: <a href="{% url 'internships:project_workspace' reference_number=task.project.reference_number %}" style="color: #5eead4;">{{ task.project.title }}</a></p>
+      <h1>{{ task.title }}</h1>
+      <p class="ims-hero-lead">
+        Status: <strong>{{ task.get_status_display }}</strong> | Priority: <strong>{{ task.get_priority_display }}</strong> |
+        Due: <strong>{{ task.due_date|default:"Flexible" }}</strong> | Assigned Intern: <strong>{{ task.assigned_enrollment.intern.full_name|default:task.assigned_enrollment.intern.email }}</strong>
+      </p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-2">
+        <article class="ims-card">
+          <h2>Task Instructions &amp; Acceptance Criteria</h2>
+          <p>{{ task.description|linebreaksbr }}</p>
+          {% if task.instructions %}<p><strong>Instructions:</strong> {{ task.instructions|linebreaksbr }}</p>{% endif %}
+          {% if task.required_deliverables %}<p><strong>Required Deliverables:</strong> {{ task.required_deliverables|linebreaksbr }}</p>{% endif %}
+          {% if task.acceptance_criteria %}<p><strong>Acceptance Criteria:</strong> {{ task.acceptance_criteria|linebreaksbr }}</p>{% endif %}
+          {% if task.depends_on %}<p><strong>Depends On:</strong> <a href="{% url 'internships:task_detail' task_code=task.depends_on.task_code %}">{{ task.depends_on.task_code }} - {{ task.depends_on.title }}</a></p>{% endif %}
+
+          {% if is_owner_intern or can_manage %}
+            <form method="post" class="ims-form" style="margin-top: 1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_task_status">
+              <p>
+                <label for="t_st">Update Task Status</label>
+                <select id="t_st" name="status">
+                  {% if can_manage %}
+                    {% for val, lbl in status_choices %}<option value="{{ val }}" {% if task.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                  {% else %}
+                    <option value="accepted" {% if task.status == 'accepted' %}selected{% endif %}>Accepted</option>
+                    <option value="in_progress" {% if task.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                  {% endif %}
+                </select>
+              </p>
+              <button type="submit" class="ims-btn ims-btn-navy">Update Status</button>
+            </form>
+          {% endif %}
+
+          <h3 style="margin-top: 1.4rem;">Linked Work Submissions</h3>
+          {% for sub in task.work_submissions.all %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><a href="{% url 'internships:submission_detail' submission_code=sub.submission_code %}"><strong>{{ sub.submission_code }} - {{ sub.title }}</strong></a> (v{{ sub.current_version_number }})</p>
+              <span class="ims-badge ims-badge-teal">{{ sub.get_status_display }}</span>
+            </article>
+          {% empty %}
+            <p>No submissions uploaded for this task yet.</p>
+          {% endfor %}
+        </article>
+
+        <article class="ims-card">
+          {% if is_owner_intern %}
+            <h2>Submit Work Deliverable</h2>
+            <p style="font-size: 0.86rem; color: #475569;">Upload PDF/Word/Excel/PPT/Images/Source archives (multiple files allowed) and/or attach GitHub/GitLab repository and demo links.</p>
+            <form method="post" enctype="multipart/form-data" class="ims-form" data-ims-upload-form>
+              {% csrf_token %}
+              <input type="hidden" name="action" value="submit_work">
+              {{ sub_form.as_p }}
+              <p>
+                <label for="id_attachments">Upload Deliverable Files (multiple allowed, max 25 MB each)</label>
+                <input id="id_attachments" type="file" name="attachments" multiple data-ims-upload data-ims-feedback="fb_sub_files">
+                <small id="fb_sub_files"></small>
+              </p>
+              <button type="submit" class="ims-btn ims-btn-primary" data-loading-text="Uploading Submission...">Submit Work for Supervisor Review</button>
+            </form>
+          {% endif %}
+
+          <h3 style="margin-top: 1.4rem;">Task Discussion</h3>
+          {% for c in task.comments.all %}
+            <p style="border-bottom: 1px solid #e2e8f0; padding-bottom: 0.45rem; font-size: 0.87rem;">
+              <strong>{{ c.author.full_name|default:c.author.email }}</strong> ({{ c.created_at|date:"d M H:i" }}): {{ c.body }}
+            </p>
+          {% empty %}
+            <p>No comments yet.</p>
+          {% endfor %}
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="post_task_comment">
+            <p><textarea name="body" rows="2" placeholder="Ask a question or leave a task update..." required></textarea></p>
+            <button type="submit" class="ims-btn ims-btn-outline">Post Comment</button>
+          </form>
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

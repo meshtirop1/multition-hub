@@ -1,0 +1,60 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Experiment Runs{% endblock %}
+{% block page_heading %}Reproducible Experiment Tracking{% endblock %}
+
+{% block content %}
+  <section class="split-2">
+    <section class="card">
+      <h2>Tracked Runs</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Run ID</th>
+              <th>Study &amp; Dataset</th>
+              <th>Reproducibility</th>
+              <th>Metrics</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for exp in experiments %}
+              <tr>
+                <td class="font-mono text-xs"><strong>{{ exp.run_id }}</strong></td>
+                <td class="text-xs">
+                  <strong>{{ exp.study.study_id }}</strong>
+                  <section class="text-muted">{{ exp.dataset.dataset_id }} ({{ exp.dataset_version }})</section>
+                </td>
+                <td class="font-mono text-xs">
+                  commit: {{ exp.code_commit|slice:":10"|default:"-" }}<br>
+                  seed: {{ exp.random_seed }}
+                </td>
+                <td class="font-mono text-xs">{{ exp.metrics }}</td>
+                <td><span class="badge badge-teal">{{ exp.get_status_display }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted text-small">No experiment runs logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Log Experiment Run</h3>
+      <p class="text-xs text-muted">Record code commit, dataset version, random seed, patient-level split strategy, and task metrics.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Record Run</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

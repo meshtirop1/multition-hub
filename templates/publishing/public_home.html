@@ -1,0 +1,89 @@
+{% extends "base_public.html" %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+
+  <section class="hero">
+    <section class="container">
+      <p class="eyebrow">Multition Academic Press</p>
+      <h1 style="max-width: 22ch;">Peer-reviewed, open-access journals in cardiometabolic and clinical AI research</h1>
+      <p class="lead">Prepare your paper in one Word template, receive an automated formatting and integrity report within minutes, go through independent peer review, and publish a typeset article under CC BY 4.0.</p>
+      <p class="fact-line">
+        {{ stats.journals_count }} journal{{ stats.journals_count|pluralize }} currently accept submissions{% if stats.published_count %}, and {{ stats.published_count }} article{{ stats.published_count|pluralize }} {{ stats.published_count|pluralize:"has,have" }} been published{% endif %}.
+        Fees never affect editorial decisions.
+      </p>
+      <menu class="hero-actions">
+        <li><a class="btn btn-primary btn-lg" href="{% url 'publishing:submit_manuscript' %}">Submit a manuscript</a></li>
+        <li><a class="btn btn-outline btn-lg" href="{% url 'publishing:author_templates' %}">Download the author template</a></li>
+      </menu>
+    </section>
+  </section>
+
+  <section class="section">
+    <section class="container">
+      <header class="section-title">
+        <h2>Our journals</h2>
+        <a href="{% url 'publishing:journals_list' %}">Journal details and scope</a>
+      </header>
+      <ul class="rows">
+        {% for journal in journals %}
+          <li>
+            <section>
+              <h3><a href="{% url 'publishing:journal_detail' journal.slug %}">{{ journal.title }}</a></h3>
+              <p class="row-meta">{{ journal.code }}{% if journal.issn_electronic %} &middot; eISSN {{ journal.issn_electronic }}{% endif %}</p>
+            </section>
+            <section class="row-body">
+              <p>{{ journal.description|truncatewords:40 }}</p>
+              <p class="row-meta">{{ journal.get_review_model_display }} &middot; {{ journal.publication_frequency }} &middot; <a href="{% url 'publishing:submit_manuscript' %}?journal={{ journal.slug }}">Submit to this journal</a></p>
+            </section>
+          </li>
+        {% empty %}
+          <li><p>No journals are open for submission yet.</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+
+  <section class="section section-muted">
+    <section class="container split" style="align-items: start;">
+      <section>
+        <h2>How publishing works</h2>
+        <p>You write in our Word template. We check the formatting and integrity of every upload against the exact template version you used, and send you a report. Editors assess the paper, independent reviewers review it, and you revise if asked.</p>
+        <p>You never lay out the final article. After acceptance we typeset it into the journal's own PDF, with masthead, running headers, volume and issue, and DOI status.</p>
+        <p><a href="{% url 'publishing:author_guidelines' %}">Full author guidelines</a></p>
+      </section>
+      <ol class="steps">
+        <li>Download the Word template and write your paper.</li>
+        <li>Upload it. Formatting and integrity checks run straight away.</li>
+        <li>Independent reviewers assess the work.</li>
+        <li>Editors decide, and you revise if asked.</li>
+        <li>We typeset and publish the final PDF.</li>
+      </ol>
+    </section>
+  </section>
+
+  <section class="section">
+    <section class="container">
+      <header class="section-title">
+        <h2>Recently published</h2>
+        <a href="{% url 'publishing:publications_repository' %}">Search all articles</a>
+      </header>
+      <ul class="rows">
+        {% for pub in recent_publications %}
+          <li>
+            <section>
+              <p class="row-meta"><time>{{ pub.publication_date|date:"j F Y" }}</time></p>
+              <p class="row-meta">{{ pub.journal.code }}, Vol. {{ pub.volume }}, Issue {{ pub.issue }}</p>
+            </section>
+            <section class="row-body">
+              <h3><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
+              <p class="row-meta">{% for author in pub.manuscript.authors.all %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              <p>{{ pub.manuscript.abstract|truncatewords:36 }}</p>
+            </section>
+          </li>
+        {% empty %}
+          <li><p>Published articles will appear here after final publisher approval.</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base_public.html" %}
+
+{% block content %}
+  {% include "internships/_subnav.html" %}
+
+  <section class="hero">
+    <section class="container">
+      <p class="eyebrow">Internships and fellowships</p>
+      <h1 style="max-width: 22ch;">Supervised internships in clinical AI, research and healthcare software</h1>
+      <p class="lead">Interns work on real projects with a named supervisor, submit versioned deliverables, receive formal evaluations, and finish with a certificate that anyone can verify online.</p>
+      <p class="fact-line">
+        {{ stats.open_opportunities }} opportunit{{ stats.open_opportunities|pluralize:"y is,ies are" }} open across {{ stats.departments }} department{{ stats.departments|pluralize }}.
+        The application fee is <strong>USD 10.00</strong>, and hardship waivers are available.
+      </p>
+      <menu class="hero-actions">
+        <li><a class="btn btn-primary btn-lg" href="{% url 'internships:opportunities_list' %}">See open opportunities</a></li>
+        {% if request.user.is_authenticated %}
+          <li><a class="btn btn-outline btn-lg" href="{% url 'internships:applicant_dashboard' %}">My applications</a></li>
+        {% else %}
+          <li><a class="btn btn-outline btn-lg" href="{% url 'internships:register' %}">Create an account</a></li>
+        {% endif %}
+      </menu>
+    </section>
+  </section>
+
+  <section class="section">
+    <section class="container">
+      <header class="section-title">
+        <h2>Open now</h2>
+        <a href="{% url 'internships:opportunities_list' %}">All opportunities</a>
+      </header>
+      <ul class="rows">
+        {% for opp in featured_opportunities %}
+          <li>
+            <section>
+              <h3><a href="{{ opp.get_absolute_url }}">{{ opp.title }}</a></h3>
+              <p class="row-meta">{{ opp.department.name }}</p>
+            </section>
+            <section class="row-body">
+              <p>{{ opp.description|truncatewords:30 }}</p>
+              <p class="row-meta">{{ opp.get_category_display }} &middot; {{ opp.get_work_arrangement_display }} &middot; {{ opp.duration_label }} &middot; fee {{ opp.application_fee_currency }} {{ opp.application_fee_amount }} &middot; <a href="{% url 'internships:opportunity_apply' slug=opp.slug %}">Apply</a></p>
+            </section>
+          </li>
+        {% empty %}
+          <li><p>No opportunities are open right now. Please check back soon.</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+
+  <section class="section section-muted">
+    <section class="container">
+      <h2>Three ways to intern with us</h2>
+      <dl class="spec-list" style="max-width: 860px;">
+        <dt>Time-based</dt><dd>A 1, 3, 6 or 12-month cohort with weekly progress reports, supervision check-ins and a final evaluation.</dd>
+        <dt>Project-based</dt><dd>You finish when your milestones and deliverables are approved, not when the calendar runs out.</dd>
+        <dt>Hybrid</dt><dd>A set duration plus reviewed deliverables, combining mentorship with accountable milestones.</dd>
+      </dl>
+    </section>
+  </section>
+
+  <section class="section">
+    <section class="container split" style="align-items: start;">
+      <section>
+        <h2>Questions</h2>
+        {% for q, a in faqs %}
+          <details style="border-bottom: 1px solid var(--rule); padding: 0.85rem 0;">
+            <summary style="font-weight: 700; color: var(--ink); cursor: pointer;">{{ q }}</summary>
+            <p style="margin: 0.6rem 0 0;">{{ a }}</p>
+          </details>
+        {% endfor %}
+      </section>
+      <section>
+        <h2>Verify a certificate</h2>
+        <p>Employers and universities can check any Multition internship certificate by its ID, or by scanning the QR code printed on it.</p>
+        <form method="get" action="{% url 'internships:verify_certificate' %}" class="ims-form">
+          <p><label for="id_cert_lookup">Certificate ID</label><input id="id_cert_lookup" type="text" name="certificate_number" placeholder="MHT-CERT-2026-A1B2C3" required></p>
+          <button type="submit" class="btn btn-primary">Verify</button>
+        </form>
+      </section>
+    </section>
+  </section>
+{% endblock %}

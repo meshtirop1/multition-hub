@@ -1,0 +1,26 @@
+/*
+ * Research App Stylesheet (research/static/research/css/research.css)
+ * Loaded on Public Research Publishing (/papers/, /calls/, /submit/),
+ * Internal Research Institute (/workspace/research/ M1-M14), and Clinical Partner Portal (/partner-portal/).
+ */
+
+body[data-app="research"] {
+  --research-accent: var(--teal);
+  --research-cite-bg: #f6f8fa;
+  --research-cite-border: #d0d7de;
+}
+
+body[data-app="research"] .paper-cite-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.45rem;
+}
+
+body[data-app="research"] .paper-cite-copy-btn {
+  font-size: 0.8rem;
+  padding: 0.25rem 0.65rem;
+}
+
+body[data-app="research"] .paper-abstract-body {
+  line-height: 1.75;
+}

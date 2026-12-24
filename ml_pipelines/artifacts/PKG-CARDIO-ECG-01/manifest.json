@@ -1,0 +1,130 @@
+{
+  "artifacts": {
+    "bundle_file": "C:\\important  in the pc\\multition\\ml_pipelines\\artifacts\\PKG-CARDIO-ECG-01\\model_bundle.json",
+    "bundle_sha256": "95f0c7aea6810dad57f011c412161d1bf4883a8f6b22a4a2b3a28ec4fbe599f4",
+    "evaluation_file": "C:\\important  in the pc\\multition\\ml_pipelines\\artifacts\\PKG-CARDIO-ECG-01\\evaluation_report.json",
+    "onnx_file": "C:\\important  in the pc\\multition\\ml_pipelines\\artifacts\\PKG-CARDIO-ECG-01\\model.onnx",
+    "onnx_sha256": "a3baf6fdfaec46740997b982647d025261a1d16d9990ddbe0d7a13019e5bd50d",
+    "onnx_size_bytes": 956
+  },
+  "code_commit": "50bf05ddf96d",
+  "evaluation": {
+    "calibration_temperature": 1.25,
+    "decision_threshold": 0.79,
+    "max_subgroup_auroc_gap": 0.1791,
+    "model_id": "cardioai-ecg-baseline",
+    "overall": {
+      "brier_score": 0.1096,
+      "ece_calibration": 0.0583,
+      "f1_score": 0.7479,
+      "fn": 54,
+      "fp": 6,
+      "pr_auc": 0.9595,
+      "roc_auc": 0.7933,
+      "sensitivity": 0.6224,
+      "specificity": 0.76,
+      "tn": 19,
+      "tp": 89
+    },
+    "package_code": "PKG-CARDIO-ECG-01",
+    "roc_auc_95ci": [
+      0.7211,
+      0.8805
+    ],
+    "subgroup_audit_passed": false,
+    "subgroup_breakdown": {
+      "age_group": {
+        "45-64": {
+          "ece_calibration": 0.0853,
+          "n": 52,
+          "prevalence": 0.788,
+          "roc_auc": 0.7805,
+          "sensitivity": 0.6341,
+          "specificity": 0.7273
+        },
+        "65+": {
+          "ece_calibration": 0.0425,
+          "n": 54,
+          "prevalence": 0.889,
+          "roc_auc": 0.8715,
+          "sensitivity": 0.7917,
+          "specificity": 0.8333
+        },
+        "<45": {
+          "ece_calibration": 0.1165,
+          "n": 62,
+          "prevalence": 0.871,
+          "roc_auc": 0.7569,
+          "sensitivity": 0.463,
+          "specificity": 0.75
+        }
+      },
+      "facility_tier": {
+        "county_referral": {
+          "ece_calibration": 0.0853,
+          "n": 52,
+          "prevalence": 0.788,
+          "roc_auc": 0.7805,
+          "sensitivity": 0.6341,
+          "specificity": 0.7273
+        },
+        "rural_clinic": {
+          "ece_calibration": 0.1165,
+          "n": 62,
+          "prevalence": 0.871,
+          "roc_auc": 0.7569,
+          "sensitivity": 0.463,
+          "specificity": 0.75
+        },
+        "tertiary_hospital": {
+          "ece_calibration": 0.0425,
+          "n": 54,
+          "prevalence": 0.889,
+          "roc_auc": 0.8715,
+          "sensitivity": 0.7917,
+          "specificity": 0.8333
+        }
+      },
+      "sex": {
+        "F": {
+          "ece_calibration": 0.0622,
+          "n": 90,
+          "prevalence": 0.922,
+          "roc_auc": 0.8847,
+          "sensitivity": 0.6867,
+          "specificity": 0.8571
+        },
+        "M": {
+          "ece_calibration": 0.0953,
+          "n": 78,
+          "prevalence": 0.769,
+          "roc_auc": 0.7056,
+          "sensitivity": 0.5333,
+          "specificity": 0.7222
+        }
+      }
+    },
+    "test_samples": 168,
+    "unique_test_patients": 84,
+    "version": "1.1.0-eval"
+  },
+  "generated_at": "2026-11-24T13:51:43.748032+00:00",
+  "intended_use": "Assistive triage risk stratification of structured ECG intervals and R-R variability in controlled institutional research and clinical validation pilots.",
+  "model_family": "biosignals",
+  "model_id": "cardioai-ecg-baseline",
+  "package_code": "PKG-CARDIO-ECG-01",
+  "pipeline_key": "cardioai_ecg_baseline",
+  "product_line": "CardioAI",
+  "random_seed": 202601,
+  "split_counts": {
+    "leakage_check_passed": true,
+    "test_encounters": 168,
+    "test_patients": 84,
+    "train_encounters": 504,
+    "train_patients": 252,
+    "val_encounters": 168,
+    "val_patients": 84
+  },
+  "synthetic_cohort_notice": "Trained and evaluated on deterministic synthetic physiological cohorts for concept-stage validation.",
+  "version": "1.1.0-eval"
+}

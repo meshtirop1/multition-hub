@@ -1,0 +1,94 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}Review form | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Peer Review Evaluation &middot; {{ manuscript.journal.get_review_model_display }}</p>
+      <h1>{{ manuscript.manuscript_number }}: {{ manuscript.title }}</h1>
+      <menu class="pub-actions">
+        {% if review.manuscript_version %}
+          <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:download_manuscript_version' review.manuscript_version.pk %}">Download Review Manuscript Copy</a></li>
+        {% endif %}
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:reviewer_dashboard' %}">Back to Assignments</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      {% if masked_double_blind %}
+        <aside class="pub-callout">
+          <strong>Double-Blind Protection Active:</strong> Author names, affiliations, and contact emails are strictly hidden.
+        </aside>
+      {% endif %}
+
+      <section class="pub-grid-2">
+        <article class="pub-card">
+          <h2>Manuscript Abstract &amp; Scope</h2>
+          {{ manuscript.abstract|linebreaks }}
+          <p><strong>Keywords:</strong> {{ manuscript.keywords }}</p>
+          {% if not masked_double_blind %}
+            <h3>Authors</h3>
+            <ul>
+              {% for a in manuscript.authors.all %}
+                <li>{{ a.formatted_display }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+          <p class="text-sm"><strong>AI Disclosure by Authors:</strong> {{ manuscript.get_ai_use_disclosure_type_display }}</p>
+        </article>
+
+        <article class="pub-card">
+          {% if review.status == 'assigned' %}
+            <h2>Respond to Peer Review Invitation</h2>
+            <p class="text-sm text-muted">
+              Due Date: <strong>{{ review.due_date|default:"To be confirmed" }}</strong>.
+              Please confirm you have no conflict of interest before accepting this review assignment, or decline with a brief reason.
+            </p>
+            <form method="post" class="pub-form" style="margin-bottom: 1.25rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="accept_invitation">
+              <p>
+                <label>
+                  <input type="checkbox" name="coi_confirmed_none">
+                  I confirm I have no competing financial, institutional, or personal conflict of interest with this manuscript.
+                </label>
+              </p>
+              <p>
+                <label for="id_coi_decl">Conflict of interest disclosure (required if you did not tick the box above):</label>
+                <textarea name="coi_declaration_text" id="id_coi_decl" rows="2" placeholder="Leave blank if none."></textarea>
+              </p>
+              <button type="submit" class="pub-btn pub-btn-primary">Accept Review Invitation</button>
+            </form>
+
+            <form method="post" class="pub-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="decline_invitation">
+              <p>
+                <label for="id_decline_reason"><strong>Decline Invitation (Reason):</strong></label>
+                <input type="text" name="declined_reason" id="id_decline_reason" placeholder="e.g. Outside area of expertise or schedule conflict">
+              </p>
+              <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Decline Review Invitation</button>
+            </form>
+          {% elif review.status == 'declined' %}
+            <h2>Review Invitation Declined</h2>
+            <p class="text-muted">You declined this review invitation. Reason recorded: {{ review.declined_reason }}</p>
+          {% else %}
+            <h2>Submit Peer Review Evaluation</h2>
+            {% if review.coi_confirmed_none %}
+              <p class="text-xs text-muted">COI Declaration Recorded: No competing interest confirmed.</p>
+            {% endif %}
+            <form method="post" class="pub-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="submit_review">
+              {{ form.as_p }}
+              <button type="submit" class="pub-btn pub-btn-primary">Submit Confidential Review &amp; Recommendation</button>
+            </form>
+          {% endif %}
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

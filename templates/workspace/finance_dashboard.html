@@ -1,0 +1,175 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Finance & Budgets{% endblock %}
+{% block page_heading %}Finance, Budgets &amp; Expense Approvals{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Finance &amp; Budget Governance (Restricted)</h2>
+      <p class="text-small text-muted" style="margin: 0;">Track Section 16 operating budget categories, project spend, and audited expense approvals.</p>
+    </section>
+    <span class="badge badge-navy">Finance Role Required</span>
+  </section>
+
+  <section class="grid grid-3" style="margin-bottom: 1.5rem;">
+    <section class="stat-card">
+      <section class="stat-label">Planned Annual Budget</section>
+      <section class="stat-value font-mono">{{ total_planned|floatformat:2 }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Approved &amp; Paid Spend</section>
+      <section class="stat-value font-mono">{{ total_approved|floatformat:2 }}</section>
+    </section>
+    <section class="stat-card card-surface">
+      <section class="stat-label">Pending Approval</section>
+      <section class="stat-value">{{ pending_count }}</section>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Budget Categories ({{ categories|length }})</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Category</th>
+                <th>Planned</th>
+                <th>Approved Spend</th>
+                <th>Utilization</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for cat in categories %}
+                <tr>
+                  <td class="font-mono text-xs">{{ cat.code }}</td>
+                  <td>
+                    <strong>{{ cat.name }}</strong>
+                    <section class="text-xs text-muted">FY {{ cat.fiscal_year }}</section>
+                  </td>
+                  <td class="font-mono text-xs">{{ cat.currency }} {{ cat.planned_annual_amount|floatformat:2 }}</td>
+                  <td class="font-mono text-xs">{{ cat.currency }} {{ cat.approved_spend|floatformat:2 }}</td>
+                  <td style="min-width: 110px;">
+                    <section class="text-xs font-mono">{{ cat.utilization_percent }}%</section>
+                    <section style="height: 6px; background: var(--surface); border-radius: 999px; overflow: hidden; margin-top: 0.25rem;">
+                      <section style="height: 100%; width: {{ cat.utilization_percent }}%; background: {% if cat.utilization_percent >= 85 %}var(--warning){% else %}var(--teal){% endif %};"></section>
+                    </section>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="text-muted text-small">No budget categories defined yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Expense Records ({{ expenses|length }})</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Expense</th>
+                <th>Category</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for exp in expenses %}
+                <tr>
+                  <td>
+                    <strong>{{ exp.title }}</strong>
+                    <section class="text-xs text-muted">
+                      {{ exp.vendor|default:"No vendor" }} &middot; {{ exp.incurred_date|date:"Y-m-d" }}
+                      {% if exp.project %}&middot; <span class="font-mono">{{ exp.project.code }}</span>{% endif %}
+                    </section>
+                  </td>
+                  <td class="font-mono text-xs">{{ exp.category.code }}</td>
+                  <td class="font-mono text-xs">{{ exp.currency }} {{ exp.amount|floatformat:2 }}</td>
+                  <td>
+                    <span class="badge {% if exp.status == 'paid' or exp.status == 'approved' %}badge-success{% elif exp.status == 'rejected' %}badge-warning{% else %}badge-info{% endif %}">
+                      {{ exp.get_status_display }}
+                    </span>
+                  </td>
+                  <td>
+                    {% if can_approve_expenses %}
+                      <section style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                        {% if exp.status == 'submitted' %}
+                          <form method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="approve_expense">
+                            <input type="hidden" name="expense_id" value="{{ exp.pk }}">
+                            <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+                          </form>
+                          <form method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="reject_expense">
+                            <input type="hidden" name="expense_id" value="{{ exp.pk }}">
+                            <button type="submit" class="btn btn-outline btn-sm">Reject</button>
+                          </form>
+                        {% elif exp.status == 'approved' %}
+                          <form method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="mark_paid">
+                            <input type="hidden" name="expense_id" value="{{ exp.pk }}">
+                            <button type="submit" class="btn btn-navy btn-sm">Mark Paid</button>
+                          </form>
+                        {% else %}
+                          <span class="text-xs text-muted">-</span>
+                        {% endif %}
+                      </section>
+                    {% else %}
+                      <span class="text-xs text-muted">View only</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="text-muted text-small">No expenses submitted yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h3>Submit Expense Record</h3>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="submit_expense">
+          {% for field in expense_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary btn-sm">Submit Expense</button>
+        </form>
+      </section>
+
+      <section class="card card-surface">
+        <h3>Add Budget Category</h3>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_category">
+          {% for field in category_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-navy btn-sm">Create Category</button>
+        </form>
+      </section>
+    </section>
+  </section>
+{% endblock %}

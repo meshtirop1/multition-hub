@@ -1,0 +1,184 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}Publishing admin | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Publishing Administrator Control Tower</p>
+      <h1>Academic Publishing System Dashboard</h1>
+      <menu class="pub-actions" style="margin-bottom: 1rem;">
+        <li><a class="pub-btn pub-btn-primary" href="/admin/publishing/journal/" target="_blank" rel="noopener">Manage Journals in Admin</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="/admin/publishing/journalauthortemplate/" target="_blank" rel="noopener">Author Templates &amp; Rules</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="/admin/publishing/publisherbrandtemplate/" target="_blank" rel="noopener">Publisher Brand Templates</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="/admin/publishing/externalproviderconfig/" target="_blank" rel="noopener">AI / Similarity / DOI APIs</a></li>
+      </menu>
+
+      <ul class="pub-stats-grid">
+        <li class="pub-stat-card"><strong>{{ overview.total_submissions }}</strong><span>Total Submissions</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.awaiting_verification }}</strong><span>Awaiting Verification</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.compliance_corrections }}</strong><span>Compliance Corrections</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.awaiting_editorial }}</strong><span>Editorial Assessment</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.under_peer_review }}</strong><span>Under Peer Review</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.accepted }}</strong><span>Accepted / Production</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.rejected }}</strong><span>Rejected</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.published }}</strong><span>Published Articles</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.overdue_reviews_count }}</strong><span>Overdue Reviews</span></li>
+        <li class="pub-stat-card"><strong>{% if overview.median_days_to_decision is not None %}{{ overview.median_days_to_decision }}d{% else %}-{% endif %}</strong><span>Median Days to Decision</span></li>
+        <li class="pub-stat-card"><strong>{% if overview.acceptance_rate_pct is not None %}{{ overview.acceptance_rate_pct }}%{% else %}-{% endif %}</strong><span>Acceptance Rate</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.failed_screening_jobs }}</strong><span>Failed Screening Jobs</span></li>
+        <li class="pub-stat-card"><strong>${{ overview.total_screening_spend_usd }}</strong><span>Screening Spend (USD)</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.board_authored_share_pct }}%</strong><span>Board-Authored Share</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.open_cope_cases }}</strong><span>Open COPE Cases</span></li>
+        <li class="pub-stat-card"><strong>{{ overview.pending_appeals }}</strong><span>Pending Appeals</span></li>
+      </ul>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <section class="pub-grid-2" style="margin-bottom: 1.25rem;">
+        <article class="pub-card">
+          <h2>External Screening &amp; DOI Provider Status</h2>
+          <section class="pub-table-wrap">
+            <table class="pub-table">
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Provider</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for p in providers %}
+                  <tr>
+                    <td>{{ p.get_service_type_display }}</td>
+                    <td>{{ p.provider_name }}</td>
+                    <td>
+                      <span class="pub-badge pub-badge-{% if p.is_connected %}pass{% else %}warning{% endif %}">
+                        {{ p.connection_label }}
+                      </span>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </section>
+        </article>
+
+        <article class="pub-card">
+          <h2>Configured Journals &amp; Templates</h2>
+          <ul>
+            {% for j in journals %}
+              <li style="margin-bottom: 0.6rem;">
+                <strong>{{ j.code }} - {{ j.title }}</strong><br>
+                <span class="text-xs text-muted">
+                  Author Templates: {{ j.author_templates.count }} |
+                  Publisher Brands: {{ j.brand_templates.count }} |
+                  Model: {{ j.get_review_model_display }} |
+                  License: {{ j.license_name|default:"CC BY 4.0" }}
+                </span>
+              </li>
+            {% endfor %}
+          </ul>
+        </article>
+      </section>
+
+      <article class="pub-card" style="margin-bottom: 1.25rem;">
+        <h2>Optional Submission &amp; APC Fee Ledger (Admin/Finance Only)</h2>
+        <p class="text-sm text-muted">
+          Fee, waiver, and refund records are strictly isolated from peer reviewers and handling editors so payment status never influences editorial acceptance.
+          Signed payment webhooks are processed idempotently at <code>/publishing/webhooks/fees/</code>.
+        </p>
+
+        <details style="margin-bottom: 1rem;">
+          <summary class="text-sm"><strong>+ Issue New Publishing Fee Invoice</strong></summary>
+          <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_fee_invoice">
+            {{ fee_form.as_p }}
+            <button type="submit" class="pub-btn pub-btn-primary pub-btn-sm">Create Fee Invoice</button>
+          </form>
+        </details>
+
+        <section class="pub-table-wrap">
+          <table class="pub-table">
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th>Manuscript</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for inv in fee_invoices %}
+                <tr>
+                  <td><strong>{{ inv.invoice_number }}</strong></td>
+                  <td>{{ inv.manuscript.manuscript_number }}</td>
+                  <td>{{ inv.get_fee_type_display }}</td>
+                  <td>{{ inv.amount }} {{ inv.currency }}</td>
+                  <td><span class="pub-badge pub-badge-{% if inv.status == 'paid' or inv.status == 'waived' %}pass{% else %}warning{% endif %}">{{ inv.get_status_display }}</span></td>
+                  <td>
+                    {% if inv.status == 'unpaid' %}
+                      <form method="post" style="display: inline; margin: 0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="waive_fee_invoice">
+                        <input type="hidden" name="invoice_id" value="{{ inv.pk }}">
+                        <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Waive</button>
+                      </form>
+                    {% elif inv.status == 'paid' %}
+                      <form method="post" style="display: inline; margin: 0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="refund_fee_invoice">
+                        <input type="hidden" name="invoice_id" value="{{ inv.pk }}">
+                        <input type="text" name="refund_reason" aria-label="Refund reason for {{ inv.invoice_number }}" required maxlength="300" placeholder="Refund reason" style="max-width: 11rem;">
+                        <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm" title="Paystack payments are refunded through Paystack automatically">Refund</button>
+                      </form>
+                    {% else %}
+                      <span class="text-xs text-muted">{{ inv.waiver_reason|default:inv.refund_reason|truncatewords:10 }}</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="6">No publishing fee invoices issued yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </article>
+
+      <article class="pub-card">
+        <h2>Recent Publishing Audit Logs</h2>
+        <section class="pub-table-wrap">
+          <table class="pub-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ev in audit_logs %}
+                <tr>
+                  <td>{{ ev.created_at|date:"Y-m-d H:i:s" }}</td>
+                  <td>{{ ev.actor_email|default:"system" }}</td>
+                  <td><code>{{ ev.action }}</code></td>
+                  <td>{{ ev.resource_type }} / {{ ev.resource_id }}</td>
+                  <td><span class="pub-badge">{{ ev.get_outcome_display }}</span></td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5">No publishing audit events recorded yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </article>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Learning | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ enrollment.reference_number }}</p>
+      <h1>Learning</h1>
+      <p class="ims-hero-lead">Training material assigned to your programme and project, and the skills recorded so far.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card">
+        <h2>Resources and skills</h2>
+        <p><strong>Recorded Skills Acquired:</strong> {{ enrollment.skills_acquired_csv|default:"Complete training modules and project tasks to build your verified skills record." }}</p>
+        <section class="ims-grid-2" style="margin-top: 1rem;">
+          {% for row in resource_rows %}
+            <article class="ims-task-card">
+              <p style="margin: 0 0 0.3rem;">
+                <span class="ims-badge ims-badge-teal">{{ row.resource.get_resource_type_display }}</span>
+                {% if row.resource.is_mandatory %}<span class="ims-badge ims-badge-navy">Mandatory</span>{% endif %}
+                {% if row.completion and row.completion.is_completed %}<span class="ims-badge ims-badge-green">Completed</span>{% endif %}
+              </p>
+              <h3 style="margin: 0 0 0.3rem;">{{ row.resource.title }}</h3>
+              <p style="font-size: 0.86rem;">{{ row.resource.description }}</p>
+              {% if row.resource.external_url %}<p><a href="{{ row.resource.external_url }}" target="_blank" rel="noopener">Open Resource Link</a></p>{% endif %}
+              {% if enrollment.intern_id == request.user.pk %}
+                <form method="post" class="ims-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="resource_id" value="{{ row.resource.pk }}">
+                  <p><input type="text" name="skills_gained" value="{{ row.resource.skill_tag }}" placeholder="Skills acquired"></p>
+                  <p><input type="number" step="0.5" name="assessment_score" placeholder="Quiz / Exercise Score (optional, 0-100)"></p>
+                  <button type="submit" class="ims-btn ims-btn-primary">{% if row.completion and row.completion.is_completed %}Update Completion{% else %}Mark Completed{% endif %}</button>
+                </form>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p>No learning resources assigned yet.</p>
+          {% endfor %}
+        </section>
+      </article>
+    </section>
+  </section>
+{% endblock %}

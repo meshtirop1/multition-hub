@@ -1,0 +1,51 @@
+{% extends "base_app.html" %}
+{% block portal_key %}internships{% endblock %}
+{% block rail_label %}Internship portal{% endblock %}
+{% block home_url %}{% url 'internships:applicant_dashboard' %}{% endblock %}
+{% block product_name %}Internships{% endblock %}
+{% block product_tagline %}Interns, supervisors &amp; recruiters{% endblock %}
+{% block profile_url %}{% url 'internships:profile' %}{% endblock %}
+{% block own_photo_url %}{% url 'internships:own_photo' %}?v={{ request.user.profile_photo.name|slice:"-12:" }}{% endblock %}
+{% block resend_url %}{% url 'internships:resend_verification' %}{% endblock %}
+{% block user_role %}{% if ims_is_admin %}Programme director{% elif ims_is_coordinator %}Coordinator{% elif ims_is_recruiter %}Recruitment{% elif ims_is_supervisor %}Supervisor{% elif ims_has_enrollment %}Intern{% else %}Applicant{% endif %}{% endblock %}
+{% block topbar_context %}Multition Internship Programme{% endblock %}
+{% block rail_nav %}
+  {% with un=request.resolver_match.url_name %}
+  {% if ims_has_enrollment or not ims_is_supervisor and not ims_is_recruiter and not ims_is_coordinator %}
+  <nav class="app-nav" aria-label="My internship">
+    <p class="app-nav-label">{% if ims_has_enrollment %}My internship{% else %}My applications{% endif %}</p>
+    <menu>
+      <li><a href="{% url 'internships:applicant_dashboard' %}" {% if 'applicant' in un or un == 'opportunity_apply' %}class="is-active" aria-current="page"{% endif %}>Applications</a></li>
+      {% if ims_has_enrollment %}
+        <li><a href="{% url 'internships:intern_dashboard' %}" {% if 'intern_' in un or un == 'task_detail' or un == 'submission_detail' %}class="is-active" aria-current="page"{% endif %}>Internship workspace</a></li>
+      {% endif %}
+      <li><a href="{% url 'internships:opportunities_list' %}">Open opportunities</a></li>
+    </menu>
+  </nav>
+  {% endif %}
+  {% if ims_is_supervisor or ims_is_recruiter or ims_is_coordinator %}
+  <nav class="app-nav" aria-label="Employer tools">
+    <p class="app-nav-label">Employer tools</p>
+    <menu>
+      {% if ims_is_supervisor %}<li><a href="{% url 'internships:supervisor_dashboard' %}" {% if 'supervisor' in un or un == 'project_workspace' %}class="is-active" aria-current="page"{% endif %}>Supervision</a></li>{% endif %}
+      {% if ims_is_recruiter %}<li><a href="{% url 'internships:recruitment_dashboard' %}" {% if 'recruitment' in un or un == 'opportunity_create' or un == 'opportunity_edit' %}class="is-active" aria-current="page"{% endif %}>Recruitment</a></li>{% endif %}
+      {% if ims_is_coordinator %}<li><a href="{% url 'internships:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Programme &amp; certificates</a></li>{% endif %}
+    </menu>
+  </nav>
+  {% endif %}
+  <nav class="app-nav" aria-label="Account">
+    <p class="app-nav-label">Account</p>
+    <menu>
+      <li><a href="{% url 'internships:profile' %}" {% if un == 'profile' %}class="is-active" aria-current="page"{% endif %}>Profile &amp; picture{% if ims_unread_notifications %} <span class="app-count">{{ ims_unread_notifications }}</span>{% endif %}</a></li>
+      <li><a href="{% url 'internships:verify_certificate' %}">Verify a certificate</a></li>
+    </menu>
+  </nav>
+  {% endwith %}
+{% endblock %}
+{% block rail_foot %}
+  <a href="{% url 'internships:home' %}">Public internships site</a>
+  <form method="post" action="{% url 'internships:logout' %}">
+    {% csrf_token %}
+    <button type="submit">Sign out</button>
+  </form>
+{% endblock %}

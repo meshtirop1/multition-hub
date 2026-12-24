@@ -1,0 +1,54 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Model Registry{% endblock %}
+{% block page_heading %}Controlled AI Model Registry{% endblock %}
+
+{% block content %}
+  <section class="split-2">
+    <section class="card">
+      <h2>Registered Models</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Model &amp; Version</th>
+              <th>Architecture</th>
+              <th>Release State</th>
+              <th>Owner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in models %}
+              <tr>
+                <td>
+                  <a href="{{ m.get_absolute_url }}"><strong class="font-mono">{{ m.model_id }} v{{ m.version }}</strong></a>
+                  <section class="text-xs text-muted">{{ m.product_line|default:"Research Model" }}</section>
+                </td>
+                <td class="text-small">{{ m.architecture }}</td>
+                <td><span class="badge badge-navy">{{ m.get_release_state_display }}</span></td>
+                <td class="text-small">{{ m.owner }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No model versions registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Register Model Version</h3>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Register Model</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base_public.html" %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Co-Author Authorship Verification &middot; {{ manuscript.journal.title }}</p>
+      <h1>Confirm Co-Authorship</h1>
+      <p class="pub-hero-lead">
+        Manuscript <strong>{{ manuscript.manuscript_number }}</strong>: {{ manuscript.title }}
+      </p>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container" style="max-width: 780px;">
+      <article class="pub-card">
+        <h2>Authorship Record Details</h2>
+        <dl>
+          <dt><strong>Listed Author</strong></dt>
+          <dd>{{ author_row.full_name }}</dd>
+          <dt><strong>Affiliation</strong></dt>
+          <dd>{% if author_row.department %}{{ author_row.department }}, {% endif %}{{ author_row.affiliation }}, {{ author_row.city }}, {{ author_row.country }}</dd>
+          <dt><strong>Email</strong></dt>
+          <dd>{{ author_row.email }}</dd>
+          {% if author_row.orcid %}
+            <dt><strong>ORCID</strong></dt>
+            <dd>{{ author_row.orcid }}</dd>
+          {% endif %}
+          {% if author_row.credit_roles %}
+            <dt><strong>CRediT Contributor Roles</strong></dt>
+            <dd>{{ author_row.credit_roles }}</dd>
+          {% endif %}
+          <dt><strong>Confirmation Status</strong></dt>
+          <dd>
+            {% if author_row.coauthor_confirmed %}
+              <span class="pub-badge pub-badge-pass">Confirmed{% if author_row.confirmed_at %} on {{ author_row.confirmed_at|date:"Y-m-d H:i" }}{% endif %}</span>
+            {% else %}
+              <span class="pub-badge pub-badge-warning">Pending Co-Author Confirmation</span>
+            {% endif %}
+          </dd>
+        </dl>
+
+        {% if confirmed_now %}
+          <aside class="pub-callout">
+            <strong>Thank you.</strong> Your co-authorship and CRediT role confirmation have been permanently recorded in the editorial audit log.
+          </aside>
+        {% elif author_row.coauthor_confirmed %}
+          <aside class="pub-callout">
+            Your co-authorship for this manuscript has already been confirmed.
+          </aside>
+        {% else %}
+          <aside class="pub-callout pub-callout-warn">
+            By confirming below, you verify that you contributed to this manuscript, approve its submission to
+            <strong>{{ manuscript.journal.title }}</strong>, and agree to the journal's publication ethics and conflict-of-interest policies.
+          </aside>
+          <form method="post" style="margin-top: 1rem;">
+            {% csrf_token %}
+            <button type="submit" class="pub-btn pub-btn-primary">Confirm My Co-Authorship</button>
+          </form>
+        {% endif %}
+      </article>
+    </section>
+  </section>
+{% endblock %}

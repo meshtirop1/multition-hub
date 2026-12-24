@@ -1,0 +1,140 @@
+/* ==========================================================================
+   Internships & Fellowships: maps the internship component vocabulary (ims-*)
+   onto the Multition design system for public pages and every portal
+   (applicant, intern, supervisor, recruitment, coordinator).
+   ========================================================================== */
+
+.ims-section { padding-block: clamp(2.5rem, 1.8rem + 3vw, 4.25rem); }
+.ims-section-muted { background: var(--surface); }
+
+.ims-hero {
+  padding-block: clamp(2.5rem, 2rem + 2.5vw, 4rem) clamp(1.75rem, 1.5rem + 1.5vw, 2.5rem);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.ims-hero h1 { font-size: var(--step-4); max-width: 26ch; text-wrap: balance; margin-bottom: 0.6rem; }
+.ims-hero-kicker { display: block; margin: 0 0 0.5rem; font-size: 0.9rem; font-weight: 700; color: var(--teal-700); }
+.ims-hero-lead { font-size: var(--step-1); color: var(--gray-700); max-width: 65ch; line-height: 1.7; }
+
+.ims-grid-2, .ims-grid-3, .ims-grid-4 { display: grid; gap: 1.25rem; align-items: start; }
+.ims-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ims-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ims-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1024px) { .ims-grid-3, .ims-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .ims-grid-2, .ims-grid-3, .ims-grid-4 { grid-template-columns: minmax(0, 1fr); } }
+
+.ims-card {
+  background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: clamp(1.15rem, 1rem + 0.6vw, 1.6rem); box-shadow: var(--shadow-xs); min-width: 0;
+}
+.ims-card > :last-child { margin-bottom: 0; }
+.ims-card h2 { font-family: var(--font-sans); font-size: 1.25rem; letter-spacing: -0.01em; }
+.ims-card h3 { font-family: var(--font-sans); font-size: 1.08rem; }
+.ims-card h3 a { color: var(--ink); }
+.ims-card h3 a:hover { color: var(--teal-dark); }
+.ims-card dl { display: grid; grid-template-columns: minmax(130px, max-content) 1fr; gap: 0.35rem 1rem; margin: 0.75rem 0 1rem; font-size: 0.93rem; }
+.ims-card dl dt { color: var(--text-muted); font-weight: 600; }
+.ims-card dl dd { margin: 0; }
+@media (max-width: 560px) { .ims-card dl { grid-template-columns: 1fr; } .ims-card dl dd { margin-bottom: 0.5rem; } }
+
+.ims-kpi { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem 1.2rem; box-shadow: var(--shadow-xs); }
+.ims-kpi-label { display: block; font-size: 0.78rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.ims-kpi-value { display: block; font-family: var(--font-serif); font-size: 1.9rem; line-height: 1.15; color: var(--navy); margin-top: 0.25rem; }
+
+.ims-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0; margin: 1rem 0 0; list-style: none; }
+.ims-actions li { margin: 0; }
+.ims-btn {
+  --btn-bg: var(--white); --btn-fg: var(--navy); --btn-bd: var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 44px; padding: 0.6rem 1.1rem;
+  font: 700 0.93rem/1.2 var(--font-sans); color: var(--btn-fg); background: var(--btn-bg); border: 1px solid var(--btn-bd);
+  border-radius: var(--radius-sm); cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.ims-btn:hover { text-decoration: none; color: var(--btn-fg); border-color: var(--navy); }
+.ims-btn-primary { --btn-bg: var(--navy); --btn-fg: var(--white); --btn-bd: var(--navy); }
+.ims-btn-primary:hover { --btn-bg: var(--navy-700); --btn-bd: var(--navy-700); color: var(--white); }
+.ims-btn-navy { --btn-bg: var(--navy); --btn-fg: var(--white); --btn-bd: var(--navy); }
+.ims-btn-navy:hover { --btn-bg: var(--navy-700); color: var(--white); }
+.ims-btn-outline { --btn-bg: transparent; }
+.ims-btn-ghost { --btn-bg: transparent; --btn-fg: var(--teal-dark); --btn-bd: transparent; }
+.ims-btn-ghost:hover { --btn-bg: var(--teal-50); border-color: transparent; }
+.ims-btn-danger { --btn-bg: var(--white); --btn-fg: var(--danger); --btn-bd: #F2BFB9; }
+.ims-btn-danger:hover { --btn-bg: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+
+.ims-badge {
+  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill);
+  font-size: 0.75rem; font-weight: 650; line-height: 1.5; white-space: nowrap; background: var(--gray-100); color: var(--gray-700);
+}
+.ims-badge-teal { background: var(--teal-50); color: var(--teal-700); }
+.ims-badge-navy { background: var(--navy); color: var(--white); }
+.ims-badge-green { background: var(--success-bg); color: var(--success); }
+.ims-badge-amber { background: var(--warning-bg); color: var(--warning); }
+.ims-badge-red { background: var(--danger-bg); color: var(--danger); }
+
+.ims-fee-banner { display: block; border: 1px solid #F1D49C; background: var(--warning-bg); border-radius: var(--radius-md); padding: 1rem 1.15rem; margin: 1rem 0; color: #6E4507; }
+.ims-fee-banner strong { color: #5A3804; }
+
+.ims-progress-track { display: block; width: 100%; height: 10px; background: var(--gray-100); border-radius: var(--radius-pill); overflow: hidden; margin: 0.4rem 0 0.8rem; }
+.ims-progress-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--navy) 0%, var(--teal) 100%); }
+
+.ims-form p { margin: 0 0 1rem; }
+.ims-form label { display: block; font-weight: 600; font-size: 0.9rem; color: var(--ink); margin-bottom: 0.35rem; }
+.ims-form .helptext { display: block; font-size: 0.82rem; color: var(--text-muted); margin-top: 0.3rem; font-weight: 400; }
+.ims-form ul.errorlist { list-style: none; padding: 0; margin: 0.35rem 0 0; color: var(--danger); font-size: 0.85rem; }
+
+.ims-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--white); margin: 0.75rem 0 1rem; }
+.ims-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 600px; }
+.ims-table th { text-align: left; font-size: 0.85rem; font-weight: 700; color: var(--ink); background: var(--paper); padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.ims-table td { padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--gray-100); vertical-align: top; }
+.ims-table tbody tr:last-child td { border-bottom: 0; }
+
+/* Kanban task board */
+.ims-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+.ims-board-col { background: var(--gray-50); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.9rem; min-width: 0; }
+.ims-board-col h4 { margin: 0 0 0.75rem; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gray-600); }
+.ims-task-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.7rem 0.8rem; margin-bottom: 0.6rem; box-shadow: var(--shadow-xs); }
+.ims-task-card:last-child { margin-bottom: 0; }
+
+/* Certificate verification */
+.ims-cert-verified { border: 2px solid var(--success); background: var(--success-bg); }
+.ims-cert-revoked { border: 2px solid var(--danger); background: var(--danger-bg); }
+
+/* Tabs */
+.ims-tabs-bar { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--border); margin: 0 0 1.25rem; }
+.ims-tab-btn { padding: 0.7rem 1rem; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-muted); font: 600 0.92rem var(--font-sans); cursor: pointer; }
+.ims-tab-btn:hover { color: var(--navy); }
+.ims-tab-btn.is-active { color: var(--teal-dark); border-bottom-color: var(--teal); }
+.is-hidden { display: none !important; }
+
+/* Internship sub-navigation */
+.ims-subnav { background: var(--white); border-bottom: 1px solid var(--border); }
+.ims-subnav-list { display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; padding-block: 0; margin-block: 0; list-style: none; align-items: center; }
+.ims-subnav-list::-webkit-scrollbar { display: none; }
+.ims-subnav-list li { margin: 0; flex-shrink: 0; }
+.ims-subnav-list a { display: inline-flex; align-items: center; padding: 0.85rem 0.8rem; font-size: 0.89rem; font-weight: 550; color: var(--gray-600); border-bottom: 2px solid transparent; white-space: nowrap; }
+.ims-subnav-list a:hover { color: var(--navy); text-decoration: none; }
+.ims-subnav-list a.is-active { color: var(--teal-dark); border-bottom-color: var(--teal); }
+.ims-subnav-form { margin: 0; }
+.ims-subnav-form button { display: inline-flex; align-items: center; padding: 0.85rem 0.8rem; font: 550 0.89rem var(--font-sans); color: var(--gray-600); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.ims-subnav-form button:hover { color: var(--navy); }
+.ims-subnav-sep { width: 1px; height: 1.25rem; background: var(--border); margin: 0 0.5rem; }
+
+/* Opportunity cards */
+.opp-card { display: flex; flex-direction: column; gap: 0.35rem; height: 100%; }
+.opp-card .ims-actions { margin-top: auto; padding-top: 0.75rem; }
+.opp-facts { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.86rem; color: var(--text-muted); margin: 0; padding: 0; list-style: none; }
+.opp-facts li { margin: 0; }
+
+/* Long button labels wrap on phones instead of pushing past the screen edge. */
+@media (max-width: 560px) {
+  .ims-btn { white-space: normal; text-align: center; max-width: 100%; }
+}
+
+/* Main table beside a narrower side column (applicant dashboard). */
+.ims-split-wide { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+@media (max-width: 1024px) { .ims-split-wide { grid-template-columns: minmax(0, 1fr); } }
+
+/* Table action cell: edit link and an inline status picker stay readable. */
+.ims-row-actions { min-width: 17rem; }
+.ims-row-actions form { display: inline-flex; gap: 0.3rem; margin: 0.3rem 0 0 0.3rem; vertical-align: middle; }
+.ims-row-actions select { width: auto; min-width: 9rem; }

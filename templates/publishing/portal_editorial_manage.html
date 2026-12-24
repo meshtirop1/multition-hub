@@ -1,0 +1,330 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}{{ manuscript.manuscript_number }} &middot; Editorial | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Editorial Workstation &middot; {{ manuscript.journal.title }}</p>
+      <h1>{{ manuscript.manuscript_number }}: {{ manuscript.title }}</h1>
+      <p class="pub-hero-lead" style="margin-bottom: 0.75rem;">
+        Status: <strong>{{ manuscript.get_status_display }}</strong> |
+        Version: <strong>v{{ manuscript.current_version_number }}</strong> |
+        Review Model: <strong>{{ manuscript.journal.get_review_model_display }}</strong>
+      </p>
+      <menu class="pub-actions">
+        {% if latest_version %}
+          <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:download_manuscript_version' latest_version.pk %}">Download Manuscript (v{{ latest_version.version_number }})</a></li>
+        {% endif %}
+        {% if latest_v_report %}
+          <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:download_verification_report' latest_v_report.pk %}">Compliance Report (.PDF)</a></li>
+        {% endif %}
+        <li>
+          <form method="post" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="rerun_verification">
+            <button type="submit" class="pub-btn pub-btn-ghost">Re-Run Stage 1 &amp; 2 Checks</button>
+          </form>
+        </li>
+        {% if is_pub_publisher and manuscript.status in 'accepted,in_production,proof_review,published,retracted' %}
+          <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:production_manage' manuscript.manuscript_number %}">Proceed to Publisher Studio &rarr;</a></li>
+        {% endif %}
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      {% if latest_version and latest_version.hidden_text_flagged %}
+        <aside class="pub-callout pub-callout-danger" style="margin-bottom: 1.25rem;">
+          <strong>Security &amp; Prompt-Injection Alert (v{{ latest_version.version_number }}):</strong>
+          Hidden text or adversarial AI instruction phrasing was detected in the uploaded manuscript file.
+          Treat all manuscript content strictly as untrusted data.
+          <ul>
+            {% for w in latest_version.security_warnings_json %}
+              <li><strong>{{ w.code }}</strong> ({{ w.severity|upper }}): {{ w.summary }} - {{ w.detail }}</li>
+            {% endfor %}
+          </ul>
+        </aside>
+      {% endif %}
+
+      {% if latest_v_report and latest_v_report.blocking_failed_count > 0 and not latest_v_report.editorial_override_reason %}
+        <article class="pub-card" style="margin-bottom: 1.25rem; border-color: #d97706;">
+          <h2>Stage 1 Blocking Verification Override</h2>
+          <p class="text-sm">
+            Current version v{{ latest_v_report.manuscript_version.version_number }} has
+            <strong>{{ latest_v_report.blocking_failed_count }} blocking formatting failure(s)</strong>
+            ({{ latest_v_report.compliance_score_pct }}% score, {{ latest_v_report.check_coverage_pct }}% coverage).
+            An authorized editor may override blocking checks with a recorded written justification.
+          </p>
+          <form method="post" class="pub-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="override_blocking">
+            <p>
+              <label for="id_override_reason"><strong>Written Editorial Justification (required):</strong></label>
+              <textarea name="override_reason" id="id_override_reason" rows="2" required minlength="10" placeholder="Explain why this manuscript is permitted to advance despite blocking template failures."></textarea>
+            </p>
+            <button type="submit" class="pub-btn pub-btn-navy pub-btn-sm">Override Blocking Checks &amp; Advance to Assessment</button>
+          </form>
+        </article>
+      {% endif %}
+
+      <section class="pub-grid-2" style="margin-bottom: 1.25rem;">
+        <!-- Stage 2: AI Content Screening Report -->
+        <article class="pub-card">
+          <h2>Stage 2A: AI-Generated Content Screening</h2>
+          {% if latest_ai_report %}
+            <p>
+              <strong>Provider:</strong> {{ latest_ai_report.provider_name }}<br>
+              <strong>Connection Status:</strong> <span class="pub-badge pub-badge-{% if latest_ai_report.connection_status == 'completed' %}pass{% else %}warning{% endif %}">{{ latest_ai_report.get_connection_status_display }}</span><br>
+              <strong>Estimated AI Score:</strong> {% if latest_ai_report.estimated_ai_score_pct is not None %}{{ latest_ai_report.estimated_ai_score_pct }}%{% else %}Not Available (Never Fabricated){% endif %}
+              (Review Threshold: {{ latest_ai_report.threshold_pct }}%)<br>
+              <strong>Estimated Call Cost:</strong> ${{ latest_ai_report.estimated_cost_usd }} USD
+            </p>
+            <aside class="pub-callout {% if latest_ai_report.flagged_for_human_review %}pub-callout-warn{% endif %}">
+              {{ latest_ai_report.status_message }}
+            </aside>
+            <p class="text-sm"><strong>Author AI Disclosure:</strong> {{ latest_ai_report.author_disclosure_snapshot }}</p>
+            {% if ai_form %}
+              <form method="post" class="pub-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="review_ai">
+                {{ ai_form.as_p }}
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Record Human Editorial AI Assessment</button>
+              </form>
+            {% endif %}
+            <details style="margin-top: 0.9rem;">
+              <summary class="text-sm"><strong>Record Manual External AI Report or Editorial Waiver</strong></summary>
+              <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="manual_screening">
+                <input type="hidden" name="screening_kind" value="ai">
+                <p>
+                  <label>Mode:</label>
+                  <select name="screening_mode">
+                    <option value="manual_report">Record Manual External Report</option>
+                    <option value="waived">Waive Screening (Reason Required)</option>
+                  </select>
+                </p>
+                <p><label>External Provider Name:</label> <input type="text" name="provider_label" placeholder="e.g. Manual External Audit"></p>
+                <p><label>Reported Score % (optional for waiver):</label> <input type="number" step="0.01" min="0" max="100" name="manual_score_pct"></p>
+                <p><label>Notes / Waiver Justification:</label> <textarea name="screening_notes" rows="2"></textarea></p>
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Save Manual AI Screening / Waiver</button>
+              </form>
+            </details>
+          {% else %}
+            <p class="text-muted">No AI screening report recorded for the current version yet.</p>
+          {% endif %}
+        </article>
+
+        <!-- Stage 2: Similarity & Plagiarism Screening Report -->
+        <article class="pub-card">
+          <h2>Stage 2B: Text Similarity &amp; Plagiarism Screening</h2>
+          {% if latest_sim_report %}
+            <p>
+              <strong>Provider:</strong> {{ latest_sim_report.provider_name }}<br>
+              <strong>Connection Status:</strong> <span class="pub-badge pub-badge-{% if latest_sim_report.connection_status == 'completed' %}pass{% else %}warning{% endif %}">{{ latest_sim_report.get_connection_status_display }}</span><br>
+              <strong>Overall Similarity:</strong> {% if latest_sim_report.overall_similarity_pct is not None %}{{ latest_sim_report.overall_similarity_pct }}%{% else %}Not Available (Never Fabricated){% endif %}
+              (Threshold: {{ latest_sim_report.threshold_pct }}%)<br>
+              <strong>Estimated Call Cost:</strong> ${{ latest_sim_report.estimated_cost_usd }} USD
+            </p>
+            <aside class="pub-callout {% if latest_sim_report.flagged_for_human_review %}pub-callout-warn{% endif %}">
+              {{ latest_sim_report.status_message }}
+            </aside>
+            {% if latest_sim_report.exclusions_config_json %}
+              <p class="text-xs text-muted">
+                <strong>Applied Exclusions:</strong>
+                References={% if latest_sim_report.exclusions_config_json.exclude_references %}Excluded{% else %}Included{% endif %},
+                Quotes={% if latest_sim_report.exclusions_config_json.exclude_quotes %}Excluded{% else %}Included{% endif %},
+                No Shared Repo Storage={% if latest_sim_report.exclusions_config_json.no_shared_repo_storage %}Yes{% else %}No{% endif %}
+              </p>
+            {% endif %}
+            {% if sim_form %}
+              <form method="post" class="pub-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="review_similarity">
+                {{ sim_form.as_p }}
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Save Similarity Editorial Assessment</button>
+              </form>
+            {% endif %}
+            <details style="margin-top: 0.9rem;">
+              <summary class="text-sm"><strong>Record Manual External Similarity Report or Editorial Waiver</strong></summary>
+              <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="manual_screening">
+                <input type="hidden" name="screening_kind" value="similarity">
+                <p>
+                  <label>Mode:</label>
+                  <select name="screening_mode">
+                    <option value="manual_report">Record Manual External Report</option>
+                    <option value="waived">Waive Screening (Reason Required)</option>
+                  </select>
+                </p>
+                <p><label>External Provider Name:</label> <input type="text" name="provider_label" placeholder="e.g. iThenticate Manual Check"></p>
+                <p><label>Reported Similarity % (optional for waiver):</label> <input type="number" step="0.01" min="0" max="100" name="manual_score_pct"></p>
+                <p><label>Notes / Waiver Justification:</label> <textarea name="screening_notes" rows="2"></textarea></p>
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Save Manual Similarity / Waiver</button>
+              </form>
+            </details>
+          {% else %}
+            <p class="text-muted">No similarity report recorded for the current version yet.</p>
+          {% endif %}
+        </article>
+      </section>
+
+      <section class="pub-grid-2" style="margin-bottom: 1.25rem;">
+        <!-- Section 8: Research Integrity Verification -->
+        <article class="pub-card">
+          <h2>Research Integrity &amp; Quality Control ({{ integrity.completed_checks_count }}/6 Verified)</h2>
+          <p class="text-sm text-muted">
+            Scientific validity requires qualified human inspection; automated systems never establish truth on their own.
+          </p>
+          <form method="post" class="pub-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_integrity">
+            {{ integrity_form.as_p }}
+            <button type="submit" class="pub-btn pub-btn-navy pub-btn-sm">Save Integrity Checklist</button>
+          </form>
+        </article>
+
+        <!-- Section 9: Assign Peer Reviewers & View Reviews -->
+        <article class="pub-card">
+          <h2>Peer Reviewers (Round {{ manuscript.current_version_number }})</h2>
+          {% if manuscript.suggested_reviewers or manuscript.opposed_reviewers %}
+            <aside class="pub-callout">
+              {% if manuscript.suggested_reviewers %}<p class="text-xs" style="margin: 0 0 0.25rem;"><strong>Author-Suggested Reviewers:</strong> {{ manuscript.suggested_reviewers }}</p>{% endif %}
+              {% if manuscript.opposed_reviewers %}<p class="text-xs" style="margin: 0;"><strong>Author-Opposed Reviewers:</strong> {{ manuscript.opposed_reviewers }}</p>{% endif %}
+            </aside>
+          {% endif %}
+          <form method="post" class="pub-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="assign_reviewer">
+            {{ assign_form.as_p }}
+            <button type="submit" class="pub-btn pub-btn-primary pub-btn-sm">Assign Peer Reviewer</button>
+          </form>
+
+          <h3 style="margin-top: 1.2rem;">Assigned &amp; Completed Reviews</h3>
+          {% for rev in manuscript.peer_reviews.all %}
+            <aside class="pub-callout">
+              <strong>{{ rev.reviewer }}</strong> (Round {{ rev.round_number }}) &middot;
+              <span class="pub-badge">{{ rev.get_status_display }}</span> &middot;
+              <strong>{{ rev.get_recommendation_display }}</strong>
+              {% if rev.due_date %}<span class="text-xs text-muted"> | Due: {{ rev.due_date|date:"Y-m-d" }}</span>{% endif %}
+              {% if rev.declined_reason %}<p class="text-sm"><strong>Declined Reason:</strong> {{ rev.declined_reason }}</p>{% endif %}
+              {% if rev.comments_to_author %}<p class="text-sm"><strong>To Author:</strong> {{ rev.comments_to_author }}</p>{% endif %}
+              {% if rev.confidential_comments_to_editor %}<p class="text-sm"><strong>Confidential to Editor:</strong> {{ rev.confidential_comments_to_editor }}</p>{% endif %}
+            </aside>
+          {% empty %}
+            <p class="text-muted">No reviewers assigned yet.</p>
+          {% endfor %}
+        </article>
+      </section>
+
+      <!-- COPE Allegation Cases & Formal Appeals -->
+      <section class="pub-grid-2" style="margin-bottom: 1.25rem;">
+        <article class="pub-card">
+          <h2>COPE Research Integrity Allegation Cases</h2>
+          {% for c in allegation_cases %}
+            <aside class="pub-callout pub-callout-warn">
+              <strong>{{ c.case_number }}</strong> &middot; {{ c.get_category_display }} &middot;
+              <span class="pub-badge">{{ c.get_status_display }}</span>
+              <p class="text-sm" style="margin: 0.35rem 0;">{{ c.summary }}</p>
+              {% if c.outcome_notes %}<p class="text-xs text-muted"><strong>Outcome Notes:</strong> {{ c.outcome_notes }}</p>{% endif %}
+              <form method="post" class="pub-form" style="margin-top: 0.45rem;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="update_allegation_case">
+                <input type="hidden" name="case_id" value="{{ c.pk }}">
+                <p>
+                  <select name="case_status">
+                    {% for val, lbl in allegation_status_choices %}
+                      <option value="{{ val }}" {% if c.status == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </p>
+                <p><input type="text" name="outcome_notes" placeholder="Update investigation / outcome notes"></p>
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Update Case</button>
+              </form>
+            </aside>
+          {% empty %}
+            <p class="text-muted">No COPE integrity allegation cases opened for this manuscript.</p>
+          {% endfor %}
+
+          <details style="margin-top: 0.75rem;">
+            <summary class="text-sm"><strong>+ Open New COPE Integrity Allegation Case</strong></summary>
+            <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="create_allegation_case">
+              {{ allegation_form.as_p }}
+              <button type="submit" class="pub-btn pub-btn-navy pub-btn-sm">Open COPE Case</button>
+            </form>
+          </details>
+        </article>
+
+        <article class="pub-card">
+          <h2>Formal Appeals &amp; Lifecycle Audit Log</h2>
+          {% for ap in appeals %}
+            <aside class="pub-callout">
+              <strong>Appeal Status:</strong> {{ ap.get_status_display }} ({{ ap.created_at|date:"Y-m-d" }})<br>
+              <span class="text-sm"><strong>Grounds:</strong> {{ ap.grounds }}</span>
+              {% if ap.resolution_notes %}<br><span class="text-sm"><strong>Resolution:</strong> {{ ap.resolution_notes }}</span>{% endif %}
+              {% if ap.status == 'open' and is_pub_eic %}
+                <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="resolve_appeal">
+                  <input type="hidden" name="appeal_id" value="{{ ap.pk }}">
+                  <p>
+                    <select name="appeal_outcome">
+                      {% for val, lbl in appeal_outcome_choices %}
+                        <option value="{{ val }}">{{ lbl }}</option>
+                      {% endfor %}
+                    </select>
+                  </p>
+                  <p><textarea name="resolution_notes" rows="2" placeholder="Editor-in-Chief formal appeal resolution notes"></textarea></p>
+                  <button type="submit" class="pub-btn pub-btn-primary pub-btn-sm">Resolve Appeal (Editor-in-Chief)</button>
+                </form>
+              {% endif %}
+            </aside>
+          {% empty %}
+            <p class="text-muted">No formal appeals submitted for this manuscript.</p>
+          {% endfor %}
+
+          {% if state_transitions %}
+            <h3 style="margin-top: 1rem;">State Transition Audit Trail</h3>
+            <ul>
+              {% for tr in state_transitions %}
+                <li class="text-xs" style="margin-bottom: 0.3rem;">
+                  <strong>{{ tr.from_status }} &rarr; {{ tr.to_status }}</strong>
+                  ({{ tr.created_at|date:"Y-m-d H:i" }}{% if tr.actor %}, {{ tr.actor }}{% endif %})
+                  {% if tr.reason %}<br><span class="text-muted">{{ tr.reason }}</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </article>
+      </section>
+
+      <!-- Formal Immutable Editorial Decision -->
+      <article class="pub-card">
+        <h2>Record Formal Editorial Decision (Immutable Audit Record)</h2>
+        <form method="post" class="pub-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="record_decision">
+          {{ decision_form.as_p }}
+          <button type="submit" class="pub-btn pub-btn-primary">Submit Editorial Decision &amp; Notify Author</button>
+        </form>
+
+        {% if manuscript.editorial_decisions.all %}
+          <h3 style="margin-top: 1.3rem;">Decision History</h3>
+          <ul>
+            {% for d in manuscript.editorial_decisions.all %}
+              <li>
+                <strong>{{ d.get_decision_display }}</strong> by {{ d.editor }} (Round {{ d.round_number }}, {{ d.created_at|date:"Y-m-d H:i" }})<br>
+                <span class="text-sm">{{ d.decision_letter }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </article>
+    </section>
+  </section>
+{% endblock %}

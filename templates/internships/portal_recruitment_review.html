@@ -1,0 +1,150 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Review {{ application.application_number }} | Multition Internships{% endblock %}
+
+{% block content %}
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ application.application_number }} | {{ application.opportunity.title }}</p>
+      <h1>Recruitment Review: {{ application.full_legal_name }}</h1>
+      <p class="ims-hero-lead">
+        Stage: <strong>{{ application.get_status_display }}</strong> |
+        Application Fee ({{ application.fee_currency }} {{ application.fee_amount }}): <strong>{{ application.get_fee_status_display }}</strong>
+        {% if application.average_review_score is not None %} | Avg Weighted Score: <strong>{{ application.average_review_score }}%</strong>{% endif %}
+      </p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-2" style="margin-bottom: 1.4rem;">
+        <article class="ims-card">
+          <h2>Applicant Dossier &amp; Documents</h2>
+          <dl>
+            <dt><strong>Email &amp; Phone</strong></dt><dd>{{ application.email }} | {{ application.phone|default:"-" }}</dd>
+            <dt><strong>Location &amp; Time Zone</strong></dt><dd>{% if application.location %}{{ application.location }}, {% endif %}{{ application.country|default:"Not given" }}{% if application.time_zone %} ({{ application.time_zone }}){% endif %}</dd>
+            <dt><strong>Institution &amp; Course</strong></dt><dd>{{ application.institution }} - {{ application.course_specialization }} ({{ application.academic_level }})</dd>
+            <dt><strong>Technical Skills</strong></dt><dd>{{ application.technical_skills }}</dd>
+            <dt><strong>Experience</strong></dt><dd>{{ application.relevant_experience }}</dd>
+            <dt><strong>Motivation Statement</strong></dt><dd>{{ application.motivation_statement|linebreaksbr }}</dd>
+            {% if application.github_url %}<dt><strong>GitHub</strong></dt><dd><a href="{{ application.github_url }}" target="_blank" rel="noopener">{{ application.github_url }}</a></dd>{% endif %}
+            {% if application.portfolio_url %}<dt><strong>Portfolio</strong></dt><dd><a href="{{ application.portfolio_url }}" target="_blank" rel="noopener">{{ application.portfolio_url }}</a></dd>{% endif %}
+          </dl>
+          <h3>Uploaded Documents</h3>
+          <ul>
+            {% for d in application.documents.all %}
+              <li><a href="{% url 'internships:download_application_doc' doc_id=d.pk %}">{{ d.get_category_display }}: {{ d.original_filename }}</a></li>
+            {% empty %}
+              <li>No documents attached.</li>
+            {% endfor %}
+          </ul>
+        </article>
+
+        <section>
+          <article class="ims-card" style="margin-bottom: 1.1rem;">
+            <h2>1. Pipeline Stage &amp; USD 10.00 Fee Verification</h2>
+            <form method="post" class="ims-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_pipeline_status">
+              <p>
+                <label for="pl_st">Move Application Pipeline Stage</label>
+                <select id="pl_st" name="status">
+                  {% for val, lbl in status_choices %}<option value="{{ val }}" {% if application.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                </select>
+              </p>
+              <button type="submit" class="ims-btn ims-btn-navy">Update Stage</button>
+            </form>
+
+            <form method="post" class="ims-form" style="margin-top: 0.9rem; border-top: 1px solid #e2e8f0; padding-top: 0.75rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_fee_status">
+              <p>
+                <label for="f_st">Application Fee Status ({{ application.fee_currency }} {{ application.fee_amount }})</label>
+                <select id="f_st" name="fee_status">
+                  {% for val, lbl in fee_choices %}<option value="{{ val }}" {% if application.fee_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                </select>
+              </p>
+              <p><input type="text" name="payment_reference" value="{{ application.payment_reference }}" placeholder="Verified receipt/transaction reference"></p>
+              <p><input type="text" name="fee_waiver_reason" value="{{ application.fee_waiver_reason }}" placeholder="Reason (required when waiving or refunding)"></p>
+              <p style="font-size: 0.8rem; margin: 0 0 0.6rem;">Refunding a fee paid online sends the money back through Paystack automatically. A fee paid another way is recorded as a manual refund.</p>
+              <button type="submit" class="ims-btn ims-btn-primary">Save Fee Status</button>
+            </form>
+          </article>
+
+          <article class="ims-card">
+            <h2>2. Weighted Structured Scoring (Private)</h2>
+            {% for rev in application.reviews.all %}
+              <p style="font-size: 0.85rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.4rem;">
+                <strong>{{ rev.reviewer.full_name|default:rev.reviewer.email }}:</strong> {{ rev.weighted_score }}% ({{ rev.get_recommendation_display }})<br>
+                <em>Internal notes:</em> {{ rev.private_notes }}
+              </p>
+            {% endfor %}
+            <form method="post" class="ims-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_review">
+              {% for c in criteria %}
+                <p><label for="cs_{{ forloop.counter0 }}">{{ c.name }} (Weight {{ c.weight }}%, 0-100)</label><input id="cs_{{ forloop.counter0 }}" type="number" name="crit_score_{{ forloop.counter0 }}" value="80" min="0" max="100"></p>
+              {% endfor %}
+              <p>
+                <label for="rec_c">Recommendation</label>
+                <select id="rec_c" name="recommendation">
+                  {% for val, lbl in rec_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                </select>
+              </p>
+              <p><label for="rn_p">Private Reviewer Notes (Strictly Hidden from Applicant)</label><textarea id="rn_p" name="private_notes" rows="2"></textarea></p>
+              <button type="submit" class="ims-btn ims-btn-primary">Save Weighted Score</button>
+            </form>
+          </article>
+        </section>
+      </section>
+
+      <section class="ims-grid-2">
+        <article class="ims-card">
+          <h2>3. Interview Scheduling &amp; Scoring</h2>
+          {% for iv in application.interviews.all %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ iv.get_interview_type_display }}</strong> @ {{ iv.scheduled_at|date:"d M Y H:i" }} ({{ iv.time_zone }})</p>
+              <p style="margin: 0.25rem 0;">Applicant Response: <span class="ims-badge">{{ iv.get_applicant_response_display }}</span> | Outcome: <span class="ims-badge ims-badge-teal">{{ iv.get_outcome_display }}</span></p>
+              <form method="post" class="ims-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="record_interview_outcome">
+                <input type="hidden" name="interview_id" value="{{ iv.pk }}">
+                <p><input type="number" step="0.5" min="0" max="100" name="score" value="{{ iv.score|default:'' }}" placeholder="Interview Score (0-100)"></p>
+                <p>
+                  <select name="outcome">
+                    {% for val, lbl in outcome_choices %}<option value="{{ val }}" {% if iv.outcome == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                  </select>
+                </p>
+                <p><textarea name="private_notes" rows="2" placeholder="Private panel interview notes">{{ iv.private_notes }}</textarea></p>
+                <p><input type="text" name="follow_up_actions" value="{{ iv.follow_up_actions }}" placeholder="Follow-up actions"></p>
+                <button type="submit" class="ims-btn ims-btn-navy">Record Interview Outcome</button>
+              </form>
+            </article>
+          {% endfor %}
+
+          <h3>Schedule New Interview</h3>
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="schedule_interview">
+            {{ interview_form.as_p }}
+            <button type="submit" class="ims-btn ims-btn-primary">Schedule &amp; Invite Applicant</button>
+          </form>
+        </article>
+
+        <article class="ims-card">
+          <h2>4. Issue Formal Internship Offer Letter (PDF)</h2>
+          {% if application.offer %}
+            <p><span class="ims-badge ims-badge-green">Offer {{ application.offer.offer_number }} - {{ application.offer.get_status_display }}</span>
+              {% if application.offer.offer_pdf_file %} | <a href="{% url 'internships:download_offer_pdf' offer_number=application.offer.offer_number %}">Download Offer PDF</a>{% endif %}
+            </p>
+          {% endif %}
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="issue_offer">
+            {{ offer_form.as_p }}
+            <button type="submit" class="ims-btn ims-btn-primary">Generate Branded Offer PDF &amp; Send</button>
+          </form>
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

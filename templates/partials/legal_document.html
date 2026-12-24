@@ -1,0 +1,51 @@
+{% load cms_tags %}
+{% comment %}Shared layout for legal pages. Pass default_eyebrow, default_title, contact_label.{% endcomment %}
+<header class="page-hero">
+  <section class="container">
+    <p class="eyebrow">{{ cms_page.eyebrow|default:default_eyebrow }}</p>
+    <h1>{{ cms_page.headline|default:default_title }}</h1>
+    {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
+    <p class="doc-meta">
+      <span><strong>{{ contact_label|default:"Contact" }}:</strong> <a href="mailto:{{ SITE.PRIVACY_EMAIL }}">{{ SITE.PRIVACY_EMAIL }}</a></span>
+      {% if cms_page.document_version %}<span><strong>Version:</strong> {{ cms_page.document_version }}</span>{% endif %}
+      {% if cms_page.effective_date %}<span><strong>Last updated:</strong> {{ cms_page.effective_date }}</span>{% endif %}
+    </p>
+  </section>
+</header>
+
+<section class="section">
+  <section class="container">
+    {% if cms_page.notice_body %}
+      <aside class="notice" style="margin-bottom: 2rem;">
+        <span>{% if cms_page.notice_title %}<strong>{{ cms_page.notice_title }}</strong> {% endif %}{{ cms_page.notice_body|render_cms_inline:SITE }}</span>
+      </aside>
+    {% endif %}
+    <section class="{% if cms_ordered_sections|length > 2 %}doc-layout{% endif %}">
+      {% if cms_ordered_sections|length > 2 %}
+        <nav class="doc-toc" aria-label="On this page">
+          <p>On this page</p>
+          <ol>
+            {% for section in cms_ordered_sections %}<li><a href="#{{ section.anchor_id }}">{{ section.heading }}</a></li>{% endfor %}
+          </ol>
+        </nav>
+      {% endif %}
+      <article class="prose">
+        {% for section in cms_ordered_sections %}
+          <section class="doc-section" id="{{ section.anchor_id }}">
+            {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+            <h2>{{ section.heading }}</h2>
+            {{ section.body|render_cms_body:SITE }}
+          </section>
+        {% empty %}
+          <p class="text-muted">This document is being prepared.</p>
+        {% endfor %}
+        <p class="text-small text-muted" style="margin-top: 2rem;">
+          Related:
+          <a href="{% url 'website:legal_privacy' %}">Privacy policy</a> &middot;
+          <a href="{% url 'website:legal_terms' %}">Terms of use</a> &middot;
+          <a href="{% url 'website:legal_accessibility' %}">Accessibility statement</a>
+        </p>
+      </article>
+    </section>
+  </section>
+</section>

@@ -1,0 +1,113 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}My manuscripts | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Author Submission &amp; Tracking Portal</p>
+      <h1>Welcome, {{ request.user.full_name|default:request.user.email }}</h1>
+      <p class="pub-hero-lead">
+        {{ profile.affiliation|default:"Independent Researcher" }}{% if profile.country %} &middot; {{ profile.city }}, {{ profile.country }}{% endif %}
+        {% if profile.orcid %} &middot; ORCID: {{ profile.orcid }}{% endif %}
+      </p>
+      <menu class="pub-actions">
+        <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:submit_manuscript' %}">+ Submit New Manuscript</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:author_templates' %}">Download Journal Templates (.DOCX)</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:author_profile' %}">Edit Author Profile</a></li>
+        <li>
+          <form method="post" action="{% url 'publishing:logout' %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="pub-btn pub-btn-ghost">Sign Out</button>
+          </form>
+        </li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <h2>My Submitted Manuscripts</h2>
+      {% if manuscripts %}
+        <section class="pub-table-wrap">
+          <table class="pub-table">
+            <thead>
+              <tr>
+                <th>Manuscript ID</th>
+                <th>Title &amp; Journal</th>
+                <th>Template Version</th>
+                <th>Version</th>
+                <th>Latest Compliance</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ms in manuscripts %}
+                <tr>
+                  <td><strong>{{ ms.manuscript_number }}</strong></td>
+                  <td>
+                    <a href="{% url 'publishing:manuscript_detail' ms.manuscript_number %}"><strong>{{ ms.title }}</strong></a><br>
+                    <span class="text-xs text-muted">{{ ms.journal.title }}</span>
+                  </td>
+                  <td>{% if ms.template_version %}{{ ms.template_version.version_label }}{% else %}-{% endif %}</td>
+                  <td>v{{ ms.current_version_number }}</td>
+                  <td>
+                    {% if ms.latest_verification_report %}
+                      <strong>{{ ms.latest_verification_report.compliance_score_pct }}%</strong>
+                      <span class="pub-badge pub-badge-{% if ms.latest_verification_report.overall_status == 'passed' %}pass{% elif ms.latest_verification_report.overall_status == 'warnings' %}warning{% else %}fail{% endif %}">
+                        {{ ms.latest_verification_report.overall_status|upper }}
+                      </span>
+                    {% else %}
+                      <span class="text-muted">Pending</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <span class="pub-badge pub-badge-{{ ms.status }}">{{ ms.get_status_display }}</span>
+                    {% if ms.publication_record and ms.publication_record.author_proof_status == 'pending_author' %}
+                      <br><span class="pub-badge pub-badge-warning">Author Proof Pending</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if ms.status == 'draft' %}
+                      <a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:resume_draft' ms.manuscript_number %}">Resume Draft</a>
+                    {% else %}
+                      <a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:manuscript_detail' ms.manuscript_number %}">Open &amp; Reports</a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+        {% include "publishing/_pagination.html" %}
+      {% else %}
+        <article class="pub-card">
+          <p>You have not submitted any manuscripts yet. Download a journal DOCX template and submit your first research paper.</p>
+          <menu class="pub-actions">
+            <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:submit_manuscript' %}">Submit Manuscript</a></li>
+            <li><a class="pub-btn pub-btn-outline" href="{% url 'publishing:author_templates' %}">Download DOCX Template</a></li>
+          </menu>
+        </article>
+      {% endif %}
+
+      <h2 style="margin-top: 2rem;">Recent Publishing Notifications</h2>
+      {% if notifications %}
+        <article class="pub-card">
+          <p style="margin-top: 0;"><a href="?mark_read=1" class="text-sm">Mark all notifications as read</a></p>
+          <ul>
+            {% for note in notifications %}
+              <li style="margin-bottom: 0.65rem;">
+                <strong>{{ note.subject }}</strong>
+                <span class="text-xs text-muted">({{ note.created_at|date:"Y-m-d H:i" }}{% if note.email_sent %}, Email Sent{% endif %})</span><br>
+                <span class="text-sm">{{ note.body|truncatewords:35 }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </article>
+      {% else %}
+        <p class="text-muted">No notifications recorded yet.</p>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

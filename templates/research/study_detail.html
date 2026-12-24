@@ -1,0 +1,59 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ study.study_id }}{% endblock %}
+{% block page_heading %}Study {{ study.study_id }}{% endblock %}
+
+{% block content %}
+  <section style="margin-bottom: 1rem;">
+    <a href="{% url 'research:studies_list' %}" class="text-small">&larr; Back to Study Registry</a>
+  </section>
+
+  <section class="card" style="margin-bottom: 1.5rem;">
+    <section class="card-header">
+      <section>
+        <span class="font-mono text-xs text-muted">{{ study.study_id }}</span>
+        <h2 style="margin: 0.2rem 0 0;">{{ study.title }}</h2>
+      </section>
+      <span class="badge badge-teal">{{ study.get_status_display }}</span>
+    </section>
+    <p class="text-small">{{ study.objective }}</p>
+    {% if study.hypothesis %}
+      <p class="text-small text-muted"><strong>Hypothesis:</strong> {{ study.hypothesis }}</p>
+    {% endif %}
+    <section class="grid grid-3 text-small" style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
+      <section><strong>PI:</strong> {{ study.principal_investigator }}</section>
+      <section><strong>Protocol Ref:</strong> <span class="font-mono">{{ study.protocol_reference|default:"-" }}</span></section>
+      <section><strong>Ethics Approval:</strong> <span class="font-mono">{{ study.ethics_approval_ref|default:"Pending" }}</span></section>
+    </section>
+  </section>
+
+  <section class="card">
+    <h3>Tracked Experiments ({{ experiments|length }})</h3>
+    <section class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Run ID</th>
+            <th>Dataset</th>
+            <th>Commit &amp; Seed</th>
+            <th>Metrics</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for exp in experiments %}
+            <tr>
+              <td class="font-mono text-xs"><strong>{{ exp.run_id }}</strong></td>
+              <td class="text-small">{{ exp.dataset.dataset_id }} ({{ exp.dataset_version }})</td>
+              <td class="font-mono text-xs">{{ exp.code_commit|slice:":10"|default:"-" }} &middot; seed={{ exp.random_seed }}</td>
+              <td class="font-mono text-xs">{{ exp.metrics }}</td>
+              <td><span class="badge badge-info">{{ exp.get_status_display }}</span></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-muted text-small">No experiments logged for this study yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+{% endblock %}

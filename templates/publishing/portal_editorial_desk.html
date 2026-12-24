@@ -1,0 +1,65 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}Editorial desk | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Editorial Assessment &amp; Peer Review Management</p>
+      <h1>Editorial Desk Queue</h1>
+      <ul class="pub-stats-grid">
+        <li class="pub-stat-card"><strong>{{ counts.total }}</strong><span>Total Submissions</span></li>
+        <li class="pub-stat-card"><strong>{{ counts.assessment }}</strong><span>Editorial Assessment</span></li>
+        <li class="pub-stat-card"><strong>{{ counts.under_review }}</strong><span>Under Peer Review</span></li>
+        <li class="pub-stat-card"><strong>{{ counts.accepted }}</strong><span>Accepted / Ready</span></li>
+      </ul>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <menu class="pub-actions" style="margin-bottom: 1rem;">
+        <li><a class="pub-btn pub-btn-sm {% if not status_filter %}pub-btn-navy{% else %}pub-btn-outline{% endif %}" href="{% url 'publishing:editorial_desk' %}">All</a></li>
+        {% for val, label in status_choices %}
+          <li><a class="pub-btn pub-btn-sm {% if status_filter == val %}pub-btn-navy{% else %}pub-btn-outline{% endif %}" href="?status={{ val }}">{{ label }}</a></li>
+        {% endfor %}
+      </menu>
+
+      <section class="pub-table-wrap">
+        <table class="pub-table">
+          <thead>
+            <tr>
+              <th>Manuscript</th>
+              <th>Journal</th>
+              <th>Submitting Author</th>
+              <th>Compliance</th>
+              <th>Status</th>
+              <th>Reviews</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ms in manuscripts %}
+              <tr>
+                <td><strong>{{ ms.manuscript_number }}</strong><br>{{ ms.title|truncatewords:14 }}</td>
+                <td>{{ ms.journal.code }}</td>
+                <td>{{ ms.submitting_author }}</td>
+                <td>
+                  {% if ms.latest_verification_report %}
+                    <strong>{{ ms.latest_verification_report.compliance_score_pct }}%</strong>
+                  {% else %}-{% endif %}
+                </td>
+                <td><span class="pub-badge pub-badge-{{ ms.status }}">{{ ms.get_status_display }}</span></td>
+                <td>{{ ms.review_count }}</td>
+                <td><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:editorial_manage' ms.manuscript_number %}">Manage</a></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7">No manuscripts in this queue.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+      {% include "publishing/_pagination.html" %}
+    </section>
+  </section>
+{% endblock %}

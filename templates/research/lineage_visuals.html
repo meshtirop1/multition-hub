@@ -1,0 +1,146 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Lineage Explorer &amp; Science Visuals (M7){% endblock %}
+{% block page_heading %}End-to-End Provenance Lineage &amp; Interactive Science Viewers (Module M7){% endblock %}
+
+{% block content %}
+  <section class="grid grid-4" style="margin-bottom: 1.25rem;">
+    <section class="stat-card">
+      <section class="stat-label">Samples / Signed ELN</section>
+      <section class="stat-value">{{ kpis.samples }} / {{ kpis.eln_signed }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Datasets / Pipeline Runs</section>
+      <section class="stat-value">{{ kpis.datasets }} / {{ kpis.workflow_runs }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Approved Models / Papers</section>
+      <section class="stat-value">{{ kpis.models_approved }} / {{ kpis.papers_published }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Institute Compute Totals</section>
+      <section class="stat-value">${{ kpis.total_cost }}</section>
+      <section class="text-xs text-muted">{{ kpis.total_cpu }} CPUh &middot; {{ kpis.total_gpu }} GPUh</section>
+    </section>
+  </section>
+
+  <section class="card" style="margin-bottom: 1.5rem;">
+    <section class="toolbar" style="margin-bottom: 1rem;">
+      <section>
+        <h2 style="font-size: 1.15rem; margin: 0;">End-to-End Study Lineage Chain (Spec Section 5)</h2>
+        <section class="text-xs text-muted">Sample &rarr; ELN &rarr; Dataset &rarr; Pipeline Run &rarr; Experiment &rarr; AI Model &rarr; Peer-Reviewed Paper</section>
+      </section>
+      <section style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+        <form method="get" style="display: flex; gap: 0.45rem; margin: 0;">
+          <select name="study" class="form-control" style="min-width: 240px;" onchange="this.form.submit()">
+            {% for s in studies %}
+              <option value="{{ s.pk }}" {% if selected_study and s.pk == selected_study.pk %}selected{% endif %}>{{ s.study_id }} - {{ s.title|truncatechars:36 }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        {% if selected_study %}
+          <a href="?study={{ selected_study.pk }}&format=json" class="btn btn-outline btn-sm">Export Lineage JSON</a>
+        {% endif %}
+      </section>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.65rem;">
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--navy); border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: var(--navy); font-weight: 700;">1. BIOSAMPLES ({{ samples|length }})</section>
+        {% for s in samples %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><strong>{{ s.sample_id }}</strong><br><span class="text-muted">{{ s.tissue_source|truncatechars:24 }}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid #159A9C; border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: #159A9C; font-weight: 700;">2. ELN NOTES ({{ eln_entries|length }})</section>
+        {% for e in eln_entries %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><strong>{{ e.entry_id }}</strong><br><span class="text-muted">{% if e.signed_at %}Locked SHA-256{% else %}Draft{% endif %}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--navy); border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: var(--navy); font-weight: 700;">3. DATASETS ({{ datasets|length }})</section>
+        {% for d in datasets %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><a href="{{ d.get_absolute_url }}"><strong>{{ d.dataset_id }}</strong></a><br><span class="text-muted">{{ d.file_format }} &middot; {{ d.storage_tier }}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid #159A9C; border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: #159A9C; font-weight: 700;">4. PIPELINES ({{ workflow_runs|length }})</section>
+        {% for r in workflow_runs %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><strong>{{ r.run_id }}</strong><br><span class="text-muted">{{ r.pipeline.get_engine_display }} &middot; {{ r.status }}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--navy); border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: var(--navy); font-weight: 700;">5. EXPERIMENTS ({{ experiments|length }})</section>
+        {% for x in experiments %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><strong>{{ x.run_id }}</strong><br><span class="text-muted">{{ x.get_status_display }}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid #159A9C; border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: #159A9C; font-weight: 700;">6. AI MODELS ({{ models|length }})</section>
+        {% for m in models %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><a href="{{ m.get_absolute_url }}"><strong>{{ m.model_id }} v{{ m.version }}</strong></a><br><span class="text-muted">{{ m.get_release_state_display }}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+      <section style="background: var(--surface); border: 1px solid var(--border); border-top: 3px solid #0F766E; border-radius: 6px; padding: 0.7rem;">
+        <section class="text-xs font-mono" style="color: #0F766E; font-weight: 700;">7. PAPERS ({{ submissions|length }})</section>
+        {% for p in submissions %}
+          <section class="text-xs" style="margin-top: 0.4rem;"><a href="{% url 'research:submission_detail' pk=p.pk %}"><strong>{{ p.submission_code }}</strong></a><br><span class="text-muted">{{ p.get_status_display }}</span></section>
+        {% empty %}<section class="text-xs text-muted" style="margin-top: 0.4rem;">None linked</section>{% endfor %}
+      </section>
+    </section>
+  </section>
+
+  <section class="grid grid-2">
+    <section class="card">
+      <h3 style="margin-top: 0;">Genome &amp; Variant Track Viewer (Synthetic Reference Demo)</h3>
+      <p class="text-xs text-muted">Illustrative GRCh38.p14 cardiometabolic locus preview (<em>SCN5A</em> / chr3:38,548,062-38,649,687) showing coverage depth &amp; synthetic variant calls.</p>
+      <svg viewBox="0 0 560 175" style="width: 100%; height: auto; background: #FAF9F6; border: 1px solid var(--border); border-radius: 6px;" role="img" aria-label="Genome coverage and variant track">
+        <line x1="35" y1="22" x2="540" y2="22" stroke="#CBD5E1" stroke-width="1"/>
+        <text x="35" y="15" font-size="10" fill="#475569" font-family="monospace">chr3:38.55Mb</text>
+        <text x="260" y="15" font-size="10" fill="#475569" font-family="monospace">SCN5A (Exons 1-28)</text>
+        <text x="485" y="15" font-size="10" fill="#475569" font-family="monospace">38.65Mb</text>
+        <!-- Coverage Histogram -->
+        <polyline fill="rgba(21,154,156,0.18)" stroke="#159A9C" stroke-width="1.8"
+          points="35,95 60,72 95,58 130,66 165,44 210,50 250,38 295,47 340,62 385,42 430,52 475,45 520,68 540,95"/>
+        <!-- Exon track -->
+        <line x1="35" y1="120" x2="540" y2="120" stroke="#102D43" stroke-width="1.5"/>
+        <rect x="65" y="113" width="28" height="14" rx="2" fill="#102D43"/>
+        <rect x="148" y="113" width="44" height="14" rx="2" fill="#102D43"/>
+        <rect x="235" y="113" width="56" height="14" rx="2" fill="#102D43"/>
+        <rect x="355" y="113" width="38" height="14" rx="2" fill="#102D43"/>
+        <rect x="445" y="113" width="50" height="14" rx="2" fill="#102D43"/>
+        <!-- Synthetic SNP markers -->
+        <circle cx="170" cy="148" r="5" fill="#B45309"/><text x="180" y="152" font-size="10" fill="#334155" font-family="monospace">rs1805124 (AF 0.22)</text>
+        <circle cx="372" cy="148" r="5" fill="#BE123C"/><text x="382" y="152" font-size="10" fill="#334155" font-family="monospace">c.3578G&gt;A (QC PASS)</text>
+      </svg>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top: 0;">Differential Expression Volcano &amp; Heatmap Preview (Synthetic)</h3>
+      <p class="text-xs text-muted">Illustrative RNA-seq cardiometabolic cohort differential expression (−log10 p-value vs log2 fold-change).</p>
+      <svg viewBox="0 0 560 175" style="width: 100%; height: auto; background: #FAF9F6; border: 1px solid var(--border); border-radius: 6px;" role="img" aria-label="Volcano scatter plot and expression heatmap">
+        <!-- Volcano plot left -->
+        <line x1="45" y1="150" x2="290" y2="150" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="168" y1="18" x2="168" y2="150" stroke="#94A3B8" stroke-dasharray="3,3" stroke-width="1"/>
+        <line x1="45" y1="92" x2="290" y2="92" stroke="#CBD5E1" stroke-dasharray="3,3" stroke-width="1"/>
+        <circle cx="152" cy="134" r="3" fill="#94A3B8"/><circle cx="178" cy="128" r="3" fill="#94A3B8"/>
+        <circle cx="144" cy="118" r="3" fill="#94A3B8"/><circle cx="192" cy="120" r="3" fill="#94A3B8"/>
+        <circle cx="162" cy="108" r="3" fill="#94A3B8"/><circle cx="184" cy="104" r="3" fill="#94A3B8"/>
+        <circle cx="110" cy="70" r="4" fill="#159A9C"/><circle cx="88" cy="48" r="4.5" fill="#159A9C"/>
+        <text x="58" y="42" font-size="9" fill="#0F766E" font-family="monospace">PPARG</text>
+        <circle cx="228" cy="64" r="4" fill="#BE123C"/><circle cx="254" cy="38" r="4.5" fill="#BE123C"/>
+        <text x="238" y="30" font-size="9" fill="#BE123C" font-family="monospace">NPPA</text>
+        <text x="125" y="168" font-size="10" fill="#475569">log2 Fold Change</text>
+        <!-- Mini Expression Heatmap right -->
+        <text x="330" y="24" font-size="10" fill="#102D43" font-weight="bold">Cohort Expression Heatmap</text>
+        <g transform="translate(330,34)">
+          <rect x="0" y="0" width="38" height="22" fill="#0F766E"/><rect x="40" y="0" width="38" height="22" fill="#159A9C"/><rect x="80" y="0" width="38" height="22" fill="#CBD5E1"/><rect x="120" y="0" width="38" height="22" fill="#FDA4AF"/><rect x="160" y="0" width="38" height="22" fill="#BE123C"/>
+          <rect x="0" y="24" width="38" height="22" fill="#159A9C"/><rect x="40" y="24" width="38" height="22" fill="#5EEAD4"/><rect x="80" y="24" width="38" height="22" fill="#E2E8F0"/><rect x="120" y="24" width="38" height="22" fill="#FB7185"/><rect x="160" y="24" width="38" height="22" fill="#E11D48"/>
+          <rect x="0" y="48" width="38" height="22" fill="#BE123C"/><rect x="40" y="48" width="38" height="22" fill="#FB7185"/><rect x="80" y="48" width="38" height="22" fill="#E2E8F0"/><rect x="120" y="48" width="38" height="22" fill="#5EEAD4"/><rect x="160" y="48" width="38" height="22" fill="#0F766E"/>
+          <rect x="0" y="72" width="38" height="22" fill="#E11D48"/><rect x="40" y="72" width="38" height="22" fill="#FDA4AF"/><rect x="80" y="72" width="38" height="22" fill="#CBD5E1"/><rect x="120" y="72" width="38" height="22" fill="#159A9C"/><rect x="160" y="72" width="38" height="22" fill="#102D43"/>
+          <text x="0" y="112" font-size="9" fill="#475569" font-family="monospace">Ctrl-1  Ctrl-2  Mid   Case-1  Case-2</text>
+        </g>
+      </svg>
+    </section>
+  </section>
+{% endblock %}

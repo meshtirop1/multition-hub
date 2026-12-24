@@ -1,0 +1,134 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Payments & Revenue{% endblock %}
+{% block page_heading %}Payments &amp; Revenue{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">All payments in one ledger</h2>
+      <p class="text-small text-muted" style="margin: 0;">
+        Research fees, publishing invoices, internship application fees and hospital &amp; partner invoices.
+        Totals are kept per currency.
+      </p>
+    </section>
+    <span class="badge {% if payment_mode == 'live' %}badge-success{% elif payment_mode == 'sandbox' %}badge-warning{% else %}badge-danger{% endif %}">
+      Paystack: {% if payment_mode == 'live' %}Live{% elif payment_mode == 'sandbox' %}Local sandbox{% else %}Not configured (online payment off){% endif %}
+    </span>
+  </section>
+
+  <form method="get" class="card" style="margin-bottom: 1.25rem;" aria-label="Filter the ledger">
+    <section class="grid grid-3" style="gap: 0.75rem; align-items: end;">
+      <label class="text-small">Flow
+        <select name="flow" class="form-control">
+          <option value="">All flows</option>
+          {% for key, label in flow_labels.items %}<option value="{{ key }}" {% if filters.flow == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-small">Status
+        <select name="status" class="form-control">
+          <option value="">Any status</option>
+          {% for key, label in status_labels.items %}<option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-small">Search
+        <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Reference, payer or description">
+      </label>
+      <label class="text-small">From
+        <input type="date" name="from" value="{{ filters.date_from|date:'Y-m-d' }}" class="form-control">
+      </label>
+      <label class="text-small">To
+        <input type="date" name="to" value="{{ filters.date_to|date:'Y-m-d' }}" class="form-control">
+      </label>
+      <section style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <a class="btn btn-outline btn-sm" href="{% url 'payments:finance_overview' %}">Reset</a>
+        <a class="btn btn-outline btn-sm" href="{% url 'payments:finance_ledger_csv' %}?{{ querystring }}">Export CSV</a>
+      </section>
+    </section>
+  </form>
+
+  <section class="card" style="margin-bottom: 1.25rem;">
+    <h3 style="margin-top: 0;">Totals for this view ({{ result_count }} record{{ result_count|pluralize }})</h3>
+    {% if totals_rows %}
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Currency</th>
+              {% for label in totals_headers %}<th>{{ label }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for currency, amounts in totals_rows %}
+              <tr>
+                <td class="font-mono"><strong>{{ currency }}</strong></td>
+                {% for amount in amounts %}<td class="font-mono">{{ amount|floatformat:2 }}</td>{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    {% else %}
+      <p class="text-muted text-small">No payments match these filters.</p>
+    {% endif %}
+  </section>
+
+  {% if action_queue %}
+    <section class="card" style="margin-bottom: 1.25rem; border-color: var(--warning);">
+      <h3 style="margin-top: 0;">Needs staff verification ({{ action_queue|length }})</h3>
+      <p class="text-small text-muted">Payers recorded a payment made outside Paystack. Check the reference, then mark it paid or follow up.</p>
+      <ul style="margin: 0; padding-left: 1.1rem;">
+        {% for e in action_queue %}
+          <li class="text-small">
+            {% if e.url %}<a href="{{ e.url }}">{{ e.description }}</a>{% else %}{{ e.description }}{% endif %}
+            &middot; {{ e.party }} &middot; ref <span class="font-mono">{{ e.reference }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h3 style="margin-top: 0;">Ledger</h3>
+    <section class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Flow</th>
+            <th>Reference</th>
+            <th>Payer / Client</th>
+            <th>Description</th>
+            <th style="text-align: right;">Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in entries %}
+            <tr>
+              <td class="text-xs">{{ e.occurred_at|date:"d M Y H:i" }}</td>
+              <td class="text-xs">{{ e.flow_label }}</td>
+              <td class="font-mono text-xs">{% if e.url %}<a href="{{ e.url }}">{{ e.reference }}</a>{% else %}{{ e.reference }}{% endif %}</td>
+              <td class="text-xs">{{ e.party }}</td>
+              <td class="text-xs">{{ e.description }}</td>
+              <td class="font-mono text-xs" style="text-align: right; white-space: nowrap;">{{ e.currency }} {{ e.amount|floatformat:2 }}</td>
+              <td>
+                <span class="badge {% if e.status == 'paid' %}badge-success{% elif e.status == 'outstanding' or e.status == 'needs_review' %}badge-warning{% elif e.status == 'refunded' %}badge-navy{% else %}badge-teal{% endif %}" title="{{ e.status_detail }}">{{ e.status_label }}</span>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="text-muted">No payments match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% if page_obj.has_other_pages %}
+      <nav aria-label="Ledger pages" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; align-items: center;">
+        {% if page_obj.has_previous %}<a class="btn btn-outline btn-sm" href="?{{ querystring }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+        <span class="text-small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a class="btn btn-outline btn-sm" href="?{{ querystring }}&amp;page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

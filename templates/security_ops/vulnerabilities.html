@@ -1,0 +1,149 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Vulnerability Scanner{% endblock %}
+{% block page_heading %}Vulnerability Detection &amp; Compliance Scanner{% endblock %}
+
+{% block content %}
+<section class="card" style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+  <section>
+    <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">6-Domain Continuous Vulnerability Scanner</h1>
+    <p class="text-sm text-muted" style="margin: 0;">
+      Inspects transport/TLS hardening, MFA &amp; privilege hygiene, hospital PHI/secret leakage, cryptographic audit chain, backup readiness, and runtime dependencies.
+    </p>
+  </section>
+  <section style="display: flex; gap: 0.5rem;">
+    <form method="post" action="{% url 'security_ops:trigger_scan' %}" style="margin: 0;">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary btn-sm">Run Full Security Scan Now</button>
+    </form>
+    <a href="{% url 'security_ops:center' %}" class="btn btn-outline btn-sm">&larr; SOC Overview</a>
+  </section>
+</section>
+
+{% if latest_scan %}
+<section class="kpi-grid" style="margin-bottom: 1.25rem;">
+  <section class="kpi-card">
+    <section class="kpi-label">Latest Posture Score</section>
+    <section class="kpi-value">{{ latest_scan.posture_score }}/100</section>
+    <section class="text-xs text-muted">{{ latest_scan.checks_run }} checks in {{ latest_scan.duration_ms }} ms</section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Critical / High</section>
+    <section class="kpi-value">{{ latest_scan.critical_count }} / {{ latest_scan.high_count }}</section>
+    <section class="text-xs text-muted">Requires immediate remediation</section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Medium / Low</section>
+    <section class="kpi-value">{{ latest_scan.medium_count }} / {{ latest_scan.low_count }}</section>
+    <section class="text-xs text-muted">Hardening backlog</section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Audit Chain Integrity</section>
+    <section class="kpi-value">{% if latest_scan.audit_chain_valid %}Valid{% else %}Broken{% endif %}</section>
+    <section class="text-xs text-muted">SHA-256 append-only chain</section>
+  </section>
+</section>
+{% endif %}
+
+<section class="card" style="margin-bottom: 1.25rem;">
+  <form method="get" style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-bottom: 1rem;">
+    <section>
+      <label class="text-xs text-muted" for="sev">Severity</label>
+      <select id="sev" name="severity" class="form-control">
+        <option value="">All severities</option>
+        {% for val, label in severity_choices %}
+          <option value="{{ val }}" {% if selected_severity == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <section>
+      <label class="text-xs text-muted" for="st">Status</label>
+      <select id="st" name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for val, label in status_choices %}
+          <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    <a href="{% url 'security_ops:vulnerabilities' %}" class="btn btn-outline btn-sm">Reset</a>
+  </form>
+
+  <section class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rule &amp; Severity</th>
+          <th>Finding &amp; Remediation</th>
+          <th>Compliance / Target</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in findings %}
+          <tr>
+            <td>
+              <section class="font-mono text-xs"><strong>{{ f.rule_code }}</strong></section>
+              <span class="badge {% if f.severity == 'critical' %}badge-danger{% elif f.severity == 'high' %}badge-warning{% else %}badge-teal{% endif %}">
+                {{ f.severity|upper }}
+              </span>
+            </td>
+            <td>
+              <section class="text-sm"><strong>{{ f.title }}</strong></section>
+              {% if f.evidence %}<section class="text-xs text-muted" style="margin-top: 0.2rem;">{{ f.evidence }}</section>{% endif %}
+              <section class="text-xs" style="margin-top: 0.3rem; color: var(--teal-dark);"><strong>Remediation:</strong> {{ f.remediation }}</section>
+            </td>
+            <td class="text-xs">
+              <section>{{ f.compliance_ref|default:"Internal Baseline" }}</section>
+              <section class="text-muted font-mono">{{ f.affected_component }}</section>
+            </td>
+            <td>
+              <form method="post" action="{% url 'security_ops:update_finding' f.id %}" style="display: flex; gap: 0.35rem; align-items: center;">
+                {% csrf_token %}
+                <select name="status" class="form-control" style="min-width: 120px; font-size: 0.8rem;">
+                  {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if f.status == val %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-outline btn-sm">Save</button>
+              </form>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="text-sm text-muted">No vulnerability findings recorded yet. Click "Run Full Security Scan Now".</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</section>
+
+<section class="card">
+  <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem;">Recent Scan History</h2>
+  <section class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Trigger</th>
+          <th>Posture Score</th>
+          <th>Findings (C/H/M/L)</th>
+          <th>Duration</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in scans %}
+          <tr>
+            <td class="text-sm">{{ s.started_at|date:"Y-m-d H:i:s" }}</td>
+            <td class="text-sm">{{ s.get_trigger_display }}</td>
+            <td><strong>{{ s.posture_score }}/100</strong></td>
+            <td class="text-sm font-mono">{{ s.critical_count }} / {{ s.high_count }} / {{ s.medium_count }} / {{ s.low_count }}</td>
+            <td class="text-xs text-muted">{{ s.duration_ms }} ms</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-sm text-muted">No scans executed yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</section>
+{% endblock %}

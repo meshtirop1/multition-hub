@@ -1,0 +1,57 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Data Subject Requests{% endblock %}
+{% block page_heading %}Data Subject Requests{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Privacy rights requests (Kenya DPA 2019)</h2>
+      <p class="text-small text-muted" style="margin: 0;">Log every access, erasure, rectification or objection request, verify identity, then respond before the deadline.</p>
+    </section>
+    {% if overdue_count %}<span class="badge badge-danger">{{ overdue_count }} overdue</span>{% endif %}
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <h3 style="margin-top: 0;">Log a new request</h3>
+      <form method="post">
+        {% csrf_token %}
+        <p><label for="dsr-email">Requester email</label><input id="dsr-email" class="form-control" type="email" name="subject_email" required></p>
+        <p>
+          <label for="dsr-type">Request type</label>
+          <select id="dsr-type" class="form-control" name="request_type" required>
+            {% for val, label in request_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+          </select>
+        </p>
+        <p><label for="dsr-notes">How it arrived / details</label><textarea id="dsr-notes" class="form-control" name="notes" rows="3" placeholder="e.g. Email to privacy@ on 1 Dec asking for a copy of their data"></textarea></p>
+        <button type="submit" class="btn btn-primary btn-sm">Log request</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top: 0;">
+        {% if status_filter == 'open' %}Open requests{% else %}All requests{% endif %}
+        <a class="text-small" style="margin-left: 0.5rem;" href="?status={% if status_filter == 'open' %}all{% else %}open{% endif %}">Show {% if status_filter == 'open' %}all{% else %}open only{% endif %}</a>
+      </h3>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Reference</th><th>Type</th><th>Requester</th><th>Status</th><th>Due</th></tr></thead>
+          <tbody>
+            {% for r in requests %}
+              <tr>
+                <td class="font-mono text-xs"><a href="{% url 'security_ops:dsr_detail' pk=r.pk %}">{{ r.reference }}</a></td>
+                <td class="text-xs">{{ r.get_request_type_display }}</td>
+                <td class="text-xs">{{ r.subject_email }}</td>
+                <td><span class="badge {% if r.status == 'completed' %}badge-success{% elif r.status == 'rejected' %}badge-navy{% else %}badge-warning{% endif %}">{{ r.get_status_display }}</span></td>
+                <td class="text-xs">{% if r.is_overdue %}<strong style="color: var(--danger);">Overdue {{ r.due_at|date:"d M" }}</strong>{% else %}{{ r.due_at|date:"d M Y" }}{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted">No requests.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </section>
+{% endblock %}

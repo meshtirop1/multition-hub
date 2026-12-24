@@ -1,0 +1,44 @@
+{% extends "base_public.html" %}
+{% load cms_tags %}
+
+{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}News &amp; Insights | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1>{{ cms_page.headline|default:"Announcements, governance notes and research summaries" }}</h1>
+      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container">
+      <nav aria-label="Filter by category">
+        <menu class="tabs">
+          <li><a class="{% if not active_category %}is-active{% endif %}" href="{% url 'website:insights' %}" {% if not active_category %}aria-current="page"{% endif %}>All</a></li>
+          {% for key, label in categories %}
+            <li><a class="{% if active_category == key %}is-active{% endif %}" href="?category={{ key }}" {% if active_category == key %}aria-current="page"{% endif %}>{{ label }}</a></li>
+          {% endfor %}
+        </menu>
+      </nav>
+      <ul class="rows news-list">
+        {% for article in articles %}
+          <li>
+            <time datetime="{{ article.published_at|date:'Y-m-d' }}">{{ article.published_at|date:"j F Y" }}</time>
+            <section class="row-body">
+              <h3><a href="{{ article.get_absolute_url }}">{{ article.title }}</a></h3>
+              <p>{{ article.summary }}</p>
+              <p class="row-meta">{{ article.get_category_display }} &middot; {{ article.author_name }}</p>
+            </section>
+          </li>
+        {% empty %}
+          <li><p>No updates in this category yet.</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </section>
+
+  {% include "partials/cms_extra_sections.html" %}
+{% endblock %}

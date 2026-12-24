@@ -1,0 +1,266 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ deployment.organization_name }} | Client Deployment{% endblock %}
+{% block topbar_title %}Client Deployment: {{ deployment.client_code }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <a href="{% url 'deployments:hub' %}" class="text-xs">&larr; Back to Model Distribution Hub</a>
+      <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">{{ deployment.organization_name }}</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        <span class="font-mono">{{ deployment.client_code }}</span> &middot;
+        {{ deployment.get_client_type_display }} &middot;
+        {{ deployment.get_delivery_mode_display }} &middot;
+        <strong>{{ deployment.get_commercial_model_display }}</strong>
+      </p>
+    </section>
+    <span class="badge {% if deployment.is_operational %}badge-success{% else %}badge-danger{% endif %}">
+      {{ deployment.get_status_display }}
+    </span>
+  </section>
+
+  {% if newly_issued_key %}
+    <section class="alert alert-warning" role="alert" style="margin-bottom: 1.25rem;">
+      <section>
+        <strong>New Tenant API Key Issued (Shown Once Only):</strong>
+        <pre style="margin: 0.5rem 0 0; padding: 0.65rem 0.85rem; background: #102D43; color: #39E575; border-radius: 8px; overflow-x: auto;">{{ newly_issued_key }}</pre>
+        <p class="text-xs" style="margin: 0.45rem 0 0;">Store this secret immediately in the hospital EMR, mobile app backend, or edge gateway vault. Only its SHA-256 hash is saved on the server.</p>
+      </section>
+    </section>
+  {% endif %}
+
+  <!-- Entitlement Summary -->
+  <section class="grid grid-3" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <section class="text-xs text-muted">Licensed Model Packages</section>
+      <ul style="margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.88rem;">
+        {% for pkg in deployment.licensed_packages.all %}
+          <li><strong class="font-mono">{{ pkg.code }}</strong> ({{ pkg.get_modality_display }})</li>
+        {% empty %}
+          <li class="text-muted">No packages assigned yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="card">
+      <section class="text-xs text-muted">Monthly Cloud API Usage</section>
+      <section style="font-size: 1.4rem; font-weight: 700; color: var(--navy); margin-top: 0.35rem;">
+        {{ month_usage }} / {% if deployment.monthly_call_quota == 0 %}Unlimited{% else %}{{ deployment.monthly_call_quota }}{% endif %}
+      </section>
+      {% if deployment.monthly_call_quota > 0 %}
+        <section style="height: 8px; background: #E9ECEF; border-radius: 99px; overflow: hidden; margin-top: 0.5rem;">
+          <section style="width: {{ quota_pct }}%; height: 100%; background: var(--teal);"></section>
+        </section>
+      {% endif %}
+      <section class="text-xs text-muted" style="margin-top: 0.4rem;">IP Allowlist: <span class="font-mono">{{ deployment.allowed_ip_cidrs|default:"Any authorized TLS client" }}</span></section>
+    </section>
+    <section class="card">
+      <section class="text-xs text-muted">Webhook &amp; Contract</section>
+      <section class="text-xs" style="margin-top: 0.35rem;">Webhook: <span class="font-mono">{{ deployment.webhook_url|default:"Not configured" }}</span></section>
+      <section class="text-xs text-muted" style="margin-top: 0.25rem;">Contact: {{ deployment.contact_name|default:"-" }} ({{ deployment.contact_email|default:"-" }})</section>
+      <section class="text-xs text-muted" style="margin-top: 0.25rem;">Contract: {{ deployment.contract_start|default:"-" }} to {{ deployment.contract_end|default:"Perpetual" }}</section>
+    </section>
+  </section>
+
+  <!-- API Keys & Signed Offline Licenses -->
+  <section class="split-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <h2 style="margin-top: 0;">Scoped API Keys (Hospital EMR / App / Gateway)</h2>
+      <section class="table-wrap" style="margin-bottom: 1rem;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Label &amp; Prefix</th>
+              <th>Calls</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for key in deployment.api_keys.all %}
+              <tr>
+                <td>
+                  <strong class="text-small">{{ key.name }}</strong>
+                  <section class="text-xs font-mono text-muted">{{ key.key_prefix }}... &middot; {{ key.rate_limit_per_minute }}/min</section>
+                </td>
+                <td class="font-mono text-small">{{ key.total_requests }}</td>
+                <td>
+                  <span class="badge {% if key.is_valid_now %}badge-success{% else %}badge-danger{% endif %}">
+                    {% if key.is_valid_now %}Active{% else %}Revoked / Expired{% endif %}
+                  </span>
+                </td>
+                <td>
+                  {% if key.is_active %}
+                    <form method="post" action="{% url 'deployments:revoke_key' pk=key.pk %}" style="margin: 0;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-outline btn-sm">Revoke</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No API keys issued yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <h3 style="font-size: 0.98rem; margin: 1rem 0 0.5rem;">Issue New Tenant API Key</h3>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="issue_key">
+        <section class="grid grid-2" style="gap: 0.65rem;">
+          <section><label class="text-xs">Key Label</label>{{ key_form.name }}</section>
+          <section><label class="text-xs">Environment</label>{{ key_form.environment }}</section>
+          <section><label class="text-xs">Rate Limit / Min</label>{{ key_form.rate_limit_per_minute }}</section>
+          <section><label class="text-xs">Expires (Days)</label>{{ key_form.expires_days }}</section>
+        </section>
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 0.75rem;">Generate Hashed API Key</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Cryptographically Signed Licenses (Buy / Rent / Offline Hardware)</h2>
+      <section class="table-wrap" style="margin-bottom: 1rem;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Certificate &amp; Model</th>
+              <th>Type &amp; Binding</th>
+              <th>Expiry</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cert in deployment.licenses.all %}
+              <tr>
+                <td>
+                  <strong class="font-mono text-xs">{{ cert.license_key }}</strong>
+                  <section class="text-xs text-muted">{{ cert.package.code }} &middot; max {{ cert.max_seats_or_devices }} unit(s)</section>
+                </td>
+                <td class="text-xs">
+                  {{ cert.get_license_type_display }}
+                  <section class="font-mono text-muted">{{ cert.hardware_binding|default:"Any authorized host" }}</section>
+                </td>
+                <td class="text-xs">
+                  {% if cert.revoked_at %}
+                    <span class="badge badge-danger">Revoked</span>
+                  {% elif cert.expires_at %}
+                    {{ cert.expires_at|date:"Y-m-d" }} ({{ cert.offline_grace_days }}d grace)
+                  {% else %}
+                    <span class="badge badge-success">Perpetual</span>
+                  {% endif %}
+                </td>
+                <td style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                  <a href="{% url 'deployments:license_download' pk=cert.pk %}" class="btn btn-outline btn-sm">JSON</a>
+                  {% if not cert.revoked_at %}
+                    <form method="post" action="{% url 'deployments:revoke_license' pk=cert.pk %}" style="margin: 0;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-outline btn-sm">Revoke</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No signed license certificates issued yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <h3 style="font-size: 0.98rem; margin: 1rem 0 0.5rem;">Issue Signed Offline/Online License Certificate</h3>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="issue_license">
+        <section class="grid grid-2" style="gap: 0.65rem;">
+          <section><label class="text-xs">Model Package</label>{{ license_form.package }}</section>
+          <section><label class="text-xs">License Type</label>{{ license_form.license_type }}</section>
+          <section><label class="text-xs">Hardware Fingerprint (Optional)</label>{{ license_form.hardware_binding }}</section>
+          <section><label class="text-xs">Max Devices / Seats</label>{{ license_form.max_seats_or_devices }}</section>
+          <section><label class="text-xs">Offline Grace Days</label>{{ license_form.offline_grace_days }}</section>
+          <section><label class="text-xs">Valid Days (blank = Perpetual)</label>{{ license_form.valid_days }}</section>
+        </section>
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 0.75rem;">Sign &amp; Issue License Certificate</button>
+      </form>
+    </section>
+  </section>
+
+  <!-- Hardware Edge Devices & Recent Inference Jobs -->
+  <section class="split-2">
+    <section class="card">
+      <h2 style="margin-top: 0;">Enrolled Medical Hardware &amp; Edge Appliances ({{ deployment.devices.count }}/{{ deployment.max_registered_devices }})</h2>
+      <section class="table-wrap" style="margin-bottom: 1rem;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Device ID</th>
+              <th>Hardware Fingerprint</th>
+              <th>Local Runs</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dev in deployment.devices.all %}
+              <tr>
+                <td>
+                  <strong class="font-mono text-xs">{{ dev.device_id }}</strong>
+                  <section class="text-xs">{{ dev.device_name }}</section>
+                </td>
+                <td class="font-mono text-xs text-muted">{{ dev.hardware_fingerprint|truncatechars:24 }}</td>
+                <td class="font-mono text-small">{{ dev.local_inference_count }}</td>
+                <td><span class="badge badge-success">{{ dev.get_status_display }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No devices registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <h3 style="font-size: 0.98rem; margin: 1rem 0 0.5rem;">Register Medical Hardware Unit</h3>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="register_device">
+        <section class="grid grid-2" style="gap: 0.65rem;">
+          <section><label class="text-xs">Device ID</label>{{ device_form.device_id }}</section>
+          <section><label class="text-xs">Device Name</label>{{ device_form.device_name }}</section>
+          <section><label class="text-xs">Category</label>{{ device_form.device_category }}</section>
+          <section><label class="text-xs">Hardware Fingerprint</label>{{ device_form.hardware_fingerprint }}</section>
+          <section><label class="text-xs">Runtime Target</label>{{ device_form.runtime_target }}</section>
+          <section><label class="text-xs">Bound License</label>{{ device_form.license_certificate }}</section>
+        </section>
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 0.75rem;">Enroll Hardware Device</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Recent Clinical Reports ({{ recent_jobs|length }})</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Model</th>
+              <th>Risk</th>
+              <th>Disposition</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for job in recent_jobs %}
+              <tr>
+                <td class="font-mono text-xs">{{ job.reference_code }}</td>
+                <td class="text-xs">{{ job.package.code }}</td>
+                <td><span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">{{ job.risk_tier|upper }}</span></td>
+                <td class="text-xs">{{ job.get_clinician_disposition_display }}</td>
+                <td><a href="{% url 'deployments:report_detail' pk=job.pk %}" class="btn btn-outline btn-sm">View</a></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted text-small">No inference jobs yet for this client.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Sign In &middot; Multition Workspace</title>
+  {% include 'partials/favicons.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
+</head>
+<body class="bg-surface accounts-auth-page" data-app="accounts">
+  <main class="accounts-auth-main">
+    <section class="accounts-auth-brand">
+      <a href="{% url 'website:home' %}">
+        <img src="{% static 'img/logo-wordmark-dark.svg' %}" alt="Multition Health Tech">
+      </a>
+      <section class="text-xs text-muted accounts-auth-kicker">
+        Private Internal Portal &middot; Authorized Staff Only
+      </section>
+    </section>
+
+    <section class="card accounts-auth-card">
+      <h1 class="accounts-auth-heading">Sign in to Workspace</h1>
+      <p class="text-small text-muted" style="margin-bottom: 1.25rem;">
+        Access is monitored and audit-logged in accordance with Multition security policy.
+      </p>
+
+      {% if messages %}
+        {% for message in messages %}
+          <section class="alert alert-{{ message.tags|default:'info' }}" role="status">
+            <span>{{ message }}</span>
+            <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss">&times;</button>
+          </section>
+        {% endfor %}
+      {% endif %}
+
+      {% if form.non_field_errors %}
+        <section class="alert alert-danger">{{ form.non_field_errors }}</section>
+      {% endif %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <section class="form-group">
+          <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+          {{ form.email }}
+          {% if form.email.errors %}<section class="form-error">{{ form.email.errors|join:", " }}</section>{% endif %}
+        </section>
+        <section class="form-group">
+          <section style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;">
+            <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+            <a href="{% url 'accounts:password_reset' %}" class="text-xs">Forgot password?</a>
+          </section>
+          {{ form.password }}
+          {% if form.password.errors %}<section class="form-error">{{ form.password.errors|join:", " }}</section>{% endif %}
+        </section>
+        <button type="submit" class="btn btn-navy" style="width: 100%; margin-top: 0.5rem;">Sign In</button>
+      </form>
+    </section>
+
+    <section class="accounts-auth-footer">
+      <a href="{% url 'website:home' %}" class="text-small">&larr; Return to public corporate website</a>
+    </section>
+  </main>
+  <script src="{% static 'js/multition.js' %}" defer></script>
+  <script src="{% static 'accounts/js/accounts.js' %}" defer></script>
+</body>
+</html>

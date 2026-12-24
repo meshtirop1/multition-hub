@@ -1,0 +1,29 @@
+{% extends "base_public.html" %}
+
+{% block title %}Email confirmation{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <section class="container" style="max-width: 640px;">
+      <article class="card">
+        <h1 style="margin-top: 0;">This confirmation link {% if error == 'expired' %}has expired{% else %}is not valid{% endif %}</h1>
+        <p>
+          {% if error == 'expired' %}
+            Confirmation links expire for your security. Request a new one below.
+          {% else %}
+            The link may have been copied incorrectly, or the email address on the account has changed since it was sent.
+          {% endif %}
+        </p>
+        {% if can_resend %}
+          <form method="post" action="{% url 'account:resend_verification' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary">Send a new confirmation link to {{ request.user.email }}</button>
+          </form>
+        {% else %}
+          <p>Sign in to your account, then use the "Resend confirmation email" button at the top of any page.</p>
+        {% endif %}
+      </article>
+    </section>
+  </section>
+{% endblock %}

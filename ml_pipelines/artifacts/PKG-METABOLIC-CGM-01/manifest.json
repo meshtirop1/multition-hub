@@ -1,0 +1,130 @@
+{
+  "artifacts": {
+    "bundle_file": "C:\\important  in the pc\\multition\\ml_pipelines\\artifacts\\PKG-METABOLIC-CGM-01\\model_bundle.json",
+    "bundle_sha256": "e8b491e673e6280ee22ed49c737dbb2240d952caecc9727fb3033cac24183ea0",
+    "evaluation_file": "C:\\important  in the pc\\multition\\ml_pipelines\\artifacts\\PKG-METABOLIC-CGM-01\\evaluation_report.json",
+    "onnx_file": "C:\\important  in the pc\\multition\\ml_pipelines\\artifacts\\PKG-METABOLIC-CGM-01\\model.onnx",
+    "onnx_sha256": "c10c456f0fbec71f0ba01ea964061dfd69316e9c7ea1aa3d8f23b852de3a499c",
+    "onnx_size_bytes": 975
+  },
+  "code_commit": "50bf05ddf96d",
+  "evaluation": {
+    "calibration_temperature": 0.95,
+    "decision_threshold": 0.51,
+    "max_subgroup_auroc_gap": 0.0631,
+    "model_id": "metabolicai-glycemic-baseline",
+    "overall": {
+      "brier_score": 0.1032,
+      "ece_calibration": 0.0372,
+      "f1_score": 0.8705,
+      "fn": 22,
+      "fp": 3,
+      "pr_auc": 0.9651,
+      "roc_auc": 0.9286,
+      "sensitivity": 0.7925,
+      "specificity": 0.9516,
+      "tn": 59,
+      "tp": 84
+    },
+    "package_code": "PKG-METABOLIC-CGM-01",
+    "roc_auc_95ci": [
+      0.8854,
+      0.965
+    ],
+    "subgroup_audit_passed": true,
+    "subgroup_breakdown": {
+      "age_group": {
+        "45-64": {
+          "ece_calibration": 0.0388,
+          "n": 62,
+          "prevalence": 0.613,
+          "roc_auc": 0.909,
+          "sensitivity": 0.7632,
+          "specificity": 0.9583
+        },
+        "65+": {
+          "ece_calibration": 0.099,
+          "n": 56,
+          "prevalence": 0.696,
+          "roc_auc": 0.917,
+          "sensitivity": 0.7436,
+          "specificity": 1.0
+        },
+        "<45": {
+          "ece_calibration": 0.0875,
+          "n": 50,
+          "prevalence": 0.58,
+          "roc_auc": 0.9721,
+          "sensitivity": 0.8966,
+          "specificity": 0.9048
+        }
+      },
+      "facility_tier": {
+        "county_referral": {
+          "ece_calibration": 0.0388,
+          "n": 62,
+          "prevalence": 0.613,
+          "roc_auc": 0.909,
+          "sensitivity": 0.7632,
+          "specificity": 0.9583
+        },
+        "rural_clinic": {
+          "ece_calibration": 0.0875,
+          "n": 50,
+          "prevalence": 0.58,
+          "roc_auc": 0.9721,
+          "sensitivity": 0.8966,
+          "specificity": 0.9048
+        },
+        "tertiary_hospital": {
+          "ece_calibration": 0.099,
+          "n": 56,
+          "prevalence": 0.696,
+          "roc_auc": 0.917,
+          "sensitivity": 0.7436,
+          "specificity": 1.0
+        }
+      },
+      "sex": {
+        "F": {
+          "ece_calibration": 0.0669,
+          "n": 78,
+          "prevalence": 0.641,
+          "roc_auc": 0.9436,
+          "sensitivity": 0.78,
+          "specificity": 1.0
+        },
+        "M": {
+          "ece_calibration": 0.0502,
+          "n": 90,
+          "prevalence": 0.622,
+          "roc_auc": 0.9186,
+          "sensitivity": 0.8036,
+          "specificity": 0.9118
+        }
+      }
+    },
+    "test_samples": 168,
+    "unique_test_patients": 84,
+    "version": "1.1.0-eval"
+  },
+  "generated_at": "2026-11-28T18:40:36.238718+00:00",
+  "intended_use": "Assistive stratification of glycemic instability and cardiometabolic risk from fasting glucose, HbA1c, Time-in-Range, glycemic %CV, systolic blood pressure, and BMI in research evaluations.",
+  "model_family": "clinical_omics",
+  "model_id": "metabolicai-glycemic-baseline",
+  "package_code": "PKG-METABOLIC-CGM-01",
+  "pipeline_key": "metabolicai_glycemic_baseline",
+  "product_line": "MetabolicAI",
+  "random_seed": 202602,
+  "split_counts": {
+    "leakage_check_passed": true,
+    "test_encounters": 168,
+    "test_patients": 84,
+    "train_encounters": 504,
+    "train_patients": 252,
+    "val_encounters": 168,
+    "val_patients": 84
+  },
+  "synthetic_cohort_notice": "Trained and evaluated on deterministic synthetic physiological cohorts for concept-stage validation.",
+  "version": "1.1.0-eval"
+}

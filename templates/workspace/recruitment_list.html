@@ -1,0 +1,138 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Recruitment Pipeline{% endblock %}
+{% block page_heading %}Recruitment &amp; Vacancies{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Recruitment Pipeline (Restricted)</h2>
+      <p class="text-small text-muted" style="margin: 0;">Manage public career vacancies, applicant review stages, and personal data retention dates.</p>
+    </section>
+    <span class="badge badge-navy">Data Protection Controlled</span>
+  </section>
+
+  <section class="alert alert-info" role="note">
+    <span><strong>Retention Notice:</strong> Applicant records contain personal data under the Kenya Data Protection Act (2019). Set explicit retention expiry dates and archive/delete records promptly when no longer required.</span>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="stage">Pipeline Stage</label>
+      <select id="stage" name="stage" class="form-control">
+        <option value="">All stages</option>
+        {% for key, label in stage_choices %}
+          <option value="{{ key }}" {% if selected_stage == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Applicants ({{ applicants|length }})</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Candidate</th>
+                <th>Role</th>
+                <th>Stage</th>
+                <th>Retention Until</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for app in applicants %}
+                <tr>
+                  <td>
+                    <a href="{{ app.get_absolute_url }}"><strong>{{ app.full_name }}</strong></a>
+                    <section class="text-xs text-muted">{{ app.email }}</section>
+                  </td>
+                  <td class="text-small">{{ app.role.title|default:"General / Speculative" }}</td>
+                  <td><span class="badge {% if app.stage == 'hired' %}badge-success{% elif app.stage == 'archived' %}badge-muted{% else %}badge-teal{% endif %}">{{ app.get_stage_display }}</span></td>
+                  <td class="font-mono text-xs">{{ app.retention_until|date:"Y-m-d"|default:"Set date" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-muted text-small">No applicants match this filter.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Published &amp; Internal Career Vacancies ({{ roles|length }})</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Role Title</th>
+                <th>Department</th>
+                <th>Type</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for role in roles %}
+                <tr>
+                  <td>
+                    <strong>{{ role.title }}</strong>
+                    <section class="text-xs text-muted">{{ role.location }}</section>
+                  </td>
+                  <td class="text-small">{{ role.department }}</td>
+                  <td class="text-small">{{ role.employment_type }}</td>
+                  <td>
+                    {% if role.is_open %}
+                      <span class="badge badge-success">Open (Public)</span>
+                    {% else %}
+                      <span class="badge badge-muted">Closed</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-muted text-small">No career roles created yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h3>Add Applicant to Pipeline</h3>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="form_type" value="applicant">
+          {% for field in applicant_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary btn-sm">Add Applicant</button>
+        </form>
+      </section>
+
+      <section class="card card-surface">
+        <h3>Create Career Vacancy</h3>
+        <p class="text-xs text-muted">Open vacancies appear on the public Careers page automatically.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="form_type" value="career_role">
+          {% for field in role_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-navy btn-sm">Publish / Save Vacancy</button>
+        </form>
+      </section>
+    </section>
+  </section>
+{% endblock %}

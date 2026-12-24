@@ -1,0 +1,154 @@
+{% extends base_template|default:"base_workspace.html" %}
+
+{% block title %}Account &amp; Security{% endblock %}
+{% block page_heading %}Account Security &amp; Authenticator MFA{% endblock %}
+
+{% block content %}
+  {% if request.user.is_privileged and not request.user.has_totp_enrolled %}
+    <section class="alert alert-warning" role="alert">
+      <span><strong>Security Policy (Section 11.1):</strong> Your account holds privileged permissions. Enroll an RFC 6238 Authenticator App (TOTP) below to protect sensitive operational and research records.</span>
+    </section>
+  {% endif %}
+
+  {% if new_recovery_codes %}
+    <section class="card" style="border: 2px solid var(--teal); margin-bottom: 1.5rem; background: var(--surface);">
+      <section style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+        <section>
+          <h3 style="margin-bottom: 0.25rem; color: var(--navy);">Save Your One-Time Recovery Codes Now</h3>
+          <p class="text-small text-muted" style="margin: 0;">These codes are shown <strong>only once</strong> and stored hashed. Store them in an encrypted password manager or offline safe.</p>
+        </section>
+        <span class="badge badge-navy">One-Time Display</span>
+      </section>
+      <section class="grid grid-4" style="margin-top: 1rem; gap: 0.6rem;">
+        {% for code in new_recovery_codes %}
+          <section class="font-mono" style="background: #fff; border: 1px solid var(--border); padding: 0.5rem 0.75rem; border-radius: var(--radius-sm); text-align: center; font-weight: 600; letter-spacing: 0.06em;">
+            {{ code }}
+          </section>
+        {% endfor %}
+      </section>
+    </section>
+  {% endif %}
+
+  <section class="split-2">
+    <section class="card">
+      <h2>Account Profile &amp; Roles</h2>
+      <p class="text-small"><strong>Name:</strong> {{ request.user.full_name|default:"-" }}</p>
+      <p class="text-small"><strong>Email:</strong> {{ request.user.email }}</p>
+      <p class="text-small"><strong>Last login:</strong> {{ request.user.last_login|date:"Y-m-d H:i"|default:"First session" }}</p>
+      <section style="margin-top: 1rem;">
+        <strong class="text-small">Assigned RBAC Roles:</strong>
+        <section style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.5rem;">
+          {% if request.user.is_superuser %}
+            <span class="badge badge-navy">Django Superuser</span>
+          {% endif %}
+          {% for role in roles %}
+            <span class="badge badge-teal">{{ role.name }}</span>
+          {% empty %}
+            {% if not request.user.is_superuser %}<span class="text-muted text-small">No workspace roles assigned yet.</span>{% endif %}
+          {% endfor %}
+        </section>
+      </section>
+
+      <hr style="border: none; border-top: 1px solid var(--border); margin: 1.5rem 0;">
+
+      <h3>Authenticator App MFA (RFC 6238 TOTP)</h3>
+      <p class="text-small text-muted">
+        Compatible with Google Authenticator, Microsoft Authenticator, Authy, 1Password, and Bitwarden.
+      </p>
+
+      {% if request.user.has_totp_enrolled %}
+        <section style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem;">
+          <span class="badge badge-success">TOTP MFA Active</span>
+          <span class="text-xs text-muted">Enrolled {{ request.user.mfa_enrolled_at|date:"Y-m-d H:i"|default:"active" }}</span>
+          <span class="badge badge-muted">{{ remaining_recovery_count }} recovery code{{ remaining_recovery_count|pluralize }} left</span>
+        </section>
+
+        <section class="grid" style="gap: 1rem;">
+          <form method="post" style="padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="regenerate_recovery">
+            <h4 style="margin: 0 0 0.4rem;">Regenerate Recovery Codes</h4>
+            <p class="text-xs text-muted" style="margin: 0 0 0.6rem;">Invalidates existing unused codes and generates 8 fresh recovery codes.</p>
+            <section style="display: flex; gap: 0.5rem; align-items: center;">
+              <input name="totp_code" class="form-control font-mono" placeholder="Current 6-digit code" maxlength="6" required style="max-width: 190px;">
+              <button type="submit" class="btn btn-navy btn-sm">Regenerate</button>
+            </section>
+          </form>
+
+          <form method="post" style="padding: 0.9rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="disable_mfa">
+            <h4 style="margin: 0 0 0.4rem;">Disable Authenticator MFA</h4>
+            <section style="display: flex; gap: 0.5rem; align-items: center;">
+              <input name="totp_code" class="form-control font-mono" placeholder="Current 6-digit code" maxlength="6" required style="max-width: 190px;">
+              <button type="submit" class="btn btn-outline btn-sm">Disable MFA</button>
+            </section>
+          </form>
+        </section>
+
+      {% elif pending_secret %}
+        <section style="padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);">
+          <h4 style="margin-top: 0;">Step 1: Scan QR Code in Authenticator App</h4>
+          <section style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
+            <img src="{{ qr_svg_uri }}" alt="TOTP Authenticator QR Code" style="width: 180px; height: 180px; background: #fff; padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+            <section style="flex: 1; min-width: 200px;">
+              <p class="text-xs text-muted" style="margin-top: 0;">Cannot scan the QR code? Enter this Base32 key manually (SHA1, 6 digits, 30s):</p>
+              <section class="font-mono text-small" style="background: #fff; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); word-break: break-all;">
+                {{ pending_secret }}
+              </section>
+            </section>
+          </section>
+
+          <h4 style="margin-bottom: 0.5rem;">Step 2: Enter 6-Digit Verification Code</h4>
+          <form method="post" style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="confirm_totp">
+            <input name="totp_code" class="form-control font-mono" placeholder="123456" maxlength="6" autocomplete="one-time-code" required style="max-width: 180px; letter-spacing: 0.15em;">
+            <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Activate MFA</button>
+          </form>
+          <form method="post" style="margin-top: 0.65rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="cancel_totp">
+            <button type="submit" class="btn btn-outline btn-sm">Cancel Setup</button>
+          </form>
+        </section>
+
+      {% else %}
+        <section style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <span class="badge badge-warning">MFA Not Enrolled</span>
+          <form method="post" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="start_totp">
+            <button type="submit" class="btn btn-primary btn-sm">Set Up Authenticator App</button>
+          </form>
+        </section>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Your Recent Security Activity</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Action</th>
+              <th>Outcome</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in recent_events %}
+              <tr>
+                <td class="text-xs font-mono">{{ ev.created_at|date:"Y-m-d H:i" }}</td>
+                <td class="text-small">{{ ev.action }}</td>
+                <td><span class="badge {% if ev.outcome == 'success' %}badge-success{% else %}badge-danger{% endif %}">{{ ev.outcome }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" class="text-muted text-small">No recent events.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </section>
+{% endblock %}

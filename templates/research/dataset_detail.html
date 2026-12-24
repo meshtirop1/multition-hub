@@ -1,0 +1,145 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ dataset.dataset_id }} | Dataset Statement{% endblock %}
+{% block page_heading %}Dataset Statement &middot; {{ dataset.dataset_id }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <a href="{% url 'research:datasets_list' %}" class="text-small">&larr; Back to Dataset Catalogue</a>
+      <h2 style="margin: 0.35rem 0 0;">{{ dataset.name }}</h2>
+    </section>
+    <section style="display: flex; gap: 0.5rem; align-items: center;">
+      <span class="badge {% if dataset.readiness_score == 100 %}badge-success{% else %}badge-warning{% endif %}">
+        Governance Readiness: {{ dataset.readiness_score }}%
+      </span>
+      <a href="{% url 'research:dataset_statement_json' pk=dataset.pk %}" class="btn btn-outline btn-sm">Export Statement JSON</a>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Provenance &amp; Metadata</h3>
+        <section class="grid grid-2 text-small" style="margin-bottom: 1rem;">
+          <section><strong>Dataset ID:</strong> <span class="font-mono">{{ dataset.dataset_id }}</span></section>
+          <section><strong>Modality:</strong> {{ dataset.modality }}</section>
+          <section><strong>Source:</strong> {{ dataset.source }}</section>
+          <section><strong>Access Class:</strong> <span class="badge badge-navy">{{ dataset.get_access_class_display }}</span></section>
+          <section><strong>Records / Size:</strong> {{ dataset.record_count|default:"-" }} ({{ dataset.size_description|default:"-" }})</section>
+          <section><strong>License Terms:</strong> {{ dataset.license_terms }}</section>
+          <section><strong>Data Owner:</strong> {{ dataset.data_owner|default:"-" }}</section>
+          <section><strong>Storage Ref:</strong> <span class="font-mono text-xs">{{ dataset.storage_reference|default:"-" }}</span></section>
+          <section><strong>File Format:</strong> <span class="badge badge-teal">{{ dataset.get_file_format_display }}</span></section>
+          <section><strong>Storage Tier:</strong> {{ dataset.get_storage_tier_display }}</section>
+          <section><strong>Organism / Taxon:</strong> {{ dataset.organism_taxon|default:"-" }}</section>
+          <section><strong>Assay Type:</strong> {{ dataset.assay_type|default:"-" }}</section>
+          <section><strong>Retention Review:</strong> {{ dataset.retention_until|default:"Standard Policy" }}</section>
+          <section><strong>Tags:</strong> {{ dataset.tags|default:"-" }}</section>
+        </section>
+
+        {% if dataset.label_schema %}
+          <section style="padding-top: 0.75rem; border-top: 1px solid var(--border); margin-bottom: 0.75rem;">
+            <strong class="text-small">Label Schema</strong>
+            <p class="text-small text-muted" style="margin: 0.25rem 0 0;">{{ dataset.label_schema|linebreaksbr }}</p>
+          </section>
+        {% endif %}
+        {% if dataset.provenance_notes %}
+          <section style="padding-top: 0.75rem; border-top: 1px solid var(--border); margin-bottom: 0.75rem;">
+            <strong class="text-small">Provenance Notes</strong>
+            <p class="text-small text-muted" style="margin: 0.25rem 0 0;">{{ dataset.provenance_notes|linebreaksbr }}</p>
+          </section>
+        {% endif %}
+        {% if dataset.bias_risks_notes %}
+          <section style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
+            <strong class="text-small">Documented Bias &amp; Domain Shift Risks</strong>
+            <p class="text-small text-muted" style="margin: 0.25rem 0 0;">{{ dataset.bias_risks_notes|linebreaksbr }}</p>
+          </section>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h3>Checksummed Dataset Files (M3 &middot; {{ dataset_files|length }})</h3>
+        {% for f in dataset_files %}
+          <section style="padding: 0.55rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between; align-items: center;">
+              <strong class="font-mono text-small">{{ f.filename }}</strong>
+              <span class="badge {% if f.qc_status == 'passed' %}badge-success{% elif f.qc_status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">{{ f.get_qc_status_display }}</span>
+            </section>
+            <section class="text-xs text-muted font-mono">{{ f.file_format }} &middot; {{ f.get_storage_tier_display }} &middot; sha256:{{ f.checksum_sha256|slice:":16" }}...</section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No individual file checksums attached yet.</p>
+        {% endfor %}
+        <details style="margin-top: 0.75rem;">
+          <summary class="text-small" style="cursor: pointer; font-weight: 700; color: var(--navy);">+ Register Checksummed File</summary>
+          <form method="post" style="margin-top: 0.75rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_file">
+            {% for field in file_form %}
+              <section class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </section>
+            {% endfor %}
+            <button type="submit" class="btn btn-outline btn-sm">Attach File Record</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <section class="toolbar" style="margin-bottom: 0.5rem;">
+          <h3 style="margin: 0;">Controlled Access Requests ({{ access_requests|length }})</h3>
+          <a href="{% url 'research:access_and_references' %}" class="btn btn-outline btn-sm">Manage DARs</a>
+        </section>
+        {% for dar in access_requests %}
+          <section style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+            <section class="text-xs">
+              <strong class="font-mono">{{ dar.request_code }}</strong> &middot; {{ dar.requester }} ({{ dar.study.study_id }})
+              <section class="text-muted">Expires: {{ dar.expires_at }}</section>
+            </section>
+            <span class="badge {% if dar.is_currently_valid %}badge-success{% else %}badge-warning{% endif %}">{{ dar.get_status_display }}</span>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No data access requests logged for this dataset.</p>
+        {% endfor %}
+      </section>
+
+      <section class="card">
+        <h3>Experiments Using This Dataset ({{ experiments|length }})</h3>
+        {% for exp in experiments %}
+          <section style="display: flex; justify-content: space-between; padding: 0.55rem 0; border-bottom: 1px solid var(--border);">
+            <section>
+              <strong class="font-mono text-small">{{ exp.run_id }}</strong>
+              <section class="text-xs text-muted">{{ exp.study.study_id }} &middot; Split: {{ exp.split_strategy }}</section>
+            </section>
+            <span class="badge badge-teal">{{ exp.get_status_display }}</span>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No experiment runs linked yet.</p>
+        {% endfor %}
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Dataset Statement Governance Checklist</h3>
+      <p class="text-xs text-muted">Verify all five clinical AI governance controls before using a dataset for external validation or pilot evaluation.</p>
+      <section style="height: 8px; background: var(--surface); border-radius: 999px; overflow: hidden; margin-bottom: 1rem;">
+        <section style="height: 100%; width: {{ dataset.readiness_score }}%; background: var(--teal);"></section>
+      </section>
+
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<section class="text-xs text-muted">{{ field.help_text }}</section>{% endif %}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Save Checklist &amp; Audit</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

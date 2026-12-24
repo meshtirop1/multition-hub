@@ -1,0 +1,73 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Documents{% endblock %}
+{% block page_heading %}Controlled Document Repository{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Company Documents</h2>
+      <p class="text-small text-muted" style="margin: 0;">Classified documents with version history, SHA-256 checksums, approvals, and audited downloads.</p>
+    </section>
+    <a href="{% url 'workspace:document_create' %}" class="btn btn-primary">+ Register Document</a>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="q">Search</label>
+      <input id="q" name="q" value="{{ q }}" class="form-control" placeholder="Title, folder, or category">
+    </section>
+    <section class="form-group">
+      <label for="classification">Classification</label>
+      <select id="classification" name="classification" class="form-control">
+        <option value="">All classifications</option>
+        {% for key, label in classification_choices %}
+          <option value="{{ key }}" {% if selected_classification == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <section class="form-group">
+      <label for="status">Status</label>
+      <select id="status" name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for key, label in status_choices %}
+          <option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Title</th>
+          <th>Folder / Category</th>
+          <th>Classification</th>
+          <th>Status</th>
+          <th>Owner</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for doc in documents %}
+          <tr>
+            <td><a href="{{ doc.get_absolute_url }}"><strong>{{ doc.title }}</strong></a></td>
+            <td class="text-small">{{ doc.folder }} &middot; <span class="text-muted">{{ doc.category }}</span></td>
+            <td>
+              <span class="badge {% if doc.classification == 'restricted' or doc.classification == 'regulated' %}badge-danger{% elif doc.classification == 'confidential' %}badge-warning{% else %}badge-navy{% endif %}">
+                {{ doc.get_classification_display }}
+              </span>
+            </td>
+            <td><span class="badge {% if doc.status == 'approved' %}badge-success{% else %}badge-info{% endif %}">{{ doc.get_status_display }}</span></td>
+            <td class="text-small">{{ doc.owner }}</td>
+            <td class="font-mono text-xs">{{ doc.updated_at|date:"Y-m-d" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-muted text-small">No documents found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base_public.html" %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">{{ journal.code }}{% if journal.issn_electronic %} &middot; eISSN {{ journal.issn_electronic }}{% endif %}</p>
+      <h1>Volume {{ volume }}, Issue {{ issue }}{% if year %} ({{ year }}){% endif %}</h1>
+      <p class="pub-hero-lead">{{ journal.title }}</p>
+      <menu class="pub-actions">
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:journal_archive' journal.slug %}">All issues</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <h2>Table of contents</h2>
+      <ol class="pub-toc" style="padding-left: 1.2rem;">
+        {% for pub in publications %}
+          <li style="margin-bottom: 1rem;">
+            <h3 style="margin: 0 0 0.25rem;"><a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a></h3>
+            <p class="text-muted" style="margin: 0;">
+              {% for author in pub.manuscript.authors.all %}{{ author.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+            </p>
+            <p style="margin: 0.2rem 0 0;">
+              {{ pub.manuscript.get_article_type_display }}{% if pub.page_range %} &middot; pp. {{ pub.page_range }}{% endif %}
+              {% if pub.doi and pub.doi_status == 'registered' %} &middot; <a href="https://doi.org/{{ pub.doi }}">doi:{{ pub.doi }}</a>{% endif %}
+              {% if pub.notice_type != 'none' %} &middot; <strong>{{ pub.get_notice_type_display }}</strong>{% endif %}
+              &middot; <a href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">PDF</a>
+            </p>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+  </section>
+{% endblock %}

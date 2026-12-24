@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multition-edge"
+version = "1.0.0"
+description = "Turnkey offline hospital on-premise and OEM medical hardware AI edge appliance for Multition Health Tech."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+multition-edge = "multition_edge.cli:main"

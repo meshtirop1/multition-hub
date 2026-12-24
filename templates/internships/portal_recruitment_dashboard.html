@@ -1,0 +1,97 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Recruitment | Multition Internships{% endblock %}
+
+{% block content %}
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Recruitment Operations Desk</p>
+      <h1>Internship Opportunities &amp; Application Pipeline</h1>
+      <p class="ims-hero-lead">Publish, pause, close, or archive internship opportunities, verify USD 10.00 application fees, shortlist candidates, schedule interviews, and issue offers.</p>
+      <menu class="ims-actions">
+        <li><a class="ims-btn ims-btn-primary" href="{% url 'internships:opportunity_create' %}">+ Publish New Opportunity</a></li>
+      </menu>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="margin-bottom: 1.5rem;">
+        <h2>Manage Internship Opportunities</h2>
+        <section class="ims-table-wrap">
+          <table class="ims-table">
+            <thead><tr><th>Ref #</th><th>Title</th><th>Department</th><th>Category</th><th>Fee</th><th>Status</th><th>Apps</th><th>Actions</th></tr></thead>
+            <tbody>
+              {% for opp in opportunities %}
+                <tr>
+                  <td><strong>{{ opp.reference_number }}</strong></td>
+                  <td><a href="{{ opp.get_absolute_url }}">{{ opp.title }}</a></td>
+                  <td>{{ opp.department.name }}</td>
+                  <td>{{ opp.get_category_display }}</td>
+                  <td>{{ opp.application_fee_currency }} {{ opp.application_fee_amount }}</td>
+                  <td><span class="ims-badge ims-badge-teal">{{ opp.get_status_display }}</span></td>
+                  <td>{{ opp.app_count }}</td>
+                  <td class="ims-row-actions">
+                    <a class="ims-btn ims-btn-outline" href="{% url 'internships:opportunity_edit' slug=opp.slug %}">Edit</a>
+                    <form method="post">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="set_opportunity_status">
+                      <input type="hidden" name="opportunity_id" value="{{ opp.pk }}">
+                      <select name="status" aria-label="Change opportunity status">
+                        {% for val, lbl in opp_status_choices %}<option value="{{ val }}" {% if opp.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                      </select>
+                      <button type="submit" class="ims-btn ims-btn-navy">Set</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </article>
+
+      <article class="ims-card">
+        <h2>Submitted Applications Pipeline</h2>
+        <form method="get" class="ims-form" style="margin-bottom: 1rem;">
+          <section class="ims-grid-3">
+            <p>
+              <label for="rf_st">Pipeline Stage</label>
+              <select id="rf_st" name="status">
+                <option value="">All Stages</option>
+                {% for val, lbl in status_choices %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </p>
+            <p>
+              <label for="rf_fee">Fee Status ($10 USD)</label>
+              <select id="rf_fee" name="fee_status">
+                <option value="">All Fee Statuses</option>
+                {% for val, lbl in fee_choices %}<option value="{{ val }}" {% if filters.fee_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </p>
+            <p style="align-self: end;"><button type="submit" class="ims-btn ims-btn-primary">Filter Pipeline</button></p>
+          </section>
+        </form>
+
+        <section class="ims-table-wrap">
+          <table class="ims-table">
+            <thead><tr><th>App #</th><th>Applicant</th><th>Opportunity</th><th>Stage</th><th>Fee ($10 USD)</th><th>Avg Score</th><th>Action</th></tr></thead>
+            <tbody>
+              {% for app in applications %}
+                <tr>
+                  <td><strong>{{ app.application_number }}</strong></td>
+                  <td>{{ app.full_legal_name }}<br><small>{{ app.email }}</small></td>
+                  <td>{{ app.opportunity.title }}</td>
+                  <td><span class="ims-badge ims-badge-navy">{{ app.get_status_display }}</span></td>
+                  <td><span class="ims-badge {% if app.is_fee_cleared %}ims-badge-green{% else %}ims-badge-amber{% endif %}">{{ app.get_fee_status_display }}</span></td>
+                  <td>{% if app.average_review_score is not None %}{{ app.average_review_score }}%{% else %}-{% endif %}</td>
+                  <td><a class="ims-btn ims-btn-primary" href="{% url 'internships:recruitment_application_review' application_number=app.application_number %}">Review / Decide</a></td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="7">No submitted applications match the selected filters.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </article>
+    </section>
+  </section>
+{% endblock %}

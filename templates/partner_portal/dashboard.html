@@ -1,0 +1,85 @@
+{% extends "base_partner.html" %}
+
+{% block title %}Shared Studies &amp; Model Cards{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h1 style="font-size: 1.6rem; margin: 0 0 0.25rem; color: var(--navy);">Clinical &amp; Ethics Validation Portal</h1>
+      <p class="text-small text-muted" style="margin: 0;">Inspect shared research protocols, dataset statements, Model Cards, and submit formal clinical review notes.</p>
+    </section>
+    {% if request.user.has_totp_enrolled %}
+      <span class="badge badge-success">TOTP MFA Active</span>
+    {% else %}
+      <a href="{% url 'accounts:security' %}" class="badge badge-warning">Enroll Authenticator MFA &rarr;</a>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Shared Research Studies ({{ grants|length }})</h2>
+    <section class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Study</th>
+            <th>Partner Organization</th>
+            <th>Role</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for g in grants %}
+            <tr>
+              <td>
+                <a href="{% url 'partner_portal:study_detail' pk=g.study.pk %}">
+                  <strong class="font-mono">{{ g.study.study_id }}</strong> - {{ g.study.title }}
+                </a>
+                <section class="text-xs text-muted">{{ g.study.product_line|default:"Research Protocol" }}</section>
+              </td>
+              <td class="text-small">{{ g.organization.name }}</td>
+              <td><span class="badge badge-navy">{{ g.get_access_role_display }}</span></td>
+              <td><span class="badge badge-teal">{{ g.study.get_status_display }}</span></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted text-small">No studies are currently shared with your account.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+
+  <section class="split-2" style="margin-top: 1.5rem;">
+    <section class="card">
+      <h2>Scoped Model Cards ({{ models|length }})</h2>
+      {% for mv in models %}
+        <section style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid var(--border);">
+          <section>
+            <a href="{% url 'partner_portal:model_detail' pk=mv.pk %}"><strong class="font-mono">{{ mv.model_id }} v{{ mv.version }}</strong></a>
+            <section class="text-xs text-muted">{{ mv.architecture }} &middot; {{ mv.get_release_state_display }}</section>
+          </section>
+          <a href="{% url 'partner_portal:model_detail' pk=mv.pk %}" class="btn btn-outline btn-sm">Inspect Card</a>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted" style="margin: 0;">No model versions linked to your shared studies yet.</p>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2>Submitted Review Notes ({{ reviews|length }})</h2>
+      {% for note in reviews %}
+        <section style="padding: 0.7rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <strong class="text-small">{{ note.summary }}</strong>
+            <span class="badge {% if note.severity == 'blocker' %}badge-danger{% elif note.severity == 'advisory' %}badge-warning{% else %}badge-info{% endif %}">{{ note.get_severity_display }}</span>
+          </section>
+          <p class="text-xs text-muted" style="margin: 0.3rem 0;">{{ note.details|truncatechars:180 }}</p>
+          <section class="text-xs text-muted">
+            <span class="font-mono">{{ note.study.study_id }}</span> &middot; {{ note.get_category_display }} &middot; {{ note.created_at|date:"Y-m-d" }}
+          </section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted" style="margin: 0;">Open a shared study to submit clinical safety, ethics, or subgroup parity feedback.</p>
+      {% endfor %}
+    </section>
+  </section>
+{% endblock %}

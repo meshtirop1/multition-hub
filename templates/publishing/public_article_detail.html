@@ -1,0 +1,184 @@
+{% extends "base_public.html" %}
+{% block extra_head %}
+  <!-- Google Scholar & Academic Indexing Metadata (Spec v2 Section 10) -->
+  <meta name="citation_title" content="{{ manuscript.title }}">
+  {% for author in authors %}
+    <meta name="citation_author" content="{{ author.full_name }}">
+    <meta name="citation_author_institution" content="{% if author.department %}{{ author.department }}, {% endif %}{{ author.affiliation }}">
+    {% if author.orcid %}<meta name="citation_author_orcid" content="{{ author.orcid }}">{% endif %}
+  {% endfor %}
+  {% if scholar_meta.pub_date %}<meta name="citation_publication_date" content="{{ scholar_meta.pub_date }}">{% endif %}
+  <meta name="citation_journal_title" content="{{ publication.journal.title }}">
+  {% if scholar_meta.issn %}<meta name="citation_issn" content="{{ scholar_meta.issn }}">{% endif %}
+  <meta name="citation_volume" content="{{ publication.volume }}">
+  <meta name="citation_issue" content="{{ publication.issue }}">
+  {% if scholar_meta.first_page %}<meta name="citation_firstpage" content="{{ scholar_meta.first_page }}">{% endif %}
+  {% if scholar_meta.last_page %}<meta name="citation_lastpage" content="{{ scholar_meta.last_page }}">{% endif %}
+  {% if scholar_meta.registered_doi %}<meta name="citation_doi" content="{{ scholar_meta.registered_doi }}">{% endif %}
+  <meta name="citation_pdf_url" content="{{ scholar_meta.pdf_url }}">
+  <meta name="citation_abstract_html_url" content="{{ scholar_meta.abstract_url }}">
+  {% if manuscript.keywords %}<meta name="citation_keywords" content="{{ manuscript.keywords }}">{% endif %}
+  <meta name="citation_publisher" content="{{ scholar_meta.publisher }}">
+  <meta name="citation_language" content="en">
+  {% if scholar_meta.online_date %}<meta name="citation_online_date" content="{{ scholar_meta.online_date }}">{% endif %}
+  <meta name="citation_article_type" content="{{ manuscript.article_type }}">
+  <meta name="citation_fulltext_world_readable" content="">
+  {% for ref in scholar_meta.references %}<meta name="citation_reference" content="{{ ref }}">
+  {% endfor %}
+  <!-- Dublin Core, read by repositories and some library indexers -->
+  <link rel="schema.DC" href="http://purl.org/dc/elements/1.1/">
+  <meta name="DC.title" content="{{ manuscript.title }}">
+  {% for author in authors %}<meta name="DC.creator" content="{{ author.full_name }}">
+  {% endfor %}
+  {% if publication.publication_date %}<meta name="DC.date" content="{{ publication.publication_date|date:'Y-m-d' }}">{% endif %}
+  <meta name="DC.publisher" content="{{ scholar_meta.publisher }}">
+  <meta name="DC.type" content="Text.Serial.Journal">
+  <meta name="DC.language" content="en">
+  {% if scholar_meta.registered_doi %}<meta name="DC.identifier" content="doi:{{ scholar_meta.registered_doi }}">{% endif %}
+  {% if scholar_meta.license_name %}<meta name="DC.rights" content="{{ scholar_meta.license_name }}">{% endif %}
+  {% if scholar_meta.license_url %}<link rel="license" href="{{ scholar_meta.license_url }}">{% endif %}
+  <!-- Open Graph article details -->
+  {% if publication.published_at %}<meta property="article:published_time" content="{{ publication.published_at|date:'c' }}">{% endif %}
+  <meta property="article:modified_time" content="{{ publication.updated_at|date:'c' }}">
+  <meta property="article:section" content="{{ publication.journal.title }}">
+  {% for author in authors %}{% if author.public_page %}<meta property="article:author" content="{{ request.scheme }}://{{ request.get_host }}{{ author.public_page }}">{% endif %}
+  {% endfor %}
+  {% for kw in keywords %}<meta property="article:tag" content="{{ kw }}">
+  {% endfor %}
+  <link rel="alternate" type="application/pdf" title="Full text PDF" href="{{ scholar_meta.pdf_url }}">
+{% endblock %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">
+        <a href="{% url 'publishing:journal_detail' publication.journal.slug %}">{{ publication.journal.title }}</a>
+        &middot; {{ manuscript.get_article_type_display }}
+        &middot; Vol. {{ publication.volume }}, Issue {{ publication.issue }} &middot; Article {{ publication.article_number }}
+      </p>
+      <h1>{{ manuscript.title }}</h1>
+      <p class="pub-hero-lead" style="margin-bottom: 0.75rem;">
+        Published: {{ publication.publication_date|date:"F j, Y" }} |
+        Pages: {{ publication.page_range|default:publication.article_number }} |
+        DOI: {% if publication.doi_url %}<a href="{{ publication.doi_url }}">{{ publication.doi_url }}</a>{% else %}{{ publication.display_doi }}{% endif %} |
+        Version {{ publication.version_number }} |
+        Downloads: {{ publication.download_count }}
+      </p>
+      <menu class="pub-actions">
+        <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">Download Official Branded PDF</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_cite_bibtex' manuscript.slug %}">Export BibTeX (.bib)</a></li>
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_cite_ris' manuscript.slug %}">Export RIS (.ris)</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      {% if publication.notice_type != 'none' %}
+        <aside class="pub-callout {% if publication.notice_type == 'retraction' %}pub-callout-danger{% else %}pub-callout-warn{% endif %}">
+          <strong>{{ publication.get_notice_type_display }}:</strong> {{ publication.notice_text }}
+        </aside>
+      {% endif %}
+
+      <section class="pub-grid-2">
+        <article class="pub-card">
+          <h2>Abstract</h2>
+          <p>{{ manuscript.abstract }}</p>
+          <h3>Keywords</h3>
+          <p>
+            {% for kw in manuscript.keyword_list %}
+              <span class="pub-badge">{{ kw }}</span>
+            {% endfor %}
+          </p>
+
+          <h3>Authors &amp; Affiliations</h3>
+          <ul>
+            {% for author in authors %}
+              <li style="margin-bottom: 0.55rem;">
+                <strong>{% if author.public_page %}<a href="{{ author.public_page }}" rel="author">{{ author.full_name }}</a>{% else %}{{ author.full_name }}{% endif %}</strong>{% if author.is_corresponding %} <span class="pub-badge pub-badge-info">Corresponding</span>{% endif %}<br>
+                <span class="text-sm text-muted">
+                  {% if author.department %}{{ author.department }}, {% endif %}{{ author.affiliation }}, {{ author.city }}, {{ author.country }}
+                  {% if author.should_display_public_email %} | Email: <a href="mailto:{{ author.email }}">{{ author.email }}</a>{% endif %}
+                  {% if author.orcid %} | ORCID: {{ author.orcid }}{% endif %}
+                  {% if author.credit_roles %}<br>CRediT Roles: {{ author.credit_roles }}{% endif %}
+                </span>
+              </li>
+            {% endfor %}
+          </ul>
+        </article>
+
+        <aside class="pub-card">
+          <h2>Publication Metadata &amp; Citation</h2>
+          <dl>
+            <dt><strong>Journal</strong></dt>
+            <dd><a href="{% url 'publishing:journal_detail' publication.journal.slug %}">{{ publication.journal.title }}</a></dd>
+            <dt><strong>Article Type</strong></dt>
+            <dd>{{ manuscript.get_article_type_display }}</dd>
+            <dt><strong>Article Number</strong></dt>
+            <dd>{{ publication.article_number }} (Vol. {{ publication.volume }}, Issue {{ publication.issue }}, pp. {{ publication.page_range }})</dd>
+            <dt><strong>Publication Dates</strong></dt>
+            <dd>
+              {% if manuscript.submitted_at %}Received: {{ manuscript.submitted_at|date:"Y-m-d" }}{% endif %}
+              {% if manuscript.accepted_at %} | Accepted: {{ manuscript.accepted_at|date:"Y-m-d" }}{% endif %}
+              {% if publication.publication_date %} | Published: {{ publication.publication_date|date:"Y-m-d" }}{% endif %}
+            </dd>
+            <dt><strong>DOI Status</strong></dt>
+            <dd>{% if publication.doi_url %}<a href="{{ publication.doi_url }}">{{ publication.doi_url }}</a>{% else %}{{ publication.display_doi }}{% endif %}</dd>
+            <dt><strong>Peer Review Model</strong></dt>
+            <dd>{{ publication.journal.get_review_model_display }}</dd>
+            <dt><strong>License &amp; Access</strong></dt>
+            <dd>{{ publication.journal.license_name|default:"CC BY 4.0 International" }} ({{ publication.journal.get_access_model_display }})</dd>
+            <dt><strong>PDF Downloads</strong></dt>
+            <dd>{{ publication.download_count }}</dd>
+          </dl>
+
+          <h3>Standard Citation</h3>
+          <blockquote id="standard-citation-text" class="pub-callout" style="margin: 0.5rem 0;">{{ citation_text }}</blockquote>
+          <menu class="pub-actions" style="margin-top: 0.65rem;">
+            <li><button type="button" class="pub-btn pub-btn-outline pub-btn-sm" data-copy-citation="standard-citation-text">Copy Citation</button></li>
+            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_cite_bibtex' manuscript.slug %}">BibTeX</a></li>
+            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_cite_ris' manuscript.slug %}">RIS</a></li>
+          </menu>
+
+          <h3 style="margin-top: 1.2rem;">Research Integrity Declarations</h3>
+          <p class="text-sm"><strong>Funding:</strong> {{ manuscript.funding_declaration }}</p>
+          <p class="text-sm"><strong>Conflict of Interest:</strong> {{ manuscript.coi_declaration }}</p>
+          {% if manuscript.ethical_approval_info %}
+            <p class="text-sm"><strong>Ethical Approval:</strong> {{ manuscript.ethical_approval_info }}</p>
+          {% endif %}
+          {% if manuscript.data_availability_statement %}
+            <p class="text-sm"><strong>Data Availability:</strong> {{ manuscript.data_availability_statement }}</p>
+          {% endif %}
+
+          {% if version_history %}
+            <h3 style="margin-top: 1.2rem;">Immutable Archival Version History</h3>
+            <ul>
+              {% for snap in version_history %}
+                <li class="text-sm" style="margin-bottom: 0.4rem;">
+                  <strong>Version {{ snap.version_number }}</strong>
+                  ({{ snap.get_notice_type_display }}, {{ snap.created_at|date:"Y-m-d" }})
+                  {% if snap.archived_pdf_name %}
+                    - <a href="{% url 'publishing:article_download_version_pdf' manuscript.slug snap.pk %}">Download Archived PDF</a>
+                  {% endif %}
+                  {% if snap.notice_text %}<br><span class="text-xs text-muted">{{ snap.notice_text }}</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </aside>
+      </section>
+
+      {% if references %}
+        <article class="pub-card" style="margin-top: 1.25rem;">
+          <h2>References</h2>
+          <ol>
+            {% for ref in references %}
+              <li style="margin-bottom: 0.4rem;">{{ ref }}</li>
+            {% endfor %}
+          </ol>
+        </article>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

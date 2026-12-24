@@ -1,0 +1,44 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Progress reports | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ enrollment.reference_number }}</p>
+      <h1>Progress reports</h1>
+      <p class="ims-hero-lead">Report what you finished, what is in progress and what blocked you. Your supervisor reviews each report.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-2">
+        {% if enrollment.intern_id == request.user.pk %}
+          <article class="ims-card">
+            <h2>Submit a report</h2>
+            <form method="post" class="ims-form">
+              {% csrf_token %}
+              {{ form.as_p }}
+              <button type="submit" class="ims-btn ims-btn-primary">Submit Report to Supervisor</button>
+            </form>
+          </article>
+        {% endif %}
+
+        <article class="ims-card">
+          <h2>Report History ({{ enrollment.reference_number }})</h2>
+          {% for rep in reports %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ rep.period_start }} to {{ rep.period_end }}</strong> <span class="ims-badge ims-badge-teal">{{ rep.get_status_display }}</span></p>
+              <p style="font-size: 0.87rem;"><strong>Completed:</strong> {{ rep.tasks_completed }}</p>
+              {% if rep.skills_learned %}<p style="font-size: 0.85rem;"><strong>Skills Learned:</strong> {{ rep.skills_learned }}</p>{% endif %}
+              {% if rep.supervisor_feedback %}<p style="font-size: 0.85rem; color: #0f766e;"><strong>Supervisor Feedback:</strong> {{ rep.supervisor_feedback }}</p>{% endif %}
+            </article>
+          {% empty %}
+            <p>No progress reports submitted yet.</p>
+          {% endfor %}
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

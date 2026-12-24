@@ -1,0 +1,30 @@
+/*
+ * Security Ops App Stylesheet (security_ops/static/security_ops/css/security_ops.css)
+ * Loaded on Security Operations Center (SOC), Vulnerability Scanner,
+ * Data Recovery Vault, and WAF & IP Defense routes.
+ */
+
+body[data-app="security_ops"] {
+  --soc-danger: #b42318;
+  --soc-warning: #b54708;
+  --soc-ok: #067647;
+}
+
+body[data-app="security_ops"] .soc-monospace {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+body[data-app="security_ops"] .table-wrap tbody tr:hover {
+  background: var(--surface, #F3F7F9);
+}
+
+body[data-app="security_ops"] [data-copy-hash] {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--border-strong, #B9C5CE);
+}
+
+body[data-app="security_ops"] [data-copy-hash][data-copied="true"] {
+  color: var(--soc-ok);
+  border-bottom-color: var(--soc-ok);
+}

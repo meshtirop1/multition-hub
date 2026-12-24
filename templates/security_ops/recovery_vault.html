@@ -1,0 +1,132 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Data Recovery Vault{% endblock %}
+{% block page_heading %}Encrypted Data Recovery &amp; Disaster Recovery Vault{% endblock %}
+
+{% block content %}
+<section class="card" style="margin-bottom: 1.25rem;">
+  <section style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 1rem;">
+    <section>
+      <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">AES-256-GCM Encrypted Point-in-Time Snapshots</h1>
+      <p class="text-sm text-muted" style="margin: 0;">
+        Every snapshot is gzip-compressed, authenticated with AES-256-GCM (Backup Key <span class="font-mono">{{ backup_key_fp }}</span>), dual-checksummed with SHA-256, and verified via non-destructive recovery drills. Live restores automatically create a pre-restore safety snapshot first.
+      </p>
+    </section>
+    <a href="{% url 'security_ops:center' %}" class="btn btn-outline btn-sm">&larr; SOC Overview</a>
+  </section>
+
+  <form method="post" action="{% url 'security_ops:create_backup' %}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-top: 1rem; align-items: end;">
+    {% csrf_token %}
+    <section>
+      <label class="text-xs text-muted" for="backup-label">Snapshot Label (optional)</label>
+      <input id="backup-label" type="text" name="label" class="form-control" placeholder="e.g. pre-release-v1-snapshot">
+    </section>
+    <section>
+      <label class="text-xs text-muted" for="backup-notes">Operator Notes</label>
+      <input id="backup-notes" type="text" name="notes" class="form-control" placeholder="Reason or change ticket reference">
+    </section>
+    <section>
+      <button type="submit" class="btn btn-primary btn-sm">Create Encrypted Snapshot Now</button>
+    </section>
+  </form>
+</section>
+
+<section class="card" style="margin-bottom: 1.25rem;">
+  <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem;">Encrypted Backup Snapshots</h2>
+  {% if not offsite_configured %}
+    <p class="text-small" style="margin: 0 0 0.75rem; color: var(--danger);">
+      Backups are stored on this server only, and uploaded files (manuscripts, CVs, certificates) are not in the database snapshots.
+      Configure off-site storage (OFFSITE_BACKUP_BUCKET and credentials) so a server loss is recoverable.
+    </p>
+  {% endif %}
+  <section class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Snapshot &amp; Checksums</th>
+          <th>Status &amp; Size</th>
+          <th>Verification &amp; Recovery Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for snap in snapshots %}
+          <tr>
+            <td>
+              <section class="text-sm"><strong>{{ snap.label }}</strong> <span class="badge badge-teal">{{ snap.get_trigger_display|default:snap.trigger_source }}</span></section>
+              <section class="text-xs text-muted">{{ snap.created_at|date:"Y-m-d H:i:s" }} &middot; {{ snap.encryption_algorithm }} &middot; Key <span class="font-mono">{{ snap.key_fingerprint }}</span></section>
+              <section class="text-xs font-mono text-muted">Cipher SHA-256: {{ snap.ciphertext_sha256|slice:":20" }}&hellip;</section>
+            </td>
+            <td>
+              <span class="badge {% if snap.status == 'verified' %}badge-success{% elif snap.status == 'corrupted' %}badge-danger{% else %}badge-teal{% endif %}">
+                {{ snap.get_status_display }}
+              </span>
+              <section class="text-xs text-muted" style="margin-top: 0.25rem;">{{ snap.record_count }} records &middot; {{ snap.size_bytes|filesizeformat }}</section>
+              <section class="text-xs" style="margin-top: 0.25rem;">
+                {% if snap.offsite_uploaded_at %}<span class="badge badge-success" title="{{ snap.offsite_key }}">Off-site copy {{ snap.offsite_uploaded_at|date:"d M H:i" }}</span>
+                {% elif offsite_configured %}<span class="badge badge-warning">Not yet off-site</span>
+                {% else %}<span class="badge badge-danger" title="Set OFFSITE_BACKUP_BUCKET and credentials">Local only</span>{% endif %}
+              </section>
+            </td>
+            <td>
+              <section style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem;">
+                <form method="post" action="{% url 'security_ops:verify_backup' snap.id %}" style="margin: 0;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-outline btn-sm">Verify Hash &amp; AEAD</button>
+                </form>
+                <form method="post" action="{% url 'security_ops:drill_backup' snap.id %}" style="margin: 0;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-outline btn-sm">Run Dry-Run Drill</button>
+                </form>
+              </section>
+              <details>
+                <summary class="text-xs" style="cursor: pointer; color: #9a3412;">Controlled Point-in-Time Restore</summary>
+                <form method="post" action="{% url 'security_ops:restore_backup' snap.id %}" style="margin-top: 0.4rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                  {% csrf_token %}
+                  <input type="text" name="confirmation" class="form-control" style="font-size: 0.8rem; max-width: 260px;" placeholder="Type: RESTORE {{ snap.label }}" required>
+                  <button type="submit" class="btn btn-outline btn-sm" style="border-color: #b91c1c; color: #b91c1c;">Restore (With Safety Snapshot)</button>
+                </form>
+              </details>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3" class="text-sm text-muted">No encrypted snapshots exist yet. Create your first snapshot above.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</section>
+
+<section class="card">
+  <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem;">Recovery Drills &amp; Restore Audit Log</h2>
+  <section class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Operation</th>
+          <th>Outcome</th>
+          <th>RTO / Objects</th>
+          <th>Summary</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in drills %}
+          <tr>
+            <td class="text-xs">{{ d.created_at|date:"Y-m-d H:i:s" }}</td>
+            <td class="text-sm">{{ d.get_operation_display }}</td>
+            <td>
+              <span class="badge {% if d.outcome == 'passed' %}badge-success{% else %}badge-danger{% endif %}">
+                {{ d.get_outcome_display }}
+              </span>
+            </td>
+            <td class="text-xs font-mono">{{ d.duration_ms }} ms / {{ d.verified_objects }} objs</td>
+            <td class="text-xs text-muted">{{ d.summary }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-sm text-muted">No verification or recovery drills logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</section>
+{% endblock %}

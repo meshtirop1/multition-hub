@@ -1,0 +1,42 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>{% block auth_title %}Account Access{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
+  {% include 'partials/favicons.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
+</head>
+<body class="bg-surface accounts-auth-page" data-app="accounts">
+  <main class="accounts-auth-main">
+    <header class="accounts-auth-brand">
+      <a href="{% url 'website:home' %}">
+        <img src="{% static 'img/logo-wordmark-dark.svg' %}" alt="{{ SITE.COMPANY_NAME }}">
+      </a>
+      <p class="text-xs text-muted accounts-auth-kicker">
+        {% block auth_kicker %}Multition Account Security &amp; Access{% endblock %}
+      </p>
+    </header>
+
+    <section class="card accounts-auth-card">
+      {% block auth_content %}{% endblock %}
+    </section>
+
+    <footer class="accounts-auth-footer">
+      {% block auth_footer %}
+        <a href="{% url 'accounts:login' %}" class="text-small">&larr; Back to sign in</a>
+        &nbsp;&middot;&nbsp;
+        <a href="{% url 'website:home' %}" class="text-small">Return to website</a>
+      {% endblock %}
+    </footer>
+  </main>
+  <script src="{% static 'js/multition.js' %}" defer></script>
+  <script src="{% static 'accounts/js/accounts.js' %}" defer></script>
+</body>
+</html>

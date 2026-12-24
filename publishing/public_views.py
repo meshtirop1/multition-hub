@@ -1,0 +1,710 @@
+"""Public-facing Academic Publishing website views, repository search, template downloads, and author auth."""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.core.cache import cache
+from django.core.paginator import Paginator
+from django.db.models import Count, F, Max, Q
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from accounts.audit import log_audit_event
+from accounts.email_verification import send_verification_email
+from accounts.models import User
+from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
+from publishing.forms import AuthorRegistrationForm
+from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
+from publishing.services import orcid as orcid_client
+from publishing.models import (
+    AuthorProfile,
+    Journal,
+    JournalAuthorTemplate,
+    Manuscript,
+    PublicationRecord,
+)
+from publishing.services.downloads import build_high_throughput_file_response
+from publishing.services.notifications import notify_user
+from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
+from publishing.services.template_generator import generate_and_attach_template_files
+
+
+def publishing_home_view(request):
+    journals = list(Journal.objects.filter(is_active=True).order_by('-is_featured', 'title'))
+    recent_publications = (
+        PublicationRecord.objects.filter(is_published=True)
+        .select_related('manuscript', 'journal', 'brand_template')
+        .prefetch_related('manuscript__authors')[:6]
+    )
+    stats = cache.get('pub:home_stats:v1')
+    if stats is None:
+        stats = {
+            'journals_count': len(journals),
+            'published_count': PublicationRecord.objects.filter(is_published=True).count(),
+            'templates_count': (
+                JournalAuthorTemplate.objects.filter(is_active=True)
+                .filter(Q(is_universal=True) | Q(journal__is_active=True))
+                .count()
+            ),
+            'authors_count': AuthorProfile.objects.count(),
+        }
+        cache.set('pub:home_stats:v1', stats, timeout=60)
+    return render(
+        request,
+        'publishing/public_home.html',
+        {
+            'journals': journals,
+            'recent_publications': recent_publications,
+            'stats': stats,
+            'page_seo': {
+                'title': 'Multition Academic Publishing | Journals, Templates & Research Repository',
+                'description': (
+                    'Official academic publishing platform by Multition Health Tech: multi-journal publishing, '
+                    'downloadable DOCX manuscript templates, automated template verification, peer review, and branded publications.'
+                ),
+            },
+        },
+    )
+
+
+def journals_list_view(request):
+    journals = Journal.objects.filter(is_active=True).prefetch_related('author_templates', 'publications')
+    return render(
+        request,
+        'publishing/public_journals.html',
+        {
+            'journals': journals,
+            'page_seo': {
+                'title': 'Academic Journals | Multition Academic Publishing',
+                'description': 'Explore peer-reviewed academic journals managed under Multition Academic Publishing.',
+            },
+        },
+    )
+
+
+def journal_detail_view(request, slug):
+    journal = get_object_or_404(Journal, slug=slug, is_active=True)
+    active_template = journal.active_author_template
+    publications = (
+        PublicationRecord.objects.filter(journal=journal, is_published=True)
+        .select_related('manuscript', 'brand_template')
+        .prefetch_related('manuscript__authors')
+    )
+    return render(
+        request,
+        'publishing/public_journal_detail.html',
+        {
+            'journal': journal,
+            'active_template': active_template,
+            'active_brand': journal.active_brand_template,
+            'publications': publications,
+            'page_seo': {
+                'title': f'{journal.title} | Multition Academic Publishing',
+                'description': journal.description[:158],
+                'jsonld_blocks': [_journal_jsonld(request, journal)],
+            },
+        },
+    )
+
+
+def _journal_jsonld(request, journal):
+    from publishing.seo import journal_jsonld
+    from website.seo import safe_jsonld
+
+    return safe_jsonld(journal_jsonld(request, journal))
+
+
+def _natural_key(value: str):
+    """Sort '2' before '10' while still handling non-numeric labels like 'S1'."""
+    return (0, int(value), '') if str(value).isdigit() else (1, 0, str(value))
+
+
+def journal_archive_view(request, slug):
+    """Every published volume and issue of a journal, newest first."""
+    journal = get_object_or_404(Journal, slug=slug, is_active=True)
+    rows = (
+        PublicationRecord.objects.filter(journal=journal, is_published=True)
+        .values('volume', 'issue')
+        .annotate(articles=Count('pk'), latest=Max('publication_date'))
+    )
+    volumes: dict[str, list[dict]] = {}
+    for row in rows:
+        volumes.setdefault(row['volume'], []).append(row)
+    archive = [
+        {'volume': vol, 'issues': sorted(issues, key=lambda r: _natural_key(r['issue']), reverse=True)}
+        for vol, issues in sorted(volumes.items(), key=lambda kv: _natural_key(kv[0]), reverse=True)
+    ]
+    return render(
+        request,
+        'publishing/public_journal_archive.html',
+        {
+            'journal': journal,
+            'archive': archive,
+            'page_seo': {
+                'title': f'Archive: all issues of {journal.title} | Multition Academic Publishing',
+                'description': f'Browse every published volume and issue of {journal.title}.',
+            },
+        },
+    )
+
+
+def journal_issue_view(request, slug, volume, issue):
+    """Table of contents for one issue."""
+    journal = get_object_or_404(Journal, slug=slug, is_active=True)
+    publications = list(
+        PublicationRecord.objects.filter(journal=journal, is_published=True, volume=volume, issue=issue)
+        .select_related('manuscript')
+        .prefetch_related('manuscript__authors')
+    )
+    if not publications:
+        raise Http404('No published articles in this issue.')
+    publications.sort(key=lambda p: (_natural_key((p.page_range or '').split('-')[0] or p.article_number), p.article_number))
+    year = max((p.publication_date.year for p in publications if p.publication_date), default=None)
+    return render(
+        request,
+        'publishing/public_journal_issue.html',
+        {
+            'journal': journal,
+            'volume': volume,
+            'issue': issue,
+            'year': year,
+            'publications': publications,
+            'page_seo': {
+                'title': f'{journal.title}, Volume {volume}, Issue {issue} | Multition Academic Publishing',
+                'description': f'Table of contents: {len(publications)} article(s) in {journal.title} Vol. {volume}, Issue {issue}.',
+            },
+        },
+    )
+
+
+def author_templates_view(request):
+    templates_qs = (
+        JournalAuthorTemplate.objects.filter(is_active=True)
+        .filter(Q(is_universal=True) | Q(journal__is_active=True))
+        .select_related('journal', 'formatting_rules')
+        .order_by('-is_universal', 'journal__title', '-created_at')
+    )
+    active_journals = Journal.objects.filter(is_active=True).order_by('-is_featured', 'title')
+    return render(
+        request,
+        'publishing/public_templates.html',
+        {
+            'author_templates': templates_qs,
+            'active_journals': active_journals,
+            'page_seo': {
+                'title': 'Unified Author Manuscript Template (.DOCX & Guidelines) | Multition Publishing',
+                'description': 'Download the official unified Microsoft Word (.docx) manuscript template and IEEE-style formatting & equations guide for all Multition academic journals.',
+            },
+        },
+    )
+
+
+def download_template_docx_view(request, template_id):
+    tpl = get_object_or_404(
+        JournalAuthorTemplate.objects.filter(is_active=True).filter(Q(is_universal=True) | Q(journal__is_active=True)),
+        pk=template_id,
+    )
+    if not tpl.docx_file:
+        generate_and_attach_template_files(tpl, overwrite=False)
+    if not tpl.docx_file:
+        raise Http404('Template DOCX file is unavailable.')
+    filename = f'{tpl.scope_code}_Author_Template_{tpl.version_label}.docx'
+    resp = build_high_throughput_file_response(
+        request,
+        tpl.docx_file,
+        filename=filename,
+        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        as_attachment=True,
+        is_public=True,
+        cache_max_age=3600,
+    )
+    if resp.status_code == 200:
+        JournalAuthorTemplate.objects.filter(pk=tpl.pk).update(download_count=F('download_count') + 1)
+    return resp
+
+
+def download_template_pdf_view(request, template_id):
+    tpl = get_object_or_404(
+        JournalAuthorTemplate.objects.filter(is_active=True).filter(Q(is_universal=True) | Q(journal__is_active=True)),
+        pk=template_id,
+    )
+    if not tpl.guidelines_pdf_file:
+        generate_and_attach_template_files(tpl, overwrite=False)
+    if not tpl.guidelines_pdf_file:
+        raise Http404('Guidelines PDF file is unavailable.')
+    filename = f'{tpl.scope_code}_Author_Guidelines_{tpl.version_label}.pdf'
+    resp = build_high_throughput_file_response(
+        request,
+        tpl.guidelines_pdf_file,
+        filename=filename,
+        content_type='application/pdf',
+        as_attachment=True,
+        is_public=True,
+        cache_max_age=3600,
+    )
+    if resp.status_code == 200:
+        JournalAuthorTemplate.objects.filter(pk=tpl.pk).update(download_count=F('download_count') + 1)
+    return resp
+
+
+def publications_repository_view(request):
+    qs = (
+        PublicationRecord.objects.filter(is_published=True)
+        .select_related('manuscript', 'journal', 'brand_template')
+        .prefetch_related('manuscript__authors')
+    )
+    q = (request.GET.get('q') or '').strip()
+    journal_slug = (request.GET.get('journal') or '').strip()
+    year_str = (request.GET.get('year') or '').strip()
+
+    if q:
+        qs = qs.filter(
+            Q(manuscript__title__icontains=q)
+            | Q(manuscript__abstract__icontains=q)
+            | Q(manuscript__keywords__icontains=q)
+            | Q(manuscript__authors__full_name__icontains=q)
+            | Q(manuscript__authors__affiliation__icontains=q)
+            | Q(doi__icontains=q)
+            | Q(article_number__icontains=q)
+        ).distinct()
+    if journal_slug:
+        qs = qs.filter(journal__slug=journal_slug)
+    if year_str.isdigit():
+        qs = qs.filter(publication_date__year=int(year_str))
+
+    paginator = Paginator(qs, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    journals = Journal.objects.filter(is_active=True)
+    years = cache.get('pub:repo_years:v1')
+    if years is None:
+        years = [
+            d.year
+            for d in PublicationRecord.objects.filter(
+                is_published=True,
+                publication_date__isnull=False,
+            ).dates('publication_date', 'year', order='DESC')
+        ]
+        cache.set('pub:repo_years:v1', years, timeout=300)
+
+    return render(
+        request,
+        'publishing/public_publications.html',
+        {
+            'publications': page_obj,
+            'page_obj': page_obj,
+            'pagination_query': params.urlencode(),
+            'journals': journals,
+            'years': years,
+            'active_q': q,
+            'active_journal': journal_slug,
+            'active_year': year_str,
+            'page_seo': {
+                'title': 'Searchable Research Publications Repository | Multition Academic Publishing',
+                'description': 'Search peer-reviewed, officially branded open-access academic research articles by title, author, keyword, journal, year, or DOI.',
+            },
+        },
+    )
+
+
+def article_detail_view(request, slug):
+    publication = get_object_or_404(
+        PublicationRecord.objects.select_related('manuscript', 'journal', 'brand_template').prefetch_related(
+            'manuscript__authors',
+            'version_history',
+        ),
+        manuscript__slug=slug,
+        is_published=True,
+    )
+    source = publication.source_representation_json or {}
+    from django.urls import reverse
+
+    pdf_path = reverse('publishing:article_download_pdf', kwargs={'slug': publication.manuscript.slug})
+    abs_path = reverse('publishing:article_detail', kwargs={'slug': publication.manuscript.slug})
+    citation_pdf_url = request.build_absolute_uri(pdf_path)
+    citation_abstract_url = request.build_absolute_uri(abs_path)
+
+    page_range = (publication.page_range or publication.article_number or '').strip()
+    if '-' in page_range:
+        first_page, last_page = [p.strip() for p in page_range.split('-', 1)]
+    else:
+        first_page, last_page = page_range, ''
+
+    from publishing import seo as article_seo
+    from publishing.profiles import author_profile_public_url, public_profiles_by_email
+    from website.seo import safe_jsonld
+
+    authors = list(publication.manuscript.authors.all())
+    public_profiles = public_profiles_by_email(a.email for a in authors)
+    author_pages = {email: author_profile_public_url(p) for email, p in public_profiles.items()}
+    for author in authors:
+        author.public_page = author_pages.get((author.email or '').lower(), '')
+    keywords = publication.manuscript.keyword_list()
+
+    return render(
+        request,
+        'publishing/public_article_detail.html',
+        {
+            'publication': publication,
+            'manuscript': publication.manuscript,
+            'authors': authors,
+            'keywords': keywords,
+            'references': source.get('references') or [],
+            'version_history': publication.version_history.all(),
+            'citation_text': publication.citation_text(),
+            'scholar_meta': {
+                'pdf_url': citation_pdf_url,
+                'abstract_url': citation_abstract_url,
+                'first_page': first_page,
+                'last_page': last_page,
+                'pub_date': publication.publication_date.strftime('%Y/%m/%d') if publication.publication_date else '',
+                'issn': publication.journal.issn_electronic or publication.journal.issn_print,
+                'registered_doi': (
+                    publication.doi
+                    if (publication.doi_status == PublicationRecord.DOIStatus.REGISTERED and publication.doi)
+                    else ''
+                ),
+                'online_date': publication.published_at.strftime('%Y/%m/%d') if publication.published_at else '',
+                'license_name': article_seo.article_license_name(publication),
+                'license_url': article_seo.license_url(article_seo.article_license_name(publication)),
+                'publisher': article_seo.publisher_name(publication),
+                'references': [r for r in (source.get('references') or []) if isinstance(r, str)][:300],
+            },
+            'page_seo': {
+                'title': f'{publication.manuscript.title} | {publication.journal.title}',
+                'description': publication.manuscript.abstract[:158],
+                'og_type': 'article',
+                'jsonld_blocks': [
+                    safe_jsonld(article_seo.article_jsonld(request, publication, authors, {
+                        e: request.build_absolute_uri(u) for e, u in author_pages.items()
+                    })),
+                    safe_jsonld(article_seo.article_breadcrumbs(request, publication)),
+                ],
+            },
+        },
+    )
+
+
+def article_download_pdf_view(request, slug):
+    publication = get_object_or_404(
+        PublicationRecord.objects.select_related('journal'),
+        manuscript__slug=slug,
+        is_published=True,
+    )
+    pdf_field = publication.final_pdf_file or publication.preview_pdf_file
+    if not pdf_field:
+        raise Http404('Official branded PDF is not yet available.')
+    resp = build_high_throughput_file_response(
+        request,
+        pdf_field,
+        filename=f'{publication.journal.code}_{publication.article_number}.pdf',
+        content_type='application/pdf',
+        as_attachment=True,
+        is_public=True,
+        cache_max_age=3600,
+    )
+    if resp.status_code == 200:
+        PublicationRecord.objects.filter(pk=publication.pk).update(download_count=F('download_count') + 1)
+    return resp
+
+
+def article_download_version_pdf_view(request, slug, history_id):
+    """Serve an immutable historical archived PDF version of a published article (Spec v2 Section 8)."""
+    from django.core.files.storage import default_storage
+    from django.http import FileResponse
+    from publishing.models import PublicationVersionHistory
+
+    snap = get_object_or_404(
+        PublicationVersionHistory.objects.select_related('publication__journal', 'publication__manuscript'),
+        pk=history_id,
+        publication__manuscript__slug=slug,
+        publication__is_published=True,
+    )
+    if not snap.archived_pdf_name or not default_storage.exists(snap.archived_pdf_name):
+        raise Http404('Archived version PDF is unavailable.')
+    fh = default_storage.open(snap.archived_pdf_name, 'rb')
+    resp = FileResponse(
+        fh,
+        as_attachment=True,
+        filename=f'{snap.publication.journal.code}_{snap.publication.article_number}_v{snap.version_number}.pdf',
+        content_type='application/pdf',
+    )
+    resp['Cache-Control'] = 'public, max-age=86400'
+    return resp
+
+
+def coauthor_confirm_view(request, token):
+    """Allow a listed co-author to confirm authorship and CRediT role via unique confirmation token (Spec v2 Section 3)."""
+    from publishing.models import ManuscriptAuthor
+
+    author_row = get_object_or_404(
+        ManuscriptAuthor.objects.select_related('manuscript__journal'),
+        confirmation_token=token,
+    )
+    confirmed_now = False
+    if request.method == 'POST' and not author_row.coauthor_confirmed:
+        author_row.coauthor_confirmed = True
+        author_row.confirmed_at = timezone.now()
+        author_row.save(update_fields=['coauthor_confirmed', 'confirmed_at'])
+        confirmed_now = True
+        log_audit_event(
+            action='publishing.coauthor.confirmed',
+            resource_type='manuscript',
+            resource_id=author_row.manuscript.manuscript_number,
+            request=request,
+            metadata={'coauthor_email': author_row.email},
+        )
+    return render(
+        request,
+        'publishing/public_coauthor_confirm.html',
+        {
+            'author_row': author_row,
+            'manuscript': author_row.manuscript,
+            'confirmed_now': confirmed_now,
+            'page_seo': {
+                'title': 'Co-Author Authorship Confirmation | Multition Academic Publishing',
+                'description': 'Verify your co-authorship and CRediT contribution on a submitted academic manuscript.',
+            },
+        },
+    )
+
+
+def article_cite_bibtex_view(request, slug):
+    pub = get_object_or_404(
+        PublicationRecord.objects.select_related('manuscript', 'journal').prefetch_related('manuscript__authors'),
+        manuscript__slug=slug,
+        is_published=True,
+    )
+    year = pub.publication_date.year if pub.publication_date else timezone.now().year
+    authors_bib = ' and '.join(a.full_name for a in pub.manuscript.authors.all()) or str(pub.manuscript.submitting_author)
+    cite_key = f'{pub.journal.code.lower()}{year}{pub.article_number.lower()}'
+    doi_line = f'  doi = {{{pub.doi}}},\n' if (pub.doi_status == PublicationRecord.DOIStatus.REGISTERED and pub.doi) else ''
+    content = (
+        f'@article{{{cite_key},\n'
+        f'  title = {{{pub.manuscript.title}}},\n'
+        f'  author = {{{authors_bib}}},\n'
+        f'  journal = {{{pub.journal.title}}},\n'
+        f'  volume = {{{pub.volume}}},\n'
+        f'  number = {{{pub.issue}}},\n'
+        f'  pages = {{{pub.page_range or pub.article_number}}},\n'
+        f'  year = {{{year}}},\n'
+        f'{doi_line}'
+        f'  publisher = {{Multition Academic Press}}\n'
+        f'}}\n'
+    )
+    resp = HttpResponse(content, content_type='application/x-bibtex; charset=utf-8')
+    resp['Content-Disposition'] = f'attachment; filename="{pub.article_number}.bib"'
+    return resp
+
+
+def article_cite_ris_view(request, slug):
+    pub = get_object_or_404(
+        PublicationRecord.objects.select_related('manuscript', 'journal').prefetch_related('manuscript__authors'),
+        manuscript__slug=slug,
+        is_published=True,
+    )
+    year = pub.publication_date.year if pub.publication_date else timezone.now().year
+    lines = ['TY  - JOUR', f'TI  - {pub.manuscript.title}']
+    for author in pub.manuscript.authors.all():
+        lines.append(f'AU  - {author.full_name}')
+    lines.extend(
+        [
+            f'JO  - {pub.journal.title}',
+            f'VL  - {pub.volume}',
+            f'IS  - {pub.issue}',
+            f'PY  - {year}',
+            f'SP  - {pub.page_range or pub.article_number}',
+            f'AB  - {pub.manuscript.abstract}',
+        ]
+    )
+    if pub.doi_status == PublicationRecord.DOIStatus.REGISTERED and pub.doi:
+        lines.append(f'DO  - {pub.doi}')
+    lines.append('ER  -')
+    resp = HttpResponse('\r\n'.join(lines) + '\r\n', content_type='application/x-research-info-systems; charset=utf-8')
+    resp['Content-Disposition'] = f'attachment; filename="{pub.article_number}.ris"'
+    return resp
+
+
+def author_guidelines_view(request):
+    journals = Journal.objects.filter(is_active=True).prefetch_related('author_templates__formatting_rules')
+    return render(
+        request,
+        'publishing/public_policies.html',
+        {
+            'policy_mode': 'guidelines',
+            'policy_title': 'Author Submission Guidelines & Formatting Standards',
+            'journals': journals,
+            'page_seo': {
+                'title': 'Author Guidelines | Multition Academic Publishing',
+                'description': 'Manuscript preparation instructions, downloadable DOCX templates, authorship standards, and submission steps.',
+            },
+        },
+    )
+
+
+def editorial_policies_view(request):
+    journals = Journal.objects.filter(is_active=True)
+    return render(
+        request,
+        'publishing/public_policies.html',
+        {
+            'policy_mode': 'editorial',
+            'policy_title': 'Editorial Policies & Peer Review Governance',
+            'journals': journals,
+            'page_seo': {
+                'title': 'Editorial Policies | Multition Academic Publishing',
+                'description': 'Peer review models, editorial independence, AI disclosure policies, corrections, and retraction procedures.',
+            },
+        },
+    )
+
+
+def publication_ethics_view(request):
+    journals = Journal.objects.filter(is_active=True)
+    return render(
+        request,
+        'publishing/public_policies.html',
+        {
+            'policy_mode': 'ethics',
+            'policy_title': 'Publication Ethics & Research Integrity Charter',
+            'journals': journals,
+            'page_seo': {
+                'title': 'Publication Ethics | Multition Academic Publishing',
+                'description': 'Research integrity standards, human participant ethics, conflict of interest, AI transparency, and similarity governance.',
+            },
+        },
+    )
+
+
+def author_register_view(request):
+    if request.user.is_authenticated:
+        return redirect('publishing:author_dashboard')
+
+    if request.method == 'POST':
+        allowed, retry_after = check_rate_limit(request, scope='author_register', limit=10, window_seconds=3600)
+        if not allowed:
+            return rate_limit_exceeded_response(
+                'Too many registration attempts from this address. Please wait before trying again.',
+                retry_after,
+            )
+        form = AuthorRegistrationForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            user = User.objects.create_user(
+                email=cd['email'],
+                password=cd['password1'],
+                full_name=cd['full_name'],
+                email_verified=False,
+                portal=PUBLISHING,
+            )
+            AuthorProfile.objects.create(
+                user=user,
+                affiliation=cd['affiliation'],
+                department=cd.get('department', ''),
+                city=cd['city'],
+                country=cd['country'],
+                orcid=cd.get('orcid', ''),
+                biography=cd.get('biography', ''),
+            )
+            login(request, user)
+            link_pending_orcid_after_login(request)
+            log_audit_event(
+                action='publishing.author.registered',
+                resource_type='author_profile',
+                resource_id=str(user.pk),
+                request=request,
+            )
+            notify_user(
+                recipient=user,
+                subject='Welcome to Multition Academic Publishing Author Portal',
+                body=(
+                    f'Hello {user.full_name},\n\n'
+                    'Your researcher account is now active. Please confirm your email address using the separate '
+                    'confirmation email we sent; after that you can submit manuscripts, view automated verification '
+                    'reports, and track editorial decisions from your Author Dashboard.'
+                ),
+                event_type='author_registered',
+            )
+            send_verification_email(user, request, next_url='/publishing/portal/author/', force=True)
+            messages.success(
+                request,
+                f'Author account created. We sent a confirmation link to {user.email}: confirm it before submitting a manuscript.',
+            )
+            return redirect('publishing:author_dashboard')
+    else:
+        form = AuthorRegistrationForm()
+
+    return render(
+        request,
+        'publishing/public_auth.html',
+        {
+            'auth_mode': 'register',
+            'form': form,
+            'page_seo': {
+                'title': 'Author Registration | Multition Academic Publishing',
+                'description': 'Create a researcher account to submit manuscripts and track peer review.',
+            },
+        },
+    )
+
+
+def author_login_view(request):
+    if request.user.is_authenticated:
+        return redirect('publishing:author_dashboard')
+
+    error_msg = ''
+    if request.method == 'POST':
+        allowed, retry_after = check_rate_limit(request, scope='author_login', limit=20, window_seconds=900)
+        if not allowed:
+            return rate_limit_exceeded_response(
+                'Too many sign-in attempts. Please wait a few minutes before retrying.',
+                retry_after,
+            )
+        email = (request.POST.get('email') or '').strip().lower()
+        password = request.POST.get('password') or ''
+        user = authenticate(request, email=email, password=password)
+        if user is not None and user.is_active and not can_sign_in(user, PUBLISHING):
+            error_msg = wrong_portal_message(user, PUBLISHING)
+        elif user is not None and user.is_active:
+            login(request, user)
+            AuthorProfile.objects.get_or_create(user=user)
+            link_pending_orcid_after_login(request)
+            log_audit_event(
+                action='publishing.author.login',
+                resource_type='user',
+                resource_id=str(user.pk),
+                request=request,
+            )
+            next_url = request.POST.get('next') or request.GET.get('next') or ''
+            if next_url.startswith('/publishing/'):
+                return redirect(next_url)
+            return redirect('publishing:author_dashboard')
+        else:
+            error_msg = 'Invalid email address or password. Please verify your credentials and try again.'
+
+    return render(
+        request,
+        'publishing/public_auth.html',
+        {
+            'auth_mode': 'login',
+            'error_msg': error_msg,
+            'orcid_enabled': orcid_client.is_configured(),
+            'orcid_pending': request.session.get(SESSION_PENDING),
+            'next_url': request.GET.get('next', ''),
+            'page_seo': {
+                'title': 'Author & Editorial Sign In | Multition Academic Publishing',
+                'description': 'Sign in to manage research manuscript submissions, peer reviews, and publications.',
+            },
+        },
+    )
+
+
+def author_logout_view(request):
+    if request.method == 'POST':
+        logout(request)
+        messages.info(request, 'You have signed out of the Publishing Portal.')
+    return redirect('publishing:home')

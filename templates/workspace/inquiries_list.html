@@ -1,0 +1,65 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Public Inquiries{% endblock %}
+{% block page_heading %}Public Website Inquiry Queue{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Incoming Inquiries</h2>
+      <p class="text-small text-muted" style="margin: 0;">Contact, institutional partnership, pilot, and career submissions from the public website.</p>
+    </section>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="type">Category</label>
+      <select id="type" name="type" class="form-control">
+        <option value="">All types</option>
+        {% for key, label in type_choices %}
+          <option value="{{ key }}" {% if selected_type == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <section class="form-group">
+      <label for="status">Status</label>
+      <select id="status" name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for key, label in status_choices %}
+          <option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Sender</th>
+          <th>Subject</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inq in inquiries %}
+          <tr>
+            <td class="font-mono text-xs">{{ inq.created_at|date:"Y-m-d H:i" }}</td>
+            <td><span class="badge badge-navy">{{ inq.get_inquiry_type_display }}</span></td>
+            <td>
+              <strong>{{ inq.full_name }}</strong>
+              <section class="text-xs text-muted">{{ inq.organization|default:inq.email }}</section>
+            </td>
+            <td><a href="{% url 'workspace:inquiry_detail' pk=inq.pk %}"><strong>{{ inq.subject }}</strong></a></td>
+            <td><span class="badge {% if inq.status == 'new' %}badge-warning{% elif inq.status == 'responded' %}badge-success{% else %}badge-info{% endif %}">{{ inq.get_status_display }}</span></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-muted text-small">No inquiries recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

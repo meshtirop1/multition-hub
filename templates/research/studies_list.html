@@ -1,0 +1,56 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Study Registry{% endblock %}
+{% block page_heading %}Research Study Registry{% endblock %}
+
+{% block content %}
+  <section class="split-2">
+    <section class="card">
+      <h2>Registered Studies</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Study ID</th>
+              <th>Title &amp; Product Line</th>
+              <th>PI</th>
+              <th>Ethics Ref</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in studies %}
+              <tr>
+                <td class="font-mono text-xs">{{ s.study_id }}</td>
+                <td>
+                  <a href="{{ s.get_absolute_url }}"><strong>{{ s.title }}</strong></a>
+                  <section class="text-xs text-muted">{{ s.product_line|default:"General Research" }} {% if s.is_public %}&middot; <span class="badge badge-teal">Public</span>{% endif %}</section>
+                </td>
+                <td class="text-small">{{ s.principal_investigator }}</td>
+                <td class="font-mono text-xs">{{ s.ethics_approval_ref|default:"Pending" }}</td>
+                <td><span class="badge badge-info">{{ s.get_status_display }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted text-small">No studies registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Register New Study</h3>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Register Study</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

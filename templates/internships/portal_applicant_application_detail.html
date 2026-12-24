@@ -1,0 +1,156 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Application {{ application.application_number }} | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Application {{ application.application_number }}</p>
+      <h1>{{ application.opportunity.title }}</h1>
+      <p class="ims-hero-lead">
+        Current Pipeline Stage: <strong>{{ application.get_status_display }}</strong> |
+        Fee ({{ application.fee_currency }} {{ application.fee_amount }}): <strong>{{ application.get_fee_status_display }}</strong>
+      </p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-2">
+        <article class="ims-card">
+          <h2>Application Status &amp; Processing Fee ({{ application.fee_currency }} {{ application.fee_amount }})</h2>
+          <dl>
+            <dt><strong>Reference Number</strong></dt><dd>{{ application.application_number }}</dd>
+            <dt><strong>Applicant</strong></dt><dd>{{ application.full_legal_name }} ({{ application.email }})</dd>
+            <dt><strong>Department</strong></dt><dd>{{ application.opportunity.department.name }}</dd>
+            <dt><strong>Submitted On</strong></dt><dd>{{ application.submitted_at|date:"d M Y H:i"|default:"Draft" }}</dd>
+            <dt><strong>Payment Status</strong></dt><dd>{{ application.get_fee_status_display }}{% if application.payment_reference %} (Ref: {{ application.payment_reference }}){% endif %}</dd>
+          </dl>
+
+          {% if not application.is_fee_cleared and application.applicant_id == request.user.pk %}
+            <aside class="ims-fee-banner">
+              <strong>Complete Your {{ application.fee_currency }} {{ application.fee_amount }} Application Fee</strong>
+              {% include 'payments/_discount_code_form.html' with discount=fee_discount button_class='ims-btn ims-btn-outline' %}
+              {% if payment_mode == 'unavailable' %}
+                <p style="margin: 0.4rem 0 0;">Online payment is not available yet. Pay directly, then record your transaction reference below for recruitment verification.</p>
+              {% else %}
+                <p style="margin: 0.4rem 0 0;">Pay securely online with card or mobile money through Paystack. Your fee is confirmed automatically.</p>
+                {% if payment_mode == 'sandbox' %}
+                  <p style="margin: 0.4rem 0 0;"><em>Local development sandbox: checkouts are simulated and no money moves.</em></p>
+                {% endif %}
+                <form method="post" style="margin-top: 0.7rem; display: inline;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="pay_fee_online">
+                  <button type="submit" class="ims-btn ims-btn-primary">Pay {{ application.fee_currency }} {{ application.fee_amount }} Online</button>
+                </form>
+                {% if payment_mode == 'sandbox' and application.paystack_reference %}
+                  <form method="post" style="margin-top: 0.7rem; display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="sandbox_settle_fee">
+                    <button type="submit" class="ims-btn ims-btn-outline">Simulate Successful Payment</button>
+                  </form>
+                {% endif %}
+                <p style="margin: 0.9rem 0 0;"><strong>Already paid another way?</strong> Record your transaction reference for manual verification.</p>
+              {% endif %}
+              <form method="post" class="ims-form" style="margin-top: 0.7rem;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="submit_payment_reference">
+                <p><label for="pm">Payment Method (M-Pesa / Card / PayPal / Bank)</label><input id="pm" type="text" name="payment_method" value="{{ application.payment_method }}" required></p>
+                <p><label for="pr">Transaction / Receipt Reference</label><input id="pr" type="text" name="payment_reference" value="{{ application.payment_reference }}" required></p>
+                <button type="submit" class="ims-btn {% if payment_mode == 'unavailable' %}ims-btn-primary{% else %}ims-btn-outline{% endif %}">Record Payment Reference</button>
+              </form>
+            </aside>
+          {% endif %}
+
+          <h3>Uploaded Application Documents</h3>
+          <ul>
+            {% for doc in documents %}
+              <li><a href="{% url 'internships:download_application_doc' doc_id=doc.pk %}">{{ doc.get_category_display }}: {{ doc.original_filename }}</a></li>
+            {% empty %}
+              <li>No documents uploaded yet.</li>
+            {% endfor %}
+          </ul>
+
+          {% if application.applicant_id == request.user.pk and application.status not in 'accepted rejected withdrawn' %}
+            <form method="post" style="margin-top: 1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="withdraw_application">
+              <button type="submit" class="ims-btn ims-btn-outline">Withdraw Application</button>
+            </form>
+          {% endif %}
+        </article>
+
+        <section>
+          {% if offer %}
+            <article class="ims-card" style="margin-bottom: 1.2rem; border-left: 4px solid #159a9c;">
+              <h2>Formal Internship Offer ({{ offer.offer_number }})</h2>
+              <p><span class="ims-badge ims-badge-teal">{{ offer.get_status_display }}</span> | Deadline: <strong>{{ offer.acceptance_deadline }}</strong></p>
+              <dl>
+                <dt><strong>Department</strong></dt><dd>{{ offer.department.name }}</dd>
+                <dt><strong>Supervisor</strong></dt><dd>{% if offer.supervisor %}{{ offer.supervisor.full_name|default:offer.supervisor.email }}{% else %}Assigned during onboarding{% endif %}</dd>
+                <dt><strong>Work Arrangement</strong></dt><dd>{{ offer.get_work_arrangement_display }}</dd>
+                <dt><strong>Dates</strong></dt><dd>{{ offer.start_date }} to {{ offer.end_date|default:"Deliverable-Based" }}</dd>
+                <dt><strong>Compensation</strong></dt><dd>{{ offer.compensation_summary }}</dd>
+                <dt><strong>Agreement Version</strong></dt><dd>{{ offer.agreement_version }}</dd>
+              </dl>
+              {% if offer.offer_pdf_file %}
+                <p><a class="ims-btn ims-btn-navy" href="{% url 'internships:download_offer_pdf' offer_number=offer.offer_number %}">Download Formal Offer Letter (PDF)</a></p>
+              {% endif %}
+
+              {% if offer.status == 'issued' and application.applicant_id == request.user.pk %}
+                <menu class="ims-actions" style="margin-top: 0.85rem;">
+                  <li>
+                    <form method="post">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="accept_offer">
+                      <button type="submit" class="ims-btn ims-btn-primary">Accept Offer &amp; Start Onboarding</button>
+                    </form>
+                  </li>
+                </menu>
+                <details style="margin-top: 0.75rem;">
+                  <summary style="cursor: pointer; color: #991b1b; font-weight: 700;">Decline Offer</summary>
+                  <form method="post" class="ims-form" style="margin-top: 0.5rem;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="decline_offer">
+                    <p><label for="dec_r">Optional Reason</label><textarea id="dec_r" name="decline_reason" rows="2"></textarea></p>
+                    <button type="submit" class="ims-btn ims-btn-danger">Confirm Decline</button>
+                  </form>
+                </details>
+              {% endif %}
+            </article>
+          {% endif %}
+
+          <article class="ims-card">
+            <h2>Interview Invitations</h2>
+            {% for iv in interviews %}
+              <article style="border-bottom: 1px solid #e2e8f0; padding-bottom: 0.85rem; margin-bottom: 0.85rem;">
+                <p><strong>{{ iv.get_interview_type_display }}</strong> on <strong>{{ iv.scheduled_at|date:"d M Y H:i" }}</strong> ({{ iv.time_zone }})</p>
+                <p><strong>Location / Meeting Link:</strong> {{ iv.location_or_url }}</p>
+                <p><strong>Your Response:</strong> <span class="ims-badge">{{ iv.get_applicant_response_display }}</span></p>
+                {% if application.applicant_id == request.user.pk %}
+                  <form method="post" class="ims-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="respond_interview">
+                    <input type="hidden" name="interview_id" value="{{ iv.pk }}">
+                    <p>
+                      <label for="resp_{{ iv.pk }}">Respond to Invitation</label>
+                      <select id="resp_{{ iv.pk }}" name="applicant_response">
+                        <option value="accepted">Confirm Attendance</option>
+                        <option value="reschedule_requested">Request Reschedule</option>
+                        <option value="declined">Decline Interview</option>
+                      </select>
+                    </p>
+                    <p><input type="text" name="applicant_response_notes" placeholder="Optional note or preferred slot"></p>
+                    <button type="submit" class="ims-btn ims-btn-navy">Save Response</button>
+                  </form>
+                {% endif %}
+              </article>
+            {% empty %}
+              <p>No interviews scheduled yet.</p>
+            {% endfor %}
+          </article>
+        </section>
+      </section>
+    </section>
+  </section>
+{% endblock %}

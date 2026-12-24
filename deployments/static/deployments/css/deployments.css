@@ -1,0 +1,25 @@
+/*
+ * Deployments App Stylesheet (deployments/static/deployments/css/deployments.css)
+ * Loaded on Clinical AI Delivery routes: Model Licensing & OEMs, Client Detail,
+ * Live Inference Sandbox, Deployment Reports, and Billing/Invoices.
+ */
+
+body[data-app="deployments"] {
+  --deployments-accent: var(--teal);
+  --deployments-code-bg: #f6f8fa;
+}
+
+body[data-app="deployments"] pre,
+body[data-app="deployments"] code {
+  background-color: var(--deployments-code-bg);
+}
+
+@media print {
+  body[data-app="deployments"] .ws-sidebar,
+  body[data-app="deployments"] .ws-topbar {
+    display: none !important;
+  }
+  body[data-app="deployments"] .ws-main {
+    margin-left: 0 !important;
+  }
+}

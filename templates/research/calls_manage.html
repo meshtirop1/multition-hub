@@ -1,0 +1,109 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Researcher Recruitment Calls &amp; Onboarding (M11){% endblock %}
+{% block page_heading %}Call for Researchers &amp; Candidate Onboarding Pipeline (Module M11){% endblock %}
+
+{% block content %}
+  <section class="toolbar" style="margin-bottom: 1rem;">
+    <span class="text-small text-muted">Accepting an applicant provisions their user account, ORCID Researcher Profile, and RBAC role in one audited step.</span>
+    <a href="{% url 'research_public:calls_list' %}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">View Public Calls Page &rarr;</a>
+  </section>
+
+  <section class="grid grid-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Active &amp; Archived Calls ({{ calls|length }})</h2>
+      {% for call in calls %}
+        <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <strong>{{ call.title }}</strong>
+            <span class="badge {% if call.is_open %}badge-success{% else %}badge-navy{% endif %}">{% if call.is_open %}Open{% else %}Closed{% endif %}</span>
+          </section>
+          <section class="text-xs text-muted" style="margin-top: 0.25rem;">
+            {{ call.get_call_type_display }} &middot; {{ call.field }} &middot; {{ call.get_review_mode_display }}
+          </section>
+          <section class="text-xs font-mono text-muted">
+            Submission fee: ${{ call.submission_fee_usd }} &middot; Publication fee: ${{ call.publication_fee_usd }}
+            {% if call.deadline %}&middot; Deadline: {{ call.deadline }}{% endif %}
+          </section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No calls created yet.</p>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Publish New Call</h2>
+      {% if can_manage %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_call">
+          {% for field in call_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Publish Call</button>
+        </form>
+      {% else %}
+        <p class="text-small text-muted">Research Lead / Administrator privileges are required to publish new calls.</p>
+      {% endif %}
+    </section>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size: 1.15rem; margin-top: 0;">Candidate Screening Board ({{ applications|length }})</h2>
+    {% for app in applications %}
+      <section style="padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.85rem;">
+        <section style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <section>
+            <strong>{{ app.full_name }}</strong> &middot; <span class="text-small text-muted">{{ app.email }}</span>
+            {% if app.orcid %}<span class="badge badge-teal font-mono">ORCID: {{ app.orcid }}</span>{% endif %}
+          </section>
+          <span class="badge {% if app.stage == 'accepted' %}badge-success{% elif app.stage == 'rejected' %}badge-danger{% else %}badge-warning{% endif %}">
+            {{ app.get_stage_display }}{% if app.screener_score %} ({{ app.screener_score }}/10){% endif %}
+          </span>
+        </section>
+        <section class="text-xs text-muted" style="margin-top: 0.25rem;">
+          Call: <strong>{{ app.call.title }}</strong> &middot; Affiliation: {{ app.affiliation }}
+          {% if app.cv_url %}&middot; <a href="{{ app.cv_url }}" target="_blank" rel="noopener">CV / Portfolio</a>{% endif %}
+        </section>
+        <p class="text-small" style="margin: 0.4rem 0;">{{ app.research_interests }}</p>
+        {% if app.onboarded_user %}
+          <section class="text-xs" style="color: #0F766E;">Onboarded user account: <strong class="font-mono">{{ app.onboarded_user.email }}</strong></section>
+        {% elif can_manage %}
+          <section style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.65rem; align-items: flex-end;">
+            <form method="post" style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_application">
+              <input type="hidden" name="app_pk" value="{{ app.pk }}">
+              <select name="stage" class="form-control" style="width: 145px;">
+                <option value="applied" {% if app.stage == 'applied' %}selected{% endif %}>Applied</option>
+                <option value="shortlisted" {% if app.stage == 'shortlisted' %}selected{% endif %}>Shortlisted</option>
+                <option value="interview" {% if app.stage == 'interview' %}selected{% endif %}>Interview</option>
+                <option value="rejected" {% if app.stage == 'rejected' %}selected{% endif %}>Rejected</option>
+              </select>
+              <input type="number" name="screener_score" min="1" max="10" value="{{ app.screener_score|default:'' }}" placeholder="Score 1-10" class="form-control" style="width: 98px;">
+              <input type="text" name="screener_notes" value="{{ app.screener_notes }}" placeholder="Screening notes" class="form-control" style="width: 200px;">
+              <button type="submit" class="btn btn-outline btn-sm">Update Stage</button>
+            </form>
+
+            <form method="post" style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="onboard_applicant">
+              <input type="hidden" name="app_pk" value="{{ app.pk }}">
+              <select name="role_slug" class="form-control" style="width: 190px;">
+                {% for r in research_roles %}
+                  <option value="{{ r.slug }}">{{ r.name }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">Accept &amp; Onboard</button>
+            </form>
+          </section>
+        {% endif %}
+      </section>
+    {% empty %}
+      <p class="text-small text-muted">No researcher applications submitted yet.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

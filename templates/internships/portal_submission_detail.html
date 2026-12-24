@@ -1,0 +1,108 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Submission | Multition Internships{% endblock %}
+
+{% block content %}
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ submission.submission_code }} | Project: {{ submission.project.title }}</p>
+      <h1>{{ submission.title }} (Current Version v{{ submission.current_version_number }})</h1>
+      <p class="ims-hero-lead">
+        Status: <strong>{{ submission.get_status_display }}</strong> |
+        Submitted By: <strong>{{ submission.enrollment.intern.full_name|default:submission.enrollment.intern.email }}</strong>
+      </p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="margin-bottom: 1.4rem;">
+        <h2>Immutable Version History (All Previous Versions Preserved)</h2>
+        {% for ver in versions %}
+          <article class="ims-task-card" style="margin-bottom: 1rem;">
+            <p style="margin: 0 0 0.4rem;">
+              <strong>Version v{{ ver.version_number }}</strong> | Submitted {{ ver.submitted_at|date:"d M Y H:i" }} by {{ ver.submitted_by.full_name|default:ver.submitted_by.email }} |
+              <span class="ims-badge ims-badge-teal">{{ ver.get_decision_display }}</span>
+              {% if ver.score is not None %}<span class="ims-badge ims-badge-navy">Score: {{ ver.score }}%</span>{% endif %}
+            </p>
+            <p>{{ ver.description|linebreaksbr }}</p>
+            {% if ver.repository_url %}<p><strong>Repository Link:</strong> <a href="{{ ver.repository_url }}" target="_blank" rel="noopener">{{ ver.repository_url }}</a></p>{% endif %}
+            {% if ver.demo_video_url %}<p><strong>Demo Link:</strong> <a href="{{ ver.demo_video_url }}" target="_blank" rel="noopener">{{ ver.demo_video_url }}</a></p>{% endif %}
+            {% if ver.contribution_declaration %}<p><strong>Contribution Declaration:</strong> {{ ver.contribution_declaration }}</p>{% endif %}
+            {% if ver.intern_comments %}<p><strong>Intern Comments:</strong> {{ ver.intern_comments }}</p>{% endif %}
+
+            <h4>Attachments ({{ ver.attachments.count }})</h4>
+            <ul>
+              {% for att in ver.attachments.all %}
+                <li>
+                  <a href="{% url 'internships:download_submission_attachment' attachment_id=att.pk %}">{{ att.original_filename }}</a> ({{ att.file_size_bytes }} bytes)
+                  {% if att.supervisor_file_comment %}<br><small style="color: #0f766e;"><strong>File Comment:</strong> {{ att.supervisor_file_comment }}</small>{% endif %}
+                </li>
+              {% empty %}
+                <li>Link-only deliverable (no binary attachments).</li>
+              {% endfor %}
+            </ul>
+
+            {% if ver.feedback_to_intern %}
+              <aside class="ims-fee-banner" style="background: #f0fdfa; border-color: #159a9c; color: #134e4a; margin-top: 0.5rem;">
+                <strong>Supervisor Feedback ({{ ver.reviewed_by.full_name|default:ver.reviewed_by.email }} on {{ ver.reviewed_at|date:"d M Y" }}):</strong><br>
+                {{ ver.feedback_to_intern|linebreaksbr }}
+              </aside>
+            {% endif %}
+
+            {% if can_review and ver.private_reviewer_notes %}
+              <aside class="ims-fee-banner" style="background: #fef2f2; border-color: #b91c1c; color: #7f1d1d;">
+                <strong>Private Internal Evaluation Notes (Hidden from Intern):</strong> {{ ver.private_reviewer_notes }}
+              </aside>
+            {% endif %}
+
+            {% if can_review %}
+              <details style="margin-top: 0.7rem;" {% if forloop.first %}open{% endif %}>
+                <summary style="font-weight: 700; cursor: pointer; color: #102d43;">Review Version v{{ ver.version_number }}</summary>
+                <form method="post" class="ims-form" style="margin-top: 0.6rem;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="review_version">
+                  <input type="hidden" name="version_id" value="{{ ver.pk }}">
+                  <section class="ims-grid-2">
+                    <p>
+                      <label for="dec_{{ ver.pk }}">Review Decision</label>
+                      <select id="dec_{{ ver.pk }}" name="decision" required>
+                        {% for val, lbl in decision_choices %}
+                          <option value="{{ val }}" {% if ver.decision == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                      </select>
+                    </p>
+                    <p><label for="sc_{{ ver.pk }}">Score (0-100, optional)</label><input id="sc_{{ ver.pk }}" type="number" step="0.5" min="0" max="100" name="score" value="{{ ver.score|default:'' }}"></p>
+                  </section>
+                  <p><label for="fb_{{ ver.pk }}">Feedback to Intern (required when requesting revisions or rejecting)</label><textarea id="fb_{{ ver.pk }}" name="feedback_to_intern" rows="3">{{ ver.feedback_to_intern }}</textarea></p>
+                  <p><label for="pn_{{ ver.pk }}">Private Supervisor Evaluation Notes (never shown to intern)</label><textarea id="pn_{{ ver.pk }}" name="private_reviewer_notes" rows="2">{{ ver.private_reviewer_notes }}</textarea></p>
+                  {% for att in ver.attachments.all %}
+                    <p><label>Comment on file "{{ att.original_filename }}"</label><input type="text" name="file_comment_{{ att.pk }}" value="{{ att.supervisor_file_comment }}"></p>
+                  {% endfor %}
+                  <button type="submit" class="ims-btn ims-btn-primary">Record Review Decision</button>
+                </form>
+              </details>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </article>
+
+      {% if is_owner_intern %}
+        <article class="ims-card">
+          <h2>Upload Revised Version (v{{ submission.current_version_number|add:1 }})</h2>
+          <p style="font-size: 0.87rem; color: #475569;">Submitting a revision creates a new immutable version without overwriting previous versions.</p>
+          <form method="post" enctype="multipart/form-data" class="ims-form" data-ims-upload-form>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="submit_revision">
+            {{ rev_form.as_p }}
+            <p>
+              <label for="id_rev_files">Upload Revised Deliverable Files</label>
+              <input id="id_rev_files" type="file" name="attachments" multiple data-ims-upload data-ims-feedback="fb_rev_files">
+              <small id="fb_rev_files"></small>
+            </p>
+            <button type="submit" class="ims-btn ims-btn-primary" data-loading-text="Uploading Revised Version...">Submit Revised Version</button>
+          </form>
+        </article>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

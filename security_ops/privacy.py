@@ -1,0 +1,397 @@
+"""
+Data subject rights tooling (Kenya Data Protection Act 2019): access/portability exports and erasure.
+
+Design:
+- One registry (SOURCES) lists every place personal data lives, keyed by how to find a person
+  (their account and/or their email address). Export and erasure both read from it, so a new data
+  store only needs registering once.
+- Exports are JSON + the person's own uploaded files, zipped, stored privately and downloadable only
+  through an audited staff view. Internal assessments (reviewer/screener notes) are withheld and the
+  README says so.
+- Erasure never silently destroys records the law or the scholarly record requires us to keep. Every
+  record is either DELETED, ANONYMIZED, or RETAINED with the stated legal basis, and the officer sees the
+  full plan (dry run) before executing it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import secrets
+import zipfile
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.db.models.fields.files import FieldFile
+from django.db.models import Model, Q
+from django.utils import timezone
+
+WITHHELD_FIELDS = {
+    'password',
+    'totp_secret',
+    'mfa_recovery_hashes',
+    'invitation_token',
+    'access_token',
+    'private_notes',
+    'screener_notes',
+    'internal_notes',
+    'evaluation_notes',
+    'confidential_comments_to_editor',
+    'paystack_access_code',
+    'paystack_authorization_url',
+}
+
+
+def _jsonable(value):
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, (Decimal, UUID)):
+        return str(value)
+    if isinstance(value, FieldFile):
+        return value.name or ''
+    return value
+
+
+def serialize_instance(obj: Model) -> dict:
+    data = {}
+    for f in obj._meta.concrete_fields:
+        if f.name in WITHHELD_FIELDS:
+            continue
+        value = getattr(obj, f.attname)
+        data[f.name] = _jsonable(value)
+    return data
+
+
+@dataclass
+class Subject:
+    email: str
+    user: object | None
+
+
+def find_subject(email: str) -> Subject:
+    from accounts.models import User
+
+    email = (email or '').strip().lower()
+    return Subject(email=email, user=User.objects.filter(email__iexact=email).first())
+
+
+# ---------------------------------------------------------------------------
+# Registry of personal data. Each entry: (key, label, queryset builder).
+# ---------------------------------------------------------------------------
+
+
+def _q_user_or_email(subject: Subject, user_field: str, email_field: str | None):
+    q = Q(pk__in=[])
+    if subject.user is not None and user_field:
+        q |= Q(**{user_field: subject.user})
+    if email_field:
+        q |= Q(**{f'{email_field}__iexact': subject.email})
+    return q
+
+
+def _sources():
+    from accounts.models import AuditEvent, User
+    from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
+    from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
+    from reminders.models import ReminderLog
+    from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
+    from website.models import Inquiry
+    from workspace.models import Applicant, Notification
+
+    return [
+        ('account', 'Account', lambda s: User.objects.filter(email__iexact=s.email)),
+        ('author_profile', 'Author profile', lambda s: AuthorProfile.objects.filter(user=s.user) if s.user else AuthorProfile.objects.none()),
+        ('internship_profile', 'Internship profile', lambda s: InternshipProfile.objects.filter(user=s.user) if s.user else InternshipProfile.objects.none()),
+        ('inquiries', 'Website inquiries', lambda s: Inquiry.objects.filter(email__iexact=s.email)),
+        ('job_applications', 'Job applications', lambda s: Applicant.objects.filter(email__iexact=s.email)),
+        ('researcher_applications', 'Researcher / fellowship applications', lambda s: ResearcherApplication.objects.filter(email__iexact=s.email)),
+        (
+            'research_submissions',
+            'Research institute submissions',
+            lambda s: ManuscriptSubmission.objects.filter(_q_user_or_email(s, 'corresponding_author', 'corresponding_email')),
+        ),
+        ('research_payments', 'Research fee payments', lambda s: PaymentTransaction.objects.filter(_q_user_or_email(s, 'payer_user', 'payer_email'))),
+        ('manuscripts', 'Journal manuscripts', lambda s: Manuscript.objects.filter(submitting_author=s.user) if s.user else Manuscript.objects.none()),
+        (
+            'publishing_invoices',
+            'Publishing invoices',
+            lambda s: PublishingFeeInvoice.objects.filter(manuscript__submitting_author=s.user) if s.user else PublishingFeeInvoice.objects.none(),
+        ),
+        (
+            'internship_applications',
+            'Internship applications',
+            lambda s: InternshipApplication.objects.filter(_q_user_or_email(s, 'applicant', 'email')),
+        ),
+        (
+            'internship_documents',
+            'Internship application documents',
+            lambda s: ApplicationDocument.objects.filter(
+                application__in=InternshipApplication.objects.filter(_q_user_or_email(s, 'applicant', 'email'))
+            ),
+        ),
+        ('publishing_notifications', 'Publishing notifications', lambda s: PublishingNotification.objects.filter(recipient=s.user) if s.user else PublishingNotification.objects.none()),
+        ('internship_notifications', 'Internship notifications', lambda s: InternshipNotification.objects.filter(recipient=s.user) if s.user else InternshipNotification.objects.none()),
+        ('workspace_notifications', 'Workspace notifications', lambda s: Notification.objects.filter(recipient=s.user) if s.user else Notification.objects.none()),
+        ('reminders', 'Reminder emails sent', lambda s: ReminderLog.objects.filter(recipient_email__iexact=s.email)),
+        ('activity_log', 'Account activity log', lambda s: AuditEvent.objects.filter(actor=s.user).order_by('-created_at')[:1000] if s.user else AuditEvent.objects.none()),
+    ]
+
+
+def collect_personal_data(email: str) -> dict:
+    subject = find_subject(email)
+    sections = {}
+    for key, label, builder in _sources():
+        rows = [serialize_instance(obj) for obj in builder(subject)]
+        if rows:
+            sections[key] = {'label': label, 'records': rows}
+    return {
+        'subject_email': subject.email,
+        'has_account': subject.user is not None,
+        'generated_at': timezone.now().isoformat(),
+        'sections': sections,
+    }
+
+
+EXPORT_README = """Personal data export
+====================
+
+This archive contains the personal data Multition Health Tech holds about the requester, prepared in
+response to a data subject access request under the Kenya Data Protection Act, 2019.
+
+- personal_data.json : every record, grouped by where it is stored.
+- files/             : documents the requester uploaded (for example CVs and application documents).
+
+Withheld: internal assessment notes written by staff or reviewers (screening scores, reviewer notes,
+internal triage notes), security secrets (password hashes, MFA secrets) and payment-provider session codes.
+Contact the Data Protection Officer if you have questions about this export.
+"""
+
+
+def build_export_archive(email: str) -> tuple[bytes, dict]:
+    """Return (zip bytes, data dict). Includes the person's own uploaded application documents."""
+    from internships.models import ApplicationDocument, InternshipApplication
+
+    data = collect_personal_data(email)
+    subject = find_subject(email)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr('README.txt', EXPORT_README)
+        zf.writestr('personal_data.json', json.dumps(data, indent=2, ensure_ascii=False, default=str))
+        docs = ApplicationDocument.objects.filter(
+            application__in=InternshipApplication.objects.filter(_q_user_or_email(subject, 'applicant', 'email'))
+        )
+        for doc in docs:
+            if not doc.file:
+                continue
+            try:
+                with doc.file.open('rb') as fh:
+                    zf.writestr(f'files/{doc.pk}_{(doc.original_filename or doc.file.name).split("/")[-1]}', fh.read())
+            except (FileNotFoundError, OSError):
+                continue
+    return buf.getvalue(), data
+
+
+# ---------------------------------------------------------------------------
+# Erasure
+# ---------------------------------------------------------------------------
+
+LEGAL_BASIS = {
+    'financial': 'Financial record kept 7 years after the financial year (Tax Procedures Act, 2015).',
+    'scholarly': 'Published or editorially decided research is kept as part of the scholarly record.',
+    'security': 'Security audit trail kept for accountability (DPA 2019 s.41, CMCA 2018).',
+    'employment': 'Accepted internship / hire record kept for certification and employment obligations.',
+}
+
+
+@dataclass
+class ErasurePlan:
+    email: str
+    blocked_reason: str = ''
+    delete: dict = field(default_factory=dict)  # label -> count
+    anonymize: dict = field(default_factory=dict)
+    retain: dict = field(default_factory=dict)  # label -> (count, basis)
+    executed: bool = False
+
+    def as_dict(self) -> dict:
+        return {
+            'email': self.email,
+            'blocked_reason': self.blocked_reason,
+            'delete': self.delete,
+            'anonymize': self.anonymize,
+            'retain': {k: {'count': v[0], 'basis': v[1]} for k, v in self.retain.items()},
+            'executed': self.executed,
+        }
+
+
+def _count(qs) -> int:
+    return qs.count()
+
+
+def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan:
+    from accounts.models import AuditEvent
+    from internships.models import ApplicationDocument, InternshipApplication, InternshipNotification, InternshipProfile
+    from publishing.models import AuthorProfile, Manuscript, PublishingFeeInvoice, PublishingNotification
+    from reminders.models import ReminderLog
+    from research.models import ManuscriptSubmission, PaymentTransaction, ResearcherApplication
+    from website.models import Inquiry
+    from workspace.models import Applicant, Notification
+
+    subject = find_subject(email)
+    plan = ErasurePlan(email=subject.email)
+    user = subject.user
+
+    if user is not None and (user.is_staff or user.is_superuser or user.active_roles.exists()):
+        plan.blocked_reason = (
+            'This person is a staff member or holds workspace roles. Off-board them first (remove roles and '
+            'staff access); staff records follow the employment retention schedule, not self-service erasure.'
+        )
+        return plan
+
+    q_app = _q_user_or_email(subject, 'applicant', 'email')
+    apps_all = InternshipApplication.objects.filter(q_app)
+    apps_accepted = apps_all.filter(status=InternshipApplication.Status.ACCEPTED)
+    apps_other = apps_all.exclude(status=InternshipApplication.Status.ACCEPTED)
+
+    inquiries = Inquiry.objects.filter(email__iexact=subject.email)
+    job_apps = Applicant.objects.filter(email__iexact=subject.email).exclude(stage=Applicant.Stage.HIRED)
+    job_hired = Applicant.objects.filter(email__iexact=subject.email, stage=Applicant.Stage.HIRED)
+    researcher_apps = ResearcherApplication.objects.filter(email__iexact=subject.email).exclude(
+        stage=ResearcherApplication.Stage.ACCEPTED
+    )
+    docs = ApplicationDocument.objects.filter(application__in=apps_other)
+    reminders = ReminderLog.objects.filter(recipient_email__iexact=subject.email)
+    notif_qs = []
+    if user is not None:
+        notif_qs = [
+            PublishingNotification.objects.filter(recipient=user),
+            InternshipNotification.objects.filter(recipient=user),
+            Notification.objects.filter(recipient=user),
+        ]
+
+    plan.delete = {
+        'Website inquiries': _count(inquiries),
+        'Job applications (not hired)': _count(job_apps),
+        'Researcher applications (not accepted)': _count(researcher_apps),
+        'Internship application documents (not accepted)': _count(docs),
+        'Notifications': sum(_count(q) for q in notif_qs),
+        'Reminder log entries': _count(reminders),
+    }
+    plan.anonymize = {
+        'Account (email, name, profile picture, login disabled)': 1 if user is not None else 0,
+        'Author / internship profiles': (
+            (AuthorProfile.objects.filter(user=user).count() + InternshipProfile.objects.filter(user=user).count()) if user else 0
+        ),
+        'Internship applications (not accepted)': _count(apps_other),
+    }
+    research_subs = ManuscriptSubmission.objects.filter(_q_user_or_email(subject, 'corresponding_author', 'corresponding_email'))
+    plan.retain = {
+        'Payments and invoices': (
+            PaymentTransaction.objects.filter(_q_user_or_email(subject, 'payer_user', 'payer_email')).count()
+            + (PublishingFeeInvoice.objects.filter(manuscript__submitting_author=user).count() if user else 0),
+            LEGAL_BASIS['financial'],
+        ),
+        'Manuscripts and research submissions': (
+            (Manuscript.objects.filter(submitting_author=user).count() if user else 0) + research_subs.count(),
+            LEGAL_BASIS['scholarly'],
+        ),
+        'Accepted internships and hires': (_count(apps_accepted) + _count(job_hired), LEGAL_BASIS['employment']),
+        'Security audit events': (AuditEvent.objects.filter(actor=user).count() if user else 0, LEGAL_BASIS['security']),
+    }
+    plan.delete = {k: v for k, v in plan.delete.items() if v}
+    plan.anonymize = {k: v for k, v in plan.anonymize.items() if v}
+    plan.retain = {k: v for k, v in plan.retain.items() if v[0]}
+
+    if not execute:
+        return plan
+
+    tombstone = f'erased-{secrets.token_hex(6)}@erased.invalid'
+    with transaction.atomic():
+        for doc in docs:
+            if doc.file:
+                doc.file.delete(save=False)
+        docs.delete()
+        inquiries.delete()
+        job_apps.delete()
+        researcher_apps.delete()
+        reminders.delete()
+        for q in notif_qs:
+            q.delete()
+
+        apps_other.update(
+            full_legal_name='Erased applicant',
+            email=tombstone,
+            phone='',
+            country='',
+            location='',
+            educational_background='',
+            institution='',
+            course_specialization='',
+            academic_level='',
+            relevant_experience='',
+            technical_skills='',
+            professional_interests='',
+            motivation_statement='',
+            availability='',
+            portfolio_url='',
+            github_url='',
+        )
+        # Financial rows keep the money trail but drop the contact address.
+        PaymentTransaction.objects.filter(payer_email__iexact=subject.email).update(payer_email=tombstone)
+
+        if user is not None:
+            AuthorProfile.objects.filter(user=user).update(
+                affiliation='',
+                department='',
+                city='',
+                country='',
+                orcid='',
+                biography='',
+                reviewer_expertise='',
+                public_profile_enabled=False,
+                public_slug=None,
+            )
+            InternshipProfile.objects.filter(user=user).update(
+                phone='',
+                country='',
+                location='',
+                institution='',
+                course_specialization='',
+                academic_level='',
+                graduation_status='',
+                skills_csv='',
+                professional_interests='',
+                portfolio_url='',
+                github_url='',
+                linkedin_url='',
+                emergency_contact_name='',
+                emergency_contact_phone='',
+                bio='',
+                public_profile_enabled=False,
+                public_slug=None,
+            )
+            if user.profile_photo:
+                user.profile_photo.delete(save=False)
+            user.email = tombstone
+            user.full_name = 'Erased user'
+            user.is_active = False
+            user.mfa_enabled = False
+            user.totp_secret = ''
+            user.mfa_recovery_hashes = []
+            user.invitation_token = ''
+            user.set_unusable_password()
+            user.save()
+    plan.executed = True
+    return plan
+
+
+def store_export(dsr, archive_bytes: bytes) -> None:
+    digest = hashlib.sha256(archive_bytes).hexdigest()
+    dsr.export_file.save(f'{dsr.reference}.zip', ContentFile(archive_bytes), save=False)
+    dsr.export_sha256 = digest
+    dsr.export_generated_at = timezone.now()
+    dsr.save(update_fields=['export_file', 'export_sha256', 'export_generated_at', 'updated_at'])

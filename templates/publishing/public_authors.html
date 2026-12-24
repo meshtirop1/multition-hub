@@ -1,0 +1,35 @@
+{% extends "base_public.html" %}
+{% load profile_tags %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Multition Academic Publishing</p>
+      <h1>Authors</h1>
+      <p class="pub-hero-lead">Researchers with peer-reviewed articles published in our journals.</p>
+    </section>
+  </header>
+  <section class="pub-section">
+    <section class="container">
+      {% if profiles %}
+        <ul class="person-grid">
+          {% for p in profiles %}
+            <li>
+              <a href="{% url 'publishing:public_author' p.public_slug %}">
+                {% if p.user.profile_photo %}
+                  <img class="person-thumb" src="{% url 'publishing:public_author_photo' p.public_slug %}" alt="" width="56" height="56" loading="lazy">
+                {% else %}
+                  <span class="person-thumb person-initials" aria-hidden="true">{{ p.user.full_name|initials }}</span>
+                {% endif %}
+                <span><strong>{{ p.user.full_name }}</strong><small>{{ p.affiliation|default:"Independent researcher" }}</small></span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+        {% include "publishing/_pagination.html" %}
+      {% else %}
+        <p class="text-muted">Author pages appear here once their articles are published.</p>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

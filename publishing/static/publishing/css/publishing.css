@@ -1,0 +1,146 @@
+/* ==========================================================================
+   Academic Publishing: maps the publishing component vocabulary (pub-*) onto the
+   Multition design system tokens, so public pages and the author, reviewer,
+   editorial and production portals share one consistent look.
+   ========================================================================== */
+
+/* Sections and heroes */
+.pub-section { padding-block: clamp(2.5rem, 1.8rem + 3vw, 4.25rem); }
+.pub-section-muted { background: var(--surface); }
+.pub-section > .container > h2:first-child { margin-bottom: 1.5rem; }
+
+.pub-hero {
+  padding-block: clamp(2.5rem, 2rem + 2.5vw, 4rem) clamp(1.75rem, 1.5rem + 1.5vw, 2.5rem);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.pub-hero h1 { font-size: var(--step-4); max-width: 26ch; text-wrap: balance; margin-bottom: 0.6rem; }
+.pub-hero-kicker { display: block; margin: 0 0 0.5rem; font-size: 0.9rem; font-weight: 700; color: var(--teal-700); }
+.pub-hero-lead { font-size: var(--step-1); color: var(--gray-700); max-width: 65ch; line-height: 1.7; }
+.pub-hero .pub-actions { margin-top: 1.25rem; }
+
+/* Grids */
+.pub-grid-2 { display: grid; gap: 1.25rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.pub-grid-3 { display: grid; gap: 1.25rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1024px) { .pub-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .pub-grid-2, .pub-grid-3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Cards and stats */
+.pub-card {
+  background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: clamp(1.15rem, 1rem + 0.6vw, 1.6rem); box-shadow: var(--shadow-xs); min-width: 0;
+}
+.pub-card > :last-child { margin-bottom: 0; }
+.pub-card h2 { font-family: var(--font-sans); font-size: 1.25rem; letter-spacing: -0.01em; }
+.pub-card h3 { font-size: 1.08rem; font-family: var(--font-sans); }
+.pub-card h3 a { color: var(--ink); }
+.pub-card h3 a:hover { color: var(--teal-dark); }
+.pub-card dl { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 0.35rem 1rem; margin: 0.75rem 0 0; font-size: 0.93rem; }
+.pub-card dl dd { margin: 0; }
+
+.pub-stats-grid { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-top: 1.75rem; }
+.pub-stat-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem 1.2rem; box-shadow: var(--shadow-xs); }
+.pub-stat-card strong { display: block; font-family: var(--font-serif); font-size: 1.9rem; line-height: 1.1; color: var(--navy); }
+.pub-stat-card span, .pub-stat-card p { color: var(--text-muted); font-size: 0.88rem; margin: 0.2rem 0 0; }
+
+/* Actions and buttons */
+.pub-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0; margin: 1rem 0 0; list-style: none; }
+.pub-actions li { margin: 0; }
+.pub-btn {
+  --btn-bg: var(--white); --btn-fg: var(--navy); --btn-bd: var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 44px; padding: 0.6rem 1.1rem;
+  font: 700 0.93rem/1.2 var(--font-sans); color: var(--btn-fg); background: var(--btn-bg); border: 1px solid var(--btn-bd);
+  border-radius: var(--radius-sm); cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.pub-btn:hover { text-decoration: none; color: var(--btn-fg); border-color: var(--navy); }
+.pub-btn-primary { --btn-bg: var(--navy); --btn-fg: var(--white); --btn-bd: var(--navy); }
+.pub-btn-primary:hover { --btn-bg: var(--navy-700); --btn-bd: var(--navy-700); color: var(--white); }
+.pub-btn-navy { --btn-bg: var(--navy); --btn-fg: var(--white); --btn-bd: var(--navy); }
+.pub-btn-navy:hover { --btn-bg: var(--navy-700); color: var(--white); }
+.pub-btn-outline { --btn-bg: transparent; }
+.pub-btn-ghost { --btn-bg: transparent; --btn-fg: var(--teal-dark); --btn-bd: transparent; }
+.pub-btn-ghost:hover { --btn-bg: var(--teal-50); border-color: transparent; }
+.pub-btn-sm { min-height: 36px; padding: 0.4rem 0.8rem; font-size: 0.86rem; }
+.pub-is-loading { opacity: 0.7; pointer-events: none; }
+
+/* Badges and status words used in tables */
+.pub-badge {
+  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill);
+  font-size: 0.75rem; font-weight: 650; line-height: 1.5; white-space: nowrap; background: var(--gray-100); color: var(--gray-700);
+}
+a.pub-badge:hover { text-decoration: none; background: var(--gray-200); }
+.pub-badge-pass, .pub-badge-published { background: var(--success-bg); color: var(--success); }
+.pub-badge-warning { background: var(--warning-bg); color: var(--warning); }
+.pub-badge-fail { background: var(--danger-bg); color: var(--danger); }
+.pub-badge-info { background: var(--info-bg); color: var(--info); }
+/* Manuscript status badges: amber = waiting on the author, blue = with editors or reviewers,
+   teal = in production, red = closed negatively. */
+.pub-badge-compliance_revision, .pub-badge-minor_revision, .pub-badge-major_revision { background: var(--warning-bg); color: var(--warning); }
+.pub-badge-submitted, .pub-badge-verifying, .pub-badge-editorial_assessment, .pub-badge-under_review { background: var(--info-bg); color: var(--info); }
+.pub-badge-accepted, .pub-badge-in_production, .pub-badge-proof_review { background: var(--teal-50); color: var(--teal-700); }
+.pub-badge-rejected, .pub-badge-withdrawn, .pub-badge-retracted { background: var(--danger-bg); color: var(--danger); }
+.pub-badge-draft { background: var(--gray-100); color: var(--gray-700); }
+.pass { color: var(--success); font-weight: 600; }
+.fail { color: var(--danger); font-weight: 600; }
+.warning { color: var(--warning); font-weight: 600; }
+.info { color: var(--info); font-weight: 600; }
+
+/* Callouts */
+.pub-callout { border: 1px solid var(--teal-100); background: var(--teal-50); border-radius: var(--radius-md); padding: 0.9rem 1.1rem; margin: 0 0 1rem; color: var(--gray-700); }
+.pub-callout > :last-child { margin-bottom: 0; }
+.pub-callout-warn { border-color: #F1D49C; background: var(--warning-bg); color: #6E4507; }
+.pub-callout-danger { border-color: #F2BFB9; background: var(--danger-bg); color: #8A1C12; }
+
+/* Forms */
+.pub-form p { margin: 0 0 1rem; }
+.pub-form label { display: block; font-weight: 600; font-size: 0.9rem; color: var(--ink); margin-bottom: 0.35rem; }
+.pub-form .helptext { display: block; font-size: 0.82rem; color: var(--text-muted); margin-top: 0.3rem; font-weight: 400; }
+.pub-form ul.errorlist { list-style: none; padding: 0; margin: 0.35rem 0 0; color: var(--danger); font-size: 0.85rem; }
+.pub-form fieldset { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem 1.15rem 0.25rem; margin: 0 0 1.25rem; }
+.pub-form input[type="checkbox"] + label, .pub-form label input[type="checkbox"] { display: inline; }
+
+.pub-search-bar { display: grid; grid-template-columns: 2fr 1.2fr 0.8fr auto; gap: 0.75rem; align-items: end; }
+.pub-search-bar p { margin: 0; }
+@media (max-width: 860px) { .pub-search-bar { grid-template-columns: 1fr; } }
+
+/* Tables */
+.pub-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--white); margin: 0.75rem 0 1rem; }
+.pub-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 620px; }
+.pub-table th { text-align: left; font-size: 0.85rem; font-weight: 700; color: var(--ink); background: var(--paper); padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pub-table td { padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--gray-100); vertical-align: top; }
+.pub-table tbody tr:last-child td { border-bottom: 0; }
+.pub-table tbody tr:hover td { background: var(--gray-25); }
+
+/* Compliance meter */
+.pub-meter { display: block; height: 10px; border-radius: var(--radius-pill); background: var(--gray-100); overflow: hidden; margin: 0.5rem 0 0.9rem; }
+.pub-meter-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--teal), #10B981); }
+
+/* Table of contents (issue pages) and pagination */
+.pub-toc { list-style: none; padding: 0; margin: 0; counter-reset: toc; }
+.pub-toc > li { counter-increment: toc; padding: 1.1rem 0 1.1rem 2.75rem; border-top: 1px solid var(--border); position: relative; margin: 0 !important; }
+.pub-toc > li::before { content: counter(toc); position: absolute; left: 0; top: 1.15rem; width: 1.9rem; height: 1.9rem; display: grid; place-items: center; border-radius: 50%; background: var(--gray-100); color: var(--navy); font-weight: 700; font-size: 0.85rem; }
+.pub-toc h3 { font-family: var(--font-sans); font-size: 1.1rem; }
+.pub-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.pub-pagination menu { display: flex; gap: 0.4rem; }
+
+/* Publishing sub-navigation */
+.pub-subnav { background: var(--white); border-bottom: 1px solid var(--border); }
+.pub-subnav-list { display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; padding: 0; margin: 0; list-style: none; align-items: center; }
+.pub-subnav-list::-webkit-scrollbar { display: none; }
+.pub-subnav-list li { margin: 0; flex-shrink: 0; }
+.pub-subnav-list a { display: inline-flex; align-items: center; padding: 0.85rem 0.8rem; font-size: 0.89rem; font-weight: 550; color: var(--gray-600); border-bottom: 2px solid transparent; white-space: nowrap; }
+.pub-subnav-list a:hover { color: var(--navy); text-decoration: none; }
+.pub-subnav-list a.is-active { color: var(--teal-dark); border-bottom-color: var(--teal); }
+.pub-subnav-sep { width: 1px; height: 1.25rem; background: var(--border); margin: 0 0.5rem; }
+.pub-subnav-portal a { color: var(--navy); }
+
+/* Journal cards */
+.journal-card { display: flex; flex-direction: column; gap: 0.5rem; height: 100%; }
+.journal-card .journal-code { display: inline-grid; place-items: center; justify-self: start; align-self: flex-start; min-width: 52px; height: 40px; padding: 0 0.75rem; border-radius: 10px; background: var(--navy); color: var(--white); font-weight: 700; font-size: 0.78rem; letter-spacing: 0.03em; margin-bottom: 0.5rem; }
+.journal-card .pub-actions { margin-top: auto; padding-top: 0.75rem; }
+
+/* Long button labels wrap on phones instead of pushing past the screen edge. */
+@media (max-width: 560px) {
+  .pub-btn { white-space: normal; text-align: center; max-width: 100%; }
+}

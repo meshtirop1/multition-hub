@@ -1,0 +1,75 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ task.title }}{% endblock %}
+{% block page_heading %}Task Detail{% endblock %}
+
+{% block content %}
+  <section style="margin-bottom: 1rem;">
+    <a href="{% url 'workspace:tasks_list' %}" class="text-small">&larr; All Tasks</a> &middot;
+    <a href="{{ task.project.get_absolute_url }}" class="text-small">{{ task.project.code }} ({{ task.project.name }})</a>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <section class="card-header">
+          <section>
+            <h2 style="margin-bottom: 0.35rem;">{{ task.title }}</h2>
+            <section class="text-xs text-muted">Created by {{ task.creator|default:"System" }} &middot; Updated {{ task.updated_at|date:"Y-m-d H:i" }}</section>
+          </section>
+          <span class="badge badge-info">{{ task.get_status_display }}</span>
+        </section>
+        <p class="text-small">{{ task.description|default:"No description provided."|linebreaksbr }}</p>
+
+        <section class="grid grid-2 text-small" style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
+          <section><strong>Assignee:</strong> {{ task.assignee|default:"Unassigned" }}</section>
+          <section><strong>Priority:</strong> {{ task.get_priority_display }}</section>
+          <section><strong>Milestone:</strong> {{ task.milestone.title|default:"-" }}</section>
+          <section><strong>Due Date:</strong> <span class="font-mono">{{ task.due_date|date:"Y-m-d"|default:"-" }}</span></section>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Activity &amp; Comments</h3>
+        {% for comment in comments %}
+          <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between;">
+              <strong class="text-small">{{ comment.author }}</strong>
+              <span class="text-xs text-muted">{{ comment.created_at|date:"Y-m-d H:i" }}</span>
+            </section>
+            <p class="text-small" style="margin: 0.35rem 0 0;">{{ comment.body|linebreaksbr }}</p>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No comments yet.</p>
+        {% endfor %}
+
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_comment">
+          <section class="form-group">
+            <label for="{{ comment_form.body.id_for_label }}">{{ comment_form.body.label }}</label>
+            {{ comment_form.body }}
+          </section>
+          <button type="submit" class="btn btn-navy btn-sm">Post Comment</button>
+        </form>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Update Status</h3>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_status">
+        <section class="form-group">
+          <label for="status">Workflow State</label>
+          <select id="status" name="status" class="form-control">
+            {% for key, label in status_choices %}
+              <option value="{{ key }}" {% if task.status == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </section>
+        <button type="submit" class="btn btn-primary">Save Status</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

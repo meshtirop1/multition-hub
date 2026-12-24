@@ -1,0 +1,76 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Tasks{% endblock %}
+{% block page_heading %}Tasks &amp; Deliverables{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Task Tracker</h2>
+      <p class="text-small text-muted" style="margin: 0;">Filter by ownership, status, and priority across your accessible projects.</p>
+    </section>
+    <a href="{% url 'workspace:task_create' %}" class="btn btn-primary">+ New Task</a>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="q">Search</label>
+      <input id="q" name="q" value="{{ q }}" class="form-control" placeholder="Task title or project code">
+    </section>
+    <section class="form-group">
+      <label for="scope">Assignee Scope</label>
+      <select id="scope" name="scope" class="form-control">
+        <option value="">All accessible tasks</option>
+        <option value="mine" {% if selected_scope == 'mine' %}selected{% endif %}>Assigned to me</option>
+      </select>
+    </section>
+    <section class="form-group">
+      <label for="status">Status</label>
+      <select id="status" name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for key, label in status_choices %}
+          <option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <section class="form-group">
+      <label for="priority">Priority</label>
+      <select id="priority" name="priority" class="form-control">
+        <option value="">All priorities</option>
+        {% for key, label in priority_choices %}
+          <option value="{{ key }}" {% if selected_priority == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Task</th>
+          <th>Project</th>
+          <th>Assignee</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Due Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+          <tr>
+            <td><a href="{{ task.get_absolute_url }}"><strong>{{ task.title }}</strong></a></td>
+            <td class="font-mono text-xs">{{ task.project.code }}</td>
+            <td class="text-small">{{ task.assignee|default:"Unassigned" }}</td>
+            <td><span class="badge {% if task.priority == 'urgent' or task.priority == 'high' %}badge-warning{% else %}badge-muted{% endif %}">{{ task.get_priority_display }}</span></td>
+            <td><span class="badge {% if task.status == 'done' %}badge-success{% elif task.status == 'blocked' %}badge-danger{% else %}badge-info{% endif %}">{{ task.get_status_display }}</span></td>
+            <td class="font-mono text-xs">{{ task.due_date|date:"Y-m-d"|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-muted text-small">No tasks matching these filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

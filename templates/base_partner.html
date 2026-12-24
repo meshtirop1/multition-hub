@@ -1,0 +1,69 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>{% block title %}Clinical Partner Portal{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
+  {% include 'partials/favicons.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  {% if APP_ASSETS %}
+    <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
+  {% endif %}
+  {% block app_css %}{% endblock %}
+</head>
+<body class="bg-surface app-portal" data-app="{{ APP_ASSETS.app|default:'research' }}">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="portal-header">
+    <section class="container portal-header-inner">
+      <a class="brand-link" href="{% url 'partner_portal:dashboard' %}" aria-label="Partner portal home">
+        <img src="{% static 'img/logo-wordmark-light.svg' %}" alt="{{ SITE.COMPANY_NAME }}" width="190" height="32">
+      </a>
+      <span class="badge badge-teal">Partner portal</span>
+      <nav class="portal-nav" aria-label="Partner portal">
+        {% with un=request.resolver_match.url_name %}
+        <a href="{% url 'partner_portal:dashboard' %}" {% if un == 'dashboard' %}class="is-active" aria-current="page"{% endif %}>Shared studies</a>
+        <a href="{% url 'partner_portal:integrations' %}" {% if 'integration' in un or 'license' in un %}class="is-active" aria-current="page"{% endif %}>API, licences &amp; hardware</a>
+        <a href="{% url 'partner_portal:billing' %}" {% if 'billing' in un %}class="is-active" aria-current="page"{% endif %}>Billing</a>
+        <a href="{% url 'accounts:security' %}">Account &amp; MFA</a>
+        {% if not request.user.is_partner_only %}<a href="{% url 'workspace:dashboard' %}">Internal workspace</a>{% endif %}
+        {% endwith %}
+      </nav>
+      <section class="portal-user">
+        <span class="text-xs">{{ request.user.email }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-light btn-sm">Sign out</button>
+        </form>
+      </section>
+    </section>
+  </header>
+
+  <main id="main-content" class="container portal-main">
+    <section class="alert alert-info" role="note" style="margin-bottom: 1.5rem;">
+      <span><strong>Data Isolation Boundary:</strong> This portal grants strictly scoped access to approved, de-identified research protocols, Model Cards, and evaluation summaries. Do not submit identifiable patient data (PII/PHI) in review notes. All views and exports are audit logged.</span>
+    </section>
+
+    {% if messages %}
+      {% for message in messages %}
+        <section class="alert alert-{{ message.tags|default:'info' }}" role="status">
+          <span>{{ message }}</span>
+          <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss">&times;</button>
+        </section>
+      {% endfor %}
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{% static 'js/multition.js' %}" defer></script>
+  {% if APP_ASSETS %}
+    <script src="{% static APP_ASSETS.js %}" defer></script>
+  {% endif %}
+  {% block app_js %}{% endblock %}
+</body>
+</html>

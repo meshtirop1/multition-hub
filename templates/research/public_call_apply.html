@@ -1,0 +1,28 @@
+{% extends "base_public.html" %}
+
+{% block title %}Apply: {{ call.title }} | {{ SITE.COMPANY_NAME }}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      <ol class="breadcrumbs"><li><a href="{% url 'research_public:calls_list' %}">Open calls</a></li><li>Apply</li></ol>
+      <p style="margin-bottom: 0.75rem;"><span class="badge badge-teal">{{ call.get_call_type_display }}</span></p>
+      <h1>{{ call.title }}</h1>
+      <p class="lead">{{ call.description }}</p>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container-narrow">
+      <article class="card">
+        <h2 style="font-size: var(--step-3);">Your application</h2>
+        <p class="text-muted">Include your ORCID iD, affiliation, research focus, a CV link and two referees. Shortlisted candidates go through structured screening before onboarding.</p>
+        <form method="post">
+          {% csrf_token %}
+          {% include "partials/form_generic.html" %}
+          <button type="submit" class="btn btn-primary btn-lg">Submit application</button>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

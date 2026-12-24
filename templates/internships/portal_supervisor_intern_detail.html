@@ -1,0 +1,95 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Intern detail | Multition Internships{% endblock %}
+
+{% block content %}
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ enrollment.reference_number }} | {{ enrollment.department.name }}</p>
+      <h1>Intern Supervision: {{ enrollment.intern.full_name|default:enrollment.intern.email }}</h1>
+      <p class="ims-hero-lead">{{ enrollment.title }} ({{ enrollment.get_category_display }}) | Status: <strong>{{ enrollment.get_status_display }}</strong></p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="margin-bottom: 1.4rem;">
+        <h2>Completion Readiness Checklist ({{ readiness.progress_pct }}%)</h2>
+        <ul>
+          {% for item in readiness.items %}
+            <li>{% if item.passed %}<span class="ims-badge ims-badge-green">Met</span>{% else %}<span class="ims-badge ims-badge-amber">Pending</span>{% endif %} <strong>{{ item.label }}</strong> - {{ item.detail }}</li>
+          {% endfor %}
+        </ul>
+        {% if is_supervisor_for_enr %}
+          <form method="post" class="ims-form" style="margin-top: 0.85rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="recommend_completion">
+            <p><label for="rec_n">Supervisor Completion Recommendation Notes</label><textarea id="rec_n" name="recommendation_notes" rows="2">{{ enrollment.supervisor_recommendation_notes }}</textarea></p>
+            <button type="submit" class="ims-btn ims-btn-primary">Recommend Internship Completion</button>
+          </form>
+        {% endif %}
+      </article>
+
+      <section class="ims-grid-2" style="margin-bottom: 1.4rem;">
+        <article class="ims-card">
+          <h2>Record Performance Evaluation</h2>
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="record_evaluation">
+            <p>
+              <label for="ev_t">Evaluation Type</label>
+              <select id="ev_t" name="evaluation_type">
+                {% for val, lbl in eval_types %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </p>
+            {% for crit in criteria %}
+              <p><label for="c_{{ crit.pk }}">{{ crit.name }} (Weight {{ crit.weight }}%, 0-100)</label><input id="c_{{ crit.pk }}" type="number" name="crit_{{ crit.pk }}" value="85" min="0" max="100"></p>
+            {% endfor %}
+            <p><label for="ev_s">Strengths</label><textarea id="ev_s" name="strengths" rows="2"></textarea></p>
+            <p><label for="ev_a">Areas for Improvement</label><textarea id="ev_a" name="areas_for_improvement" rows="2"></textarea></p>
+            <p><label for="ev_f">Feedback Visible to Intern</label><textarea id="ev_f" name="feedback_to_intern" rows="2"></textarea></p>
+            <p><label for="ev_p">Private Evaluation Notes (Hidden from Intern)</label><textarea id="ev_p" name="private_notes" rows="2"></textarea></p>
+            {% if is_supervisor_for_enr %}
+              <p><label><input type="checkbox" name="recommend_completion" value="1"> Also recommend internship completion</label></p>
+            {% endif %}
+            <button type="submit" class="ims-btn ims-btn-primary">Save Evaluation</button>
+          </form>
+        </article>
+
+        <article class="ims-card">
+          <h2>Weekly Reports Review</h2>
+          {% for rep in reports %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ rep.period_start }} to {{ rep.period_end }}</strong> <span class="ims-badge">{{ rep.get_status_display }}</span></p>
+              <p style="font-size: 0.86rem;">{{ rep.tasks_completed }}</p>
+              {% if is_supervisor_for_enr %}
+                <form method="post" class="ims-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="review_weekly_report">
+                  <input type="hidden" name="report_id" value="{{ rep.pk }}">
+                  <p>
+                    <select name="status">
+                      <option value="approved" {% if rep.status == 'approved' %}selected{% endif %}>Approve Report</option>
+                      <option value="correction_required" {% if rep.status == 'correction_required' %}selected{% endif %}>Request Corrections</option>
+                    </select>
+                  </p>
+                  <p><input type="text" name="supervisor_feedback" value="{{ rep.supervisor_feedback }}" placeholder="Feedback to intern"></p>
+                  <button type="submit" class="ims-btn ims-btn-navy">Save Report Review</button>
+                </form>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p>No weekly reports submitted yet.</p>
+          {% endfor %}
+
+          <h3 style="margin-top: 1.2rem;">Record Mentoring / Supervision Session</h3>
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="log_mentoring_session">
+            {{ session_form.as_p }}
+            <button type="submit" class="ims-btn ims-btn-outline">Log Session</button>
+          </form>
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

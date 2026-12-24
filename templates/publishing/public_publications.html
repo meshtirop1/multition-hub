@@ -1,0 +1,80 @@
+{% extends "base_public.html" %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Open repository</p>
+      <h1>Published articles</h1>
+      <p class="pub-hero-lead">Search peer-reviewed, open-access articles by title, author, affiliation, keyword, journal, year, article number or DOI.</p>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <article class="pub-card" style="margin-bottom: 1.5rem;">
+        <form method="get" class="pub-form pub-search-bar">
+          <p style="margin: 0;">
+            <label for="id_q">Search</label>
+            <input id="id_q" type="text" name="q" value="{{ active_q }}" placeholder="Title, author, keyword, DOI or article number">
+          </p>
+          <p style="margin: 0;">
+            <label for="id_journal">Journal</label>
+            <select id="id_journal" name="journal">
+              <option value="">All journals</option>
+              {% for j in journals %}
+                <option value="{{ j.slug }}" {% if active_journal == j.slug %}selected{% endif %}>{{ j.code }} - {{ j.short_title|default:j.title }}</option>
+              {% endfor %}
+            </select>
+          </p>
+          <p style="margin: 0;">
+            <label for="id_year">Year</label>
+            <select id="id_year" name="year">
+              <option value="">All years</option>
+              {% for y in years %}
+                <option value="{{ y }}" {% if active_year == y|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
+              {% endfor %}
+            </select>
+          </p>
+          <p style="margin: 0;">
+            <button type="submit" class="pub-btn pub-btn-primary">Search</button>
+          </p>
+        </form>
+      </article>
+
+      {% for pub in publications %}
+        <article class="pub-card" style="margin-bottom: 1.1rem;">
+          <p style="margin: 0 0 0.4rem;">
+            <span class="pub-badge pub-badge-published">{{ pub.journal.code }}</span>
+            <span class="pub-badge">Vol. {{ pub.volume }}, Issue {{ pub.issue }} ({{ pub.publication_date|date:"Y" }})</span>
+            <span class="pub-badge">Article {{ pub.article_number }}</span>
+            <span class="pub-badge">DOI: {{ pub.display_doi }}</span>
+            {% if pub.notice_type != 'none' %}
+              <span class="pub-badge pub-badge-fail">{{ pub.get_notice_type_display }}</span>
+            {% endif %}
+          </p>
+          <h2 style="margin: 0 0 0.45rem; font-size: 1.25rem;">
+            <a href="{% url 'publishing:article_detail' pub.manuscript.slug %}">{{ pub.manuscript.title }}</a>
+          </h2>
+          <p class="text-sm text-muted" style="margin: 0 0 0.55rem;">
+            {% for a in pub.manuscript.authors.all %}{{ a.full_name }} ({{ a.affiliation }}){% if not forloop.last %}; {% endif %}{% endfor %}
+          </p>
+          <p>{{ pub.manuscript.abstract|truncatewords:45 }}</p>
+          <menu class="pub-actions">
+            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_detail' pub.manuscript.slug %}">Read article</a></li>
+            <li><a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:article_download_pdf' pub.manuscript.slug %}">PDF</a></li>
+            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_cite_bibtex' pub.manuscript.slug %}">BibTeX</a></li>
+            <li><a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:article_cite_ris' pub.manuscript.slug %}">RIS</a></li>
+          </menu>
+        </article>
+      {% empty %}
+        <article class="pub-card">
+          <p>No published articles match your search filters.</p>
+          <a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:publications_repository' %}">Clear filters</a>
+        </article>
+      {% endfor %}
+
+      {% include "publishing/_pagination.html" %}
+    </section>
+  </section>
+{% endblock %}

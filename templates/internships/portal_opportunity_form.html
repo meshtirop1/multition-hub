@@ -1,0 +1,29 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Opportunity editor | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Recruitment</p>
+      <h1>{% if opportunity %}Edit {{ opportunity.reference_number }}{% else %}New opportunity{% endif %}</h1>
+      <p class="ims-hero-lead">Published opportunities appear on the public internships page and accept applications until the close date.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="max-width: 900px; margin: 0 auto;">
+        <h2>Opportunity details</h2>
+        <form method="post" class="ims-form">
+          {% csrf_token %}
+          {{ form.as_p }}
+          <menu class="ims-actions">
+            <li><button type="submit" class="ims-btn ims-btn-primary">Save Opportunity</button></li>
+            <li><a class="ims-btn ims-btn-outline" href="{% url 'internships:recruitment_dashboard' %}">Cancel</a></li>
+          </menu>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

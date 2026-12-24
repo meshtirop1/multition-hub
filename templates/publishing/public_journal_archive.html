@@ -1,0 +1,36 @@
+{% extends "base_public.html" %}
+{% block content %}
+  {% include "publishing/_subnav.html" %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">{{ journal.code }} &middot; Archive</p>
+      <h1>All issues of {{ journal.title }}</h1>
+      <p class="pub-hero-lead">Every published volume and issue, newest first.</p>
+      <menu class="pub-actions">
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:journal_detail' journal.slug %}">Back to journal</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      {% for vol in archive %}
+        <article class="pub-card" style="margin-bottom: 1.25rem;">
+          <h2>Volume {{ vol.volume }}</h2>
+          <ul>
+            {% for row in vol.issues %}
+              <li>
+                <a href="{% url 'publishing:journal_issue' journal.slug vol.volume row.issue %}">Issue {{ row.issue }}</a>
+                {% if row.latest %}({{ row.latest|date:"F Y" }}){% endif %}
+                &middot; {{ row.articles }} article{{ row.articles|pluralize }}
+              </li>
+            {% endfor %}
+          </ul>
+        </article>
+      {% empty %}
+        <p class="text-muted">No issues have been published yet.</p>
+      {% endfor %}
+    </section>
+  </section>
+{% endblock %}

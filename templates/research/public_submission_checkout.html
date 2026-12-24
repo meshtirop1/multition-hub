@@ -1,0 +1,108 @@
+{% extends "base_public.html" %}
+
+{% block title %}Submission {{ submission.submission_code }} &amp; Paystack Checkout{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      <h1>{{ submission.title }}</h1>
+      <p class="cluster" style="margin-top: 1rem;">
+        <span class="badge badge-outline font-mono">{{ submission.submission_code }}</span>
+        <span class="badge badge-navy">{{ submission.get_status_display }}</span>
+        <span class="badge badge-teal">{{ submission.passed_validations_count }}/6 validations</span>
+      </p>
+      <p class="text-small text-muted" style="margin: 1rem 0 0;">This page is private. Anyone with its link can see your submission status, so keep the link to yourself.</p>
+    </section>
+  </header>
+
+  <section class="section">
+    <section class="container sidebar-layout">
+      <section>
+        {% if payments_unavailable %}
+          <aside class="notice" style="margin-bottom: 1.5rem;" role="status">
+            <span><strong>Online payment is not available yet.</strong> To pay a fee or request a waiver, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> with your submission code <span class="font-mono">{{ submission.submission_code }}</span>.</span>
+          </aside>
+        {% endif %}
+        {% if is_sandbox %}
+          <aside class="callout" style="margin-bottom: 1.5rem;" role="note">
+            <strong>Local development sandbox.</strong> No live Paystack key is configured, so checkouts are simulated and no money moves. This mode cannot run when DEBUG is off.
+          </aside>
+        {% endif %}
+
+        <section class="grid-2">
+          <article class="card">
+            <p class="card-kicker">Abstract submission fee</p>
+            <p class="stat-value" style="margin: 0 0 0.75rem;">${{ sub_fee_amt }} <span class="text-small text-muted">USD</span></p>
+            {% if sub_fee_ok %}
+              <span class="badge badge-success badge-dot">Paid, waived or free</span>
+            {% else %}
+              <p><span class="badge badge-warning">Due before peer review</span></p>
+              {% if not payments_unavailable %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="init_paystack">
+                  <input type="hidden" name="fee_type" value="abstract_submission">
+                  <button type="submit" class="btn btn-primary btn-block">Pay ${{ sub_fee_amt }} USD via Paystack</button>
+                </form>
+              {% endif %}
+              {% include 'payments/_discount_code_form.html' with discount=sub_fee_discount hidden_name='fee_type' hidden_value='abstract_submission' %}
+            {% endif %}
+          </article>
+
+          <article class="card">
+            <p class="card-kicker">Publication fee (after acceptance)</p>
+            <p class="stat-value" style="margin: 0 0 0.75rem;">${{ pub_fee_amt }} <span class="text-small text-muted">USD</span></p>
+            {% if pub_fee_ok %}
+              <span class="badge badge-success badge-dot">Paid or waived: publication unlocked</span>
+            {% else %}
+              <p><span class="badge badge-warning">Needed to publish</span></p>
+              {% if not payments_unavailable %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="init_paystack">
+                  <input type="hidden" name="fee_type" value="publication_fee">
+                  <button type="submit" class="btn btn-primary btn-block">Pay ${{ pub_fee_amt }} USD via Paystack</button>
+                </form>
+              {% endif %}
+              {% include 'payments/_discount_code_form.html' with discount=pub_fee_discount hidden_name='fee_type' hidden_value='publication_fee' %}
+            {% endif %}
+          </article>
+        </section>
+
+        <section class="card" style="margin-top: 1.5rem;">
+          <h2 style="font-size: 1.25rem; font-family: var(--font-sans);">Payments &amp; receipts</h2>
+          <ul class="media-list">
+            {% for tx in payments %}
+              <li>
+                <p class="cluster-between" style="margin: 0;">
+                  <span><strong class="font-mono text-small">{{ tx.reference }}</strong> &middot; {{ tx.get_fee_type_display }}</span>
+                  <span class="badge {% if tx.status == 'paid' or tx.status == 'waived' %}badge-success{% elif tx.status == 'failed' or tx.status == 'expired' %}badge-danger{% else %}badge-warning{% endif %}">{{ tx.get_status_display }}</span>
+                </p>
+                <p class="text-small">USD {{ tx.amount_usd }} &middot; {{ tx.payer_email }}</p>
+                {% if is_sandbox and tx.status == 'pending' %}
+                  <form method="post" style="margin: 0.25rem 0 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="sandbox_confirm_webhook">
+                    <input type="hidden" name="reference" value="{{ tx.reference }}">
+                    <button type="submit" class="btn btn-outline btn-sm">Simulate successful payment (local sandbox)</button>
+                  </form>
+                {% endif %}
+              </li>
+            {% empty %}
+              <li class="text-muted">No payments yet.</li>
+            {% endfor %}
+          </ul>
+        </section>
+      </section>
+
+      <aside class="sticky-aside">
+        <section class="card card-surface">
+          <h3>Secure payments</h3>
+          <p class="text-small text-muted">Card and mobile-money details are entered on Paystack, never on our servers. Payments are confirmed with Paystack before anything is unlocked, and you get an emailed receipt.</p>
+          <p class="text-small text-muted" style="margin: 0;">Authors from low-income countries, students and invited authors can ask for a waiver before paying.</p>
+        </section>
+      </aside>
+    </section>
+  </section>
+{% endblock %}

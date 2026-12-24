@@ -1,0 +1,18 @@
+/*
+ * Workspace App Stylesheet (workspace/static/workspace/css/workspace.css)
+ * Loaded on internal Company Operations routes: dashboard, employee directory, projects,
+ * tasks, documents, meetings, recruitment, finance, inquiries, notifications, and audit logs.
+ */
+
+body[data-app="workspace"] {
+  --workspace-accent: var(--teal);
+  --workspace-highlight: #eef7f8;
+}
+
+body[data-app="workspace"] .ws-content table tbody tr:hover {
+  background-color: var(--workspace-highlight);
+}
+
+body[data-app="workspace"] .ws-filter-hidden {
+  display: none;
+}

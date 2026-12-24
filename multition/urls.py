@@ -1,0 +1,64 @@
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib import admin
+from django.contrib.sitemaps.views import sitemap
+from django.urls import include, path
+
+from website.sitemaps import (
+    ApprovedPaperSitemap,
+    CareerRoleSitemap,
+    CustomSitePageSitemap,
+    InternProfileSitemap,
+    InternshipOpportunitySitemap,
+    NewsArticleSitemap,
+    PortalLandingSitemap,
+    ProductSitemap,
+    PublishingArticleSitemap,
+    PublishingAuthorSitemap,
+    PublishingIssueSitemap,
+    PublishingJournalSitemap,
+    ResearchCallSitemap,
+    StaticWebsiteSitemap,
+)
+
+admin.site.site_header = 'Multition Health Tech - Administration'
+admin.site.site_title = 'Multition Health Tech Admin'
+admin.site.index_title = 'Platform Governance & Content Management'
+
+sitemaps = {
+    'static': StaticWebsiteSitemap,
+    'portals': PortalLandingSitemap,
+    'pages': CustomSitePageSitemap,
+    'products': ProductSitemap,
+    'insights': NewsArticleSitemap,
+    'careers': CareerRoleSitemap,
+    'papers': ApprovedPaperSitemap,
+    'calls': ResearchCallSitemap,
+    'journals': PublishingJournalSitemap,
+    'articles': PublishingArticleSitemap,
+    'internships': InternshipOpportunitySitemap,
+    'journal-issues': PublishingIssueSitemap,
+    'authors': PublishingAuthorSitemap,
+    'interns': InternProfileSitemap,
+}
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+    path('api/v1/', include('api.urls')),
+    path('publishing/', include('publishing.urls')),
+    path('internships/', include('internships.urls')),
+    path('partner-portal/', include('research.partner_urls')),
+    path('account/', include('accounts.public_urls')),
+    path('workspace/', include('accounts.urls')),
+    path('workspace/research/', include('research.urls')),
+    path('workspace/deployments/', include('deployments.urls')),
+    path('workspace/security-ops/', include('security_ops.urls')),
+    path('workspace/payments/', include('payments.urls')),
+    path('workspace/', include('workspace.urls')),
+    path('', include('research.public_urls')),
+    path('', include('website.urls')),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,0 +1,62 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Under-Review Editorial Desk (M12 / M13){% endblock %}
+{% block page_heading %}Restricted Editorial &amp; Under-Review Desk (Modules M12 &amp; M13){% endblock %}
+
+{% block content %}
+  <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
+    <strong>Publication Isolation Rule (M12 &amp; M13):</strong> This Under-Review queue is strictly internal.
+    A manuscript enters the public <a href="{% url 'research_public:papers_list' %}" target="_blank" rel="noopener">Approved Papers Library</a>
+    <strong>only</strong> after a named editor logs an immutable <em>Accept</em> decision and the USD publication fee is verified paid or waived.
+  </section>
+
+  <section class="toolbar" style="margin-bottom: 1rem;">
+    <section style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+      <a href="{% url 'research:submissions_desk' %}" class="btn {% if not status_filter %}btn-primary{% else %}btn-outline{% endif %} btn-sm">All ({{ submissions|length }})</a>
+      {% for val, label in status_choices %}
+        <a href="?status={{ val }}" class="btn {% if status_filter == val %}btn-primary{% else %}btn-outline{% endif %} btn-sm">{{ label }}</a>
+      {% endfor %}
+    </section>
+    <a href="{% url 'research_public:submit_manuscript' %}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">+ Public Submission Form</a>
+  </section>
+
+  <section class="card">
+    <section style="overflow-x: auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Title &amp; Field</th>
+            <th>Status</th>
+            <th>Validation Checks</th>
+            <th>Round</th>
+            <th>DOI</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sub in submissions %}
+            <tr>
+              <td class="font-mono text-small"><strong>{{ sub.submission_code }}</strong></td>
+              <td>
+                <strong>{{ sub.title }}</strong>
+                <section class="text-xs text-muted">{{ sub.field }} &middot; {{ sub.get_review_mode_display }} &middot; {{ sub.corresponding_email }}</section>
+              </td>
+              <td>
+                <span class="badge {% if sub.status == 'published' %}badge-success{% elif sub.status == 'rejected' or sub.status == 'retracted' %}badge-danger{% else %}badge-warning{% endif %}">
+                  {{ sub.get_status_display }}
+                </span>
+              </td>
+              <td class="font-mono text-small">{{ sub.passed_validations_count }}/6 passed</td>
+              <td class="font-mono text-small">R{{ sub.revision_round }}</td>
+              <td class="font-mono text-xs">{{ sub.doi|default:"-" }}</td>
+              <td><a href="{% url 'research:submission_detail' pk=sub.pk %}" class="btn btn-primary btn-sm">Manage</a></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="text-small text-muted">No manuscript submissions match this filter.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+{% endblock %}

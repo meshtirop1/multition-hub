@@ -1,0 +1,22 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}New Task{% endblock %}
+{% block page_heading %}Create Task{% endblock %}
+
+{% block content %}
+  <section class="card" style="max-width: 720px;">
+    <h2>New Task</h2>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+        <section class="form-group">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+        </section>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">Create Task</button>
+      <a href="{% url 'workspace:tasks_list' %}" class="btn btn-outline">Cancel</a>
+    </form>
+  </section>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ invoice.invoice_number }} | Commercial Invoice{% endblock %}
+{% block topbar_title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <a href="{% url 'deployments:billing_hub' %}" class="text-xs">&larr; Back to Billing Ledger</a>
+      <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">{{ invoice.invoice_number }}</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        {{ invoice.deployment.organization_name }} (<span class="font-mono">{{ invoice.deployment.client_code }}</span>) &middot;
+        Period {{ invoice.billing_period_start }} to {{ invoice.billing_period_end }}
+      </p>
+    </section>
+    <section style="display: flex; gap: 0.5rem; align-items: center;">
+      <span class="badge {% if invoice.status == 'paid' %}badge-success{% elif invoice.status == 'void' %}badge-danger{% else %}badge-warning{% endif %}">
+        {{ invoice.get_status_display }}
+      </span>
+      <a href="{% url 'deployments:invoice_receipt_json' pk=invoice.pk %}" class="btn btn-outline btn-sm">Download Receipt (.json)</a>
+    </section>
+  </section>
+
+  <section class="split-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <h2 style="margin-top: 0;">Itemized Commercial Breakdown</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Description</th>
+              <th>Qty</th>
+              <th>Unit (USD)</th>
+              <th>Amount (USD)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in invoice.line_items.all %}
+              <tr>
+                <td>
+                  <strong>{{ item.description }}</strong>
+                  <section class="text-xs text-muted">{{ item.get_category_display }}</section>
+                </td>
+                <td class="font-mono text-small">{{ item.quantity }}</td>
+                <td class="font-mono text-small">${{ item.unit_price_usd }}</td>
+                <td class="font-mono text-small"><strong>${{ item.amount_usd|floatformat:2 }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+      <section style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); text-align: right;">
+        <section class="text-small">Subtotal: <strong class="font-mono">${{ invoice.subtotal_usd|floatformat:2 }}</strong></section>
+        <section class="text-small">Tax ({{ invoice.tax_rate_pct }}%): <strong class="font-mono">${{ invoice.tax_usd|floatformat:2 }}</strong></section>
+        <section style="font-size: 1.25rem; font-weight: 700; color: var(--navy); margin-top: 0.35rem;">
+          Total Due: <span class="font-mono">{{ invoice.currency }} {{ invoice.total_currency_amount|floatformat:2 }}</span>
+        </section>
+      </section>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Metering &amp; Settlement Audit</h2>
+      <dl class="text-small" style="display: grid; grid-template-columns: 160px 1fr; gap: 0.45rem 0.75rem; margin: 0 0 1.25rem;">
+        <dt class="text-muted">Cloud Calls Metered</dt>
+        <dd class="font-mono" style="margin: 0;">{{ invoice.metered_cloud_calls }} (Overage: {{ invoice.overage_calls }})</dd>
+        <dt class="text-muted">Active Edge Hardware</dt>
+        <dd class="font-mono" style="margin: 0;">{{ invoice.active_edge_devices }} unit(s) ({{ invoice.edge_local_inferences }} local runs)</dd>
+        <dt class="text-muted">Payment Method</dt>
+        <dd class="font-mono" style="margin: 0;">{{ invoice.payment_method|default:"paystack" }}</dd>
+        <dt class="text-muted">Payment Reference</dt>
+        <dd class="font-mono" style="margin: 0;">{{ invoice.payment_reference|default:"Pending" }}</dd>
+        <dt class="text-muted">Paid Timestamp</dt>
+        <dd class="font-mono" style="margin: 0;">{{ invoice.paid_at|default:"Not yet settled" }}</dd>
+        <dt class="text-muted">Receipt SHA-256</dt>
+        <dd class="font-mono text-xs" style="margin: 0; word-break: break-all;">{{ invoice.receipt_sha256 }}</dd>
+      </dl>
+
+      {% if invoice.status != 'paid' and invoice.status != 'void' %}
+        <form method="post" style="padding: 1rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 0.75rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="mark_paid">
+          <h3 style="font-size: 0.95rem; margin: 0 0 0.65rem;">Record Bank Wire / M-Pesa B2B / Finance Settlement</h3>
+          <section style="display: grid; gap: 0.5rem;">
+            <input type="text" name="payment_reference" class="form-control" placeholder="e.g. WIRE-NBO-2026-881 or MPESA-B2B-..." required>
+            <select name="payment_method" class="form-control">
+              <option value="wire_eft">Hospital Bank Wire / EFT</option>
+              <option value="mpesa_b2b">M-Pesa Paybill / B2B</option>
+              <option value="paystack">Paystack Verified Settlement</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Mark Invoice Settled</button>
+          </section>
+        </form>
+        <form method="post" style="margin: 0;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="void_invoice">
+          <button type="submit" class="btn btn-outline btn-sm">Void Invoice</button>
+        </form>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

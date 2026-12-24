@@ -1,0 +1,158 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Paystack USD Payments &amp; Waivers Ledger (M14){% endblock %}
+{% block page_heading %}Paystack USD Publication Fees, Waivers &amp; Refunds Ledger (Module M14){% endblock %}
+
+{% block content %}
+  <section class="callout" style="margin-bottom: 1.25rem;">
+    <strong>Payment Security &amp; Webhook Rule (M14):</strong> Card details are never stored on Multition servers.
+    All Paystack USD payments are verified server-side via HMAC-SHA512 signed webhooks at
+    <code class="font-mono">/api/v1/research/payments/paystack/webhook/</code> with strict idempotency protection.
+  </section>
+
+  <section class="grid grid-4" style="margin-bottom: 1.25rem;">
+    <section class="stat-card">
+      <section class="stat-label">Verified Paid (USD)</section>
+      <section class="stat-value">${{ totals.paid_usd }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Fee Waivers Granted</section>
+      <section class="stat-value">{{ totals.waived_count }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Refunded (USD)</section>
+      <section class="stat-value">${{ totals.refunded_usd }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Pending Checkouts</section>
+      <section class="stat-value">{{ totals.pending_count }}</section>
+    </section>
+  </section>
+
+  <section class="toolbar" style="margin-bottom: 1rem;">
+    <h2 style="font-size: 1.15rem; margin: 0;">Transactions Ledger ({{ transactions|length }})</h2>
+    <a href="{% url 'research:payments_export_csv' %}" class="btn btn-outline btn-sm">Export Ledger CSV</a>
+  </section>
+
+  <section class="card" style="margin-bottom: 1.5rem;">
+    <section style="overflow-x: auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Manuscript</th>
+            <th>Fee Type</th>
+            <th>Payer</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for tx in transactions %}
+            <tr>
+              <td class="font-mono text-xs">
+                <strong>{{ tx.reference }}</strong>
+                {% if tx.webhook_event_id %}<section class="text-muted">evt: {{ tx.webhook_event_id|truncatechars:20 }}</section>{% endif %}
+              </td>
+              <td class="text-small"><a href="{% url 'research:submission_detail' pk=tx.submission.pk %}">{{ tx.submission.submission_code }}</a></td>
+              <td class="text-xs">{{ tx.get_fee_type_display }}</td>
+              <td class="text-xs">{{ tx.payer_email }}</td>
+              <td class="font-mono text-small">${{ tx.amount_usd }} {{ tx.currency }}</td>
+              <td>
+                <span class="badge {% if tx.status == 'paid' or tx.status == 'waived' %}badge-success{% elif tx.status == 'refunded' %}badge-navy{% elif tx.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">
+                  {{ tx.get_status_display }}
+                </span>
+                {% if tx.waiver_reason %}<section class="text-xs text-muted">{{ tx.waiver_reason }}</section>{% endif %}
+                {% if tx.refund_reference %}<section class="text-xs font-mono text-muted">Refund: {{ tx.refund_reference }}</section>{% endif %}
+              </td>
+              <td>
+                {% if can_manage and tx.status == 'paid' %}
+                  <form method="post" style="display: flex; gap: 0.35rem; margin: 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="issue_refund">
+                    <input type="hidden" name="tx_pk" value="{{ tx.pk }}">
+                    <input type="text" name="refund_reason" class="form-control" style="width: 140px; font-size: 0.78rem;" placeholder="Refund reason" required>
+                    <button type="submit" class="btn btn-outline btn-sm">Refund</button>
+                  </form>
+                {% else %}
+                  <span class="text-xs text-muted">-</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="text-small text-muted">No payment transactions recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+
+  <section class="grid grid-2">
+    <section class="card">
+      <h3 style="margin-top: 0;">Fee Rules &amp; Waiver Policies ({{ fee_rules|length }})</h3>
+      {% for rule in fee_rules %}
+        <section style="padding: 0.7rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center;">
+            <strong>{{ rule.name }}</strong>
+            <span class="badge badge-navy font-mono">${{ rule.amount_usd }} {{ rule.currency }}</span>
+          </section>
+          <section class="text-xs text-muted">{{ rule.get_fee_type_display }} {% if rule.call %}&middot; Call: {{ rule.call.title }}{% else %}&middot; Institute Default{% endif %}</section>
+          <p class="text-xs text-muted" style="margin: 0.25rem 0 0;">Waiver policy: {{ rule.waiver_policy }}</p>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No fee rules configured yet.</p>
+      {% endfor %}
+
+      {% if can_manage %}
+        <details style="margin-top: 1rem;">
+          <summary class="btn btn-outline btn-sm" style="display: inline-block; cursor: pointer;">+ Add Fee Rule</summary>
+          <form method="post" style="margin-top: 0.85rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_fee_rule">
+            {% for field in fee_form %}
+              <section class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </section>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary btn-sm">Save Fee Rule</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top: 0;">Grant Fee Waiver (Editor / Admin)</h3>
+      <p class="text-xs text-muted">Record an audited waiver for authors eligible under our low-income country, student-lead, or invited-paper policy.</p>
+      {% if can_manage %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="grant_waiver">
+          <section class="form-group">
+            <label>Manuscript Submission</label>
+            <select name="submission_pk" class="form-control" required>
+              {% for s in submissions %}
+                <option value="{{ s.pk }}">{{ s.submission_code }} - {{ s.title|truncatechars:44 }}</option>
+              {% endfor %}
+            </select>
+          </section>
+          <section class="form-group">
+            <label>Fee Type</label>
+            <select name="fee_type" class="form-control">
+              <option value="publication_fee">Publication Fee (Post-Acceptance)</option>
+              <option value="abstract_submission">Abstract Submission Fee</option>
+            </select>
+          </section>
+          <section class="form-group">
+            <label>Waiver Justification</label>
+            <input type="text" name="waiver_reason" class="form-control" placeholder="e.g. Low-income country corresponding author waiver" required>
+          </section>
+          <button type="submit" class="btn btn-primary">Grant Audited Waiver</button>
+        </form>
+      {% else %}
+        <p class="text-small text-muted">Editor or Administrator privileges are required to grant fee waivers.</p>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

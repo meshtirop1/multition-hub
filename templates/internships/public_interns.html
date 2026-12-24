@@ -1,0 +1,40 @@
+{% extends "base_public.html" %}
+{% load profile_tags %}
+{% block content %}
+  {% include "internships/_subnav.html" %}
+  <header class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Multition Internship Programme</p>
+      <h1>Our interns</h1>
+      <p class="ims-hero-lead">Students and graduates accepted into Multition Health Tech internships.</p>
+    </section>
+  </header>
+  <section class="ims-section">
+    <section class="container">
+      {% if profiles %}
+        <ul class="person-grid">
+          {% for p in profiles %}
+            <li>
+              <a href="{% url 'internships:public_intern' p.public_slug %}">
+                {% if p.user.profile_photo %}
+                  <img class="person-thumb" src="{% url 'internships:public_intern_photo' p.public_slug %}" alt="" width="56" height="56" loading="lazy">
+                {% else %}
+                  <span class="person-thumb person-initials" aria-hidden="true">{{ p.user.full_name|initials }}</span>
+                {% endif %}
+                <span><strong>{{ p.user.full_name }}</strong><small>{{ p.institution|default:p.course_specialization }}</small></span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if page_obj.has_next or page_obj.has_previous %}
+          <p class="ims-actions">
+            {% if page_obj.has_previous %}<a class="ims-btn ims-btn-outline" href="?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+            {% if page_obj.has_next %}<a class="ims-btn ims-btn-outline" href="?page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+          </p>
+        {% endif %}
+      {% else %}
+        <p class="text-muted">Intern pages appear here once interns are accepted.</p>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,50 @@
+# Multition Health Tech Python SDK (`multition-sdk`)
+
+Zero-dependency Python client library for hospitals, digital health applications, diagnostic labs, and medical hardware OEMs integrating with Multition Health Tech clinical AI models.
+
+## Features
+
+- **Cloud Inference & HL7 FHIR R4**: Run ECG (`PKG-CARDIO-ECG-01`), Blood Sugar/CGM (`PKG-METABOLIC-CGM-01`), Chest X-Ray/Scan (`PKG-VISION-CXR-01`), and Multi-Factor Lab (`PKG-LAB-RISK-01`) analyses with scoped `X-Multition-Key` authentication.
+- **Clinician-in-the-Loop Feedback**: Submit clinician disposition (`agreed`, `modified`, `overridden`) back to Multition safety governance.
+- **Webhook Verification**: Constant-time HMAC-SHA256 verification of `X-Multition-Signature` headers with replay-window protection.
+- **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates and ONNX/TensorRT artifact SHA-256 checksums without internet connectivity.
+- **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`.
+
+## Quickstart
+
+```python
+from multition_sdk import MultitionClient, verify_webhook_signature
+
+client = MultitionClient(
+    api_key="mht_live_YOUR_SECRET_KEY",
+    base_url="https://api.multitionhealth.com",
+)
+
+# 1. List licensed models
+catalog = client.list_models()
+
+# 2. Run glycemic/CGM risk analysis and receive HL7 FHIR R4 DiagnosticReport
+report = client.predict(
+    package_code="PKG-METABOLIC-CGM-01",
+    external_study_ref="ENC-2026-0091",
+    payload={
+        "unit": "mmol/L",
+        "fasting_glucose_mmol": 7.2,
+        "hba1c_pct": 7.6,
+        "glucose_readings_24h": [3.5, 6.1, 11.8, 8.9, 5.4],
+        "resting_hr_bpm": 88,
+    },
+    include_fhir=True,
+)
+print(report["risk_tier"], report["risk_score"])
+
+# 3. Record clinician review
+client.submit_feedback(
+    job_id=report["job_id"],
+    disposition="agreed",
+    clinician_label="Dr. Amina Ochieng",
+    notes="Confirmed nocturnal hypoglycemia excursion; adjusted evening dose.",
+)
+```
+
+> **Clinical Safety Notice**: Outputs are clinician-assistive research/evaluation reports and must be interpreted by a licensed healthcare professional. Never transmit raw patient names, National IDs, or phone numbers in API payloads.

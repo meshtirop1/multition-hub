@@ -1,0 +1,66 @@
+{% extends "base_public.html" %}
+{% load cms_tags %}
+
+{% block title %}{% if cms_page %}{{ cms_page.meta_title }}{% else %}About | {{ SITE.COMPANY_NAME }}{% endif %}{% endblock %}
+{% block meta_description %}{% if cms_page and cms_page.meta_description %}{{ cms_page.meta_description }}{% else %}{{ SITE.TAGLINE }}{% endif %}{% endblock %}
+
+{% block content %}
+  <header class="page-hero">
+    <section class="container">
+      {% if cms_page.eyebrow %}<p class="eyebrow">{{ cms_page.eyebrow }}</p>{% endif %}
+      <h1>{{ cms_page.headline|default:"Building trustworthy healthcare AI on strong science and engineering" }}</h1>
+      {% if cms_page.lead_paragraph %}<section class="lead">{{ cms_page.lead_paragraph|render_cms_body:SITE }}</section>{% endif %}
+      <menu class="hero-actions">
+        <li><a class="btn btn-primary" href="{% url 'website:partnerships' %}">Discuss a collaboration</a></li>
+        <li><a class="btn btn-outline" href="{% url 'website:contact' %}">Contact our team</a></li>
+      </menu>
+    </section>
+  </header>
+
+  {% if cms_groups.core %}
+    <section class="section">
+      <section class="container grid-2">
+        {% for section in cms_groups.core %}
+          <article class="card card-feature" id="{{ section.anchor_id }}">
+            {% if section.eyebrow %}<p class="card-kicker">{{ section.eyebrow }}</p>{% endif %}
+            <h2 style="font-size: var(--step-3);">{{ section.heading }}</h2>
+            <section class="prose">{{ section.body|render_cms_body:SITE }}</section>
+          </article>
+        {% endfor %}
+      </section>
+    </section>
+  {% endif %}
+
+  {% if cms_groups.principles %}
+    <section class="section section-muted">
+      <section class="container">
+        <header class="section-head">
+          <h2>{% if cms_groups.intro %}{{ cms_groups.intro.0.heading }}{% else %}How we make technical and clinical decisions{% endif %}</h2>
+        </header>
+        <ul class="grid-3" style="list-style: none; padding: 0; margin: 0;">
+          {% for section in cms_groups.principles %}
+            <li id="{{ section.anchor_id }}" style="margin: 0; border-top: 2px solid var(--ink); padding-top: 1rem;">
+              <h3>{{ section.heading }}</h3>
+              <section class="text-muted">{{ section.body|render_cms_body:SITE }}</section>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    </section>
+  {% endif %}
+
+  {% include "partials/cms_extra_sections.html" %}
+
+  <section class="section contact-band">
+    <section class="container split" style="align-items: start;">
+      <section>
+        {% if cms_page.notice_title %}<h2>{{ cms_page.notice_title }}</h2>{% else %}<h2>Working with us</h2>{% endif %}
+        {% if cms_page.notice_body %}{{ cms_page.notice_body|render_cms_body:SITE }}{% else %}<p>We work with hospitals, universities and laboratories that share our standards for evidence and data protection.</p>{% endif %}
+      </section>
+      <menu class="hero-actions">
+        <li><a class="btn btn-primary" href="{% url 'website:partnerships' %}">Discuss a collaboration</a></li>
+        <li><a class="btn btn-outline" href="{% url 'website:contact' %}">Contact us</a></li>
+      </menu>
+    </section>
+  </section>
+{% endblock %}

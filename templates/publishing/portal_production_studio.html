@@ -1,0 +1,55 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}Production studio | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Official Publisher Template &amp; Branded Publication Engine</p>
+      <h1>Publisher Production Studio</h1>
+      <p class="pub-hero-lead">
+        Transform editorially accepted manuscripts into officially branded journal PDFs using each journal's
+        organization-controlled Publisher Brand Template, inspect proofs, manage DOI registration, and release to the public repository.
+      </p>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <section class="pub-table-wrap">
+        <table class="pub-table">
+          <thead>
+            <tr>
+              <th>Manuscript</th>
+              <th>Journal</th>
+              <th>Status</th>
+              <th>Article ID &amp; DOI</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ms in manuscripts %}
+              <tr>
+                <td><strong>{{ ms.manuscript_number }}</strong><br>{{ ms.title }}</td>
+                <td>{{ ms.journal.code }}</td>
+                <td><span class="pub-badge pub-badge-{{ ms.status }}">{{ ms.get_status_display }}</span></td>
+                <td>
+                  {% if ms.publication_record %}
+                    <strong>{{ ms.publication_record.article_number }}</strong><br>
+                    <span class="text-xs text-muted">DOI: {{ ms.publication_record.display_doi }}</span>
+                  {% else %}
+                    <span class="text-muted">Not initialized</span>
+                  {% endif %}
+                </td>
+                <td>{% if ms.status == 'published' or ms.status == 'retracted' %}<a class="pub-btn pub-btn-outline pub-btn-sm" href="{% url 'publishing:production_manage' ms.manuscript_number %}">Manage notices</a>{% else %}<a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:production_manage' ms.manuscript_number %}">Typeset &amp; publish</a>{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5">No editorially accepted manuscripts are waiting for publication production.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+      {% include "publishing/_pagination.html" %}
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,9 @@
+/*
+ * API App Stylesheet (api/static/api/css/api.css)
+ * Reserved for REST API app customizations (browsable API / internal OpenAPI schema pages).
+ */
+
+body[data-app="api"] {
+  --api-accent: var(--teal, #159a9c);
+  --api-navy: var(--navy, #102d43);
+}

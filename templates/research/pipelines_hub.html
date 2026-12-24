@@ -1,0 +1,190 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Pipelines, Compute &amp; Interactive Sessions (M4 / M5){% endblock %}
+{% block page_heading %}Workflow &amp; Pipeline Engine (M4) &middot; Interactive Analysis Workspace (M5){% endblock %}
+
+{% block content %}
+  <section class="grid grid-4" style="margin-bottom: 1.25rem;">
+    <section class="stat-card">
+      <section class="stat-label">Curated Pipelines</section>
+      <section class="stat-value">{{ pipelines|length }}</section>
+      <section class="text-xs text-muted">Nextflow / Snakemake / CWL</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Total CPU Hours</section>
+      <section class="stat-value">{{ compute_totals.total_cpu|default:"0.00" }}</section>
+      <section class="text-xs text-muted">GPU: {{ compute_totals.total_gpu|default:"0.00" }} hrs</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Estimated Compute Cost</section>
+      <section class="stat-value">${{ compute_totals.total_cost|default:"0.00" }}</section>
+      <section class="text-xs text-muted">Energy: {{ compute_totals.total_kwh|default:"0.000" }} kWh</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Interactive Sessions</section>
+      <section class="stat-value">{{ sessions|length }}</section>
+      <section class="text-xs text-muted">JupyterLab &amp; RStudio Server</section>
+    </section>
+  </section>
+
+  <section class="grid grid-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Curated Pipeline Library (M4)</h2>
+      {% for p in pipelines %}
+        <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <section>
+              <strong class="font-mono text-small">{{ p.pipeline_id }}</strong> - <strong>{{ p.name }} v{{ p.version }}</strong>
+            </section>
+            <span class="badge badge-navy">{{ p.get_engine_display }}</span>
+          </section>
+          <section class="text-xs text-muted" style="margin-top: 0.2rem;">
+            {{ p.get_category_display }} &middot; Est. ${{ p.est_cost_usd_per_run }}/run &middot; Tag: <span class="font-mono">{{ p.git_tag }}</span>
+          </section>
+          <section class="text-xs font-mono text-muted">{{ p.container_image_digest }}</section>
+          <p class="text-xs text-muted" style="margin: 0.3rem 0 0;">{{ p.description }}</p>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No pipelines registered yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-outline btn-sm" style="display: inline-block; cursor: pointer;">+ Add Curated Pipeline</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_pipeline">
+          {% for field in pipeline_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Register Pipeline</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Launch Pipeline Run</h2>
+      <p class="text-xs text-muted">Executions automatically lock container image digests and log CPU/GPU usage and cost per study.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="launch_run">
+        {% for field in run_form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Dispatch Pipeline Run</button>
+      </form>
+    </section>
+  </section>
+
+  <section class="card" style="margin-bottom: 1.5rem;">
+    <h2 style="font-size: 1.15rem; margin-top: 0;">Pipeline Execution Runs &amp; Retry/Resume Lineage ({{ runs|length }})</h2>
+    <section style="overflow-x: auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Run ID</th>
+            <th>Pipeline &amp; Study</th>
+            <th>Queue</th>
+            <th>Status</th>
+            <th>Compute / Cost</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for run in runs %}
+            <tr>
+              <td class="font-mono text-small">
+                <strong>{{ run.run_id }}</strong>
+                {% if run.parent_run %}<section class="text-xs text-muted">resumed from {{ run.parent_run.run_id }}</section>{% endif %}
+              </td>
+              <td class="text-small">
+                {{ run.pipeline.name }} ({{ run.study.study_id }})
+                <section class="text-xs font-mono text-muted">{{ run.container_digest_used|truncatechars:44 }}</section>
+              </td>
+              <td class="text-xs font-mono">{{ run.queue_name }}</td>
+              <td>
+                <span class="badge {% if run.status == 'completed' or run.status == 'cached' %}badge-success{% elif run.status == 'failed' %}badge-danger{% else %}badge-teal{% endif %}">
+                  {{ run.get_status_display }}
+                </span>
+              </td>
+              <td class="text-xs font-mono">
+                {{ run.cpu_hours }} CPUh / {{ run.gpu_hours }} GPUh<br>
+                ${{ run.est_cost_usd }} &middot; {{ run.energy_kwh }} kWh
+              </td>
+              <td>
+                <section style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                  <form method="post" style="margin: 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="retry_run">
+                    <input type="hidden" name="run_pk" value="{{ run.pk }}">
+                    <button type="submit" class="btn btn-outline btn-sm">Resume (-cached)</button>
+                  </form>
+                  {% if run.status == 'running' or run.status == 'queued' %}
+                    <form method="post" style="margin: 0;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="complete_run">
+                      <input type="hidden" name="run_pk" value="{{ run.pk }}">
+                      <button type="submit" class="btn btn-primary btn-sm">Mark Done</button>
+                    </form>
+                  {% endif %}
+                </section>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-small text-muted">No pipeline runs yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </section>
+
+  <section class="grid grid-2">
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Interactive Analysis Sessions (M5 &middot; JupyterLab / RStudio)</h2>
+      {% for ses in sessions %}
+        <section style="display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--border); gap: 0.5rem;">
+          <section>
+            <strong class="font-mono text-small">{{ ses.session_id }}</strong> - {{ ses.get_tool_display }}
+            <section class="text-xs text-muted">{{ ses.study.study_id }} &middot; {{ ses.cpu_cores }} CPU / {{ ses.memory_gb }} GB {% if ses.gpu_enabled %}&middot; GPU Enabled{% endif %}</section>
+            <section class="text-xs font-mono text-muted">{{ ses.environment_image }}</section>
+            {% if ses.notebook_report_url %}<section class="text-xs">Published report: <a href="{{ ses.notebook_report_url }}" target="_blank" rel="noopener">{{ ses.notebook_report_url }}</a></section>{% endif %}
+          </section>
+          <section style="display: flex; align-items: center; gap: 0.4rem;">
+            <span class="badge {% if ses.status == 'running' %}badge-success{% else %}badge-navy{% endif %}">{{ ses.get_status_display }}</span>
+            {% if ses.status == 'running' %}
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="stop_session">
+                <input type="hidden" name="session_pk" value="{{ ses.pk }}">
+                <button type="submit" class="btn btn-outline btn-sm">Stop</button>
+              </form>
+            {% endif %}
+          </section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No analysis sessions launched yet.</p>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Provision Managed Notebook Session</h2>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="launch_session">
+        {% for field in session_form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Launch Session</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

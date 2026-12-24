@@ -1,0 +1,75 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}My applications | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Applicant &amp; Candidate Portal</p>
+      <h1>Welcome, {{ request.user.full_name|default:request.user.email }}</h1>
+      <p class="ims-hero-lead">Track your internship applications, USD 10.00 application fee status, interview invitations, and formal offers.</p>
+      <menu class="ims-actions">
+        <li><a class="ims-btn ims-btn-primary" href="{% url 'internships:opportunities_list' %}">Browse Opportunities</a></li>
+        {% if enrollments %}
+          <li><a class="ims-btn ims-btn-ghost" href="{% url 'internships:intern_dashboard' %}">Go to Intern Workspace</a></li>
+        {% endif %}
+      </menu>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-split-wide">
+        <article class="ims-card">
+          <h2>My Applications</h2>
+          {% if applications %}
+            <section class="ims-table-wrap">
+              <table class="ims-table">
+                <thead>
+                  <tr><th>Application #</th><th>Opportunity</th><th>Status</th><th>Fee ($10 USD)</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                  {% for app in applications %}
+                    <tr>
+                      <td><strong>{{ app.application_number }}</strong></td>
+                      <td>{{ app.opportunity.title }}<br><small>{{ app.opportunity.department.name }}</small></td>
+                      <td><span class="ims-badge ims-badge-navy">{{ app.get_status_display }}</span></td>
+                      <td>
+                        <span class="ims-badge {% if app.fee_status == 'paid' or app.fee_status == 'waived' %}ims-badge-green{% else %}ims-badge-amber{% endif %}">
+                          {{ app.fee_currency }} {{ app.fee_amount }} - {{ app.get_fee_status_display }}
+                        </span>
+                      </td>
+                      <td>
+                        {% if app.status == 'draft' %}
+                          <a class="ims-btn ims-btn-primary" href="{% url 'internships:opportunity_apply' slug=app.opportunity.slug %}">Resume Draft</a>
+                        {% else %}
+                          <a class="ims-btn ims-btn-outline" href="{% url 'internships:applicant_application_detail' application_number=app.application_number %}">View / Respond</a>
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </section>
+          {% else %}
+            <p>You have not started any internship applications yet. <a href="{% url 'internships:opportunities_list' %}">Explore open opportunities</a>.</p>
+          {% endif %}
+        </article>
+
+        <aside class="ims-card">
+          <h2>Recent Notifications</h2>
+          <p><a href="?mark_read=1">Mark all as read</a></p>
+          {% for n in notifications %}
+            <article style="border-bottom: 1px solid #e2e8f0; padding: 0.55rem 0;">
+              <p style="margin: 0;"><strong>{{ n.subject }}</strong> {% if not n.is_read %}<span class="ims-badge ims-badge-teal">New</span>{% endif %}</p>
+              <p style="margin: 0.25rem 0 0; font-size: 0.85rem; color: #475569;">{{ n.body }}</p>
+              <small style="color: #64748b;">{{ n.created_at|date:"d M Y H:i" }}</small>
+            </article>
+          {% empty %}
+            <p>No notifications yet.</p>
+          {% endfor %}
+        </aside>
+      </section>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Invite Staff{% endblock %}
+{% block page_heading %}User Invitations &amp; Role Grants{% endblock %}
+
+{% block content %}
+  {% if invitation_link %}
+    <section class="callout">
+      <strong>Invitation link generated (share securely with the new staff member):</strong>
+      <section class="font-mono text-small" style="margin-top: 0.4rem; word-break: break-all;">{{ invitation_link }}</section>
+    </section>
+  {% endif %}
+
+  <section class="split-2">
+    <section class="card">
+      <h2>Invite New Staff Member</h2>
+      <p class="text-small text-muted">Creates an invited account, assigns an RBAC role, and records an audit event.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Create Invitation</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Recent Role Assignments</h2>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Scope</th>
+              <th>Granted</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in recent_assignments %}
+              <tr>
+                <td>
+                  <strong>{{ a.user.full_name|default:a.user.email }}</strong>
+                  <section class="text-xs text-muted">{{ a.user.email }}</section>
+                </td>
+                <td><span class="badge badge-teal">{{ a.role.name }}</span></td>
+                <td class="text-small">{{ a.scope }}</td>
+                <td class="text-xs text-muted">{{ a.assigned_at|date:"Y-m-d" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-small">No role assignments recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,131 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Research Institute Command Center{% endblock %}
+{% block page_heading %}Research Institute Platform &middot; Command Center (Modules M1-M14){% endblock %}
+
+{% block content %}
+  <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
+    <strong>Data Governance &amp; Classification Policy (M1 / M3):</strong> Controlled human/clinical datasets require
+    an approved, time-bounded Data Access Request tied to a study; Restricted datasets require two-person sign-off.
+    Admin rights never bypass controlled-data audit logging.
+  </section>
+
+  <section class="grid grid-4" style="margin-bottom: 1.25rem;">
+    <section class="stat-card">
+      <section class="stat-label">Studies / Datasets</section>
+      <section class="stat-value">{{ counts.studies }} <span class="text-small text-muted">/ {{ counts.datasets }}</span></section>
+      <section class="text-xs text-muted">{{ counts.pending_dars }} pending access req &middot; {{ counts.references }} ref genomes</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">LIMS Samples / Signed ELN</section>
+      <section class="stat-value">{{ counts.samples }} <span class="text-small text-muted">/ {{ counts.eln_signed }}</span></section>
+      <section class="text-xs text-muted">Barcoded lineage + SHA-256 locked notebooks</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Pipelines / Compute Spend</section>
+      <section class="stat-value">{{ counts.workflow_runs }} <span class="text-small text-muted">(${{ counts.compute_cost_usd }})</span></section>
+      <section class="text-xs text-muted">{{ counts.pipelines }} curated &middot; {{ counts.sessions_running }} live notebooks</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Published Papers / Paystack</section>
+      <section class="stat-value">{{ counts.published_papers }} <span class="text-small text-muted">(${{ counts.payments_usd }})</span></section>
+      <section class="text-xs text-muted">{{ counts.under_review_papers }} under review &middot; {{ counts.open_calls }} open calls</section>
+    </section>
+  </section>
+
+  <section class="card" style="margin-bottom: 1.25rem;">
+    <section style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+      <section>
+        <h2 style="font-size: 1.1rem; margin: 0;">Research Institute Quick Modules</h2>
+        <section class="text-xs text-muted">End-to-end chain: Sample &rarr; ELN &rarr; Dataset &rarr; Pipeline Run &rarr; Experiment &rarr; Model &rarr; Peer-Reviewed Paper</section>
+      </section>
+      <section style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+        <a href="{% url 'research:lims_eln' %}" class="btn btn-outline btn-sm">LIMS &amp; ELN</a>
+        <a href="{% url 'research:access_and_references' %}" class="btn btn-outline btn-sm">Data Access &amp; Ref</a>
+        <a href="{% url 'research:pipelines_hub' %}" class="btn btn-outline btn-sm">Pipelines &amp; Compute</a>
+        <a href="{% url 'research:lineage_visuals' %}" class="btn btn-outline btn-sm">Lineage &amp; Visuals</a>
+        <a href="{% url 'research:knowledge_hub' %}" class="btn btn-outline btn-sm">Wiki &amp; Assistant</a>
+        <a href="{% url 'research:grants_hub' %}" class="btn btn-outline btn-sm">Grants ({{ counts.active_grants }})</a>
+        <a href="{% url 'research:calls_manage' %}" class="btn btn-outline btn-sm">Calls ({{ counts.open_calls }})</a>
+        <a href="{% url 'research:submissions_desk' %}" class="btn btn-primary btn-sm">Editorial Desk</a>
+        <a href="{% url 'research:payments_ledger' %}" class="btn btn-outline btn-sm">Paystack Ledger</a>
+      </section>
+    </section>
+  </section>
+
+  <section class="grid grid-2" style="margin-bottom: 1.25rem;">
+    <section class="card">
+      <section class="toolbar" style="margin-bottom: 0.75rem;">
+        <h2 style="font-size: 1.1rem; margin: 0;">Recent Research Studies</h2>
+        <a href="{% url 'research:studies_list' %}" class="btn btn-outline btn-sm">All Studies</a>
+      </section>
+      {% for s in studies %}
+        <section style="padding: 0.6rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center;">
+            <a href="{{ s.get_absolute_url }}"><strong>{{ s.study_id }} - {{ s.title }}</strong></a>
+            <span class="badge badge-teal">{{ s.get_status_display }}</span>
+          </section>
+          <section class="text-xs text-muted">PI: {{ s.principal_investigator }} {% if s.product_line %}&middot; {{ s.product_line }}{% endif %}</section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No studies registered yet.</p>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <section class="toolbar" style="margin-bottom: 0.75rem;">
+        <h2 style="font-size: 1.1rem; margin: 0;">Recent Pipeline Runs (M4)</h2>
+        <a href="{% url 'research:pipelines_hub' %}" class="btn btn-outline btn-sm">Launch Run</a>
+      </section>
+      {% for run in recent_runs %}
+        <section style="padding: 0.6rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center;">
+            <strong class="font-mono text-small">{{ run.run_id }}</strong>
+            <span class="badge {% if run.status == 'completed' or run.status == 'cached' %}badge-success{% elif run.status == 'failed' %}badge-danger{% else %}badge-teal{% endif %}">{{ run.get_status_display }}</span>
+          </section>
+          <section class="text-xs text-muted">{{ run.pipeline.name }} ({{ run.pipeline.get_engine_display }}) &middot; {{ run.queue_name }} &middot; ${{ run.est_cost_usd }}</section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No workflow runs recorded yet.</p>
+      {% endfor %}
+    </section>
+  </section>
+
+  <section class="grid grid-2">
+    <section class="card">
+      <section class="toolbar" style="margin-bottom: 0.75rem;">
+        <h2 style="font-size: 1.1rem; margin: 0;">AI Model Registry (M6)</h2>
+        <a href="{% url 'research:models_list' %}" class="btn btn-outline btn-sm">Model Registry</a>
+      </section>
+      {% for m in models %}
+        <section style="padding: 0.6rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center;">
+            <a href="{{ m.get_absolute_url }}"><strong class="font-mono">{{ m.model_id }} v{{ m.version }}</strong></a>
+            <span class="badge {% if m.approved_by %}badge-success{% else %}badge-navy{% endif %}">{{ m.get_release_state_display }}</span>
+          </section>
+          <section class="text-xs text-muted">{{ m.get_model_family_display }} &middot; {{ m.architecture }} {% if m.approved_by %}&middot; Approved by {{ m.approved_by }}{% endif %}</section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No model versions registered yet.</p>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <section class="toolbar" style="margin-bottom: 0.75rem;">
+        <h2 style="font-size: 1.1rem; margin: 0;">Editorial &amp; Manuscript Queue (M12-M13)</h2>
+        <a href="{% url 'research:submissions_desk' %}" class="btn btn-outline btn-sm">Editorial Desk</a>
+      </section>
+      {% for sub in recent_submissions %}
+        <section style="padding: 0.6rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <a href="{% url 'research:submission_detail' pk=sub.pk %}"><strong class="text-small">{{ sub.submission_code }} - {{ sub.title|truncatechars:48 }}</strong></a>
+            <span class="badge {% if sub.status == 'published' %}badge-success{% elif sub.status == 'rejected' %}badge-danger{% else %}badge-warning{% endif %}">{{ sub.get_status_display }}</span>
+          </section>
+          <section class="text-xs text-muted">{{ sub.field }} &middot; Validations: {{ sub.passed_validations_count }}/6 {% if sub.doi %}&middot; DOI: {{ sub.doi }}{% endif %}</section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No manuscript submissions yet.</p>
+      {% endfor %}
+    </section>
+  </section>
+{% endblock %}

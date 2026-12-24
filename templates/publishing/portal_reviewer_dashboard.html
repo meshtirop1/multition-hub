@@ -1,0 +1,58 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}My reviews | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Peer Reviewer Portal</p>
+      <h1>Assigned Peer Reviews</h1>
+      <p class="pub-hero-lead">
+        You only see manuscripts explicitly assigned to your reviewer account. Double-blind journals conceal author
+        identities and serve anonymized review copies.
+      </p>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      {% if assignments %}
+        <section class="pub-table-wrap">
+          <table class="pub-table">
+            <thead>
+              <tr>
+                <th>Manuscript</th>
+                <th>Journal &amp; Model</th>
+                <th>Round</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for rev in assignments %}
+                <tr>
+                  <td><strong>{{ rev.manuscript.manuscript_number }}</strong><br>{{ rev.manuscript.title }}</td>
+                  <td>{{ rev.manuscript.journal.code }}<br><span class="text-xs text-muted">{{ rev.manuscript.journal.get_review_model_display }}</span></td>
+                  <td>Round {{ rev.round_number }}</td>
+                  <td>{{ rev.due_date|default:"Flexible" }}</td>
+                  <td><span class="pub-badge pub-badge-{% if rev.status == 'completed' %}pass{% else %}info{% endif %}">{{ rev.get_status_display }}</span></td>
+                  <td>
+                    <a class="pub-btn pub-btn-primary pub-btn-sm" href="{% url 'publishing:reviewer_evaluate' rev.pk %}">
+                      {% if rev.status == 'completed' %}View Submitted Review{% elif rev.status == 'assigned' %}Respond to Invitation{% elif rev.status == 'declined' %}View{% else %}Evaluate Manuscript{% endif %}
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+        {% include "publishing/_pagination.html" %}
+      {% else %}
+        <article class="pub-card">
+          <p>You currently have no peer review assignments.</p>
+        </article>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

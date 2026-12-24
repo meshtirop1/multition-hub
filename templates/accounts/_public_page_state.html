@@ -1,0 +1,14 @@
+{# Public page status. Expects: public_status, card_class, rule_text. #}
+<article class="{{ card_class }}">
+  <h2>Public page</h2>
+  <p class="public-page-state">
+    <span class="state-dot{% if public_status.is_live %} is-live{% endif %}" aria-hidden="true"></span>
+    {% if public_status.is_live %}
+      <strong>Live and visible to search engines.</strong>
+      <a href="{{ public_status.url }}">View your public page</a>
+    {% else %}
+      <strong>Not public.</strong>
+    {% endif %}
+  </p>
+  <p class="text-sm text-muted">{{ rule_text }}</p>
+</article>

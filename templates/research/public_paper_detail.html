@@ -1,0 +1,93 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ paper.title }} | Approved Papers Library{% endblock %}
+{% block meta_description %}{{ paper.abstract|truncatechars:160 }}{% endblock %}
+
+{% block extra_head %}
+  <meta name="citation_title" content="{{ paper.title }}">
+  {% for author in authors %}<meta name="citation_author" content="{{ author }}">
+  {% endfor %}<meta name="citation_publication_date" content="{{ paper.published_at|date:'Y/m/d' }}">
+  <meta name="citation_journal_title" content="Multition Research Institute Approved Papers">
+  {% if paper.doi %}<meta name="citation_doi" content="{{ paper.doi }}">{% endif %}
+  {% if paper.pdf_url %}<meta name="citation_pdf_url" content="{{ paper.pdf_url }}">{% endif %}
+  <meta name="citation_language" content="en">
+{% endblock %}
+
+{% block content %}
+  <article>
+    <header class="page-hero">
+      <section class="container">
+        <ol class="breadcrumbs"><li><a href="{% url 'research_public:papers_list' %}">Approved papers</a></li><li>{{ paper.field }}</li>{% if request.user.is_staff %}<li><a href="{% url 'admin:research_manuscriptsubmission_change' paper.pk %}">Edit in admin</a></li>{% endif %}</ol>
+        <p class="cluster" style="margin-bottom: 1rem;">
+          <span class="badge badge-teal">{{ paper.field }}</span>
+          <span class="badge badge-success badge-dot">Peer-reviewed &middot; {{ paper.passed_validations_count }}/6 Checks Passed</span>
+          <span class="badge badge-outline">{{ paper.license_spdx }} &middot; {{ paper.version_label }}</span>
+        </p>
+        <h1 style="max-width: 30ch;">{{ paper.title }}</h1>
+        <p class="lead">{{ paper.authors_text|linebreaksbr }}</p>
+        <p class="doc-meta">
+          <span>Code <span class="font-mono">{{ paper.submission_code }}</span></span>
+          <span>Approved {{ paper.approved_at|date:"j M Y"|default:"-" }}</span>
+          <span>Published {{ paper.published_at|date:"j M Y" }}</span>
+          {% if paper.doi %}<span>DOI <strong class="font-mono">{{ paper.doi }}</strong></span>{% endif %}
+        </p>
+        {% if paper.notice_type != 'none' %}
+          <aside class="notice" style="margin-top: 1.25rem;"><span><strong>{{ paper.get_notice_type_display }} (record preserved):</strong> {{ paper.notice_text }}</span></aside>
+        {% endif %}
+      </section>
+    </header>
+
+    <section class="section">
+      <section class="container sidebar-layout">
+        <section>
+          <section class="prose" id="paper-abstract">
+            <h2>Abstract</h2>
+            <p style="white-space: pre-line;">{{ paper.abstract }}</p>
+            {% if paper.keywords %}<p class="text-small text-muted"><strong>Keywords:</strong> {{ paper.keywords }}</p>{% endif %}
+          </section>
+
+          <section id="paper-validation" style="margin-top: 2.5rem;">
+            <h2 style="font-size: var(--step-3);">Validation audit</h2>
+            <p class="text-muted">Checks recorded by the editorial and reproducibility desk before publication.</p>
+            <section class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Check</th><th>Detail</th><th>Status</th></tr></thead>
+                <tbody>
+                  {% for chk in validation_checks %}
+                    <tr>
+                      <td><strong>{{ chk.label }}</strong></td>
+                      <td>{{ chk.detail }}</td>
+                      <td><span class="badge {% if chk.passed %}badge-success{% else %}badge-warning{% endif %}">{% if chk.passed %}Passed{% else %}Pending{% endif %}</span></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </section>
+          </section>
+
+          <section id="paper-transparency" style="margin-top: 2.5rem;">
+            <h2 style="font-size: var(--step-3);">Ethics, data &amp; reproducibility</h2>
+            <dl class="spec-list">
+              <dt>Ethics &amp; consent</dt><dd>{{ paper.ethics_statement|default:"Verified during institutional editorial screening." }}</dd>
+              <dt>Data availability</dt><dd>{{ paper.data_availability_statement|default:"Governed under study DUA and catalogue metadata." }}</dd>
+              <dt>Code &amp; pipeline</dt><dd>{{ paper.code_availability_statement|default:"Pinned container workflow run verified on platform." }}{% if paper.linked_workflow_run %}<br><span class="font-mono text-xs">Verified run: {{ paper.linked_workflow_run.run_id }} ({{ paper.linked_workflow_run.pipeline.name }})</span>{% endif %}</dd>
+              <dt>Competing interests</dt><dd>{{ paper.coi_declaration }}</dd>
+            </dl>
+          </section>
+        </section>
+
+        <aside class="sticky-aside" id="paper-cite">
+          <section class="card">
+            <h3>Download &amp; cite</h3>
+            <menu class="stack" style="--stack-gap: 0.5rem;">
+              {% if paper.pdf_url %}<li><a href="{{ paper.pdf_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-block">Download PDF</a></li>{% endif %}
+              <li><a href="{% url 'research_public:paper_bibtex' slug=paper.slug %}" class="btn btn-outline btn-block">BibTeX (.bib)</a></li>
+              <li><a href="{% url 'research_public:paper_ris' slug=paper.slug %}" class="btn btn-outline btn-block">RIS (.ris)</a></li>
+            </menu>
+            <pre class="text-xs" style="background: var(--gray-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem; margin: 1rem 0 0; white-space: pre-wrap; word-break: break-word;">{{ bibtex_preview }}</pre>
+          </section>
+        </aside>
+      </section>
+    </section>
+  </article>
+{% endblock %}

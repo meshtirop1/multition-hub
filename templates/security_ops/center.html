@@ -1,0 +1,200 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Security Operations Center (SOC){% endblock %}
+{% block page_heading %}Security Operations Center &amp; Hospital Data Defense{% endblock %}
+
+{% block content %}
+<section class="card" style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+  <section>
+    <h1 style="font-size: 1.35rem; margin: 0 0 0.25rem;">Multi-Layered Hospital Data Protection</h1>
+    <p class="text-sm text-muted" style="margin: 0;">
+      Real-time WAF &amp; PHI DLP enforcement, AES-256-GCM encrypted recovery snapshots, cryptographic audit hash chain, and automated 6-domain vulnerability detection.
+    </p>
+  </section>
+  <section style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+    <form method="post" action="{% url 'security_ops:trigger_scan' %}" style="margin: 0;">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary btn-sm">Run Vulnerability Scan</button>
+    </form>
+    <form method="post" action="{% url 'security_ops:verify_audit_chain' %}" style="margin: 0;">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-sm">Verify Audit Chain</button>
+    </form>
+    <a href="{% url 'security_ops:recovery_vault' %}" class="btn btn-outline btn-sm">Data Recovery Vault</a>
+  </section>
+</section>
+
+<section class="kpi-grid" style="margin-bottom: 1.25rem;">
+  <section class="kpi-card">
+    <section class="kpi-label">Security Posture Score</section>
+    <section class="kpi-value">
+      {% if latest_scan %}{{ latest_scan.posture_score }}/100{% else %}Not Scanned{% endif %}
+    </section>
+    <section class="text-xs text-muted">
+      {% if latest_scan %}Last scan {{ latest_scan.started_at|timesince }} ago ({{ latest_scan.checks_run }} checks){% else %}Run initial scan above{% endif %}
+    </section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Open Findings</section>
+    <section class="kpi-value">{{ open_findings_count }}</section>
+    <section class="text-xs text-muted">Critical: {{ critical_open_count }} &middot; High: {{ high_open_count }}</section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Active Security Incidents</section>
+    <section class="kpi-value">{{ open_incidents_count }}</section>
+    <section class="text-xs text-muted">WAF, DLP, Brute-Force &amp; Integrity</section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Verified Encrypted Backups</section>
+    <section class="kpi-value">{{ verified_backups_count }}</section>
+    <section class="text-xs text-muted">AES-256-GCM &middot; Key <span class="font-mono">{{ backup_key_fp }}</span></section>
+  </section>
+  <section class="kpi-card">
+    <section class="kpi-label">Audit Chain Records</section>
+    <section class="kpi-value">{{ chain_count }}</section>
+    <section class="text-xs text-muted font-mono">
+      {% if latest_chain %}Head {{ latest_chain.record_hash|slice:":12" }}&hellip;{% else %}Genesis{% endif %}
+    </section>
+  </section>
+</section>
+
+<section class="card" style="margin-bottom: 1.25rem;">
+  <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem;">Defense-in-Depth Control Status</h2>
+  <section class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Layer</th>
+          <th>Control</th>
+          <th>Status</th>
+          <th>Configuration</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Layer 1</strong></td>
+          <td>Edge &amp; HTTP Transport Hardening</td>
+          <td><span class="badge badge-success">Active</span></td>
+          <td class="text-sm text-muted">Strict CSP, Permissions-Policy, X-Frame-Options: DENY, COOP/CORP, Cache-Control: no-store on clinical/workspace routes</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 2</strong></td>
+          <td>Application WAF &amp; Auto-Block</td>
+          <td>
+            {% if waf_enabled %}<span class="badge badge-success">Enforcing</span>{% else %}<span class="badge badge-warning">Disabled</span>{% endif %}
+          </td>
+          <td class="text-sm text-muted">Blocks SQLi, XSS, path traversal, command injection + {{ active_ip_blocks|length }} active IP block rule(s)</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 3</strong></td>
+          <td>Identity, MFA &amp; Clinical Session Guard</td>
+          <td>
+            {% if mfa_enforced %}<span class="badge badge-success">Strict MFA Enforced</span>{% else %}<span class="badge badge-teal">MFA Optional (Dev)</span>{% endif %}
+          </td>
+          <td class="text-sm text-muted">Idle timeout: {{ idle_timeout_min }} min &middot; Login brute-force lockout: 5 failures / 15 min</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 4</strong></td>
+          <td>Hospital PHI / Secret DLP &amp; AES-256-GCM</td>
+          <td>
+            {% if dlp_enabled %}<span class="badge badge-success">Active ({{ dlp_mode|upper }})</span>{% else %}<span class="badge badge-warning">Disabled</span>{% endif %}
+          </td>
+          <td class="text-sm text-muted">Blocks MRN/SSN/NHIF/Card/Private-Key leakage &middot; Data Key <span class="font-mono">{{ data_key_fp }}</span> &middot; Audit log auto-redaction</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 5</strong></td>
+          <td>Encrypted Data Recovery &amp; Drills</td>
+          <td><span class="badge badge-success">AES-256-GCM</span></td>
+          <td class="text-sm text-muted">Nightly encrypted snapshots, SHA-256 dual-digest checks, dry-run RTO drills, pre-restore safety snapshots</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 6</strong></td>
+          <td>Redis &amp; Celery Distributed Security Ops</td>
+          <td>
+            {% if redis_configured %}<span class="badge badge-success">Redis Connected</span>{% else %}<span class="badge badge-teal">Local In-Memory Fallback</span>{% endif %}
+          </td>
+          <td class="text-sm text-muted">JSON-only Celery serializer (no pickle) &middot; Mode: {% if celery_eager %}Eager (local){% else %}Async Worker + Beat{% endif %}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem;">
+  <section class="card">
+    <section style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+      <h2 style="font-size: 1.05rem; margin: 0;">Recent Security Incidents</h2>
+      <a href="{% url 'security_ops:incidents' %}" class="text-sm">Manage all &rarr;</a>
+    </section>
+    {% if open_incidents %}
+      <section class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Event</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for inc in open_incidents %}
+              <tr>
+                <td>
+                  <span class="badge {% if inc.severity == 'critical' %}badge-danger{% elif inc.severity == 'high' %}badge-warning{% else %}badge-teal{% endif %}">
+                    {{ inc.severity|upper }}
+                  </span>
+                </td>
+                <td>
+                  <section class="text-sm"><strong>{{ inc.title }}</strong></section>
+                  <section class="text-xs text-muted">{{ inc.created_at|date:"Y-m-d H:i" }} &middot; {{ inc.get_category_display }}</section>
+                </td>
+                <td class="text-xs font-mono">{{ inc.source_ip|default:"internal" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    {% else %}
+      <p class="text-sm text-muted">No open security incidents detected.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <section style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+      <h2 style="font-size: 1.05rem; margin: 0;">Latest Encrypted Snapshots</h2>
+      <a href="{% url 'security_ops:recovery_vault' %}" class="text-sm">Recovery Vault &rarr;</a>
+    </section>
+    {% if recent_backups %}
+      <section class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Snapshot</th>
+              <th>Status</th>
+              <th>Records</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for snap in recent_backups %}
+              <tr>
+                <td>
+                  <section class="text-sm"><strong>{{ snap.label }}</strong></section>
+                  <section class="text-xs text-muted font-mono">{{ snap.ciphertext_sha256|slice:":14" }}&hellip; &middot; {{ snap.created_at|date:"Y-m-d H:i" }}</section>
+                </td>
+                <td>
+                  <span class="badge {% if snap.status == 'verified' %}badge-success{% elif snap.status == 'corrupted' %}badge-danger{% else %}badge-teal{% endif %}">
+                    {{ snap.get_status_display }}
+                  </span>
+                </td>
+                <td class="text-sm">{{ snap.record_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    {% else %}
+      <p class="text-sm text-muted">No encrypted backups yet. Create one in the <a href="{% url 'security_ops:recovery_vault' %}">Data Recovery Vault</a>.</p>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

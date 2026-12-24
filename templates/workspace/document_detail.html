@@ -1,0 +1,115 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ document.title }}{% endblock %}
+{% block page_heading %}Document Detail &amp; Version History{% endblock %}
+
+{% block content %}
+  <section style="margin-bottom: 1rem;">
+    <a href="{% url 'workspace:documents_list' %}" class="text-small">&larr; All Documents</a>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <section class="card-header">
+          <section>
+            <span class="text-xs text-muted">{{ document.folder }} &middot; {{ document.category }}</span>
+            <h2 style="margin: 0.25rem 0 0;">{{ document.title }}</h2>
+          </section>
+          <section style="display: flex; gap: 0.4rem;">
+            <span class="badge {% if document.classification == 'restricted' or document.classification == 'regulated' %}badge-danger{% else %}badge-navy{% endif %}">
+              {{ document.get_classification_display }}
+            </span>
+            <span class="badge {% if document.status == 'approved' %}badge-success{% else %}badge-info{% endif %}">
+              {{ document.get_status_display }}
+            </span>
+          </section>
+        </section>
+        <p class="text-small">{{ document.description|default:"No description recorded." }}</p>
+        <section class="grid grid-2 text-small" style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
+          <section><strong>Owner:</strong> {{ document.owner }}</section>
+          <section><strong>Retention:</strong> {{ document.retention_months }} months</section>
+          <section><strong>Linked Project:</strong> {% if document.project %}<a href="{{ document.project.get_absolute_url }}">{{ document.project.code }}</a>{% else %}-{% endif %}</section>
+          <section><strong>Updated:</strong> {{ document.updated_at|date:"Y-m-d H:i" }}</section>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Version History</h3>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ver</th>
+                <th>Notes &amp; Integrity</th>
+                <th>Uploaded By</th>
+                <th>Approval</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for v in versions %}
+                <tr>
+                  <td class="font-mono"><strong>v{{ v.version_number }}</strong></td>
+                  <td>
+                    <section class="text-small">{{ v.change_notes|default:"-" }}</section>
+                    {% if v.sha256_checksum %}
+                      <section class="font-mono text-xs text-muted">sha256: {{ v.sha256_checksum|slice:":16" }}...</section>
+                    {% endif %}
+                    {% if v.storage_reference %}
+                      <section class="font-mono text-xs text-muted">ref: {{ v.storage_reference }}</section>
+                    {% endif %}
+                  </td>
+                  <td class="text-xs">
+                    {{ v.uploaded_by }}
+                    <section class="text-muted">{{ v.created_at|date:"Y-m-d H:i" }}</section>
+                  </td>
+                  <td class="text-xs">
+                    {% if v.approved_by %}
+                      <span class="badge badge-success">Approved</span>
+                      <section class="text-muted" style="margin-top: 0.25rem;">{{ v.approved_by }}</section>
+                    {% else %}
+                      <span class="badge badge-muted">Pending</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <section style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                      {% if v.file %}
+                        <a href="{% url 'workspace:document_download' pk=document.pk version_id=v.pk %}" class="btn btn-outline btn-sm">Download</a>
+                      {% endif %}
+                      {% if can_approve and not v.approved_by %}
+                        <form method="post" style="margin: 0;">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="approve_version">
+                          <input type="hidden" name="version_id" value="{{ v.pk }}">
+                          <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+                        </form>
+                      {% endif %}
+                    </section>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Upload New Version</h3>
+      <p class="text-small text-muted">Previous versions remain preserved for traceability and audit compliance.</p>
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="upload_version">
+        {% for field in version_form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Upload Version</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

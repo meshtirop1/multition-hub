@@ -1,0 +1,19 @@
+{% comment %}Renders any Django form with consistent labels, help text, errors and proper checkbox layout.{% endcomment %}
+{% if form.non_field_errors %}<p class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+{% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+{% for field in form.visible_fields %}
+  {% if field.widget_type == 'checkbox' %}
+    <p class="form-group">
+      <label class="form-check">{{ field }} <span>{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</span></label>
+      {% if field.help_text %}<span class="form-help">{{ field.help_text }}</span>{% endif %}
+      {% if field.errors %}<span class="form-error" role="alert">{{ field.errors|join:", " }}</span>{% endif %}
+    </p>
+  {% else %}
+    <p class="form-group">
+      <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
+      {{ field }}
+      {% if field.help_text %}<span class="form-help">{{ field.help_text }}</span>{% endif %}
+      {% if field.errors %}<span class="form-error" role="alert">{{ field.errors|join:", " }}</span>{% endif %}
+    </p>
+  {% endif %}
+{% endfor %}

@@ -1,0 +1,235 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ model_version.model_id }} v{{ model_version.version }}{% endblock %}
+{% block page_heading %}Model Card &middot; {{ model_version.model_id }} v{{ model_version.version }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <a href="{% url 'research:models_list' %}" class="text-small">&larr; Back to Model Registry</a>
+    <section style="display: flex; gap: 0.5rem; align-items: center;">
+      <span class="badge {% if model_version.model_card_completeness >= 80 %}badge-success{% else %}badge-warning{% endif %}">
+        Model Card {{ model_version.model_card_completeness }}% Complete
+      </span>
+      <a href="{% url 'research:model_card_json' pk=model_version.pk %}" class="btn btn-outline btn-sm">Export Model Card JSON</a>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <section class="card-header">
+          <section>
+            <span class="text-xs text-muted">{{ model_version.product_line|default:"Research Model" }}</span>
+            <h2 class="font-mono" style="margin: 0.2rem 0 0;">{{ model_version.model_id }} v{{ model_version.version }}</h2>
+          </section>
+          <span class="badge badge-navy">{{ model_version.get_release_state_display }}</span>
+        </section>
+
+        <section style="margin-bottom: 1rem;">
+          <section style="display: flex; justify-content: space-between;" class="text-xs text-muted">
+            <span>Governance &amp; Reproducibility Completeness</span>
+            <span class="font-mono">{{ model_version.model_card_completeness }}%</span>
+          </section>
+          <section style="height: 8px; background: var(--surface); border-radius: 999px; overflow: hidden; margin-top: 0.3rem;">
+            <section style="height: 100%; width: {{ model_version.model_card_completeness }}%; background: var(--teal);"></section>
+          </section>
+        </section>
+
+        <section class="grid grid-2 text-small" style="margin-bottom: 1rem;">
+          <section><strong>Model Family:</strong> {{ model_version.get_model_family_display }}</section>
+          <section><strong>Architecture:</strong> {{ model_version.architecture }}</section>
+          <section><strong>Owner:</strong> {{ model_version.owner }}</section>
+          <section><strong>Training Run:</strong> <span class="font-mono">{{ model_version.training_run.run_id|default:"-" }}</span></section>
+          <section><strong>Artifact Checksum:</strong> <span class="font-mono">{{ model_version.artifact_checksum|slice:":16"|default:"-" }}</span></section>
+          <section><strong>Serving Endpoint:</strong> <span class="font-mono text-xs">{{ model_version.serving_endpoint|default:"Research batch only" }}</span></section>
+        </section>
+
+        <section style="padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 1rem;">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <section>
+              <strong class="text-small">Responsible AI Release Gate (Module M6)</strong>
+              {% if model_version.approved_by %}
+                <section class="text-xs" style="color: #0F766E;">Signed off by <strong>{{ model_version.approved_by }}</strong> on {{ model_version.approved_at|date:"Y-m-d H:i" }}</section>
+              {% elif approval_blockers %}
+                <ul class="text-xs text-muted" style="margin: 0.35rem 0 0; padding-left: 1.1rem;">
+                  {% for b in approval_blockers %}<li>{{ b }}</li>{% endfor %}
+                </ul>
+              {% else %}
+                <section class="text-xs" style="color: #0F766E;">All Responsible AI prerequisites passed. Ready for named human sign-off.</section>
+              {% endif %}
+            </section>
+            <section style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_leakage">
+                <button type="submit" class="btn btn-outline btn-sm">
+                  Leakage Check: {% if model_version.leakage_check_passed %}Passed{% else %}Mark Passed{% endif %}
+                </button>
+              </form>
+              {% if not model_version.approved_by %}
+                <form method="post" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="approve_model">
+                  <button type="submit" class="btn btn-primary btn-sm">Approve for Pilot Release</button>
+                </form>
+              {% endif %}
+            </section>
+          </section>
+        </section>
+
+        <section class="spec-grid">
+          <section class="spec-card">
+            <h3>Intended Use</h3>
+            <p class="text-small" style="margin: 0;">{{ model_version.intended_use }}</p>
+          </section>
+          <section class="spec-card">
+            <h3>Prohibited Use</h3>
+            <p class="text-small" style="margin: 0;">{{ model_version.prohibited_use }}</p>
+          </section>
+          <section class="spec-card">
+            <h3>Known Limitations</h3>
+            <p class="text-small" style="margin: 0;">{{ model_version.known_limitations|default:"Document limitations prior to validation sign-off." }}</p>
+          </section>
+          <section class="spec-card">
+            <h3>Evaluation Summary</h3>
+            <p class="text-small" style="margin: 0;">{{ model_version.evaluation_summary|default:"Attach formal evaluation reports below." }}</p>
+          </section>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Post-Deployment Drift &amp; Latency Monitoring (M6 &middot; {{ monitoring_snapshots|length }})</h3>
+        {% for snap in monitoring_snapshots %}
+          <section style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+            <section class="text-xs">
+              <strong class="font-mono">Drift PSI: {{ snap.input_drift_score }}</strong> &middot;
+              Latency p95: <span class="font-mono">{{ snap.latency_p95_ms }} ms</span> &middot;
+              Requests: {{ snap.request_count }}
+              {% if snap.eval_accuracy %}&middot; Acc: {{ snap.eval_accuracy }}{% endif %}
+              <section class="text-muted">{{ snap.recorded_at|date:"Y-m-d H:i" }} {% if snap.notes %}&middot; {{ snap.notes }}{% endif %}</section>
+            </section>
+            <span class="badge {% if snap.alert_triggered %}badge-danger{% else %}badge-success{% endif %}">
+              {% if snap.alert_triggered %}Drift Alert{% else %}Healthy{% endif %}
+            </span>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No monitoring snapshots recorded yet.</p>
+        {% endfor %}
+        <details style="margin-top: 0.75rem;">
+          <summary class="text-small" style="cursor: pointer; font-weight: 700; color: var(--navy);">+ Log Monitoring Snapshot</summary>
+          <form method="post" style="margin-top: 0.75rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="log_monitoring">
+            {% for field in monitor_form %}
+              <section class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </section>
+            {% endfor %}
+            <button type="submit" class="btn btn-outline btn-sm">Record Monitoring Snapshot</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h3>Clinical &amp; Technical Evaluation Reports ({{ reports|length }})</h3>
+        {% for rep in reports %}
+          <section style="padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.9rem;">
+            <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+              <strong>{{ rep.test_protocol }}</strong>
+              <section style="display: flex; gap: 0.4rem; align-items: center;">
+                {% if rep.subgroup_audit_passed %}
+                  <span class="badge badge-success">Subgroup Audit Passed</span>
+                {% else %}
+                  <span class="badge badge-warning">Subgroup Audit Pending</span>
+                {% endif %}
+                <span class="text-xs text-muted">{{ rep.reviewer }} &middot; {{ rep.signed_off_at|date:"Y-m-d" }}</span>
+              </section>
+            </section>
+            <p class="text-small"><strong>Cohort:</strong> {{ rep.cohort_description }}</p>
+
+            <section class="grid grid-3" style="gap: 0.55rem; margin-bottom: 0.75rem;">
+              {% if rep.roc_auc is not None %}
+                <section style="background: #fff; padding: 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+                  <section class="text-xs text-muted">ROC-AUC</section>
+                  <section class="font-mono" style="font-size: 1.05rem; font-weight: 700; color: var(--navy);">{{ rep.roc_auc }}</section>
+                </section>
+              {% endif %}
+              {% if rep.pr_auc is not None %}
+                <section style="background: #fff; padding: 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+                  <section class="text-xs text-muted">PR-AUC</section>
+                  <section class="font-mono" style="font-size: 1.05rem; font-weight: 700; color: var(--navy);">{{ rep.pr_auc }}</section>
+                </section>
+              {% endif %}
+              {% if rep.sensitivity is not None %}
+                <section style="background: #fff; padding: 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+                  <section class="text-xs text-muted">Sensitivity</section>
+                  <section class="font-mono" style="font-size: 1.05rem; font-weight: 700; color: var(--teal);">{{ rep.sensitivity }}</section>
+                </section>
+              {% endif %}
+              {% if rep.specificity is not None %}
+                <section style="background: #fff; padding: 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+                  <section class="text-xs text-muted">Specificity</section>
+                  <section class="font-mono" style="font-size: 1.05rem; font-weight: 700; color: var(--teal);">{{ rep.specificity }}</section>
+                </section>
+              {% endif %}
+              {% if rep.f1_score is not None %}
+                <section style="background: #fff; padding: 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+                  <section class="text-xs text-muted">F1 Score</section>
+                  <section class="font-mono" style="font-size: 1.05rem; font-weight: 700; color: var(--navy);">{{ rep.f1_score }}</section>
+                </section>
+              {% endif %}
+              {% if rep.ece_calibration is not None %}
+                <section style="background: #fff; padding: 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+                  <section class="text-xs text-muted">ECE (Calibration)</section>
+                  <section class="font-mono" style="font-size: 1.05rem; font-weight: 700; color: var(--navy);">{{ rep.ece_calibration }}</section>
+                </section>
+              {% endif %}
+            </section>
+
+            {% if rep.calibration_notes %}<p class="text-xs"><strong>Calibration Notes:</strong> {{ rep.calibration_notes }}</p>{% endif %}
+            {% if rep.confidence_intervals %}<p class="text-xs"><strong>Confidence Intervals:</strong> {{ rep.confidence_intervals }}</p>{% endif %}
+            {% if rep.subgroup_results %}<p class="text-xs"><strong>Subgroup Results:</strong> {{ rep.subgroup_results }}</p>{% endif %}
+            {% if rep.failure_analysis %}<p class="text-xs"><strong>Failure Analysis:</strong> {{ rep.failure_analysis }}</p>{% endif %}
+            <p class="text-xs text-muted" style="margin: 0;"><strong>Limitations:</strong> {{ rep.limitations }}</p>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No evaluation reports signed off yet.</p>
+        {% endfor %}
+      </section>
+
+      {% if partner_reviews %}
+        <section class="card">
+          <h3>External Clinical Partner Review Notes ({{ partner_reviews|length }})</h3>
+          {% for note in partner_reviews %}
+            <section style="padding: 0.7rem 0; border-bottom: 1px solid var(--border);">
+              <section style="display: flex; justify-content: space-between; align-items: center;">
+                <strong>{{ note.summary }}</strong>
+                <span class="badge {% if note.severity == 'blocker' %}badge-danger{% elif note.severity == 'advisory' %}badge-warning{% else %}badge-info{% endif %}">{{ note.get_severity_display }}</span>
+              </section>
+              <p class="text-small text-muted" style="margin: 0.3rem 0;">{{ note.details }}</p>
+              <section class="text-xs text-muted">{{ note.organization.name|default:"Partner" }} &middot; {{ note.author }} &middot; {{ note.created_at|date:"Y-m-d" }}</section>
+            </section>
+          {% endfor %}
+        </section>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h3>Evaluation Report Builder</h3>
+      <p class="text-xs text-muted">Record structured clinical metrics (ROC-AUC, PR-AUC, Sensitivity, Specificity, Calibration ECE/Brier), subgroup bias audits, and failure analysis (Section 8.3).</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in eval_form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<section class="text-xs text-muted">{{ field.help_text }}</section>{% endif %}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Sign Off Evaluation Report</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

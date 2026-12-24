@@ -1,0 +1,101 @@
+{% extends "base_partner.html" %}
+
+{% block title %}{{ study.study_id }} | Partner Review{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <a href="{% url 'partner_portal:dashboard' %}" class="text-small">&larr; All Shared Studies</a>
+      <h1 style="font-size: 1.5rem; margin: 0.35rem 0 0; color: var(--navy);">{{ study.study_id }} &middot; {{ study.title }}</h1>
+    </section>
+    <section style="display: flex; gap: 0.5rem; align-items: center;">
+      <span class="badge badge-navy">{{ grant.organization.name }}</span>
+      <span class="badge badge-teal">{{ study.get_status_display }}</span>
+    </section>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Study Protocol &amp; Ethics Summary</h3>
+        <section class="grid grid-2 text-small" style="margin-bottom: 1rem;">
+          <section><strong>Product Line:</strong> {{ study.product_line|default:"-" }}</section>
+          <section><strong>Principal Investigator:</strong> {{ study.principal_investigator }}</section>
+          <section><strong>Protocol Ref:</strong> <span class="font-mono">{{ study.protocol_reference|default:"-" }}</span></section>
+          <section><strong>Ethics / IRB Ref:</strong> <span class="font-mono">{{ study.ethics_approval_ref|default:"-" }}</span></section>
+        </section>
+        <p class="text-small"><strong>Objective:</strong> {{ study.objective|linebreaksbr }}</p>
+        {% if study.hypothesis %}
+          <p class="text-small text-muted" style="margin-bottom: 0;"><strong>Hypothesis:</strong> {{ study.hypothesis|linebreaksbr }}</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h3>Linked Model Cards ({{ study_models|length }})</h3>
+        {% for mv in study_models %}
+          <section style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid var(--border);">
+            <section>
+              <a href="{% url 'partner_portal:model_detail' pk=mv.pk %}"><strong class="font-mono">{{ mv.model_id }} v{{ mv.version }}</strong></a>
+              <section class="text-xs text-muted">{{ mv.architecture }} &middot; Completeness: {{ mv.model_card_completeness }}%</section>
+            </section>
+            <section style="display: flex; gap: 0.4rem;">
+              <a href="{% url 'partner_portal:model_detail' pk=mv.pk %}" class="btn btn-navy btn-sm">Review Card</a>
+              <a href="{% url 'partner_portal:model_export_json' pk=mv.pk %}" class="btn btn-outline btn-sm">JSON</a>
+            </section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No model versions linked to this study yet.</p>
+        {% endfor %}
+      </section>
+
+      <section class="card">
+        <h3>Dataset Statements (De-identified Metadata Only)</h3>
+        {% for ds in study_datasets %}
+          <section style="padding: 0.65rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between; align-items: center;">
+              <strong><span class="font-mono">{{ ds.dataset_id }}</span> &middot; {{ ds.name }}</strong>
+              <span class="badge {% if ds.readiness_score == 100 %}badge-success{% else %}badge-warning{% endif %}">{{ ds.readiness_score }}% Governance Ready</span>
+            </section>
+            <section class="text-xs text-muted">{{ ds.modality }} &middot; License: {{ ds.license_terms }} &middot; De-identified: {{ ds.deidentified_confirmed|yesno:"Confirmed,Pending" }}</section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No datasets linked to experiments in this study yet.</p>
+        {% endfor %}
+      </section>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h3>Submit Clinical / Ethics Review Note</h3>
+        <p class="text-xs text-muted">Your review is logged to the study audit trail and notifies the Principal Investigator immediately.</p>
+        <form method="post">
+          {% csrf_token %}
+          {% for field in form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<section class="form-error">{{ error }}</section>{% endfor %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Submit Review Note</button>
+        </form>
+      </section>
+
+      <section class="card card-surface">
+        <h3>Recorded Partner Reviews ({{ reviews|length }})</h3>
+        {% for note in reviews %}
+          <section style="padding: 0.65rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between; align-items: center;">
+              <strong class="text-small">{{ note.summary }}</strong>
+              <span class="badge {% if note.severity == 'blocker' %}badge-danger{% elif note.severity == 'advisory' %}badge-warning{% else %}badge-info{% endif %}">{{ note.get_severity_display }}</span>
+            </section>
+            <p class="text-xs text-muted" style="margin: 0.3rem 0;">{{ note.details|linebreaksbr }}</p>
+            <section class="text-xs text-muted">{{ note.get_category_display }} &middot; {{ note.author }} &middot; {{ note.created_at|date:"Y-m-d H:i" }}</section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin: 0;">No review notes submitted yet.</p>
+        {% endfor %}
+      </section>
+    </section>
+  </section>
+{% endblock %}

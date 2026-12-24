@@ -1,0 +1,61 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Notifications{% endblock %}
+{% block page_heading %}Notifications Center{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Workspace Notifications</h2>
+      <p class="text-small text-muted" style="margin: 0;">Task assignments, project and document approvals, meeting action items, and finance updates.</p>
+    </section>
+    {% if unread_notifications_count %}
+      <form method="post" style="margin: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="mark_all_read">
+        <button type="submit" class="btn btn-outline btn-sm">Mark All as Read ({{ unread_notifications_count }})</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    {% for notif in notifications %}
+      <section style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 0.9rem 0.75rem; border-bottom: 1px solid var(--border); {% if not notif.is_read %}background: var(--surface); border-left: 3px solid var(--teal);{% endif %}">
+        <section>
+          <section style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem;">
+            <span class="badge {% if not notif.is_read %}badge-teal{% else %}badge-muted{% endif %}">{{ notif.get_category_display }}</span>
+            {% if not notif.is_read %}
+              <span class="badge badge-navy">Unread</span>
+            {% endif %}
+            <span class="text-xs text-muted font-mono">{{ notif.created_at|date:"Y-m-d H:i" }}</span>
+          </section>
+          <section style="font-weight: 600; color: var(--navy);">
+            {% if notif.link_url %}
+              <a href="{{ notif.link_url }}">{{ notif.title }}</a>
+            {% else %}
+              {{ notif.title }}
+            {% endif %}
+          </section>
+          {% if notif.body %}
+            <p class="text-small text-muted" style="margin: 0.25rem 0 0;">{{ notif.body }}</p>
+          {% endif %}
+        </section>
+        <section style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+          {% if notif.link_url %}
+            <a href="{{ notif.link_url }}" class="btn btn-outline btn-sm">Open</a>
+          {% endif %}
+          {% if not notif.is_read %}
+            <form method="post" style="margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="mark_read">
+              <input type="hidden" name="notification_id" value="{{ notif.pk }}">
+              <button type="submit" class="btn btn-navy btn-sm">Mark Read</button>
+            </form>
+          {% endif %}
+        </section>
+      </section>
+    {% empty %}
+      <p class="text-small text-muted" style="margin: 0;">You have no notifications yet.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

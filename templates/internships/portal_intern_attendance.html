@@ -1,0 +1,75 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Attendance | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ enrollment.reference_number }}</p>
+      <h1>Attendance</h1>
+      <p class="ims-hero-lead">Log each working day and request leave. Your supervisor approves every entry.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-2">
+        <article class="ims-card">
+          <h2>Log a working day</h2>
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="log_attendance">
+            {{ att_form.as_p }}
+            <button type="submit" class="ims-btn ims-btn-primary">Save Attendance Entry</button>
+          </form>
+        </article>
+
+        <article class="ims-card">
+          <h2>Request Leave / Absence</h2>
+          <form method="post" class="ims-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="request_leave">
+            {{ leave_form.as_p }}
+            <button type="submit" class="ims-btn ims-btn-navy">Submit Leave Request</button>
+          </form>
+        </article>
+      </section>
+
+      <section class="ims-grid-2" style="margin-top: 1.4rem;">
+        <article class="ims-card">
+          <h2>Attendance History</h2>
+          <section class="ims-table-wrap">
+          <table class="ims-table">
+            <thead><tr><th>Date</th><th>In/Out</th><th>Hours</th><th>Status</th><th>Approved</th></tr></thead>
+            <tbody>
+              {% for r in attendance_records %}
+                <tr>
+                  <td>{{ r.work_date }}</td>
+                  <td>{{ r.check_in|default:"-" }} / {{ r.check_out|default:"-" }}</td>
+                  <td>{{ r.hours_logged }}</td>
+                  <td>{{ r.get_status_display }}</td>
+                  <td>{% if r.supervisor_approved %}<span class="ims-badge ims-badge-green">Approved</span>{% else %}Pending{% endif %}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5">No attendance logs yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          </section>
+        </article>
+
+        <article class="ims-card">
+          <h2>Leave Requests</h2>
+          {% for lv in leave_requests %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ lv.start_date }} to {{ lv.end_date }}</strong> <span class="ims-badge">{{ lv.get_status_display }}</span></p>
+              <p style="font-size: 0.85rem; margin: 0.25rem 0 0;">{{ lv.reason }}</p>
+            </article>
+          {% empty %}
+            <p>No leave requests submitted.</p>
+          {% endfor %}
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

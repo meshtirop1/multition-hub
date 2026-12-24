@@ -1,0 +1,91 @@
+{% load static profile_tags %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>{% block title %}{% block app_name %}Multition{% endblock %}{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
+  {% include 'partials/favicons.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  {% if APP_ASSETS %}
+    <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
+  {% endif %}
+  <link rel="stylesheet" href="{% static 'css/app-shell.css' %}">
+  {% block app_css %}{% endblock %}
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="app" data-app="{{ APP_ASSETS.app|default:'app' }}" data-portal="{% block portal_key %}app{% endblock %}">
+  <a class="skip-link" href="#app-content">Skip to content</a>
+  <section class="app-shell">
+    <aside class="app-rail" data-ws-sidebar aria-label="{% block rail_label %}Portal navigation{% endblock %}">
+      <header class="app-rail-brand">
+        <a href="{% block home_url %}/{% endblock %}" class="app-rail-mark">
+          <img src="{% static 'img/logo-mark.svg' %}" alt="" width="30" height="30">
+          <span>
+            <strong>{% block product_name %}Multition{% endblock %}</strong>
+            <small>{% block product_tagline %}{% endblock %}</small>
+          </span>
+        </a>
+      </header>
+      {% block rail_nav %}{% endblock %}
+      <footer class="app-rail-foot">
+        {% block rail_foot %}{% endblock %}
+      </footer>
+    </aside>
+
+    <section class="app-main">
+      <header class="app-topbar">
+        <button type="button" class="app-rail-toggle" data-ws-toggle aria-expanded="false" aria-label="Open navigation">
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <p class="app-topbar-context">{% block topbar_context %}{% endblock %}</p>
+        {% if request.user.is_authenticated %}
+          <a class="app-user" href="{% block profile_url %}#{% endblock %}">
+            {% if request.user.profile_photo %}
+              <img class="app-avatar" src="{% block own_photo_url %}{% endblock %}" alt="" width="34" height="34">
+            {% else %}
+              <span class="app-avatar app-avatar-initials" aria-hidden="true">{{ request.user.full_name|initials }}</span>
+            {% endif %}
+            <span class="app-user-text">
+              <strong>{{ request.user.full_name|default:request.user.email }}</strong>
+              <small>{% block user_role %}Signed in{% endblock %}</small>
+            </span>
+          </a>
+        {% endif %}
+      </header>
+
+      {% if EMAIL_VERIFICATION_PENDING %}
+        <aside class="app-notice app-notice-warn" role="status" aria-label="Email confirmation required">
+          <p><strong>Confirm your email address.</strong> We sent a link to {{ request.user.email }}. You can save drafts now; submitting, applying and paying need a confirmed address.</p>
+          <form method="post" action="{% block resend_url %}{% url 'account:resend_verification' %}{% endblock %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="app-btn-quiet">Resend email</button>
+          </form>
+        </aside>
+      {% endif %}
+
+      {% if messages %}
+        <ul class="app-messages" aria-live="polite">
+          {% for message in messages %}
+            <li class="app-notice app-notice-{{ message.tags|default:'info' }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      <main id="app-content" class="app-content">
+        {% block content %}{% endblock %}
+      </main>
+    </section>
+  </section>
+  <script src="{% static 'js/multition.js' %}" defer></script>
+  {% if APP_ASSETS and APP_ASSETS.js %}
+    <script src="{% static APP_ASSETS.js %}" defer></script>
+  {% endif %}
+  {% block app_js %}{% endblock %}
+</body>
+</html>

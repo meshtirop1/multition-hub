@@ -1,0 +1,22 @@
+{% with un=request.resolver_match.url_name %}
+<nav class="ims-subnav" aria-label="Internships">
+  <menu class="container ims-subnav-list">
+    <li><a href="{% url 'internships:home' %}" {% if un == 'home' %}class="is-active" aria-current="page"{% endif %}>Overview</a></li>
+    <li><a href="{% url 'internships:opportunities_list' %}" {% if un == 'opportunities_list' or un == 'opportunity_detail' %}class="is-active" aria-current="page"{% endif %}>Opportunities</a></li>
+    <li><a href="{% url 'internships:verify_certificate' %}" {% if 'verify_certificate' in un %}class="is-active" aria-current="page"{% endif %}>Verify a certificate</a></li>
+    <li class="ims-subnav-sep" aria-hidden="true"></li>
+    {% if request.user.is_authenticated %}
+      <li><a href="{% url 'internships:applicant_dashboard' %}" {% if 'applicant' in un or un == 'opportunity_apply' %}class="is-active" aria-current="page"{% endif %}>My applications</a></li>
+      {% if ims_has_enrollment %}<li><a href="{% url 'internships:intern_dashboard' %}" {% if 'intern_' in un or un == 'task_detail' or un == 'submission_detail' %}class="is-active" aria-current="page"{% endif %}>My internship</a></li>{% endif %}
+      {% if ims_is_supervisor %}<li><a href="{% url 'internships:supervisor_dashboard' %}" {% if 'supervisor' in un %}class="is-active" aria-current="page"{% endif %}>Supervision</a></li>{% endif %}
+      {% if ims_is_recruiter %}<li><a href="{% url 'internships:recruitment_dashboard' %}" {% if 'recruitment' in un or 'opportunity_' in un %}class="is-active" aria-current="page"{% endif %}>Recruitment</a></li>{% endif %}
+      {% if ims_is_coordinator %}<li><a href="{% url 'internships:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Admin &amp; certificates</a></li>{% endif %}
+      <li><a href="{% url 'internships:profile' %}" {% if un == 'profile' %}class="is-active" aria-current="page"{% endif %}>Profile{% if ims_unread_notifications %} <span class="ims-badge ims-badge-teal">{{ ims_unread_notifications }}</span>{% endif %}</a></li>
+      <li><form method="post" action="{% url 'internships:logout' %}" class="ims-subnav-form">{% csrf_token %}<button type="submit">Sign out</button></form></li>
+    {% else %}
+      <li><a href="{% url 'internships:login' %}" {% if un == 'login' %}class="is-active" aria-current="page"{% endif %}>Sign in</a></li>
+      <li><a href="{% url 'internships:register' %}" {% if un == 'register' %}class="is-active" aria-current="page"{% endif %}>Create an account</a></li>
+    {% endif %}
+  </menu>
+</nav>
+{% endwith %}

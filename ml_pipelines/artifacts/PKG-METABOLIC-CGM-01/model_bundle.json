@@ -1,0 +1,43 @@
+{
+  "architecture": "Standardized L2-Regularized Logistic Regression + Temperature Calibration",
+  "bias": 1.586879,
+  "calibration_temperature": 0.95,
+  "decision_threshold": 0.51,
+  "feature_means": [
+    6.770317,
+    6.755377,
+    68.309524,
+    29.772024,
+    129.735516,
+    27.204762
+  ],
+  "feature_names": [
+    "fasting_glucose_mmol",
+    "hba1c_pct",
+    "time_in_range_pct",
+    "glycemic_cv_pct",
+    "systolic_bp_mmhg",
+    "bmi"
+  ],
+  "feature_stds": [
+    2.204816,
+    1.542627,
+    20.034545,
+    10.446374,
+    16.431431,
+    4.603606
+  ],
+  "model_id": "metabolicai-glycemic-baseline",
+  "onnx_sha256": "c10c456f0fbec71f0ba01ea964061dfd69316e9c7ea1aa3d8f23b852de3a499c",
+  "package_code": "PKG-METABOLIC-CGM-01",
+  "schema": "multition-ml-bundle-v1",
+  "version": "1.1.0-eval",
+  "weights": [
+    0.486136,
+    0.534562,
+    -0.68168,
+    0.852241,
+    0.496936,
+    0.433114
+  ]
+}

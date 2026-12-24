@@ -1,0 +1,19 @@
+{% extends "base_public.html" %}
+{% block title %}404 Page Not Found | {{ SITE.COMPANY_NAME }}{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+{% block content %}
+  <section class="section">
+    <section class="container" style="max-width: 680px; padding: 3rem 0;">
+      <article class="card" style="padding: 2rem;">
+        <p class="text-xs text-muted" style="letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.4rem;">HTTP 404</p>
+        <h1 style="margin-bottom: 0.65rem;">Page Not Found</h1>
+        <p class="text-muted">The page you requested could not be located. It may have been moved, renamed, or removed.</p>
+        <menu style="display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 1.25rem;">
+          <li><a href="{% url 'website:home' %}" class="btn btn-navy">Return Home</a></li>
+          <li><a href="{% url 'publishing:publications_repository' %}" class="btn btn-outline">Research Publications</a></li>
+          <li><a href="{% url 'internships:opportunities_list' %}" class="btn btn-outline">Internships</a></li>
+        </menu>
+      </article>
+    </section>
+  </section>
+{% endblock %}

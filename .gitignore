@@ -1,0 +1,35 @@
+# Python & uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django local state
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+backups/
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.claude/
+
+# Design documents and office files stay out of this public repository
+*.pdf
+*.docx
+*.doc
+*.zip

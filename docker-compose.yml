@@ -1,0 +1,172 @@
+# Multition Health Tech - Multi-Layered Hospital-Grade Production Stack
+# Services: Nginx Edge Proxy -> Gunicorn Web + Celery Worker + Celery Beat -> Isolated PostgreSQL & Redis
+
+x-django-common: &django-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  env_file:
+    - .env.example
+  environment: &django-env
+    DJANGO_DEBUG: "${DJANGO_DEBUG:-false}"
+    DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-replace-with-64-byte-production-secret-key-before-deploying}"
+    DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,web,nginx}"
+    DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost,http://localhost:8000}"
+    DJANGO_SECURE_SSL_REDIRECT: "${DJANGO_SECURE_SSL_REDIRECT:-false}"
+    POSTGRES_DB: "${POSTGRES_DB:-multition}"
+    POSTGRES_USER: "${POSTGRES_USER:-multition}"
+    POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-multition_change_me_strong_db_pass}"
+    POSTGRES_HOST: "db"
+    POSTGRES_PORT: "5432"
+    REDIS_URL: "redis://:${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}@redis:6379/0"
+    CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}@redis:6379/1"
+    CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}@redis:6379/2"
+    CELERY_TASK_ALWAYS_EAGER: "false"
+    MULTITION_DATA_ENCRYPTION_KEY: "${MULTITION_DATA_ENCRYPTION_KEY:-change-me-32-byte-aes256-data-encryption-key}"
+    MULTITION_BACKUP_ENCRYPTION_KEY: "${MULTITION_BACKUP_ENCRYPTION_KEY:-change-me-separate-32-byte-aes256-backup-key}"
+    SECURITY_WAF_ENABLED: "${SECURITY_WAF_ENABLED:-true}"
+    SECURITY_DLP_ENABLED: "${SECURITY_DLP_ENABLED:-true}"
+    SECURITY_DLP_MODE: "${SECURITY_DLP_MODE:-block}"
+    SECURITY_ENFORCE_PRIVILEGED_MFA: "${SECURITY_ENFORCE_PRIVILEGED_MFA:-true}"
+    DJANGO_EMAIL_BACKEND: "${DJANGO_EMAIL_BACKEND:-}"
+    EMAIL_HOST: "${EMAIL_HOST:-}"
+    EMAIL_PORT: "${EMAIL_PORT:-587}"
+    EMAIL_HOST_USER: "${EMAIL_HOST_USER:-}"
+    EMAIL_HOST_PASSWORD: "${EMAIL_HOST_PASSWORD:-}"
+    EMAIL_USE_TLS: "${EMAIL_USE_TLS:-true}"
+    EMAIL_USE_SSL: "${EMAIL_USE_SSL:-false}"
+    EMAIL_TIMEOUT: "${EMAIL_TIMEOUT:-15}"
+    DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-no-reply@multition.com}"
+    SERVER_EMAIL: "${SERVER_EMAIL:-no-reply@multition.com}"
+    MULTITION_CONTACT_INBOX: "${MULTITION_CONTACT_INBOX:-inquiries@multition.com}"
+    PUBLISHING_FEE_WEBHOOK_SECRET: "${PUBLISHING_FEE_WEBHOOK_SECRET:-}"
+    IMS_FEE_WEBHOOK_SECRET: "${IMS_FEE_WEBHOOK_SECRET:-}"
+  volumes:
+    - multition_media:/app/media
+    - multition_backups:/app/backups
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${MULTITION_HTTP_PORT:-80}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/v1/health/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    <<: *django-common
+    command: ["web"]
+    environment:
+      <<: *django-env
+      RUN_MIGRATIONS: "true"
+    expose:
+      - "8000"
+    networks:
+      - edge
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/v1/health/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  celery_worker:
+    <<: *django-common
+    command: ["celery_worker"]
+    networks:
+      - edge
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A multition inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 25s
+      retries: 3
+
+  celery_beat:
+    <<: *django-common
+    command: ["celery_beat"]
+    volumes:
+      - multition_media:/app/media
+      - multition_backups:/app/backups
+      - multition_celerybeat:/app/run
+    networks:
+      - internal
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-multition}"
+      POSTGRES_USER: "${POSTGRES_USER:-multition}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-multition_change_me_strong_db_pass}"
+    volumes:
+      - multition_pg_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-multition} -d ${POSTGRES_DB:-multition}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - "redis-server"
+      - "/usr/local/etc/redis/redis.conf"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}"
+    volumes:
+      - ./docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - multition_redis_data:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:-multition_change_me_strong_redis_pass} redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  edge:
+    driver: bridge
+  internal:
+    driver: bridge
+    internal: true  # Strictly isolates PostgreSQL, Redis, and Celery from public internet
+
+volumes:
+  multition_pg_data:
+  multition_redis_data:
+  multition_media:
+  multition_backups:
+  multition_celerybeat:

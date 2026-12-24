@@ -1,0 +1,249 @@
+import secrets
+import uuid
+
+from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.db import models
+from django.utils import timezone
+
+from accounts.portals import PORTAL_CHOICES, WORKSPACE
+
+
+def profile_photo_path(instance, filename):
+    return f'profiles/photos/{instance.pk}/{secrets.token_hex(8)}.jpg'
+
+
+class UserManager(BaseUserManager):
+    def create_user(self, email, password=None, **extra_fields):
+        if not email:
+            raise ValueError('Users must have an email address.')
+        email = self.normalize_email(email).lower()
+        # Accounts created by staff, invitations, seeds and management commands are trusted as verified.
+        # Self-service sign-up passes email_verified=False and must confirm the address by email.
+        if extra_fields.pop('email_verified', True):
+            extra_fields.setdefault('email_verified_at', timezone.now())
+        user = self.model(email=email, **extra_fields)
+        if password:
+            user.set_password(password)
+        else:
+            user.set_unusable_password()
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        extra_fields.setdefault('is_active', True)
+
+        if not extra_fields.get('is_staff'):
+            raise ValueError('Superuser must have is_staff=True.')
+        if not extra_fields.get('is_superuser'):
+            raise ValueError('Superuser must have is_superuser=True.')
+        return self.create_user(email, password, **extra_fields)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    """Email-authenticated user for Multition Workspace and Research Platform."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    full_name = models.CharField(max_length=150, blank=True)
+    is_active = models.BooleanField(default=True)
+    is_staff = models.BooleanField(default=False)
+    mfa_enabled = models.BooleanField(
+        default=False,
+        help_text='Indicates whether RFC 6238 TOTP MFA has been enrolled for this account.',
+    )
+    totp_secret = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text='Base32-encoded TOTP secret for authenticator app verification.',
+    )
+    mfa_recovery_hashes = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Salted hashes of unused single-use MFA recovery codes.',
+    )
+    mfa_enrolled_at = models.DateTimeField(null=True, blank=True)
+    invitation_token = models.CharField(max_length=64, blank=True, db_index=True)
+    invited_at = models.DateTimeField(null=True, blank=True)
+    invitation_accepted_at = models.DateTimeField(null=True, blank=True)
+    date_joined = models.DateTimeField(default=timezone.now)
+    email_verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='When the user proved they control this email address. Empty means unverified.',
+    )
+    portal = models.CharField(
+        max_length=20,
+        choices=PORTAL_CHOICES,
+        default=WORKSPACE,
+        db_index=True,
+        help_text=(
+            'The portal this account belongs to. Publishing and internship accounts can only sign in to their '
+            'own portal; staff accounts can sign in to every portal, one session per portal.'
+        ),
+    )
+    profile_photo = models.ImageField(
+        upload_to=profile_photo_path,
+        blank=True,
+        help_text='Square profile picture, re-encoded on upload so camera metadata (such as location) is removed.',
+    )
+
+    objects = UserManager()
+
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = ['full_name']
+
+    class Meta:
+        ordering = ['email']
+
+    def __str__(self):
+        return self.full_name or self.email
+
+    def generate_invitation(self):
+        self.invitation_token = secrets.token_urlsafe(32)
+        self.invited_at = timezone.now()
+        self.save(update_fields=['invitation_token', 'invited_at'])
+        return self.invitation_token
+
+    @property
+    def active_roles(self):
+        return Role.objects.filter(
+            assignments__user=self,
+            assignments__revoked_at__isnull=True,
+        ).distinct()
+
+    @property
+    def is_email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+    @property
+    def has_totp_enrolled(self) -> bool:
+        return bool(self.mfa_enabled and self.totp_secret)
+
+    @property
+    def is_privileged(self) -> bool:
+        if self.is_superuser or self.is_staff:
+            return True
+        return self.active_roles.filter(
+            models.Q(can_manage_users=True)
+            | models.Q(can_access_finance=True)
+            | models.Q(can_approve_expenses=True)
+            | models.Q(can_view_audit_logs=True)
+            | models.Q(can_access_restricted_documents=True)
+        ).exists()
+
+    @property
+    def is_partner_only(self) -> bool:
+        """True if the user is strictly an external clinical/validation partner with no internal staff role."""
+        if self.is_superuser or self.is_staff:
+            return False
+        roles = list(self.active_roles)
+        if not roles:
+            return False
+        return all(r.can_access_partner_portal and r.slug == 'clinical-validation-partner' for r in roles)
+
+    def has_workspace_permission(self, perm_field: str) -> bool:
+        if not self.is_active:
+            return False
+        if self.is_superuser:
+            return True
+        return self.active_roles.filter(**{perm_field: True}).exists()
+
+
+class Role(models.Model):
+    """RBAC role definition matching Section 6.2 of the Multition Software Plan."""
+
+    slug = models.SlugField(max_length=64, unique=True)
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+
+    # Granular module permissions
+    can_manage_users = models.BooleanField(default=False)
+    can_manage_directory = models.BooleanField(default=False)
+    can_manage_projects = models.BooleanField(default=False)
+    can_approve_projects = models.BooleanField(default=False)
+    can_manage_documents = models.BooleanField(default=False)
+    can_approve_documents = models.BooleanField(default=False)
+    can_access_restricted_documents = models.BooleanField(default=False)
+    can_access_research = models.BooleanField(default=False)
+    can_manage_research = models.BooleanField(default=False)
+    can_manage_inquiries = models.BooleanField(default=False)
+    can_manage_recruitment = models.BooleanField(default=False)
+    can_access_finance = models.BooleanField(default=False)
+    can_approve_expenses = models.BooleanField(default=False)
+    can_view_audit_logs = models.BooleanField(default=False)
+    can_access_partner_portal = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class UserRoleAssignment(models.Model):
+    """Tracks role grants, scope, and revocation history for accountability."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='role_assignments')
+    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name='assignments')
+    scope = models.CharField(
+        max_length=120,
+        default='organization',
+        help_text='Scope of role (e.g. organization, department, or project code).',
+    )
+    assigned_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='granted_role_assignments',
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-assigned_at']
+
+    def __str__(self):
+        status = 'revoked' if self.revoked_at else 'active'
+        return f'{self.user.email} -> {self.role.name} ({status})'
+
+
+class AuditEvent(models.Model):
+    """Security and operational audit log (Section 10.1 & 11.1)."""
+
+    class Outcome(models.TextChoices):
+        SUCCESS = 'success', 'Success'
+        DENIED = 'denied', 'Denied'
+        FAILURE = 'failure', 'Failure'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_events',
+    )
+    actor_email = models.CharField(max_length=255, blank=True)
+    action = models.CharField(max_length=120, db_index=True)
+    resource_type = models.CharField(max_length=100, db_index=True)
+    resource_id = models.CharField(max_length=100, blank=True)
+    outcome = models.CharField(max_length=16, choices=Outcome.choices, default=Outcome.SUCCESS)
+    request_id = models.CharField(max_length=64, blank=True, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['action', 'created_at']),
+            models.Index(fields=['resource_type', 'resource_id']),
+        ]
+
+    def __str__(self):
+        return f'[{self.created_at:%Y-%m-%d %H:%M}] {self.action} ({self.outcome})'

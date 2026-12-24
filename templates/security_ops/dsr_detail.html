@@ -1,0 +1,110 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ dsr.reference }}{% endblock %}
+{% block page_heading %}Data Subject Request {{ dsr.reference }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">{{ dsr.get_request_type_display }}: {{ dsr.subject_email }}</h2>
+      <p class="text-small text-muted" style="margin: 0;">
+        Received {{ dsr.received_at|date:"d M Y" }} &middot; respond by <strong>{{ dsr.due_at|date:"d M Y" }}</strong>
+        {% if has_account %}&middot; has an account{% else %}&middot; no account (email-only records){% endif %}
+      </p>
+    </section>
+    <span class="badge {% if dsr.status == 'completed' %}badge-success{% elif dsr.is_overdue %}badge-danger{% else %}badge-warning{% endif %}">
+      {% if dsr.is_overdue %}Overdue &middot; {% endif %}{{ dsr.get_status_display }}
+    </span>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3 style="margin-top: 0;">1. Verify identity</h3>
+        {% if dsr.status == 'received' %}
+          <p class="text-small">Never release or erase data until you are confident the requester controls this email address (for example, they wrote from it and confirmed a detail only they would know).</p>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="verify_identity">
+            <p><textarea class="form-control" name="notes" rows="2" required placeholder="How identity was verified"></textarea></p>
+            <button type="submit" class="btn btn-primary btn-sm">Mark identity verified</button>
+          </form>
+        {% else %}
+          <p class="text-small">{{ dsr.identity_check_notes|default:"(not recorded)" }}</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h3 style="margin-top: 0;">2. Personal data we hold</h3>
+        {% if inventory %}
+          <ul class="text-small" style="margin: 0; padding-left: 1.1rem;">
+            {% for key, label, count in inventory %}<li>{{ label }}: {{ count }}</li>{% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-small text-muted">No records found for this email address.</p>
+        {% endif %}
+        {% if dsr.status == 'identity_verified' %}
+          <form method="post" style="margin-top: 0.75rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="generate_export">
+            <button type="submit" class="btn btn-outline btn-sm">Generate data export (.zip)</button>
+          </form>
+        {% endif %}
+        {% if dsr.export_file %}
+          <p class="text-small" style="margin-top: 0.75rem;">
+            Export generated {{ dsr.export_generated_at|date:"d M Y H:i" }} (SHA-256 <span class="font-mono">{{ dsr.export_sha256|slice:":16" }}...</span>).
+            <a href="{% url 'security_ops:dsr_export_download' pk=dsr.pk %}">Download</a>. It is deleted automatically after the export retention period.
+          </p>
+        {% endif %}
+      </section>
+    </section>
+
+    <section class="grid">
+      {% if erasure_plan %}
+        <section class="card">
+          <h3 style="margin-top: 0;">3. Erasure plan</h3>
+          {% if dsr.erasure_summary %}
+            <p class="text-small"><strong>Erasure executed {{ dsr.completed_at|date:"d M Y H:i" }}.</strong></p>
+          {% elif erasure_plan.blocked_reason %}
+            <p class="text-small" style="color: var(--danger);">{{ erasure_plan.blocked_reason }}</p>
+          {% endif %}
+          {% if not dsr.erasure_summary and not erasure_plan.blocked_reason %}
+            <p class="text-small"><strong>Will be deleted</strong></p>
+            <ul class="text-small">{% for label, count in erasure_plan.delete.items %}<li>{{ label }}: {{ count }}</li>{% empty %}<li>Nothing</li>{% endfor %}</ul>
+            <p class="text-small"><strong>Will be anonymized</strong></p>
+            <ul class="text-small">{% for label, count in erasure_plan.anonymize.items %}<li>{{ label }}: {{ count }}</li>{% empty %}<li>Nothing</li>{% endfor %}</ul>
+            <p class="text-small"><strong>Will be retained (tell the requester why)</strong></p>
+            <ul class="text-small">{% for label, item in erasure_plan.retain.items %}<li>{{ label }}: {{ item.0 }}. {{ item.1 }}</li>{% empty %}<li>Nothing</li>{% endfor %}</ul>
+            {% if dsr.status == 'identity_verified' %}
+              <form method="post" style="margin-top: 0.75rem;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="execute_erasure">
+                <p><label class="text-small" for="confirm-email">Type <strong>{{ dsr.subject_email }}</strong> to confirm. This cannot be undone.</label>
+                <input id="confirm-email" class="form-control" type="text" name="confirm_email" autocomplete="off" required></p>
+                <button type="submit" class="btn btn-primary btn-sm" style="background: var(--danger); border-color: var(--danger);">Execute erasure</button>
+              </form>
+            {% endif %}
+          {% endif %}
+          {% if dsr.erasure_summary %}
+            <pre class="text-xs" style="white-space: pre-wrap;">{{ dsr.erasure_summary|pprint }}</pre>
+          {% endif %}
+        </section>
+      {% endif %}
+
+      <section class="card">
+        <h3 style="margin-top: 0;">{% if erasure_plan %}4{% else %}3{% endif %}. Close the request</h3>
+        {% if dsr.is_open %}
+          <form method="post">
+            {% csrf_token %}
+            <p><textarea class="form-control" name="notes" rows="3" required placeholder="What was sent or done, or why the request was rejected"></textarea></p>
+            <button type="submit" name="action" value="complete" class="btn btn-primary btn-sm">Mark completed</button>
+            <button type="submit" name="action" value="reject" class="btn btn-outline btn-sm">Reject</button>
+          </form>
+        {% else %}
+          <p class="text-small">Closed {{ dsr.completed_at|date:"d M Y H:i" }} by {{ dsr.handled_by.full_name|default:dsr.handled_by.email }}.</p>
+        {% endif %}
+        {% if dsr.notes %}<pre class="text-xs" style="white-space: pre-wrap; margin-top: 0.75rem;">{{ dsr.notes }}</pre>{% endif %}
+      </section>
+    </section>
+  </section>
+{% endblock %}

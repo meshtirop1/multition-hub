@@ -1,0 +1,2145 @@
+"""Authenticated Author, Reviewer, Editorial, Publisher Production, and Administrator Portal views (Spec v2)."""
+
+from __future__ import annotations
+
+import os
+from datetime import timedelta
+from decimal import Decimal
+from statistics import median
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Count, Q, Sum
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+
+from accounts.profile_media import ProfilePhotoForm
+from publishing.profiles import public_page_status
+from accounts.audit import log_audit_event
+from accounts.email_verification import require_verified_email, send_verification_email
+from accounts.models import AuditEvent
+from payments import paystack as paystack_core
+from payments.refunds import refund_payment
+from publishing.forms import (
+    AIEditorialReviewForm,
+    AssignReviewerForm,
+    AuthorProfileForm,
+    EditorialDecisionForm,
+    IntegrityAllegationCaseForm,
+    ManuscriptAppealForm,
+    ManuscriptRevisionForm,
+    ManuscriptSubmissionForm,
+    PeerReviewSubmissionForm,
+    PublicationProductionForm,
+    PublishingFeeInvoiceForm,
+    ResearchIntegrityForm,
+    SimilarityEditorialReviewForm,
+)
+from publishing.models import (
+    AIDetectionReport,
+    AuthorProfile,
+    EditorialDecisionRecord,
+    ExternalProviderConfig,
+    IntegrityAllegationCase,
+    Journal,
+    Manuscript,
+    ManuscriptAppeal,
+    ManuscriptAuthor,
+    ManuscriptVersion,
+    PeerReview,
+    PublicationRecord,
+    PublishingFeeInvoice,
+    PublishingNotification,
+    ResearchIntegrityCheck,
+    SimilarityReport,
+    SupplementaryFile,
+    VerificationReport,
+)
+from publishing.permissions import (
+    can_access_manuscript,
+    can_edit_manuscript_as_author,
+    can_manage_manuscript_as_editor,
+    can_view_fee_records,
+    get_or_create_author_profile,
+    is_double_blind_masked_for_user,
+    is_manuscript_author,
+    is_publishing_admin,
+    is_publishing_editor,
+    is_publishing_editor_in_chief,
+    is_publishing_publisher,
+    is_publishing_reviewer,
+    require_publishing_role,
+)
+from publishing.services import orcid as orcid_client
+from publishing.services.downloads import build_high_throughput_file_response
+from publishing.services.lifecycle import (
+    strip_docx_identifying_metadata,
+    transition_manuscript_status,
+    verify_and_record_fee_webhook,
+)
+from publishing.services.notifications import notify_user
+from publishing.services.payments import apply_discount_code as apply_invoice_discount_code
+from publishing.services.payments import discount_key as invoice_discount_key
+from publishing.services.payments import start_invoice_checkout
+from payments.models import DiscountRedemption
+from publishing.services.publisher_engine import (
+    finalize_official_publication_pdf,
+    generate_publication_preview_pdf,
+)
+from publishing.services.crossref import is_connected as crossref_is_connected
+from publishing.services.rate_limit import (
+    check_rate_limit,
+    rate_limit_exceeded_response,
+)
+from publishing.services.screening_providers import (
+    attempt_crossref_doi_registration,
+    record_manual_screening_or_waiver,
+    reserve_doi_for_publication,
+)
+from publishing.services.verification_engine import (
+    build_verification_report_pdf_bytes_cached,
+)
+from publishing.tasks import dispatch_verification_pipeline
+
+
+def _paginate(request, queryset, per_page: int = 20):
+    paginator = Paginator(queryset, per_page)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+    return page_obj, params.urlencode()
+
+
+def _portal_nav_context(user) -> dict:
+    return {
+        'is_pub_editor': is_publishing_editor(user),
+        'is_pub_eic': is_publishing_editor_in_chief(user),
+        'is_pub_reviewer': is_publishing_reviewer(user),
+        'is_pub_publisher': is_publishing_publisher(user),
+        'is_pub_admin': is_publishing_admin(user),
+        'can_view_fees': can_view_fee_records(user),
+        'unread_pub_notifications': PublishingNotification.objects.filter(recipient=user, is_read=False).count(),
+    }
+
+
+def _parse_authors_lines(raw_text: str, submitting_user, profile) -> list[dict]:
+    parsed = []
+    for idx, line in enumerate((raw_text or '').splitlines(), start=1):
+        s = line.strip()
+        if not s:
+            continue
+        parts = [p.strip() for p in s.split('|')]
+        full_name = parts[0] if len(parts) > 0 and parts[0] else (submitting_user.full_name or submitting_user.email)
+        dept = parts[1] if len(parts) > 1 else ''
+        affil = parts[2] if len(parts) > 2 and parts[2] else (profile.affiliation or 'Independent Researcher')
+        city = parts[3] if len(parts) > 3 and parts[3] else (profile.city or 'Nairobi')
+        country = parts[4] if len(parts) > 4 and parts[4] else (profile.country or 'Kenya')
+        email = parts[5] if len(parts) > 5 and '@' in parts[5] else submitting_user.email
+        orcid = parts[6] if len(parts) > 6 else ''
+        corr_raw = (parts[7] if len(parts) > 7 else '').lower()
+        is_corr = corr_raw in {'yes', 'true', '1', 'corresponding', '*'} or (idx == 1 and not corr_raw)
+        credit_roles = parts[8][:240] if len(parts) > 8 else ''
+        pub_email_raw = (parts[9] if len(parts) > 9 else '').lower()
+        publish_email = pub_email_raw in {'yes', 'true', '1'} if pub_email_raw else is_corr
+        is_submitting_email = email.lower() == (submitting_user.email or '').lower()
+        parsed.append(
+            {
+                'order': idx,
+                'full_name': full_name,
+                'department': dept,
+                'affiliation': affil,
+                'city': city,
+                'country': country,
+                'email': email,
+                'orcid': orcid,
+                'credit_roles': credit_roles,
+                'is_corresponding': is_corr,
+                'publish_email': publish_email,
+                'coauthor_confirmed': is_submitting_email,
+                'confirmed_at': timezone.now() if is_submitting_email else None,
+            }
+        )
+
+    if not parsed:
+        parsed.append(
+            {
+                'order': 1,
+                'full_name': submitting_user.full_name or submitting_user.email,
+                'department': profile.department or '',
+                'affiliation': profile.affiliation or 'Independent Researcher',
+                'city': profile.city or 'Nairobi',
+                'country': profile.country or 'Kenya',
+                'email': submitting_user.email,
+                'orcid': profile.orcid or '',
+                'credit_roles': '',
+                'is_corresponding': True,
+                'publish_email': True,
+                'coauthor_confirmed': True,
+                'confirmed_at': timezone.now(),
+            }
+        )
+    if not any(a['is_corresponding'] for a in parsed):
+        parsed[0]['is_corresponding'] = True
+        parsed[0]['publish_email'] = True
+    return parsed
+
+
+def _build_auto_blinded_docx(uploaded_file, manuscript_number: str, version_num: int):
+    """If a DOCX is uploaded for a Double-Blind journal without an explicit blinded copy, strip DOCX metadata/comments."""
+    try:
+        pos = uploaded_file.tell()
+        raw = uploaded_file.read()
+        uploaded_file.seek(pos)
+        clean_bytes = strip_docx_identifying_metadata(raw)
+        return ContentFile(clean_bytes, name=f'{manuscript_number}_v{version_num}_blinded.docx')
+    except Exception:
+        return None
+
+
+# =============================================================================
+# AUTHOR PORTAL
+# =============================================================================
+
+
+@login_required(login_url='/publishing/login/')
+def author_dashboard_view(request):
+    profile = get_or_create_author_profile(request.user)
+    manuscripts_qs = (
+        Manuscript.objects.filter(
+            Q(submitting_author=request.user) | Q(authors__email__iexact=request.user.email)
+        )
+        .select_related('journal', 'template_version')
+        .prefetch_related('versions__verification_reports')
+        .distinct()
+    )
+    notifications = PublishingNotification.objects.filter(recipient=request.user)[:12]
+    if request.GET.get('mark_read') == '1':
+        PublishingNotification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+        return redirect('publishing:author_dashboard')
+
+    page_obj, pagination_query = _paginate(request, manuscripts_qs, per_page=20)
+    ctx = {
+        'profile': profile,
+        'manuscripts': page_obj,
+        'page_obj': page_obj,
+        'pagination_query': pagination_query,
+        'notifications': notifications,
+        **_portal_nav_context(request.user),
+    }
+    return render(request, 'publishing/portal_author_dashboard.html', ctx)
+
+
+@login_required(login_url='/publishing/login/')
+def author_profile_view(request):
+    profile = get_or_create_author_profile(request.user)
+    if request.method == 'POST':
+        form = AuthorProfileForm(request.POST, instance=profile)
+        if form.is_valid():
+            request.user.full_name = form.cleaned_data['full_name']
+            request.user.save(update_fields=['full_name'])
+            form.save()
+            messages.success(request, 'Author profile updated successfully.')
+            return redirect('publishing:author_profile')
+    else:
+        form = AuthorProfileForm(instance=profile, initial={'full_name': request.user.full_name})
+
+    return render(
+        request,
+        'publishing/portal_author_profile.html',
+        {
+            'form': form,
+            'profile': profile,
+            'orcid_enabled': orcid_client.is_configured(),
+            'photo_form': ProfilePhotoForm(),
+            'public_status': public_page_status(request.user),
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+@login_required(login_url='/publishing/login/')
+def manuscript_submit_view(request, manuscript_number: str | None = None):
+    profile = get_or_create_author_profile(request.user)
+    draft_instance: Manuscript | None = None
+    if manuscript_number:
+        draft_instance = get_object_or_404(Manuscript, manuscript_number=manuscript_number)
+        if draft_instance.status != Manuscript.Status.DRAFT:
+            messages.info(request, 'This manuscript has already been submitted.')
+            return redirect('publishing:manuscript_detail', manuscript_number=draft_instance.manuscript_number)
+        if not can_edit_manuscript_as_author(request.user, draft_instance):
+            raise PermissionDenied('Only the submitting or corresponding author may edit this draft.')
+
+    initial_journal = None
+    j_slug = request.GET.get('journal', '').strip()
+    if j_slug and not draft_instance:
+        initial_journal = Journal.objects.filter(slug=j_slug, is_active=True).first()
+
+    if request.method == 'POST':
+        is_draft_save = (request.POST.get('submission_mode') or request.POST.get('save_mode')) == 'draft'
+        if not is_draft_save and not request.user.is_email_verified:
+            # Keep the author's work: save it as a draft and ask them to confirm their email first.
+            is_draft_save = True
+            sent = send_verification_email(request.user, request, next_url=request.path)
+            messages.warning(
+                request,
+                'Your manuscript was saved as a draft. Confirm your email address, then open the draft and submit it. '
+                + (f'We sent the confirmation link to {request.user.email}.' if sent else f'Check {request.user.email} for the link.'),
+            )
+        if not is_draft_save:
+            allowed, retry_after = check_rate_limit(
+                request,
+                scope='manuscript_submit',
+                limit=15,
+                window_seconds=3600,
+            )
+            if not allowed:
+                return rate_limit_exceeded_response(
+                    'Submission rate limit exceeded. Please wait before submitting another manuscript.',
+                    retry_after,
+                )
+
+        form = ManuscriptSubmissionForm(
+            request.POST,
+            request.FILES,
+            instance=draft_instance,
+            is_draft=is_draft_save,
+        )
+        if form.is_valid():
+            author_rows = _parse_authors_lines(
+                form.cleaned_data.get('co_authors_lines', ''),
+                request.user,
+                profile,
+            )
+            if is_draft_save:
+                with transaction.atomic():
+                    ms: Manuscript = form.save(commit=False)
+                    ms.submitting_author = request.user
+                    ms.template_version = ms.journal.active_author_template
+                    ms.status = Manuscript.Status.DRAFT
+                    ms.authors_locked = False
+                    ms.policy_version_accepted = ms.journal.policy_version
+                    ms.save()
+                    ms.authors.all().delete()
+                    ManuscriptAuthor.objects.bulk_create(
+                        [ManuscriptAuthor(manuscript=ms, **author_row) for author_row in author_rows]
+                    )
+                messages.success(
+                    request,
+                    f'Draft {ms.manuscript_number} saved. You can resume and upload your manuscript file at any time.',
+                )
+                return redirect('publishing:resume_draft', manuscript_number=ms.manuscript_number)
+
+            uploaded_file = form.cleaned_data['manuscript_file']
+            ext = os.path.splitext(uploaded_file.name or '')[1].lower()
+            fmt = ManuscriptVersion.FileFormat.PDF if ext == '.pdf' else ManuscriptVersion.FileFormat.DOCX
+            was_draft = bool(draft_instance)
+
+            with transaction.atomic():
+                ms = form.save(commit=False)
+                ms.submitting_author = request.user
+                ms.template_version = ms.journal.active_author_template
+                ms.authors_locked = True
+                ms.policy_version_accepted = ms.journal.policy_version
+                ms.submitted_at = timezone.now()
+                ms.current_version_number = 1
+                if was_draft:
+                    ms.save()
+                    transition_manuscript_status(
+                        ms,
+                        Manuscript.Status.SUBMITTED,
+                        actor=request.user,
+                        reason='Draft finalized and submitted for automated verification.',
+                    )
+                    ms.authors.all().delete()
+                else:
+                    ms.status = Manuscript.Status.SUBMITTED
+                    ms.save()
+
+                created_authors = ManuscriptAuthor.objects.bulk_create(
+                    [ManuscriptAuthor(manuscript=ms, **author_row) for author_row in author_rows]
+                )
+
+                anon_file = form.cleaned_data.get('anonymized_review_file')
+                if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
+                    anon_file = _build_auto_blinded_docx(uploaded_file, ms.manuscript_number, 1)
+
+                version = ManuscriptVersion.objects.create(
+                    manuscript=ms,
+                    version_number=1,
+                    template_version=ms.template_version,
+                    manuscript_file=uploaded_file,
+                    anonymized_review_file=anon_file,
+                    file_format=fmt,
+                    uploaded_by=request.user,
+                )
+
+                if form.cleaned_data.get('supplementary_file'):
+                    SupplementaryFile.objects.create(
+                        manuscript=ms,
+                        version=version,
+                        category=form.cleaned_data.get('supplementary_category')
+                        or SupplementaryFile.FileCategory.APPENDIX,
+                        title=form.cleaned_data.get('supplementary_title') or 'Supplementary Material',
+                        file=form.cleaned_data['supplementary_file'],
+                    )
+
+            log_audit_event(
+                action='publishing.manuscript.submitted',
+                resource_type='manuscript',
+                resource_id=ms.manuscript_number,
+                request=request,
+                metadata={
+                    'journal': ms.journal.code,
+                    'format': fmt,
+                    'article_type': ms.article_type,
+                    'policy_version': ms.policy_version_accepted,
+                },
+            )
+            notify_user(
+                recipient=request.user,
+                subject=f'Manuscript Received: {ms.manuscript_number}',
+                body=(
+                    f'Your manuscript "{ms.title}" ({ms.article_type}) has been assigned ID {ms.manuscript_number} '
+                    f'for {ms.journal.title}. Automated template verification and Stage 2 screening have been initiated.'
+                ),
+                event_type='manuscript_submitted',
+                manuscript=ms,
+            )
+
+            # Notify registered co-authors with their unique confirmation URL
+            from accounts.models import User as AccountsUser
+
+            for co_row in created_authors:
+                if co_row.coauthor_confirmed:
+                    continue
+                co_user = AccountsUser.objects.filter(email__iexact=co_row.email).first()
+                confirm_url = request.build_absolute_uri(
+                    reverse('publishing:coauthor_confirm', kwargs={'token': co_row.confirmation_token})
+                )
+                if co_user:
+                    notify_user(
+                        recipient=co_user,
+                        subject=f'Confirm Co-Authorship: {ms.manuscript_number}',
+                        body=(
+                            f'You were listed as a co-author on "{ms.title}" ({ms.manuscript_number}) '
+                            f'submitted to {ms.journal.title}.\n\n'
+                            f'Please confirm your authorship and CRediT role here:\n{confirm_url}'
+                        ),
+                        event_type='coauthor_confirmation_requested',
+                        manuscript=ms,
+                    )
+
+            # Trigger Stage 1 Verification & Stage 2 Screening after atomic commit
+            dispatch_verification_pipeline(version)
+            messages.success(
+                request,
+                f'Manuscript {ms.manuscript_number} submitted! Automated verification report is ready below.',
+            )
+            return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+    else:
+        if draft_instance:
+            existing_lines = []
+            for a in draft_instance.authors.all():
+                existing_lines.append(
+                    f'{a.full_name} | {a.department} | {a.affiliation} | {a.city} | {a.country} | '
+                    f'{a.email} | {a.orcid} | {"yes" if a.is_corresponding else "no"} | '
+                    f'{a.credit_roles} | {"yes" if a.publish_email else "no"}'
+                )
+            form = ManuscriptSubmissionForm(
+                instance=draft_instance,
+                initial={'co_authors_lines': '\n'.join(existing_lines)},
+            )
+        else:
+            default_author_line = (
+                f'{request.user.full_name or request.user.email} | {profile.department or "Department"} | '
+                f'{profile.affiliation or "Institution"} | {profile.city or "Nairobi"} | '
+                f'{profile.country or "Kenya"} | {request.user.email} | {profile.orcid or ""} | yes | Conceptualization, Methodology | yes'
+            )
+            form = ManuscriptSubmissionForm(
+                initial={
+                    'journal': initial_journal,
+                    'co_authors_lines': default_author_line,
+                }
+            )
+
+    return render(
+        request,
+        'publishing/portal_submit_manuscript.html',
+        {
+            'form': form,
+            'draft_instance': draft_instance,
+            'journals': Journal.objects.filter(is_active=True).prefetch_related('author_templates'),
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+@login_required(login_url='/publishing/login/')
+def manuscript_detail_view(request, manuscript_number):
+    ms = get_object_or_404(
+        Manuscript.objects.select_related(
+            'journal',
+            'template_version',
+            'submitting_author',
+            'assigned_editor',
+            'publication_record',
+        ).prefetch_related(
+            'authors',
+            'versions__verification_reports',
+            'versions__ai_reports',
+            'versions__similarity_reports',
+            'supplementary_files',
+            'editorial_decisions',
+            'peer_reviews__reviewer',
+            'state_transitions__actor',
+            'appeals__handled_by',
+        ),
+        manuscript_number=manuscript_number,
+    )
+    if not can_access_manuscript(request.user, ms):
+        raise PermissionDenied('You do not have permission to access this manuscript.')
+
+    is_author = is_manuscript_author(request.user, ms)
+    can_edit_author = can_edit_manuscript_as_author(request.user, ms)
+    is_editor = can_manage_manuscript_as_editor(request.user, ms)
+    is_publisher = is_publishing_publisher(request.user)
+    masked_double_blind = is_double_blind_masked_for_user(request.user, ms)
+
+    can_upload_revision = can_edit_author and ms.status in {
+        Manuscript.Status.COMPLIANCE_REVISION,
+        Manuscript.Status.MINOR_REVISION,
+        Manuscript.Status.MAJOR_REVISION,
+    }
+    can_withdraw = can_edit_author and ms.status not in {
+        Manuscript.Status.PUBLISHED,
+        Manuscript.Status.RETRACTED,
+        Manuscript.Status.WITHDRAWN,
+    }
+    can_appeal = can_edit_author and ms.status == Manuscript.Status.REJECTED
+
+    pub_record = getattr(ms, 'publication_record', None)
+    can_respond_proof = bool(
+        can_edit_author
+        and pub_record
+        and pub_record.author_proof_status == PublicationRecord.AuthorProofStatus.PENDING_AUTHOR
+    )
+
+    revision_form = ManuscriptRevisionForm()
+    appeal_form = ManuscriptAppealForm()
+
+    # Fee invoices are visible to the manuscript's authors and to finance roles only, never to editors/reviewers.
+    show_fee_invoices = is_author or can_view_fee_records(request.user)
+    fee_invoices = list(ms.fee_invoices.all()) if show_fee_invoices else []
+    if fee_invoices:
+        applied = {
+            r.target_key: r
+            for r in DiscountRedemption.objects.select_related('code').filter(
+                target_key__in=[invoice_discount_key(inv) for inv in fee_invoices]
+            )
+        }
+        for inv in fee_invoices:
+            inv.discount = applied.get(invoice_discount_key(inv))
+    payment_mode = paystack_core.payment_mode()
+    detail_url = reverse('publishing:manuscript_detail', kwargs={'manuscript_number': ms.manuscript_number})
+
+    # Author returning from Paystack checkout: verify server-to-server before showing the invoice as paid.
+    returned_ref = (request.GET.get('reference') or request.GET.get('trxref') or '').strip()
+    if request.method == 'GET' and returned_ref and show_fee_invoices:
+        if any(inv.paystack_reference == returned_ref for inv in fee_invoices):
+            ok, msg = paystack_core.confirm_reference(returned_ref, request=request)
+            (messages.success if ok else messages.info)(request, msg)
+        return redirect(detail_url)
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+
+        if action == 'apply_discount_code':
+            if not can_edit_author:
+                raise PermissionDenied('Only the submitting or corresponding author can use a discount code.')
+            invoice = get_object_or_404(PublishingFeeInvoice, pk=request.POST.get('invoice_id'), manuscript=ms)
+            ok, msg = apply_invoice_discount_code(
+                invoice, request.POST.get('discount_code', ''), payer_user=request.user, request=request
+            )
+            (messages.success if ok else messages.error)(request, msg)
+            return redirect(detail_url)
+
+        if action in {'pay_invoice', 'sandbox_settle_invoice'}:
+            if not can_edit_author:
+                raise PermissionDenied('Only the submitting or corresponding author can pay this invoice.')
+            invoice = get_object_or_404(PublishingFeeInvoice, pk=request.POST.get('invoice_id'), manuscript=ms)
+
+            if action == 'sandbox_settle_invoice':
+                if not paystack_core.sandbox_enabled():
+                    raise Http404('Sandbox payments are disabled on this server.')
+                if not invoice.paystack_reference or not invoice.is_payable:
+                    messages.error(request, 'Start a sandbox checkout first.')
+                    return redirect(detail_url)
+                ok, msg = paystack_core.simulate_sandbox_success(
+                    invoice.paystack_reference, invoice.amount, invoice.currency, request=request
+                )
+                (messages.success if ok else messages.error)(request, f'Sandbox: {msg}')
+                return redirect(detail_url)
+
+            if not invoice.is_payable:
+                messages.info(request, f'Invoice {invoice.invoice_number} has nothing to pay.')
+                return redirect(detail_url)
+            gate = require_verified_email(request, redirect_to=detail_url, action='pay this invoice')
+            if gate:
+                return gate
+            if payment_mode == 'unavailable':
+                messages.error(
+                    request,
+                    'Online payment is not available yet. Please contact the editorial office to arrange payment or a waiver.',
+                )
+                return redirect(detail_url)
+            res = start_invoice_checkout(
+                invoice,
+                payer_email=request.user.email,
+                callback_url=request.build_absolute_uri(detail_url),
+            )
+            log_audit_event(
+                action='publishing.fee.checkout_started',
+                resource_type='fee_invoice',
+                resource_id=invoice.invoice_number,
+                actor=request.user,
+                request=request,
+                metadata={'mode': res.get('mode'), 'reference': res.get('reference', '')},
+            )
+            if res.get('mode') == 'live' and res.get('authorization_url'):
+                return redirect(res['authorization_url'])
+            if res.get('mode') == 'sandbox':
+                messages.info(
+                    request,
+                    f'Local sandbox checkout created ({res["reference"]}). Use "Simulate Successful Payment"; no real money moves.',
+                )
+            else:
+                messages.error(request, f'Could not start Paystack checkout: {res.get("error", "unknown error")}')
+            return redirect(detail_url)
+
+        if action == 'upload_revision':
+            if not can_upload_revision:
+                raise PermissionDenied('Revisions are not currently open for this manuscript.')
+            allowed, retry_after = check_rate_limit(
+                request,
+                scope='manuscript_revision',
+                limit=30,
+                window_seconds=3600,
+            )
+            if not allowed:
+                return rate_limit_exceeded_response(
+                    'Revision upload rate limit exceeded. Please wait before uploading another revision.',
+                    retry_after,
+                )
+
+            revision_form = ManuscriptRevisionForm(request.POST, request.FILES)
+            if revision_form.is_valid():
+                uploaded_file = revision_form.cleaned_data['manuscript_file']
+                ext = os.path.splitext(uploaded_file.name or '')[1].lower()
+                fmt = ManuscriptVersion.FileFormat.PDF if ext == '.pdf' else ManuscriptVersion.FileFormat.DOCX
+                with transaction.atomic():
+                    locked_ms = Manuscript.objects.select_for_update().get(pk=ms.pk)
+                    next_num = locked_ms.current_version_number + 1
+                    anon_file = revision_form.cleaned_data.get('anonymized_review_file')
+                    if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and locked_ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
+                        anon_file = _build_auto_blinded_docx(uploaded_file, locked_ms.manuscript_number, next_num)
+
+                    version = ManuscriptVersion.objects.create(
+                        manuscript=locked_ms,
+                        version_number=next_num,
+                        template_version=locked_ms.template_version,
+                        manuscript_file=uploaded_file,
+                        tracked_changes_file=revision_form.cleaned_data.get('tracked_changes_file'),
+                        anonymized_review_file=anon_file,
+                        file_format=fmt,
+                        author_revision_notes=revision_form.cleaned_data['author_revision_notes'],
+                        point_by_point_response=revision_form.cleaned_data['point_by_point_response'],
+                        uploaded_by=request.user,
+                    )
+                    locked_ms.current_version_number = next_num
+                    locked_ms.save(update_fields=['current_version_number', 'updated_at'])
+
+                log_audit_event(
+                    action='publishing.manuscript.revision_uploaded',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                    metadata={'version': next_num},
+                )
+                dispatch_verification_pipeline(version)
+                messages.success(request, f'Revision v{next_num} uploaded and verified automatically.')
+                return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+
+        elif action == 'withdraw_manuscript':
+            if not can_withdraw:
+                raise PermissionDenied('This manuscript cannot be withdrawn in its current state.')
+            reason = (request.POST.get('withdrawal_reason') or '').strip()
+            if len(reason) < 10:
+                messages.error(request, 'Please provide a brief written withdrawal reason (at least 10 characters).')
+                return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+            ms.withdrawal_reason = reason
+            transition_manuscript_status(
+                ms,
+                Manuscript.Status.WITHDRAWN,
+                actor=request.user,
+                reason=f'Author withdrawal: {reason}',
+                extra_update_fields=['withdrawal_reason'],
+            )
+            log_audit_event(
+                action='publishing.manuscript.withdrawn',
+                resource_type='manuscript',
+                resource_id=ms.manuscript_number,
+                request=request,
+                metadata={'reason': reason[:200]},
+            )
+            if ms.assigned_editor:
+                notify_user(
+                    recipient=ms.assigned_editor,
+                    subject=f'Manuscript Withdrawn by Author: {ms.manuscript_number}',
+                    body=f'Author withdrew manuscript {ms.manuscript_number} ("{ms.title}").\nReason: {reason}',
+                    event_type='manuscript_withdrawn',
+                    manuscript=ms,
+                )
+            messages.info(request, f'Manuscript {ms.manuscript_number} has been formally withdrawn.')
+            return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+
+        elif action == 'submit_appeal':
+            if not can_appeal:
+                raise PermissionDenied('Appeals can only be submitted on rejected manuscripts by the submitting author.')
+            appeal_form = ManuscriptAppealForm(request.POST)
+            if appeal_form.is_valid():
+                appeal: ManuscriptAppeal = appeal_form.save(commit=False)
+                appeal.manuscript = ms
+                appeal.submitted_by = request.user
+                appeal.save()
+                log_audit_event(
+                    action='publishing.appeal.submitted',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                    metadata={'appeal_id': str(appeal.pk)},
+                )
+                messages.success(request, 'Formal appeal submitted for review by the Editor-in-Chief.')
+                return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+
+        elif action == 'respond_author_proof':
+            if not can_respond_proof or not pub_record:
+                raise PermissionDenied('Author proofing is not currently awaiting your response.')
+            choice = (request.POST.get('proof_decision') or '').strip()
+            notes = (request.POST.get('proof_notes') or '').strip()
+            if choice not in {'approve', 'request_corrections'}:
+                messages.error(request, 'Choose whether you approve the proof or need corrections.')
+                return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+            sci_change = request.POST.get('involves_scientific_change') == 'on'
+
+            if choice == 'approve':
+                pub_record.author_proof_status = PublicationRecord.AuthorProofStatus.APPROVED
+                pub_record.author_proof_notes = notes or 'Author approved final proof.'
+                pub_record.author_proof_requires_editor = False
+                pub_record.author_proof_responded_at = timezone.now()
+                pub_record.save(
+                    update_fields=[
+                        'author_proof_status',
+                        'author_proof_notes',
+                        'author_proof_requires_editor',
+                        'author_proof_responded_at',
+                        'updated_at',
+                    ]
+                )
+                log_audit_event(
+                    action='publishing.proof.author_approved',
+                    resource_type='publication_record',
+                    resource_id=pub_record.article_number,
+                    request=request,
+                )
+                messages.success(request, 'Thank you! Your proof approval has been recorded for the Production team.')
+            else:
+                pub_record.author_proof_status = PublicationRecord.AuthorProofStatus.CORRECTIONS_REQUESTED
+                pub_record.author_proof_notes = notes or 'Author requested proof corrections.'
+                pub_record.author_proof_requires_editor = sci_change
+                pub_record.author_proof_responded_at = timezone.now()
+                pub_record.save(
+                    update_fields=[
+                        'author_proof_status',
+                        'author_proof_notes',
+                        'author_proof_requires_editor',
+                        'author_proof_responded_at',
+                        'updated_at',
+                    ]
+                )
+                if sci_change and ms.status in {Manuscript.Status.IN_PRODUCTION, Manuscript.Status.PROOF_REVIEW}:
+                    transition_manuscript_status(
+                        ms,
+                        Manuscript.Status.ACCEPTED,
+                        actor=request.user,
+                        reason='Author proof requested a scientific content change; returned to editor for sign-off.',
+                    )
+                log_audit_event(
+                    action='publishing.proof.author_corrections_requested',
+                    resource_type='publication_record',
+                    resource_id=pub_record.article_number,
+                    request=request,
+                    metadata={'requires_editor': sci_change},
+                )
+                messages.info(
+                    request,
+                    'Proof corrections recorded.'
+                    + (' Because a scientific change was flagged, the handling editor has been notified.' if sci_change else ''),
+                )
+            return redirect('publishing:manuscript_detail', manuscript_number=ms.manuscript_number)
+
+    latest_version = ms.latest_version
+    latest_v_report = ms.latest_verification_report
+    latest_ai_report = ms.latest_ai_report if (is_editor or is_publisher) else None
+    latest_sim_report = ms.latest_similarity_report if (is_editor or is_publisher) else None
+
+    visible_reviews = []
+    for rev in ms.peer_reviews.all():
+        if rev.status != PeerReview.Status.COMPLETED:
+            continue
+        visible_reviews.append(
+            {
+                'round_number': rev.round_number,
+                'recommendation': rev.get_recommendation_display(),
+                'comments_to_author': rev.comments_to_author,
+                'reviewer_label': (
+                    str(rev.reviewer)
+                    if (is_editor or ms.journal.review_model == Journal.ReviewModel.OPEN_REVIEW)
+                    else f'Anonymous Peer Reviewer (Round {rev.round_number})'
+                ),
+                'confidential_to_editor': rev.confidential_comments_to_editor if is_editor else '',
+            }
+        )
+
+    return render(
+        request,
+        'publishing/portal_manuscript_detail.html',
+        {
+            'manuscript': ms,
+            'latest_version': latest_version,
+            'latest_v_report': latest_v_report,
+            'latest_ai_report': latest_ai_report,
+            'latest_sim_report': latest_sim_report,
+            'pub_record': pub_record,
+            'visible_reviews': visible_reviews,
+            'state_transitions': ms.state_transitions.all()[:25],
+            'appeals': ms.appeals.all(),
+            'is_author': is_author,
+            'can_edit_author': can_edit_author,
+            'can_upload_revision': can_upload_revision,
+            'can_withdraw': can_withdraw,
+            'can_appeal': can_appeal,
+            'can_respond_proof': can_respond_proof,
+            'revision_form': revision_form,
+            'appeal_form': appeal_form,
+            'masked_double_blind': masked_double_blind,
+            'fee_invoices': fee_invoices,
+            'show_fee_invoices': show_fee_invoices,
+            'can_pay_invoices': can_edit_author,
+            'payment_mode': payment_mode,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+@login_required(login_url='/publishing/login/')
+def author_download_proof_pdf_view(request, manuscript_number):
+    """Allow authorized manuscript authors/publishers/admins to inspect the Author Proof PDF with audit logging."""
+    ms = get_object_or_404(Manuscript.objects.select_related('journal', 'publication_record'), manuscript_number=manuscript_number)
+    if not (is_manuscript_author(request.user, ms) or is_publishing_publisher(request.user) or is_publishing_admin(request.user)):
+        raise PermissionDenied('You do not have permission to access this author proof.')
+    pub_record = getattr(ms, 'publication_record', None)
+    if not pub_record or not (pub_record.preview_pdf_file or pub_record.final_pdf_file):
+        raise Http404('Author proof PDF is not yet generated.')
+    log_audit_event(
+        action='publishing.confidential_file.accessed',
+        resource_type='publication_proof',
+        resource_id=pub_record.article_number,
+        request=request,
+        metadata={'manuscript': ms.manuscript_number},
+    )
+    pdf_field = pub_record.preview_pdf_file or pub_record.final_pdf_file
+    return build_high_throughput_file_response(
+        request,
+        pdf_field,
+        filename=f'{pub_record.journal.code}_{pub_record.article_number}_author_proof.pdf',
+        content_type='application/pdf',
+        as_attachment=False,
+        is_public=False,
+    )
+
+
+@login_required(login_url='/publishing/login/')
+def download_verification_report_pdf_view(request, report_id):
+    report = get_object_or_404(
+        VerificationReport.objects.select_related('manuscript_version__manuscript__journal', 'template_version'),
+        pk=report_id,
+    )
+    ms = report.manuscript_version.manuscript
+    if not can_access_manuscript(request.user, ms):
+        raise PermissionDenied('You do not have permission to download this verification report.')
+    log_audit_event(
+        action='publishing.confidential_file.accessed',
+        resource_type='verification_report',
+        resource_id=str(report.pk),
+        request=request,
+        metadata={'manuscript': ms.manuscript_number},
+    )
+    pdf_bytes = build_verification_report_pdf_bytes_cached(report)
+    resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+    resp['Content-Disposition'] = (
+        f'attachment; filename="{ms.manuscript_number}_v{report.manuscript_version.version_number}_verification_report.pdf"'
+    )
+    resp['Cache-Control'] = 'private, no-store, max-age=0'
+    resp['Pragma'] = 'no-cache'
+    return resp
+
+
+@login_required(login_url='/publishing/login/')
+def download_manuscript_version_file_view(request, version_id):
+    version = get_object_or_404(
+        ManuscriptVersion.objects.select_related('manuscript__journal'),
+        pk=version_id,
+    )
+    ms = version.manuscript
+    if not can_access_manuscript(request.user, ms):
+        raise PermissionDenied('Access denied to this manuscript file.')
+
+    content_type = (
+        'application/pdf'
+        if version.file_format == ManuscriptVersion.FileFormat.PDF
+        else 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    )
+
+    # Enforce strict Double-Blind protection for reviewers
+    if is_double_blind_masked_for_user(request.user, ms):
+        if version.anonymized_review_file:
+            log_audit_event(
+                action='publishing.confidential_file.accessed',
+                resource_type='manuscript_version_blinded',
+                resource_id=str(version.pk),
+                request=request,
+                metadata={'manuscript': ms.manuscript_number, 'version': version.version_number},
+            )
+            return build_high_throughput_file_response(
+                request,
+                version.anonymized_review_file,
+                filename=f'{ms.manuscript_number}_v{version.version_number}_anonymized.{version.file_format}',
+                content_type=content_type,
+                as_attachment=True,
+                is_public=False,
+            )
+        raise PermissionDenied(
+            'Double-blind review is active for this journal, and no anonymized review copy is attached to this version yet. '
+            'Please notify the handling editor.'
+        )
+
+    if not version.manuscript_file:
+        raise Http404('Manuscript file not found.')
+
+    log_audit_event(
+        action='publishing.confidential_file.accessed',
+        resource_type='manuscript_version',
+        resource_id=str(version.pk),
+        request=request,
+        metadata={
+            'manuscript': ms.manuscript_number,
+            'version': version.version_number,
+            'is_admin': is_publishing_admin(request.user),
+        },
+    )
+    return build_high_throughput_file_response(
+        request,
+        version.manuscript_file,
+        filename=f'{ms.manuscript_number}_v{version.version_number}.{version.file_format}',
+        content_type=content_type,
+        as_attachment=True,
+        is_public=False,
+    )
+
+
+# =============================================================================
+# PEER REVIEWER PORTAL
+# =============================================================================
+
+
+@login_required(login_url='/publishing/login/')
+def reviewer_dashboard_view(request):
+    assignments_qs = (
+        PeerReview.objects.filter(reviewer=request.user)
+        .select_related('manuscript__journal', 'manuscript_version')
+        .order_by('status', '-assigned_at')
+    )
+    page_obj, pagination_query = _paginate(request, assignments_qs, per_page=25)
+    return render(
+        request,
+        'publishing/portal_reviewer_dashboard.html',
+        {
+            'assignments': page_obj,
+            'page_obj': page_obj,
+            'pagination_query': pagination_query,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+@login_required(login_url='/publishing/login/')
+def reviewer_evaluate_view(request, review_id):
+    review = get_object_or_404(
+        PeerReview.objects.select_related('manuscript__journal', 'manuscript_version'),
+        pk=review_id,
+        reviewer=request.user,
+    )
+    ms = review.manuscript
+    masked_double_blind = is_double_blind_masked_for_user(request.user, ms)
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'submit_review')
+        if action == 'accept_invitation':
+            coi_decl = (request.POST.get('coi_declaration_text') or '').strip()
+            no_conflict = 'coi_confirmed_none' in request.POST
+            if not no_conflict and not coi_decl:
+                messages.error(request, 'Confirm you have no conflict of interest, or describe the conflict before accepting.')
+                return redirect('publishing:reviewer_evaluate', review_id=review.pk)
+            review.status = PeerReview.Status.ACCEPTED
+            review.accepted_at = timezone.now()
+            review.coi_confirmed_none = no_conflict
+            review.coi_declaration_text = coi_decl
+            review.save(update_fields=['status', 'accepted_at', 'coi_confirmed_none', 'coi_declaration_text'])
+            log_audit_event(
+                action='publishing.review.invitation_accepted',
+                resource_type='peer_review',
+                resource_id=str(review.pk),
+                request=request,
+                metadata={'manuscript': ms.manuscript_number},
+            )
+            messages.success(request, 'Review invitation accepted and COI declaration recorded.')
+            return redirect('publishing:reviewer_evaluate', review_id=review.pk)
+
+        if action == 'decline_invitation':
+            decline_reason = (request.POST.get('declined_reason') or 'Unavailable to review within deadline.').strip()
+            review.status = PeerReview.Status.DECLINED
+            review.declined_reason = decline_reason
+            review.save(update_fields=['status', 'declined_reason'])
+            log_audit_event(
+                action='publishing.review.invitation_declined',
+                resource_type='peer_review',
+                resource_id=str(review.pk),
+                request=request,
+                metadata={'manuscript': ms.manuscript_number, 'reason': decline_reason[:200]},
+            )
+            if ms.assigned_editor:
+                notify_user(
+                    recipient=ms.assigned_editor,
+                    subject=f'Peer Review Invitation Declined: {ms.manuscript_number}',
+                    body=f'Reviewer {request.user} declined the invitation for {ms.manuscript_number}.\nReason: {decline_reason}',
+                    event_type='peer_review_declined',
+                    manuscript=ms,
+                )
+            messages.info(request, 'Review invitation declined. Thank you for letting the editorial office know.')
+            return redirect('publishing:reviewer_dashboard')
+
+        form = PeerReviewSubmissionForm(request.POST, instance=review)
+        if form.is_valid():
+            rev = form.save(commit=False)
+            rev.status = PeerReview.Status.COMPLETED
+            if not rev.accepted_at:
+                rev.accepted_at = timezone.now()
+            rev.completed_at = timezone.now()
+            rev.save()
+
+            log_audit_event(
+                action='publishing.review.submitted',
+                resource_type='peer_review',
+                resource_id=str(rev.pk),
+                request=request,
+                metadata={'manuscript': ms.manuscript_number, 'recommendation': rev.recommendation},
+            )
+            if ms.assigned_editor:
+                notify_user(
+                    recipient=ms.assigned_editor,
+                    subject=f'Peer Review Submitted: {ms.manuscript_number}',
+                    body=(
+                        f'A peer reviewer has submitted a recommendation ({rev.get_recommendation_display()}) '
+                        f'for manuscript {ms.manuscript_number} ("{ms.title}").'
+                    ),
+                    event_type='peer_review_completed',
+                    manuscript=ms,
+                )
+            messages.success(request, 'Peer review submitted securely. Thank you for your scholarly evaluation.')
+            return redirect('publishing:reviewer_dashboard')
+    else:
+        form = PeerReviewSubmissionForm(instance=review)
+
+    # Strictly NEVER pass AI detection scores or fee records to peer reviewers (Spec v2 Sections 5 & 12)
+    return render(
+        request,
+        'publishing/portal_reviewer_evaluate.html',
+        {
+            'review': review,
+            'manuscript': ms,
+            'masked_double_blind': masked_double_blind,
+            'form': form,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+# =============================================================================
+# EDITORIAL MANAGEMENT DESK (Spec v2: COI barrier, overrides, COPE, appeals)
+# =============================================================================
+
+
+@require_publishing_role(is_publishing_editor, 'Editorial Desk access is restricted to authorized editors and administrators.')
+def editorial_desk_view(request):
+    status_filter = (request.GET.get('status') or '').strip()
+    qs = (
+        Manuscript.objects.exclude(status=Manuscript.Status.DRAFT)
+        .select_related('journal', 'submitting_author', 'assigned_editor')
+        .prefetch_related('versions__verification_reports')
+        .annotate(review_count=Count('peer_reviews', distinct=True))
+        .order_by('-updated_at', '-submitted_at')
+    )
+    # Spec v2 COI barrier: hide an editor's own / co-authored papers from their editorial queue
+    if not request.user.is_superuser:
+        qs = qs.exclude(
+            Q(submitting_author=request.user) | Q(authors__email__iexact=request.user.email)
+        ).distinct()
+
+    if status_filter:
+        qs = qs.filter(status=status_filter)
+
+    status_counts = {
+        row['status']: row['total']
+        for row in Manuscript.objects.exclude(status=Manuscript.Status.DRAFT).values('status').annotate(total=Count('id'))
+    }
+    counts = {
+        'total': sum(status_counts.values()),
+        'compliance': status_counts.get(Manuscript.Status.COMPLIANCE_REVISION, 0),
+        'assessment': status_counts.get(Manuscript.Status.EDITORIAL_ASSESSMENT, 0),
+        'under_review': status_counts.get(Manuscript.Status.UNDER_REVIEW, 0),
+        'accepted': status_counts.get(Manuscript.Status.ACCEPTED, 0),
+        'published': status_counts.get(Manuscript.Status.PUBLISHED, 0),
+    }
+    page_obj, pagination_query = _paginate(request, qs, per_page=25)
+    return render(
+        request,
+        'publishing/portal_editorial_desk.html',
+        {
+            'manuscripts': page_obj,
+            'page_obj': page_obj,
+            'pagination_query': pagination_query,
+            'counts': counts,
+            'status_filter': status_filter,
+            'status_choices': Manuscript.Status.choices,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+@require_publishing_role(is_publishing_editor, 'Editorial workstation access is restricted to editors and administrators.')
+def editorial_manage_view(request, manuscript_number):
+    ms = get_object_or_404(
+        Manuscript.objects.select_related('journal', 'template_version', 'submitting_author', 'assigned_editor')
+        .prefetch_related(
+            'authors',
+            'versions__verification_reports',
+            'versions__ai_reports',
+            'versions__similarity_reports',
+            'peer_reviews__reviewer',
+            'editorial_decisions__editor',
+            'supplementary_files',
+            'state_transitions__actor',
+            'appeals__handled_by',
+            'allegation_cases__assigned_to',
+        ),
+        manuscript_number=manuscript_number,
+    )
+    # Spec v2 Role Table: Editors/EiCs have NO editorial access to own or co-authored papers
+    if not can_manage_manuscript_as_editor(request.user, ms):
+        log_audit_event(
+            action='publishing.editorial.coi_blocked',
+            resource_type='manuscript',
+            resource_id=ms.manuscript_number,
+            request=request,
+            metadata={'editor': request.user.email},
+        )
+        raise PermissionDenied(
+            'Editorial Conflict of Interest: editors and Editors-in-Chief cannot manage or view editorial controls for manuscripts they authored or co-authored.'
+        )
+
+    integrity, _ = ResearchIntegrityCheck.objects.get_or_create(manuscript=ms)
+    latest_version = ms.latest_version
+    latest_v_report = ms.latest_verification_report
+    latest_ai_report = ms.latest_ai_report
+    latest_sim_report = ms.latest_similarity_report
+
+    decision_form = EditorialDecisionForm()
+    assign_form = AssignReviewerForm()
+    integrity_form = ResearchIntegrityForm(instance=integrity)
+    ai_form = AIEditorialReviewForm(instance=latest_ai_report) if latest_ai_report else None
+    sim_form = SimilarityEditorialReviewForm(instance=latest_sim_report) if latest_sim_report else None
+    allegation_form = IntegrityAllegationCaseForm()
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+        if action == 'assign_reviewer':
+            assign_form = AssignReviewerForm(request.POST)
+            if assign_form.is_valid():
+                reviewer_user = assign_form.cleaned_data['reviewer']
+                # Prevent assigning an author of the manuscript as peer reviewer
+                if is_manuscript_author(reviewer_user, ms):
+                    messages.error(request, 'Conflict of Interest: a manuscript author cannot be assigned as a peer reviewer.')
+                    return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+                due_date = assign_form.cleaned_data.get('due_date') or (
+                    timezone.now().date() + timedelta(days=ms.journal.review_deadline_days or 14)
+                )
+                rev_obj, created = PeerReview.objects.get_or_create(
+                    manuscript=ms,
+                    reviewer=reviewer_user,
+                    round_number=ms.current_version_number,
+                    defaults={
+                        'manuscript_version': latest_version,
+                        'assigned_by': request.user,
+                        'due_date': due_date,
+                    },
+                )
+                if created:
+                    if not ms.assigned_editor_id:
+                        ms.assigned_editor = request.user
+                        ms.save(update_fields=['assigned_editor', 'updated_at'])
+                    if ms.status in {Manuscript.Status.EDITORIAL_ASSESSMENT, Manuscript.Status.SUBMITTED}:
+                        try:
+                            transition_manuscript_status(
+                                ms,
+                                Manuscript.Status.UNDER_REVIEW,
+                                actor=request.user,
+                                version=latest_version,
+                                reason=f'Assigned peer reviewer {reviewer_user.email} for Round {ms.current_version_number}.',
+                            )
+                        except ValidationError:
+                            pass
+                    log_audit_event(
+                        action='publishing.reviewer.assigned',
+                        resource_type='manuscript',
+                        resource_id=ms.manuscript_number,
+                        request=request,
+                        metadata={'reviewer': reviewer_user.email, 'due_date': str(due_date)},
+                    )
+                    notify_user(
+                        recipient=reviewer_user,
+                        subject=f'Peer Review Invitation: {ms.manuscript_number}',
+                        body=(
+                            f'You have been invited to review manuscript {ms.manuscript_number} ("{ms.title}") '
+                            f'for {ms.journal.title} ({ms.journal.get_review_model_display()}). '
+                            f'Due date: {due_date}.'
+                        ),
+                        event_type='reviewer_assigned',
+                        manuscript=ms,
+                    )
+                    messages.success(request, f'Assigned {reviewer_user} as peer reviewer for Round {ms.current_version_number}.')
+                else:
+                    messages.info(request, f'{reviewer_user} is already assigned to this review round.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'override_blocking' and latest_v_report:
+            override_reason = (request.POST.get('override_reason') or '').strip()
+            if len(override_reason) < 10:
+                messages.error(request, 'A written editorial justification (at least 10 characters) is required to override blocking verification rules.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+            latest_v_report.editorial_override_reason = override_reason
+            latest_v_report.overridden_by = request.user
+            latest_v_report.overridden_at = timezone.now()
+            latest_v_report.save(update_fields=['editorial_override_reason', 'overridden_by', 'overridden_at'])
+            if ms.status == Manuscript.Status.COMPLIANCE_REVISION:
+                transition_manuscript_status(
+                    ms,
+                    Manuscript.Status.EDITORIAL_ASSESSMENT,
+                    actor=request.user,
+                    version=latest_version,
+                    reason=f'Editor override of blocking formatting checks: {override_reason}',
+                )
+            log_audit_event(
+                action='publishing.verification.blocking_overridden',
+                resource_type='manuscript',
+                resource_id=ms.manuscript_number,
+                request=request,
+                metadata={'reason': override_reason[:200]},
+            )
+            messages.success(request, 'Blocking verification failure overridden with recorded editorial justification.')
+            return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'manual_screening':
+            kind = (request.POST.get('screening_kind') or '').strip()
+            mode = (request.POST.get('screening_mode') or 'manual_report').strip()
+            provider_label = (request.POST.get('provider_label') or '').strip()
+            notes = (request.POST.get('screening_notes') or '').strip()
+            raw_score = (request.POST.get('manual_score_pct') or '').strip()
+            score_dec = None
+            if raw_score:
+                try:
+                    score_dec = Decimal(str(round(float(raw_score), 2)))
+                except Exception:
+                    score_dec = None
+
+            target_report = latest_ai_report if kind == 'ai' else latest_sim_report
+            if not target_report:
+                messages.error(request, 'No screening report exists on the latest version to update.')
+            elif mode == 'waived' and len(notes) < 8:
+                messages.error(request, 'A written waiver justification (at least 8 characters) is required.')
+            else:
+                record_manual_screening_or_waiver(
+                    report=target_report,
+                    actor=request.user,
+                    mode=mode,
+                    score_pct=score_dec,
+                    provider_label=provider_label,
+                    notes=notes,
+                )
+                log_audit_event(
+                    action=f'publishing.screening.{kind}_{mode}',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                    metadata={'mode': mode, 'score': str(score_dec) if score_dec is not None else ''},
+                )
+                messages.success(request, f'Recorded {mode.replace("_", " ")} for {kind.upper()} screening report.')
+            return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'create_allegation_case':
+            allegation_form = IntegrityAllegationCaseForm(request.POST)
+            if allegation_form.is_valid():
+                case: IntegrityAllegationCase = allegation_form.save(commit=False)
+                case.manuscript = ms
+                case.opened_by = request.user
+                case.assigned_to = request.user
+                case.save()
+                log_audit_event(
+                    action='publishing.cope_case.opened',
+                    resource_type='integrity_allegation_case',
+                    resource_id=case.case_number,
+                    request=request,
+                    metadata={'manuscript': ms.manuscript_number, 'category': case.category},
+                )
+                messages.success(request, f'COPE integrity allegation case {case.case_number} opened.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'update_allegation_case':
+            case_id = request.POST.get('case_id')
+            case = get_object_or_404(IntegrityAllegationCase, pk=case_id, manuscript=ms)
+            new_status = request.POST.get('case_status', case.status)
+            res_summary = (request.POST.get('outcome_notes') or request.POST.get('resolution_summary') or '').strip()
+            valid_statuses = {c[0] for c in IntegrityAllegationCase.Status.choices}
+            if new_status in valid_statuses:
+                case.status = new_status
+                if res_summary:
+                    case.outcome_notes = res_summary
+                if new_status in {
+                    IntegrityAllegationCase.Status.RESOLVED_CLEARED,
+                    IntegrityAllegationCase.Status.RESOLVED_CORRECTION,
+                    IntegrityAllegationCase.Status.RESOLVED_RETRACTION,
+                }:
+                    case.resolved_at = timezone.now()
+                case.save()
+                log_audit_event(
+                    action='publishing.cope_case.updated',
+                    resource_type='integrity_allegation_case',
+                    resource_id=case.case_number,
+                    request=request,
+                    metadata={'status': case.status},
+                )
+                messages.success(request, f'Case {case.case_number} updated to {case.get_status_display()}.')
+            return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'resolve_appeal':
+            if not is_publishing_editor_in_chief(request.user):
+                raise PermissionDenied('Only an Editor-in-Chief or platform administrator may resolve formal manuscript appeals.')
+            appeal_id = request.POST.get('appeal_id')
+            appeal = get_object_or_404(ManuscriptAppeal, pk=appeal_id, manuscript=ms)
+            outcome = (request.POST.get('appeal_outcome') or '').strip()
+            res_notes = (request.POST.get('resolution_notes') or '').strip()
+            valid_outcomes = {
+                ManuscriptAppeal.Status.UPHELD_REJECTION,
+                ManuscriptAppeal.Status.REOPENED_ASSESSMENT,
+                ManuscriptAppeal.Status.REOPENED_REVIEW,
+            }
+            if outcome in valid_outcomes:
+                appeal.status = outcome
+                appeal.resolution_notes = res_notes or f'Appeal resolved ({appeal.get_status_display()}) by Editor-in-Chief.'
+                appeal.handled_by = request.user
+                appeal.resolved_at = timezone.now()
+                appeal.save()
+                if outcome == ManuscriptAppeal.Status.REOPENED_ASSESSMENT and ms.status == Manuscript.Status.REJECTED:
+                    transition_manuscript_status(
+                        ms,
+                        Manuscript.Status.EDITORIAL_ASSESSMENT,
+                        actor=request.user,
+                        reason=f'Appeal reopened for editorial assessment by Editor-in-Chief: {appeal.resolution_notes}',
+                    )
+                elif outcome == ManuscriptAppeal.Status.REOPENED_REVIEW and ms.status == Manuscript.Status.REJECTED:
+                    transition_manuscript_status(
+                        ms,
+                        Manuscript.Status.UNDER_REVIEW,
+                        actor=request.user,
+                        reason=f'Appeal reopened for independent peer review by Editor-in-Chief: {appeal.resolution_notes}',
+                    )
+                log_audit_event(
+                    action='publishing.appeal.resolved',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                    metadata={'outcome': outcome},
+                )
+                notify_user(
+                    recipient=ms.submitting_author,
+                    subject=f'Appeal Decision ({appeal.get_status_display()}): {ms.manuscript_number}',
+                    body=f'Your appeal for {ms.manuscript_number} has been resolved: {appeal.get_status_display()}.\n\nNotes:\n{appeal.resolution_notes}',
+                    event_type='appeal_resolved',
+                    manuscript=ms,
+                )
+                messages.success(request, f'Appeal marked as {appeal.get_status_display()}.')
+            return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'save_integrity':
+            integrity_form = ResearchIntegrityForm(request.POST, instance=integrity)
+            if integrity_form.is_valid():
+                obj = integrity_form.save(commit=False)
+                obj.updated_by = request.user
+                obj.save()
+                log_audit_event(
+                    action='publishing.integrity.updated',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                )
+                messages.success(request, 'Research integrity verification checklist saved.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'review_ai' and latest_ai_report:
+            ai_form = AIEditorialReviewForm(request.POST, instance=latest_ai_report)
+            if ai_form.is_valid():
+                rep = ai_form.save(commit=False)
+                rep.reviewed_by = request.user
+                rep.reviewed_at = timezone.now()
+                rep.save()
+                log_audit_event(
+                    action='publishing.ai_report.reviewed',
+                    resource_type='ai_detection_report',
+                    resource_id=str(rep.pk),
+                    request=request,
+                    metadata={'classification': rep.editorial_classification},
+                )
+                messages.success(request, 'Human editorial assessment recorded for AI screening report.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'review_similarity' and latest_sim_report:
+            sim_form = SimilarityEditorialReviewForm(request.POST, instance=latest_sim_report)
+            if sim_form.is_valid():
+                rep = sim_form.save(commit=False)
+                rep.reviewed_by = request.user
+                rep.reviewed_at = timezone.now()
+                rep.save()
+                log_audit_event(
+                    action='publishing.similarity_report.reviewed',
+                    resource_type='similarity_report',
+                    resource_id=str(rep.pk),
+                    request=request,
+                    metadata={'assessment': rep.editorial_assessment},
+                )
+                messages.success(request, 'Editorial assessment recorded for text similarity report.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'rerun_verification' and latest_version:
+            dispatch_verification_pipeline(latest_version)
+            messages.success(request, f'Re-ran automated verification and Stage 2 screening on v{latest_version.version_number}.')
+            return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'record_decision':
+            decision_form = EditorialDecisionForm(request.POST)
+            if decision_form.is_valid():
+                rec: EditorialDecisionRecord = decision_form.save(commit=False)
+                status_map = {
+                    EditorialDecisionRecord.Decision.SEND_TO_REVIEW: Manuscript.Status.UNDER_REVIEW,
+                    EditorialDecisionRecord.Decision.RETURN_COMPLIANCE: Manuscript.Status.COMPLIANCE_REVISION,
+                    EditorialDecisionRecord.Decision.MINOR_REVISION: Manuscript.Status.MINOR_REVISION,
+                    EditorialDecisionRecord.Decision.MAJOR_REVISION: Manuscript.Status.MAJOR_REVISION,
+                    EditorialDecisionRecord.Decision.ACCEPT: Manuscript.Status.ACCEPTED,
+                    EditorialDecisionRecord.Decision.DESK_REJECT: Manuscript.Status.REJECTED,
+                    EditorialDecisionRecord.Decision.REJECT: Manuscript.Status.REJECTED,
+                }
+                target_status = status_map[rec.decision]
+                try:
+                    ms.assigned_editor = request.user
+                    extra_flds = ['assigned_editor']
+                    if rec.decision == EditorialDecisionRecord.Decision.ACCEPT:
+                        ms.accepted_at = timezone.now()
+                        extra_flds.append('accepted_at')
+                    transition_manuscript_status(
+                        ms,
+                        target_status,
+                        actor=request.user,
+                        version=latest_version,
+                        reason=f'Editorial decision: {rec.get_decision_display()}',
+                        extra_update_fields=extra_flds,
+                    )
+                except ValidationError as exc:
+                    messages.error(request, str(exc))
+                    return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+                rec.manuscript = ms
+                rec.manuscript_version = latest_version
+                rec.editor = request.user
+                rec.round_number = ms.current_version_number
+                rec.save()
+
+                log_audit_event(
+                    action='publishing.editorial.decision',
+                    resource_type='manuscript',
+                    resource_id=ms.manuscript_number,
+                    request=request,
+                    metadata={'decision': rec.decision},
+                )
+                notify_user(
+                    recipient=ms.submitting_author,
+                    subject=f'Editorial Decision ({rec.get_decision_display()}): {ms.manuscript_number}',
+                    body=(
+                        f'An editorial decision has been recorded for "{ms.title}" ({ms.manuscript_number}):\n\n'
+                        f'Decision: {rec.get_decision_display()}\n\n'
+                        f'Editorial Letter:\n{rec.decision_letter}'
+                    ),
+                    event_type='editorial_decision',
+                    manuscript=ms,
+                )
+                messages.success(request, f'Editorial decision "{rec.get_decision_display()}" recorded and author notified.')
+                return redirect('publishing:editorial_manage', manuscript_number=ms.manuscript_number)
+
+    # Strictly NEVER pass fee invoices to editorial views (Spec v2 Section 12)
+    return render(
+        request,
+        'publishing/portal_editorial_manage.html',
+        {
+            'manuscript': ms,
+            'latest_version': latest_version,
+            'latest_v_report': latest_v_report,
+            'latest_ai_report': latest_ai_report,
+            'latest_sim_report': latest_sim_report,
+            'integrity': integrity,
+            'decision_form': decision_form,
+            'assign_form': assign_form,
+            'integrity_form': integrity_form,
+            'ai_form': ai_form,
+            'sim_form': sim_form,
+            'allegation_form': allegation_form,
+            'allegation_cases': ms.allegation_cases.all(),
+            'allegation_status_choices': IntegrityAllegationCase.Status.choices,
+            'appeals': ms.appeals.all(),
+            'appeal_outcome_choices': [
+                (ManuscriptAppeal.Status.REOPENED_ASSESSMENT, ManuscriptAppeal.Status.REOPENED_ASSESSMENT.label),
+                (ManuscriptAppeal.Status.REOPENED_REVIEW, ManuscriptAppeal.Status.REOPENED_REVIEW.label),
+                (ManuscriptAppeal.Status.UPHELD_REJECTION, ManuscriptAppeal.Status.UPHELD_REJECTION.label),
+            ],
+            'state_transitions': ms.state_transitions.all()[:25],
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+# =============================================================================
+# PUBLISHER PRODUCTION & BRANDING STUDIO (Design #2 + Spec v2 Proofing/DOI/Parity)
+# =============================================================================
+
+
+@require_publishing_role(is_publishing_publisher, 'Publisher Production Studio is restricted to publishers and administrators.')
+def production_studio_view(request):
+    queue = (
+        Manuscript.objects.filter(
+            status__in=[
+                Manuscript.Status.ACCEPTED,
+                Manuscript.Status.IN_PRODUCTION,
+                Manuscript.Status.PROOF_REVIEW,
+                Manuscript.Status.PUBLISHED,
+                Manuscript.Status.RETRACTED,
+            ]
+        )
+        .select_related('journal', 'submitting_author', 'publication_record')
+    )
+    page_obj, pagination_query = _paginate(request, queue, per_page=25)
+    return render(
+        request,
+        'publishing/portal_production_studio.html',
+        {
+            'manuscripts': page_obj,
+            'page_obj': page_obj,
+            'pagination_query': pagination_query,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+PROOF_CLEARED_STATUSES = {
+    PublicationRecord.AuthorProofStatus.APPROVED,
+    PublicationRecord.AuthorProofStatus.WAIVED,
+}
+
+
+def _proof_gate_message(pub_record) -> str:
+    status = pub_record.author_proof_status
+    if status == PublicationRecord.AuthorProofStatus.CORRECTIONS_REQUESTED:
+        return 'The author asked for proof corrections. Apply them and send a new proof, or record a waiver, before approving or publishing.'
+    if status == PublicationRecord.AuthorProofStatus.PENDING_AUTHOR:
+        return 'The author has not answered the proof yet. Wait for their approval, or record a waiver, before approving or publishing.'
+    return 'Send the proof to the author (or record a waiver) before approving or publishing.'
+
+
+@require_publishing_role(is_publishing_publisher, 'Publisher Production Studio is restricted to publishers and administrators.')
+def production_manage_view(request, manuscript_number):
+    ms = get_object_or_404(
+        Manuscript.objects.select_related('journal', 'submitting_author').prefetch_related('authors', 'versions'),
+        manuscript_number=manuscript_number,
+    )
+    if ms.status not in {
+        Manuscript.Status.ACCEPTED,
+        Manuscript.Status.IN_PRODUCTION,
+        Manuscript.Status.PROOF_REVIEW,
+        Manuscript.Status.PUBLISHED,
+        Manuscript.Status.RETRACTED,
+    }:
+        raise PermissionDenied('Only editorially accepted manuscripts may enter Publisher Production.')
+
+    pub_record, created = PublicationRecord.get_or_create_for_manuscript(ms)
+    if created and ms.status == Manuscript.Status.ACCEPTED:
+        transition_manuscript_status(
+            ms,
+            Manuscript.Status.IN_PRODUCTION,
+            actor=request.user,
+            reason='Entered Publisher Production Studio.',
+        )
+
+    form = PublicationProductionForm(instance=pub_record, journal=ms.journal)
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+        if action in {'generate_preview', 'approve_proof', 'publish_official'}:
+            allowed, retry_after = check_rate_limit(
+                request,
+                scope='production_pdf',
+                limit=30,
+                window_seconds=3600,
+            )
+            if not allowed:
+                return rate_limit_exceeded_response(
+                    'Production PDF generation rate limit exceeded. Please wait before retrying.',
+                    retry_after,
+                )
+
+        if action in {'save_metadata', 'generate_preview'}:
+            form = PublicationProductionForm(request.POST, instance=pub_record, journal=ms.journal)
+            if form.is_valid():
+                pub_record = form.save()
+                if action == 'generate_preview':
+                    generate_publication_preview_pdf(pub_record)
+                    if ms.status in {Manuscript.Status.ACCEPTED, Manuscript.Status.IN_PRODUCTION}:
+                        transition_manuscript_status(
+                            ms,
+                            Manuscript.Status.PROOF_REVIEW,
+                            actor=request.user,
+                            reason='Branded publication preview PDF generated with source-vs-output parity check.',
+                        )
+                    log_audit_event(
+                        action='publishing.production.preview_generated',
+                        resource_type='publication_record',
+                        resource_id=pub_record.article_number,
+                        request=request,
+                    )
+                    messages.success(request, 'Official Branded Preview PDF generated and Source-vs-Output Parity check updated.')
+                else:
+                    if pub_record.notice_type == PublicationRecord.NoticeType.RETRACTION and pub_record.is_published:
+                        if ms.status == Manuscript.Status.PUBLISHED:
+                            transition_manuscript_status(
+                                ms,
+                                Manuscript.Status.RETRACTED,
+                                actor=request.user,
+                                reason=f'Formal retraction notice issued: {pub_record.notice_text[:200]}',
+                            )
+                        pub_record.version_number += 1
+                        pub_record.save(update_fields=['version_number'])
+                        finalize_official_publication_pdf(
+                            pub_record,
+                            request.user,
+                            change_summary=f'Retraction Notice: {pub_record.notice_text}',
+                        )
+                    elif pub_record.notice_type == PublicationRecord.NoticeType.CORRECTION and pub_record.is_published:
+                        pub_record.version_number += 1
+                        pub_record.save(update_fields=['version_number'])
+                        finalize_official_publication_pdf(
+                            pub_record,
+                            request.user,
+                            change_summary=f'Correction Notice: {pub_record.notice_text}',
+                        )
+                    messages.success(request, 'Publication metadata saved and archival version snapshot preserved.')
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'reserve_doi':
+            res = reserve_doi_for_publication(pub_record)
+            log_audit_event(
+                action='publishing.doi.reserved',
+                resource_type='publication_record',
+                resource_id=pub_record.article_number,
+                request=request,
+                metadata=res,
+            )
+            if res.get('reserved'):
+                messages.success(request, f'DOI reserved prior to final render: {res.get("doi")} (status: {pub_record.get_doi_status_display()}).')
+            else:
+                messages.warning(request, res.get('reason', 'Unable to reserve DOI.'))
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'send_author_proof':
+            if not pub_record.preview_pdf_file:
+                generate_publication_preview_pdf(pub_record)
+            pub_record.author_proof_status = PublicationRecord.AuthorProofStatus.PENDING_AUTHOR
+            pub_record.author_proof_deadline = timezone.now().date() + timedelta(days=7)
+            pub_record.save(update_fields=['author_proof_status', 'author_proof_deadline', 'updated_at'])
+            log_audit_event(
+                action='publishing.proof.sent_to_author',
+                resource_type='publication_record',
+                resource_id=pub_record.article_number,
+                request=request,
+            )
+            notify_user(
+                recipient=ms.submitting_author,
+                subject=f'Author Proof Ready for Review: {ms.manuscript_number}',
+                body=(
+                    f'Your branded publication proof for "{ms.title}" ({pub_record.article_number}) is ready.\n\n'
+                    f'Please sign in to your manuscript portal to inspect the proof PDF and either approve it or submit '
+                    f'typographical corrections by {pub_record.author_proof_deadline.strftime("%d %b %Y")}.'
+                ),
+                event_type='author_proof_sent',
+                manuscript=ms,
+            )
+            messages.success(request, 'Author proof dispatched to the submitting author with a 7-day proofing deadline.')
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'waive_author_proof':
+            reason = (request.POST.get('proof_waiver_reason') or '').strip()
+            if len(reason) < 8:
+                messages.error(request, 'Provide a recorded waiver reason (at least 8 characters) to waive author proofing.')
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            pub_record.author_proof_status = PublicationRecord.AuthorProofStatus.WAIVED
+            pub_record.author_proof_waiver_reason = reason
+            pub_record.save(update_fields=['author_proof_status', 'author_proof_waiver_reason', 'updated_at'])
+            log_audit_event(
+                action='publishing.proof.waived',
+                resource_type='publication_record',
+                resource_id=pub_record.article_number,
+                request=request,
+                metadata={'reason': reason[:200]},
+            )
+            messages.info(request, 'Author proofing waived with recorded publisher justification.')
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'log_production_edit':
+            edit_summary = (request.POST.get('edit_summary') or '').strip()
+            if edit_summary:
+                entries = list(pub_record.production_edit_log_json or [])
+                entries.append({
+                    'timestamp': timezone.now().isoformat(),
+                    'editor': request.user.email,
+                    'summary': edit_summary[:400],
+                })
+                pub_record.production_edit_log_json = entries
+                pub_record.save(update_fields=['production_edit_log_json', 'updated_at'])
+                log_audit_event(
+                    action='publishing.production.edit_logged',
+                    resource_type='publication_record',
+                    resource_id=pub_record.article_number,
+                    request=request,
+                    metadata={'summary': edit_summary[:200]},
+                )
+                messages.success(request, 'Production copyedit/layout change logged.')
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'approve_proof':
+            if pub_record.author_proof_status not in PROOF_CLEARED_STATUSES:
+                messages.error(request, _proof_gate_message(pub_record))
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            finalize_official_publication_pdf(
+                pub_record,
+                request.user,
+                change_summary='Publisher proof approved and locked prior to official release.',
+            )
+            log_audit_event(
+                action='publishing.production.proof_approved',
+                resource_type='publication_record',
+                resource_id=pub_record.article_number,
+                request=request,
+            )
+            messages.success(request, 'Final branded PDF proof approved, parity-checked, and archived for official release.')
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'register_doi':
+            result = attempt_crossref_doi_registration(pub_record)
+            log_audit_event(
+                action='publishing.doi.attempt',
+                resource_type='publication_record',
+                resource_id=pub_record.article_number,
+                request=request,
+                metadata={'status': result.get('status')},
+            )
+            if result.get('status') == 'submitted':
+                system = 'the Crossref TEST system' if result.get('test_system') else 'Crossref'
+                messages.success(
+                    request,
+                    f'Metadata for {result.get("doi")} sent to {system}. Crossref usually confirms within minutes; '
+                    'the status updates automatically.',
+                )
+            elif result.get('status') == 'failed':
+                messages.error(request, f'Crossref deposit failed: {result.get("error")}')
+            else:
+                messages.warning(
+                    request,
+                    f'DOI remains {pub_record.get_doi_status_display()}: {result.get("reason") or result.get("error")}',
+                )
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+        elif action == 'publish_official':
+            if pub_record.is_published or ms.status in {Manuscript.Status.PUBLISHED, Manuscript.Status.RETRACTED}:
+                messages.info(request, f'Article {pub_record.article_number} has already been released; nothing was republished.')
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            if pub_record.author_proof_status not in PROOF_CLEARED_STATUSES:
+                messages.error(request, _proof_gate_message(pub_record))
+                return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+            if not pub_record.final_pdf_file:
+                finalize_official_publication_pdf(
+                    pub_record,
+                    request.user,
+                    change_summary='Initial official public archival release.',
+                )
+            if not pub_record.publication_date:
+                pub_record.publication_date = timezone.now().date()
+            pub_record.is_published = True
+            pub_record.published_at = timezone.now()
+            pub_record.save(update_fields=['publication_date', 'is_published', 'published_at', 'updated_at'])
+
+            ms.published_at = pub_record.published_at
+            transition_manuscript_status(
+                ms,
+                Manuscript.Status.PUBLISHED,
+                actor=request.user,
+                reason=f'Officially published as {pub_record.article_number}.',
+                extra_update_fields=['published_at'],
+            )
+            cache.delete_many(['pub:home_stats:v1', 'pub:repo_years:v1'])
+
+            if ms.journal.doi_prefix and crossref_is_connected():
+                deposit = attempt_crossref_doi_registration(pub_record)
+                log_audit_event(
+                    action='publishing.doi.attempt',
+                    resource_type='publication_record',
+                    resource_id=pub_record.article_number,
+                    request=request,
+                    metadata={'status': deposit.get('status'), 'trigger': 'publish_official'},
+                )
+
+            log_audit_event(
+                action='publishing.article.published',
+                resource_type='publication_record',
+                resource_id=pub_record.article_number,
+                request=request,
+                metadata={'journal': ms.journal.code, 'doi_status': pub_record.doi_status},
+            )
+            notify_user(
+                recipient=ms.submitting_author,
+                subject=f'Officially Published: {ms.title} ({pub_record.article_number})',
+                body=(
+                    f'Congratulations! Your manuscript "{ms.title}" ({ms.manuscript_number}) has been officially published '
+                    f'in {ms.journal.title}, Vol. {pub_record.volume}, Issue {pub_record.issue} (Article {pub_record.article_number}).\n\n'
+                    f'DOI Status: {pub_record.display_doi}\n'
+                    'Your branded official PDF is now live in the searchable public research repository.'
+                ),
+                event_type='article_published',
+                manuscript=ms,
+            )
+            messages.success(request, f'Article {pub_record.article_number} is now officially published in the public repository!')
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
+
+    return render(
+        request,
+        'publishing/portal_production_manage.html',
+        {
+            'manuscript': ms,
+            'pub_record': pub_record,
+            'version_history': pub_record.version_history.all(),
+            'form': form,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+@require_publishing_role(is_publishing_publisher, 'Preview PDF download is restricted to publishers and administrators.')
+def production_download_preview_pdf_view(request, manuscript_number):
+    pub_record = get_object_or_404(
+        PublicationRecord.objects.select_related('journal'),
+        manuscript__manuscript_number=manuscript_number,
+    )
+    pdf_field = pub_record.final_pdf_file or pub_record.preview_pdf_file
+    if not pdf_field:
+        raise Http404('No preview PDF has been generated yet.')
+    log_audit_event(
+        action='publishing.confidential_file.accessed',
+        resource_type='publication_preview',
+        resource_id=pub_record.article_number,
+        request=request,
+    )
+    return build_high_throughput_file_response(
+        request,
+        pdf_field,
+        filename=f'{pub_record.journal.code}_{pub_record.article_number}_preview.pdf',
+        content_type='application/pdf',
+        as_attachment=False,
+        is_public=False,
+    )
+
+
+# =============================================================================
+# ADMINISTRATOR PUBLISHING OVERVIEW DASHBOARD (Spec v2 Analytics + Fees)
+# =============================================================================
+
+
+@require_publishing_role(is_publishing_admin, 'Administrator Publishing Dashboard is restricted to platform administrators.')
+def publishing_admin_dashboard_view(request):
+    fee_form = PublishingFeeInvoiceForm()
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+        if action == 'create_fee_invoice':
+            fee_form = PublishingFeeInvoiceForm(request.POST)
+            if fee_form.is_valid():
+                inv: PublishingFeeInvoice = fee_form.save()
+                log_audit_event(
+                    action='publishing.fee.invoice_created',
+                    resource_type='fee_invoice',
+                    resource_id=inv.invoice_number,
+                    request=request,
+                )
+                if inv.is_payable and inv.manuscript.submitting_author:
+                    pay_link = request.build_absolute_uri(
+                        reverse('publishing:manuscript_detail', kwargs={'manuscript_number': inv.manuscript.manuscript_number})
+                    )
+                    notify_user(
+                        inv.manuscript.submitting_author,
+                        subject=f'Invoice {inv.invoice_number}: {inv.get_fee_type_display()} for {inv.manuscript.manuscript_number}',
+                        body=(
+                            f'An invoice has been issued for your manuscript "{inv.manuscript.title}".\n\n'
+                            f'Invoice: {inv.invoice_number}\n'
+                            f'Fee: {inv.get_fee_type_display()}\n'
+                            f'Amount due: {inv.currency} {inv.amount}\n\n'
+                            f'View and pay it securely from your manuscript page:\n{pay_link}\n\n'
+                            'If you are eligible for a waiver, reply to the editorial office before paying.'
+                        ),
+                        event_type='fee_invoice_issued',
+                        manuscript=inv.manuscript,
+                    )
+                messages.success(request, f'Fee invoice {inv.invoice_number} created and the author was notified.')
+                return redirect('publishing:admin_dashboard')
+        elif action == 'waive_fee_invoice':
+            inv = get_object_or_404(PublishingFeeInvoice, pk=request.POST.get('invoice_id'))
+            reason = (request.POST.get('waiver_reason') or 'Editorial/institutional fee waiver granted.').strip()
+            inv.status = PublishingFeeInvoice.Status.WAIVED
+            inv.amount = Decimal('0.00')
+            inv.waiver_reason = reason
+            inv.save()
+            log_audit_event(
+                action='publishing.fee.waived',
+                resource_type='fee_invoice',
+                resource_id=inv.invoice_number,
+                request=request,
+            )
+            messages.success(request, f'Invoice {inv.invoice_number} marked as Waived.')
+            return redirect('publishing:admin_dashboard')
+        elif action == 'refund_fee_invoice':
+            inv = get_object_or_404(PublishingFeeInvoice.objects.select_related('manuscript__submitting_author'), pk=request.POST.get('invoice_id'))
+            reason = (request.POST.get('refund_reason') or '').strip()
+            if inv.status != PublishingFeeInvoice.Status.PAID:
+                messages.error(request, f'Invoice {inv.invoice_number} is not paid, so it cannot be refunded.')
+                return redirect('publishing:admin_dashboard')
+            paid_via_paystack = bool(inv.paystack_reference) and inv.external_reference == inv.paystack_reference
+            outcome = refund_payment(
+                reference=inv.paystack_reference if paid_via_paystack else inv.external_reference,
+                paid_via_paystack=paid_via_paystack,
+                reason=reason,
+            )
+            if not outcome.ok:
+                messages.error(request, f'Refund not recorded for {inv.invoice_number}: {outcome.error}')
+                return redirect('publishing:admin_dashboard')
+            inv.status = PublishingFeeInvoice.Status.REFUNDED
+            inv.refund_reason = f'{reason} (refund ref {outcome.refund_reference})'[:500]
+            inv.save(update_fields=['status', 'refund_reason', 'updated_at'])
+            log_audit_event(
+                action='publishing.fee.refunded',
+                resource_type='fee_invoice',
+                resource_id=inv.invoice_number,
+                actor=request.user,
+                request=request,
+                metadata={'refund_reference': outcome.refund_reference, 'mode': outcome.mode, 'reason': reason[:200]},
+            )
+            if inv.manuscript.submitting_author:
+                notify_user(
+                    inv.manuscript.submitting_author,
+                    subject=f'Refund issued for invoice {inv.invoice_number}',
+                    body=(
+                        f'Your {inv.currency} {inv.amount} payment for invoice {inv.invoice_number} has been refunded. '
+                        f'Refund reference: {outcome.refund_reference}. '
+                        'Card and mobile-money refunds usually take a few business days to appear.'
+                    ),
+                    event_type='fee_refund_issued',
+                    manuscript=inv.manuscript,
+                )
+            messages.success(request, f'Invoice {inv.invoice_number} refunded ({outcome.refund_reference}). The author was notified.')
+            return redirect('publishing:admin_dashboard')
+
+    status_counts = {
+        row['status']: row['total']
+        for row in Manuscript.objects.values('status').annotate(total=Count('id'))
+    }
+    accepted_total = (
+        status_counts.get(Manuscript.Status.ACCEPTED, 0)
+        + status_counts.get(Manuscript.Status.IN_PRODUCTION, 0)
+        + status_counts.get(Manuscript.Status.PROOF_REVIEW, 0)
+        + status_counts.get(Manuscript.Status.PUBLISHED, 0)
+    )
+    rejected_total = status_counts.get(Manuscript.Status.REJECTED, 0)
+    decided_total = accepted_total + rejected_total
+    acceptance_rate_pct = round((accepted_total / decided_total) * 100.0, 1) if decided_total > 0 else None
+
+    # Overdue peer reviews
+    today = timezone.now().date()
+    overdue_reviews_count = PeerReview.objects.filter(
+        status__in=[PeerReview.Status.ASSIGNED, PeerReview.Status.ACCEPTED],
+        due_date__lt=today,
+    ).count()
+
+    # Median days from submission to first terminal/revision editorial decision
+    decision_days: list[float] = []
+    for dec in EditorialDecisionRecord.objects.select_related('manuscript').only('created_at', 'manuscript__submitted_at')[:500]:
+        if dec.manuscript and dec.manuscript.submitted_at:
+            delta = (dec.created_at - dec.manuscript.submitted_at).total_seconds() / 86400.0
+            if delta >= 0:
+                decision_days.append(round(delta, 1))
+    median_days_to_decision = round(float(median(decision_days)), 1) if decision_days else None
+
+    # Failed screening jobs & total estimated screening spend
+    failed_screening_jobs = (
+        AIDetectionReport.objects.filter(connection_status=AIDetectionReport.ConnectionStatus.ERROR).count()
+        + SimilarityReport.objects.filter(connection_status=SimilarityReport.ConnectionStatus.ERROR).count()
+    )
+    ai_spend = AIDetectionReport.objects.aggregate(s=Sum('estimated_cost_usd'))['s'] or Decimal('0.0000')
+    sim_spend = SimilarityReport.objects.aggregate(s=Sum('estimated_cost_usd'))['s'] or Decimal('0.0000')
+    total_screening_spend_usd = round(ai_spend + sim_spend, 4)
+
+    # Editorial board / reviewer authored share % (Spec v2 Section 11 transparency metric)
+    total_submitted_non_draft = sum(v for k, v in status_counts.items() if k != Manuscript.Status.DRAFT)
+    board_user_ids = list(
+        AuthorProfile.objects.filter(
+            Q(is_editor=True) | Q(is_editor_in_chief=True) | Q(is_reviewer=True)
+        ).values_list('user_id', flat=True)
+    )
+    board_authored_count = (
+        Manuscript.objects.exclude(status=Manuscript.Status.DRAFT)
+        .filter(submitting_author_id__in=board_user_ids)
+        .count()
+        if board_user_ids
+        else 0
+    )
+    board_authored_share_pct = (
+        round((board_authored_count / total_submitted_non_draft) * 100.0, 1)
+        if total_submitted_non_draft > 0
+        else 0.0
+    )
+
+    open_cope_cases = IntegrityAllegationCase.objects.filter(
+        status__in=[IntegrityAllegationCase.Status.OPEN, IntegrityAllegationCase.Status.UNDER_INVESTIGATION]
+    ).count()
+    pending_appeals = ManuscriptAppeal.objects.filter(status=ManuscriptAppeal.Status.OPEN).count()
+
+    overview = {
+        'total_submissions': sum(status_counts.values()),
+        'awaiting_verification': status_counts.get(Manuscript.Status.SUBMITTED, 0) + status_counts.get(Manuscript.Status.VERIFYING, 0),
+        'compliance_corrections': status_counts.get(Manuscript.Status.COMPLIANCE_REVISION, 0),
+        'awaiting_editorial': status_counts.get(Manuscript.Status.EDITORIAL_ASSESSMENT, 0),
+        'under_peer_review': status_counts.get(Manuscript.Status.UNDER_REVIEW, 0),
+        'accepted': status_counts.get(Manuscript.Status.ACCEPTED, 0) + status_counts.get(Manuscript.Status.IN_PRODUCTION, 0) + status_counts.get(Manuscript.Status.PROOF_REVIEW, 0),
+        'rejected': rejected_total,
+        'published': PublicationRecord.objects.filter(is_published=True).count(),
+        'overdue_reviews_count': overdue_reviews_count,
+        'median_days_to_decision': median_days_to_decision,
+        'acceptance_rate_pct': acceptance_rate_pct,
+        'failed_screening_jobs': failed_screening_jobs,
+        'total_screening_spend_usd': total_screening_spend_usd,
+        'board_authored_share_pct': board_authored_share_pct,
+        'open_cope_cases': open_cope_cases,
+        'pending_appeals': pending_appeals,
+    }
+    journals = Journal.objects.all().prefetch_related('author_templates', 'brand_templates')
+    providers = ExternalProviderConfig.objects.all()
+    audit_logs = AuditEvent.objects.filter(action__startswith='publishing.')[:25]
+    fee_invoices = PublishingFeeInvoice.objects.select_related('manuscript__submitting_author')[:30]
+    return render(
+        request,
+        'publishing/portal_admin_dashboard.html',
+        {
+            'overview': overview,
+            'journals': journals,
+            'providers': providers,
+            'audit_logs': audit_logs,
+            'fee_invoices': fee_invoices,
+            'fee_form': fee_form,
+            **_portal_nav_context(request.user),
+        },
+    )
+
+
+# =============================================================================
+# SIGNED, REPEAT-SAFE PAYMENT WEBHOOK ENDPOINT (Spec v2 Section 12)
+# =============================================================================
+
+
+@csrf_exempt
+def fee_webhook_view(request):
+    """Receive HMAC-SHA256 signed payment/refund webhooks and process idempotently by event_id."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed'}, status=405)
+
+    secret = getattr(settings, 'PUBLISHING_FEE_WEBHOOK_SECRET', '') or os.environ.get('PUBLISHING_FEE_WEBHOOK_SECRET', '')
+    sig = request.META.get('HTTP_X_PUBLISHING_SIGNATURE', '')
+    invoice, was_duplicate, msg = verify_and_record_fee_webhook(request.body, sig, secret)
+    if invoice is None:
+        status_code = 401 if 'signature' in msg.lower() or 'secret' in msg.lower() else 400
+        return JsonResponse({'ok': False, 'message': msg}, status=status_code)
+
+    if not was_duplicate:
+        log_audit_event(
+            action='publishing.fee.webhook_applied',
+            resource_type='fee_invoice',
+            resource_id=invoice.invoice_number,
+            request=request,
+            metadata={'status': invoice.status, 'event_id': invoice.webhook_event_id},
+        )
+    return JsonResponse(
+        {
+            'ok': True,
+            'duplicate': was_duplicate,
+            'invoice_number': invoice.invoice_number,
+            'status': invoice.status,
+            'message': msg,
+        },
+        status=200,
+    )

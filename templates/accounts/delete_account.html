@@ -1,0 +1,61 @@
+{% extends base_template %}
+{% block title %}Delete account{% endblock %}
+{% block content %}
+  <header class="app-page-head">
+      <p class="app-kicker">{{ portal_label }}</p>
+      <h1>Delete your account</h1>
+    <p class="app-lead">This cannot be undone. Read what happens below, then confirm with your password.</p>
+  </header>
+
+  <section class="app-page">
+      {% if plan.blocked_reason %}
+        <article class="app-panel">
+          <h2>This account cannot be deleted here</h2>
+          <p>{{ plan.blocked_reason }}</p>
+          <p><a class="app-btn app-btn-outline" href="{{ cancel_url }}">Back to my profile</a></p>
+        </article>
+      {% else %}
+        <section class="app-grid-2">
+          <article class="app-panel">
+            <h2>What happens</h2>
+            <h3>Deleted or anonymised</h3>
+            <ul class="danger-list">
+              <li>Your sign-in: you will be signed out and the password will stop working</li>
+              <li>Your name, email address, profile details and profile picture</li>
+              <li>Your public page, if you have one</li>
+              {% for label, count in plan.delete.items %}<li>{{ label }} ({{ count }})</li>{% endfor %}
+              {% for label, count in plan.anonymize.items %}<li>{{ label }} ({{ count }})</li>{% endfor %}
+            </ul>
+            {% if plan.retain %}
+              <h3>Kept, without your contact details</h3>
+              <ul class="danger-list">
+                {% for label, item in plan.retain.items %}<li><strong>{{ label }} ({{ item.0 }}).</strong> {{ item.1 }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+          </article>
+
+          <article class="app-panel danger-zone">
+            <h2>Confirm deletion</h2>
+            <form method="post" class="app-form">
+              {% csrf_token %}
+              {{ form.non_field_errors }}
+              <p>
+                <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+                {{ form.password }}
+                {{ form.password.errors }}
+              </p>
+              <p>
+                <label for="{{ form.confirm.id_for_label }}">{{ form.confirm.label }}</label>
+                {{ form.confirm }}
+                {{ form.confirm.errors }}
+              </p>
+              <menu class="app-actions">
+                <li><button type="submit" class="app-btn app-btn-danger">Delete my account permanently</button></li>
+                <li><a class="app-btn app-btn-outline" href="{{ cancel_url }}">Cancel</a></li>
+              </menu>
+            </form>
+          </article>
+        </section>
+      {% endif %}
+  </section>
+{% endblock %}

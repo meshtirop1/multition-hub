@@ -1,0 +1,23 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}New Project{% endblock %}
+{% block page_heading %}Propose / Create Project{% endblock %}
+
+{% block content %}
+  <section class="card" style="max-width: 780px;">
+    <h2>Project Charter</h2>
+    <p class="text-small text-muted">Projects submitted by non-approvers start in Proposed state pending manager approval (Section 6.3).</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+        <section class="form-group">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+        </section>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">Save Project</button>
+      <a href="{% url 'workspace:projects_list' %}" class="btn btn-outline">Cancel</a>
+    </form>
+  </section>
+{% endblock %}

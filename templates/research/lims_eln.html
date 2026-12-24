@@ -1,0 +1,123 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}LIMS &amp; Electronic Lab Notebook (M2){% endblock %}
+{% block page_heading %}LIMS Biosample Registry &amp; Electronic Lab Notebook (Module M2){% endblock %}
+
+{% block content %}
+  <section class="callout" style="margin-bottom: 1.25rem;">
+    <strong>Sample Provenance &amp; Immutability (M2):</strong> Every biosample carries a unique barcode &amp; QR label,
+    parent-child aliquot lineage, ontology tags (NCBI Taxonomy / UBERON), consent scope, and biosafety classification.
+    Once an Electronic Lab Notebook (ELN) entry is digitally signed, its SHA-256 hash is locked and the record becomes immutable.
+  </section>
+
+  <section class="grid grid-2" style="margin-bottom: 1.5rem;">
+    <section class="card">
+      <section class="toolbar" style="margin-bottom: 0.75rem;">
+        <h2 style="font-size: 1.15rem; margin: 0;">Biosample Registry (LIMS &middot; {{ samples|length }})</h2>
+      </section>
+      {% for s in samples %}
+        <section style="display: flex; gap: 0.9rem; align-items: flex-start; padding: 0.85rem 0; border-bottom: 1px solid var(--border);">
+          <section style="flex: 0 0 68px; border: 1px solid var(--border); padding: 4px; background: #fff; border-radius: 4px;" title="Barcode {{ s.barcode }}">
+            {{ s.qr_svg|safe }}
+          </section>
+          <section style="flex: 1;">
+            <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <section>
+                <strong class="font-mono">{{ s.sample_id }}</strong>
+                <span class="text-xs text-muted font-mono">({{ s.barcode }})</span>
+              </section>
+              <section style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                <span class="badge {% if s.biosafety_flagged %}badge-danger{% else %}badge-teal{% endif %}">{{ s.get_biosafety_level_display }}</span>
+                {% if s.consent_verified %}
+                  <span class="badge badge-success">Consent OK</span>
+                {% else %}
+                  <span class="badge badge-warning">Consent Pending</span>
+                {% endif %}
+              </section>
+            </section>
+            <section class="text-small" style="margin-top: 0.25rem;">{{ s.tissue_source }} &middot; <span class="text-muted">{{ s.organism_taxon }}</span></section>
+            <section class="text-xs text-muted" style="margin-top: 0.2rem;">
+              Study: <strong>{{ s.study.study_id }}</strong>
+              {% if s.parent_sample %}&middot; Parent: <span class="font-mono">{{ s.parent_sample.sample_id }}</span>{% endif %}
+              {% if s.freezer_location %}&middot; Freezer: <span class="font-mono">{{ s.freezer_location }}</span>{% endif %}
+              {% if s.plate_batch_ref %}&middot; Batch: <span class="font-mono">{{ s.plate_batch_ref }}</span>{% endif %}
+            </section>
+            <section class="text-xs text-muted">Allowed uses: {{ s.consent_allowed_uses }} {% if s.consent_expires_at %}(until {{ s.consent_expires_at }}){% endif %}</section>
+          </section>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No biosamples registered yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-primary btn-sm" style="display: inline-block; cursor: pointer;">+ Register Biosample / Aliquot</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_sample">
+          {% for field in sample_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Save Sample &amp; Generate QR</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card">
+      <section class="toolbar" style="margin-bottom: 0.75rem;">
+        <h2 style="font-size: 1.15rem; margin: 0;">Electronic Lab Notebook (ELN &middot; {{ eln_entries|length }})</h2>
+      </section>
+      {% for entry in eln_entries %}
+        <section style="padding: 0.85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.85rem;">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <section>
+              <strong class="font-mono text-small">{{ entry.entry_id }}</strong> - <strong>{{ entry.title }}</strong>
+            </section>
+            {% if entry.signed_at %}
+              <span class="badge badge-success">Signed &amp; Locked</span>
+            {% else %}
+              <span class="badge badge-warning">Draft (Editable)</span>
+            {% endif %}
+          </section>
+          <section class="text-xs text-muted" style="margin: 0.25rem 0 0.5rem;">
+            {{ entry.study.study_id }} &middot; {{ entry.get_template_type_display }} &middot; Protocol {{ entry.protocol_version }} &middot; v{{ entry.version }} &middot; Author: {{ entry.author }}
+          </section>
+          <p class="text-small" style="margin: 0 0 0.5rem; white-space: pre-line;">{{ entry.content|truncatechars:260 }}</p>
+          {% if entry.signed_at %}
+            <section class="text-xs font-mono text-muted">
+              Signed by {{ entry.signed_by }} on {{ entry.signed_at|date:"Y-m-d H:i" }} &middot; SHA-256: {{ entry.content_hash_sha256|slice:":20" }}...
+            </section>
+          {% else %}
+            <form method="post" style="margin-top: 0.5rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="sign_eln">
+              <input type="hidden" name="entry_pk" value="{{ entry.pk }}">
+              <button type="submit" class="btn btn-outline btn-sm">Sign &amp; Lock Entry (Immutable)</button>
+            </form>
+          {% endif %}
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No lab notebook entries recorded yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-primary btn-sm" style="display: inline-block; cursor: pointer;">+ New Lab Notebook Entry</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_eln">
+          {% for field in eln_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Create ELN Draft</button>
+        </form>
+      </details>
+    </section>
+  </section>
+{% endblock %}

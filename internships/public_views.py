@@ -1,0 +1,401 @@
+"""Public Internship Portal, Certificate Verification, Unified Authentication, and Fee Webhook views."""
+
+from __future__ import annotations
+
+import json
+
+from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.db.models import Count, Q
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from accounts.audit import get_client_ip, log_audit_event
+from accounts.email_verification import send_verification_email
+from accounts.models import User
+from accounts.portals import INTERNSHIPS
+from internships.forms import ApplicantRegistrationForm, IMSLoginForm
+from internships.models import (
+    CertificateVerificationLog,
+    InternshipCategory,
+    InternshipEnrollment,
+    InternshipOpportunity,
+    InternshipProfile,
+    IssuedCertificate,
+)
+from internships.permissions import (
+    get_or_create_ims_profile,
+    is_ims_coordinator,
+    is_ims_recruitment_officer,
+    is_ims_supervisor_or_mentor,
+)
+from internships.services.workflows import verify_and_record_application_fee_webhook
+from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
+from website.seo import safe_jsonld
+from workspace.models import Department
+
+
+def _smart_portal_redirect(user):
+    if is_ims_coordinator(user):
+        return redirect('internships:admin_dashboard')
+    if is_ims_recruitment_officer(user):
+        return redirect('internships:recruitment_dashboard')
+    if is_ims_supervisor_or_mentor(user):
+        return redirect('internships:supervisor_dashboard')
+    if InternshipEnrollment.objects.filter(intern=user).exists():
+        return redirect('internships:intern_dashboard')
+    return redirect('internships:applicant_dashboard')
+
+
+def internship_home_view(request):
+    featured_opportunities = (
+        InternshipOpportunity.objects.filter(
+            status=InternshipOpportunity.Status.PUBLISHED,
+            visibility=InternshipOpportunity.Visibility.PUBLIC,
+        )
+        .select_related('department', 'program')
+        .order_by('-created_at')[:6]
+    )
+    stats = {
+        'open_opportunities': InternshipOpportunity.objects.filter(
+            status=InternshipOpportunity.Status.PUBLISHED,
+            visibility=InternshipOpportunity.Visibility.PUBLIC,
+        ).count(),
+        'departments': Department.objects.count(),
+        'active_interns': InternshipEnrollment.objects.filter(
+            status__in=[InternshipEnrollment.Status.ONBOARDING, InternshipEnrollment.Status.ACTIVE]
+        ).count(),
+        'certificates_issued': IssuedCertificate.objects.filter(status=IssuedCertificate.Status.VALID).count(),
+    }
+    faqs = [
+        (
+            'What is the internship application fee?',
+            'Multition Health Tech charges a standard USD 10.00 application processing fee per submitted internship application to support structured multi-reviewer screening and interview scheduling. Documented hardship waivers may be granted by administration.',
+        ),
+        (
+            'What internship tracks are supported?',
+            'We offer Time-Based internships (fixed cohort duration), Project-Based internships (evaluated strictly on approved deliverables and milestones), and Hybrid internships (combining duration and formal project milestones).',
+        ),
+        (
+            'Do I need a separate account after I am accepted?',
+            'No. Your single Multition account transitions seamlessly from Applicant to Intern (with full project, task, and submission workspace) and then to Alumni with lifetime access to your verified certificates.',
+        ),
+        (
+            'How are internship certificates verified?',
+            'Every approved certificate is issued in A4 landscape PDF format signed by both your Internship Supervisor and the Organization Director, carrying a unique Certificate ID and QR code linked to our public verification registry.',
+        ),
+    ]
+    jsonld = safe_jsonld({
+        '@context': 'https://schema.org',
+        '@type': 'EducationalOccupationalProgram',
+        'name': 'Multition Health Tech Internship & Clinical AI Fellowship Program',
+        'provider': {'@type': 'Organization', 'name': 'Multition Health Tech'},
+        'programType': 'Internship',
+        'offers': {'@type': 'Offer', 'price': '10.00', 'priceCurrency': 'USD', 'description': 'Application processing fee'},
+    })
+    return render(
+        request,
+        'internships/public_home.html',
+        {
+            'featured_opportunities': featured_opportunities,
+            'stats': stats,
+            'faqs': faqs,
+            'page_seo': {
+                'title': 'Internships & Clinical AI Fellowships | Multition Health Tech',
+                'description': 'Apply for structured Time-Based, Project-Based, and Hybrid internships at Multition Health Tech with mentorship, real deliverables, and QR-verified certificates.',
+                'jsonld_blocks': [jsonld],
+            },
+        },
+    )
+
+
+def opportunities_list_view(request):
+    qs = InternshipOpportunity.objects.filter(
+        visibility=InternshipOpportunity.Visibility.PUBLIC
+    ).exclude(
+        status__in=[InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED]
+    ).select_related('department', 'program')
+
+    q = (request.GET.get('q') or '').strip()
+    dept_id = (request.GET.get('department') or '').strip()
+    category = (request.GET.get('category') or '').strip()
+    specialization = (request.GET.get('specialization') or '').strip()
+    location = (request.GET.get('location') or '').strip()
+    arrangement = (request.GET.get('arrangement') or '').strip()
+    status_filter = (request.GET.get('status') or '').strip()
+    duration = (request.GET.get('duration') or '').strip()
+
+    if q:
+        qs = qs.filter(
+            Q(title__icontains=q)
+            | Q(description__icontains=q)
+            | Q(required_skills__icontains=q)
+            | Q(technical_specialization__icontains=q)
+            | Q(reference_number__icontains=q)
+        )
+    if dept_id:
+        qs = qs.filter(department_id=dept_id)
+    if category:
+        qs = qs.filter(category=category)
+    if specialization:
+        qs = qs.filter(technical_specialization__icontains=specialization)
+    if location:
+        qs = qs.filter(location__icontains=location)
+    if arrangement:
+        qs = qs.filter(work_arrangement=arrangement)
+    if status_filter:
+        qs = qs.filter(status=status_filter)
+    if duration:
+        qs = qs.filter(duration_label__icontains=duration)
+
+    return render(
+        request,
+        'internships/public_opportunities.html',
+        {
+            'opportunities': qs,
+            'departments': Department.objects.all(),
+            'categories': InternshipCategory.choices,
+            'arrangements': InternshipOpportunity.WorkArrangement.choices,
+            'statuses': [
+                (InternshipOpportunity.Status.PUBLISHED, 'Open'),
+                (InternshipOpportunity.Status.PAUSED, 'Paused'),
+                (InternshipOpportunity.Status.CLOSED, 'Closed'),
+            ],
+            'filters': {
+                'q': q,
+                'department': dept_id,
+                'category': category,
+                'specialization': specialization,
+                'location': location,
+                'arrangement': arrangement,
+                'status': status_filter,
+                'duration': duration,
+            },
+            'page_seo': {
+                'title': 'Open Internship Opportunities | Multition Health Tech',
+                'description': 'Browse and filter open clinical AI, software engineering, and metabolic research internship opportunities.',
+            },
+        },
+    )
+
+
+def opportunity_detail_view(request, slug: str):
+    opportunity = get_object_or_404(
+        InternshipOpportunity.objects.select_related('department', 'program', 'assigned_recruitment_officer', 'default_supervisor'),
+        slug=slug,
+    )
+    is_recruiter = request.user.is_authenticated and is_ims_recruitment_officer(request.user)
+    if opportunity.status in (InternshipOpportunity.Status.DRAFT, InternshipOpportunity.Status.ARCHIVED) and not is_recruiter:
+        raise Http404('This opportunity is not available.')
+    invite_code = (request.GET.get('code') or '').strip()
+    invite_valid = True
+    if opportunity.visibility == InternshipOpportunity.Visibility.INVITATION_ONLY:
+        invite_valid = bool(
+            (invite_code and opportunity.invitation_code and invite_code == opportunity.invitation_code)
+            or (request.user.is_authenticated and is_ims_recruitment_officer(request.user))
+        )
+
+    # Only open, public opportunities are offered to search engines (Google for Jobs included).
+    indexable = (
+        opportunity.status == InternshipOpportunity.Status.PUBLISHED
+        and opportunity.visibility == InternshipOpportunity.Visibility.PUBLIC
+    )
+    jsonld_blocks = []
+    if indexable:
+        posting = {
+            '@context': 'https://schema.org',
+            '@type': 'JobPosting',
+            'title': opportunity.title,
+            'description': opportunity.description,
+            'employmentType': 'INTERN',
+            'hiringOrganization': {
+                '@type': 'Organization',
+                'name': 'Multition Health Tech',
+                'sameAs': request.build_absolute_uri('/'),
+            },
+            'url': request.build_absolute_uri(request.path),
+            'directApply': True,
+            'jobLocation': {
+                '@type': 'Place',
+                'address': {'@type': 'PostalAddress', 'addressLocality': 'Nairobi', 'addressCountry': 'KE'},
+            },
+            'industry': 'Health technology',
+        }
+        if opportunity.department_id:
+            posting['occupationalCategory'] = opportunity.department.name
+        if opportunity.open_date:
+            posting['datePosted'] = opportunity.open_date.isoformat()
+        if opportunity.close_date:
+            posting['validThrough'] = opportunity.close_date.isoformat()
+        if 'remote' in (opportunity.location or '').lower():
+            posting['jobLocationType'] = 'TELECOMMUTE'
+            posting['applicantLocationRequirements'] = {'@type': 'Country', 'name': 'Kenya'}
+        jsonld_blocks.append(safe_jsonld(posting))
+
+    return render(
+        request,
+        'internships/public_opportunity_detail.html',
+        {
+            'opportunity': opportunity,
+            'invite_valid': invite_valid,
+            'invite_code': invite_code,
+            'page_seo': {
+                'title': f'{opportunity.title} | Multition Internships',
+                'description': opportunity.description[:155],
+                'jsonld_blocks': jsonld_blocks,
+                'robots': '' if indexable else 'noindex, follow',
+            },
+        },
+    )
+
+
+def verify_certificate_lookup_view(request):
+    cert_num = (request.GET.get('certificate_number') or '').strip().upper()
+    if cert_num:
+        return redirect('internships:verify_certificate_detail', certificate_number=cert_num)
+    return render(
+        request,
+        'internships/public_verify_certificate.html',
+        {
+            'certificate': None,
+            'queried_number': '',
+            'page_seo': {
+                'title': 'Verify Internship Certificate | Multition Health Tech',
+                'description': 'Independently verify official Multition Health Tech internship certificates using the Certificate ID or QR code.',
+            },
+        },
+    )
+
+
+def verify_certificate_detail_view(request, certificate_number: str):
+    allowed, retry_after = check_rate_limit(request, scope='ims_cert_verify', limit=60, window_seconds=300)
+    if not allowed:
+        return rate_limit_exceeded_response('Too many certificate verification requests. Please wait shortly.', retry_after)
+
+    queried = certificate_number.strip().upper()
+    cert = (
+        IssuedCertificate.objects.select_related('enrollment', 'template')
+        .filter(certificate_number__iexact=queried)
+        .first()
+    )
+    result_status = cert.status if cert else 'not_found'
+    CertificateVerificationLog.objects.create(
+        certificate=cert,
+        queried_number=queried[:64],
+        result_status=result_status,
+        ip_address=get_client_ip(request),
+    )
+
+    return render(
+        request,
+        'internships/public_verify_certificate.html',
+        {
+            'certificate': cert,
+            'queried_number': queried,
+            'page_seo': {
+                'title': f'Certificate Verification: {queried} | Multition Health Tech',
+                'description': f'Official online verification record for Multition Health Tech certificate {queried}.',
+            },
+        },
+    )
+
+
+def applicant_register_view(request):
+    if request.user.is_authenticated:
+        return _smart_portal_redirect(request.user)
+
+    allowed, retry_after = check_rate_limit(request, scope='ims_register', limit=15, window_seconds=900)
+    if request.method == 'POST' and not allowed:
+        return rate_limit_exceeded_response('Registration rate limit reached. Please try again shortly.', retry_after)
+
+    if request.method == 'POST':
+        form = ApplicantRegistrationForm(request.POST)
+        if form.is_valid():
+            user = User.objects.create_user(
+                email=form.cleaned_data['email'],
+                password=form.cleaned_data['password1'],
+                full_name=form.cleaned_data['full_name'],
+                email_verified=False,
+                portal=INTERNSHIPS,
+            )
+            InternshipProfile.objects.create(
+                user=user,
+                phone=form.cleaned_data.get('phone', ''),
+                country=form.cleaned_data.get('country', ''),
+                institution=form.cleaned_data.get('institution', ''),
+            )
+            login(request, user)
+            log_audit_event(
+                action='internships.applicant.registered',
+                resource_type='user',
+                resource_id=str(user.pk),
+                actor=user,
+                request=request,
+            )
+            next_url = request.POST.get('next') or request.GET.get('next')
+            send_verification_email(
+                user,
+                request,
+                next_url=next_url if next_url and next_url.startswith('/') else '/internships/portal/applicant/',
+                force=True,
+            )
+            messages.success(
+                request,
+                f'Account created. We sent a confirmation link to {user.email}: confirm it before submitting an application.',
+            )
+            if next_url and next_url.startswith('/'):
+                return redirect(next_url)
+            return redirect('internships:applicant_dashboard')
+    else:
+        form = ApplicantRegistrationForm()
+
+    return render(
+        request,
+        'internships/auth_register.html',
+        {'form': form, 'next': request.GET.get('next', '')},
+    )
+
+
+def ims_login_view(request):
+    if request.user.is_authenticated:
+        return _smart_portal_redirect(request.user)
+
+    if request.method == 'POST':
+        form = IMSLoginForm(request, request.POST)
+        if form.is_valid():
+            user = form.get_user()
+            login(request, user)
+            get_or_create_ims_profile(user)
+            next_url = request.POST.get('next') or request.GET.get('next')
+            if next_url and next_url.startswith('/'):
+                return redirect(next_url)
+            return _smart_portal_redirect(user)
+    else:
+        form = IMSLoginForm(request)
+
+    return render(
+        request,
+        'internships/auth_login.html',
+        {'form': form, 'next': request.GET.get('next', '')},
+    )
+
+
+def ims_logout_view(request):
+    # Sign-out only happens on a CSRF-protected POST, so another site cannot sign people out with a plain link.
+    if request.method == 'POST':
+        logout(request)
+        messages.info(request, 'You have signed out of the Multition Internship Portal.')
+    return redirect('internships:home')
+
+
+@csrf_exempt
+@require_POST
+def application_fee_webhook_view(request):
+    """HMAC-SHA256 signed repeat-safe payment webhook for USD 10.00 internship application fees."""
+    sig = request.META.get('HTTP_X_IMS_SIGNATURE', '')
+    res = verify_and_record_application_fee_webhook(request.body, sig)
+    return JsonResponse(res, status=res.get('status_code', 400))

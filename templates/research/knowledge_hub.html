@@ -1,0 +1,124 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Knowledge Base, Literature &amp; Research Assistant (M8){% endblock %}
+{% block page_heading %}Institute Wiki, Literature Library &amp; Grounded Research Assistant (Module M8){% endblock %}
+
+{% block content %}
+  <section class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--teal);">
+    <section style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+      <section>
+        <h2 style="font-size: 1.15rem; margin: 0 0 0.25rem;">RBAC-Safe Grounded Research Assistant</h2>
+        <p class="text-xs text-muted" style="margin: 0;">
+          Searches internal protocols, literature, pipelines, studies, and <strong>only datasets you have approved access to</strong>.
+          Controlled/restricted datasets without an active Data Access Request are automatically excluded. Every prompt is audit-logged.
+        </p>
+      </section>
+      <span class="badge badge-warning">Outputs: Unverified Research Suggestion</span>
+    </section>
+
+    <form method="post" style="display: flex; gap: 0.6rem; margin-top: 0.9rem; flex-wrap: wrap;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="ask_assistant">
+      <input type="text" name="query_text" class="form-control" style="flex: 1; min-width: 260px;"
+             placeholder="Ask about SOPs, Nextflow pipelines, ECG protocols, GRCh38 references, or permitted datasets..." required>
+      <button type="submit" class="btn btn-primary">Query Grounded Assistant</button>
+    </form>
+
+    {% if latest_query %}
+      <section style="margin-top: 1rem; padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);">
+        <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
+          <strong class="text-small">Query: &ldquo;{{ latest_query.query_text }}&rdquo;</strong>
+          {% if latest_query.flagged_inaccurate %}
+            <span class="badge badge-danger">Flagged Inaccurate</span>
+          {% else %}
+            <form method="post" style="display: flex; gap: 0.35rem; align-items: center; margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="flag_query">
+              <input type="hidden" name="query_pk" value="{{ latest_query.pk }}">
+              <input type="text" name="flag_reason" class="form-control" style="width: 190px; padding: 0.25rem 0.5rem; font-size: 0.78rem;" placeholder="Optional reason...">
+              <button type="submit" class="btn btn-outline btn-sm">Flag Inaccurate</button>
+            </form>
+          {% endif %}
+        </section>
+        <pre style="white-space: pre-wrap; font-family: inherit; font-size: 0.88rem; margin: 0 0 0.75rem; color: var(--navy);">{{ latest_query.response_text }}</pre>
+        {% if latest_query.citations %}
+          <section class="text-xs" style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+            <strong style="color: var(--navy);">Citations:</strong>
+            {% for c in latest_query.citations %}
+              <a href="{{ c.url }}" class="badge badge-teal" style="text-decoration: none;">[{{ c.source_type }}] {{ c.title|truncatechars:42 }}</a>
+            {% endfor %}
+          </section>
+        {% endif %}
+      </section>
+    {% endif %}
+  </section>
+
+  <section class="grid grid-2">
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Institute Wiki: Protocols &amp; SOPs ({{ articles|length }})</h2>
+      {% for art in articles %}
+        <article id="article-{{ art.slug }}" style="padding: 0.8rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <strong>{{ art.title }}</strong>
+            <span class="badge badge-navy">{{ art.get_category_display }} &middot; {{ art.version }}</span>
+          </section>
+          <p class="text-small text-muted" style="margin: 0.4rem 0; white-space: pre-line;">{{ art.body|truncatechars:320 }}</p>
+          <section class="text-xs text-muted">Tags: {{ art.tags|default:"-" }} &middot; Updated {{ art.updated_at|date:"Y-m-d" }}</section>
+        </article>
+      {% empty %}
+        <p class="text-small text-muted">No wiki articles published yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-outline btn-sm" style="display: inline-block; cursor: pointer;">+ Add Wiki Article / SOP</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_article">
+          {% for field in article_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Publish Wiki Article</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2 style="font-size: 1.15rem; margin-top: 0;">Literature Library ({{ literature|length }})</h2>
+      {% for ref in literature %}
+        <article id="lit-{{ ref.id }}" style="padding: 0.8rem 0; border-bottom: 1px solid var(--border);">
+          <section style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+            <strong class="text-small">{{ ref.title }}</strong>
+            <a href="{% url 'research:literature_bibtex' pk=ref.pk %}" class="btn btn-outline btn-sm">BibTeX</a>
+          </section>
+          <section class="text-xs text-muted" style="margin-top: 0.25rem;">
+            {{ ref.authors }} &middot; <em>{{ ref.journal|default:"Preprint" }}</em> ({{ ref.year }})
+          </section>
+          <section class="text-xs font-mono text-muted">
+            {% if ref.pmid %}PMID: {{ ref.pmid }} {% endif %}{% if ref.doi %}&middot; DOI: {{ ref.doi }}{% endif %}
+          </section>
+          {% if ref.abstract %}<p class="text-xs text-muted" style="margin: 0.35rem 0 0;">{{ ref.abstract|truncatechars:220 }}</p>{% endif %}
+        </article>
+      {% empty %}
+        <p class="text-small text-muted">No literature references added yet.</p>
+      {% endfor %}
+
+      <details style="margin-top: 1rem;">
+        <summary class="btn btn-outline btn-sm" style="display: inline-block; cursor: pointer;">+ Add Literature Reference</summary>
+        <form method="post" style="margin-top: 1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_literature">
+          {% for field in lit_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Save Reference</button>
+        </form>
+      </details>
+    </section>
+  </section>
+{% endblock %}

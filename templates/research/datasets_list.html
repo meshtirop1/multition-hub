@@ -1,0 +1,75 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Dataset Catalogue{% endblock %}
+{% block page_heading %}Dataset Provenance &amp; Metadata Catalogue{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Dataset Statements &amp; Governance</h2>
+      <p class="text-small text-muted" style="margin: 0;">Track dataset provenance, de-identification confirmation, IRB/ethics status, DUA compliance, and leakage safeguards.</p>
+    </section>
+    <a href="{% url 'research:datasets_export_csv' %}" class="btn btn-outline btn-sm">Export Catalogue CSV</a>
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <h3>Catalogued Datasets ({{ datasets|length }})</h3>
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Dataset ID</th>
+              <th>Name &amp; Source</th>
+              <th>Modality</th>
+              <th>Access &amp; License</th>
+              <th>Statement Readiness</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ds in datasets %}
+              <tr>
+                <td class="font-mono text-xs"><a href="{{ ds.get_absolute_url }}"><strong>{{ ds.dataset_id }}</strong></a></td>
+                <td>
+                  <a href="{{ ds.get_absolute_url }}"><strong>{{ ds.name }}</strong></a>
+                  <section class="text-xs text-muted">{{ ds.source }}</section>
+                  {% if ds.storage_reference %}<section class="font-mono text-xs text-muted">{{ ds.storage_reference }}</section>{% endif %}
+                </td>
+                <td class="text-small">{{ ds.modality }}</td>
+                <td class="text-xs">
+                  <span class="badge badge-navy">{{ ds.get_access_class_display }}</span>
+                  <section class="text-muted" style="margin-top: 0.25rem;">{{ ds.license_terms }}</section>
+                </td>
+                <td>
+                  <section class="font-mono text-xs">{{ ds.readiness_score }}%</section>
+                  <section style="height: 6px; background: var(--surface); border-radius: 999px; overflow: hidden; margin-top: 0.25rem; min-width: 80px;">
+                    <section style="height: 100%; width: {{ ds.readiness_score }}%; background: {% if ds.readiness_score == 100 %}var(--teal){% else %}var(--warning){% endif %};"></section>
+                  </section>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted text-small">No dataset metadata registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Register Dataset Metadata</h3>
+      <p class="text-xs text-muted">Record provenance, license terms, label schema, governance checklist, and controlled storage reference only (zero raw patient PII).</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<section class="text-xs text-muted">{{ field.help_text }}</section>{% endif %}
+            {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Add Dataset Metadata</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

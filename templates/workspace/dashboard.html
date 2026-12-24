@@ -1,0 +1,159 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Dashboard{% endblock %}
+{% block page_heading %}Workspace Dashboard{% endblock %}
+
+{% block content %}
+  <section class="grid grid-4" style="margin-bottom: 1.5rem;">
+    <section class="stat-card">
+      <section class="stat-label">Active Projects</section>
+      <section class="stat-value">{{ stats.active_projects }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">My Open Tasks</section>
+      <section class="stat-value">{{ stats.my_open_tasks }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Team Directory</section>
+      <section class="stat-value">{{ stats.employees_count }}</section>
+    </section>
+    <section class="stat-card">
+      <section class="stat-label">Controlled Documents</section>
+      <section class="stat-value">{{ stats.documents_count }}</section>
+    </section>
+  </section>
+
+  {% if stats.studies_count is not None %}
+    <section class="grid grid-4" style="margin-bottom: 1.5rem;">
+      <section class="stat-card card-surface">
+        <section class="stat-label">Research Studies</section>
+        <section class="stat-value">{{ stats.studies_count }}</section>
+      </section>
+      <section class="stat-card card-surface">
+        <section class="stat-label">Catalogued Datasets</section>
+        <section class="stat-value">{{ stats.datasets_count }}</section>
+      </section>
+      <section class="stat-card card-surface">
+        <section class="stat-label">Experiment Runs</section>
+        <section class="stat-value">{{ stats.experiments_count }}</section>
+      </section>
+      <section class="stat-card card-surface">
+        <section class="stat-label">Registered Models</section>
+        <section class="stat-value">{{ stats.models_count }}</section>
+      </section>
+    </section>
+  {% endif %}
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <section class="toolbar" style="margin-bottom: 0.75rem;">
+          <h2 style="font-size: 1.15rem; margin: 0;">My Open Tasks</h2>
+          <a href="{% url 'workspace:task_create' %}" class="btn btn-primary btn-sm">+ New Task</a>
+        </section>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Project</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for task in my_tasks %}
+                <tr>
+                  <td><a href="{{ task.get_absolute_url }}"><strong>{{ task.title }}</strong></a></td>
+                  <td class="font-mono text-xs">{{ task.project.code }}</td>
+                  <td><span class="badge {% if task.priority == 'urgent' or task.priority == 'high' %}badge-warning{% else %}badge-muted{% endif %}">{{ task.get_priority_display }}</span></td>
+                  <td><span class="badge badge-info">{{ task.get_status_display }}</span></td>
+                  <td class="text-xs text-muted">{{ task.due_date|date:"M j"|default:"-" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="text-muted text-small">No open tasks assigned to you.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+
+      <section class="card">
+        <section class="toolbar" style="margin-bottom: 0.75rem;">
+          <h2 style="font-size: 1.15rem; margin: 0;">Active &amp; Recent Projects</h2>
+          <a href="{% url 'workspace:project_create' %}" class="btn btn-outline btn-sm">+ New Project</a>
+        </section>
+        <section class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Project</th>
+                <th>Owner</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for project in projects %}
+                <tr>
+                  <td class="font-mono text-xs">{{ project.code }}</td>
+                  <td><a href="{{ project.get_absolute_url }}"><strong>{{ project.name }}</strong></a></td>
+                  <td class="text-small">{{ project.owner }}</td>
+                  <td><span class="badge badge-teal">{{ project.get_status_display }}</span></td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-muted text-small">No projects available yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </section>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h2 style="font-size: 1.15rem;">Announcements</h2>
+        {% for ann in announcements %}
+          <section style="padding: 0.75rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between; align-items: center;">
+              <strong>{{ ann.title }}</strong>
+              {% if ann.is_pinned %}<span class="badge badge-navy">Pinned</span>{% endif %}
+            </section>
+            <p class="text-small text-muted" style="margin: 0.35rem 0;">{{ ann.body }}</p>
+            <section class="text-xs text-muted">{{ ann.author }} &middot; {{ ann.created_at|date:"M j, Y" }}</section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No announcements yet.</p>
+        {% endfor %}
+      </section>
+
+      <section class="card">
+        <h2 style="font-size: 1.15rem;">Upcoming Milestones</h2>
+        {% for ms in upcoming_milestones %}
+          <section style="display: flex; justify-content: space-between; padding: 0.55rem 0; border-bottom: 1px solid var(--border);">
+            <section>
+              <strong class="text-small">{{ ms.title }}</strong>
+              <section class="text-xs text-muted">{{ ms.project.code }} &middot; {{ ms.get_status_display }}</section>
+            </section>
+            <span class="font-mono text-xs">{{ ms.target_date|date:"Y-m-d" }}</span>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted" style="margin-bottom: 0;">No upcoming milestones.</p>
+        {% endfor %}
+      </section>
+
+      {% if stats.new_inquiries is not None %}
+        <section class="card card-surface">
+          <section style="display: flex; justify-content: space-between; align-items: center;">
+            <section>
+              <section class="stat-label">New Public Website Inquiries</section>
+              <section class="stat-value">{{ stats.new_inquiries }}</section>
+            </section>
+            <a href="{% url 'workspace:inquiries_list' %}" class="btn btn-navy btn-sm">Review Queue</a>
+          </section>
+        </section>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

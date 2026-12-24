@@ -1,0 +1,36 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Internship profile | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <h1>Internship profile</h1>
+      <p class="ims-hero-lead">These details pre-fill your applications and appear on your certificate.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+    <section class="ims-split-wide">
+      <article class="ims-card">
+        <h2>Your details</h2>
+        {% if profile.is_alumni %}
+          <p><span class="ims-badge ims-badge-green">Multition Alumni (Since {{ profile.alumni_since }})</span></p>
+        {% endif %}
+        <form method="post" class="ims-form">
+          {% csrf_token %}
+          {{ form.as_p }}
+          <button type="submit" class="ims-btn ims-btn-primary">Save Profile</button>
+        </form>
+      </article>
+      <section class="profile-side">
+        {% url 'internships:profile_photo_update' as photo_update_url %}{% url 'internships:own_photo' as own_photo_url %}{% url 'internships:account_delete' as delete_url %}
+        {% include "accounts/_profile_photo.html" with update_url=photo_update_url photo_url=own_photo_url card_class="ims-card" btn_prefix="ims" %}
+        {% include "accounts/_public_page_state.html" with card_class="ims-card" rule_text="Your intern page goes live, and is offered to Google and other search engines, only once you are accepted as an intern. It shows your name, picture, institution, course, skills, bio, portfolio links and verified certificates, never your phone, emergency contacts or application. Untick the setting on the left to keep it private." %}
+        {% include "accounts/_danger_zone.html" with delete_url=delete_url card_class="ims-card" btn_prefix="ims" portal_label="internship" %}
+      </section>
+    </section>
+    </section>
+  </section>
+{% endblock %}

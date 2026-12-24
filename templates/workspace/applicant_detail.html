@@ -1,0 +1,60 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ applicant.full_name }} | Recruitment{% endblock %}
+{% block page_heading %}Applicant Record{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <section style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem;">
+        <span class="badge {% if applicant.stage == 'hired' %}badge-success{% elif applicant.stage == 'archived' %}badge-muted{% else %}badge-teal{% endif %}">{{ applicant.get_stage_display }}</span>
+        <span class="text-xs text-muted">Role: {{ applicant.role.title|default:"General / Speculative" }}</span>
+      </section>
+      <h2 style="margin: 0;">{{ applicant.full_name }}</h2>
+    </section>
+    <a href="{% url 'workspace:recruitment_list' %}" class="btn btn-outline btn-sm">&larr; Back to Pipeline</a>
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <h3>Candidate Profile</h3>
+      <section class="grid grid-2 text-small" style="margin-bottom: 1rem;">
+        <section><strong>Email:</strong> {{ applicant.email }}</section>
+        <section><strong>Phone:</strong> {{ applicant.phone|default:"-" }}</section>
+        <section><strong>Role:</strong> {{ applicant.role.title|default:"General" }}</section>
+        <section><strong>Retention Expiry:</strong> <span class="font-mono">{{ applicant.retention_until|date:"Y-m-d"|default:"Not set" }}</span></section>
+        <section><strong>Added:</strong> <span class="font-mono">{{ applicant.created_at|date:"Y-m-d" }}</span></section>
+        <section><strong>Last Updated:</strong> <span class="font-mono">{{ applicant.updated_at|date:"Y-m-d H:i" }}</span></section>
+      </section>
+
+      {% if applicant.portfolio_url %}
+        <section style="margin-bottom: 0.85rem;">
+          <strong class="text-small">Portfolio / CV Reference:</strong>
+          <a href="{{ applicant.portfolio_url }}" target="_blank" rel="noopener">{{ applicant.portfolio_url }}</a>
+        </section>
+      {% endif %}
+
+      {% if applicant.source_inquiry %}
+        <section style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
+          <strong class="text-small">Linked Website Inquiry:</strong>
+          <a href="{% url 'workspace:inquiry_detail' pk=applicant.source_inquiry.pk %}">{{ applicant.source_inquiry.subject|default:"View Inquiry" }}</a>
+        </section>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h3>Update Review Stage &amp; Evaluation Notes</h3>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Save Stage Update</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

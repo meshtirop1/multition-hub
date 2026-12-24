@@ -1,0 +1,192 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}{{ manuscript.manuscript_number }} &middot; Production | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Publisher Branding, Proof Preview &amp; Official Release</p>
+      <h1>{{ pub_record.article_number }}: {{ manuscript.title }}</h1>
+      <p class="pub-hero-lead" style="margin-bottom: 0.75rem;">
+        Journal: <strong>{{ manuscript.journal.title }}</strong> |
+        DOI: <strong>{% if pub_record.doi %}{{ pub_record.display_doi }}{% else %}{{ pub_record.get_doi_status_display }}{% endif %}</strong> |
+        Release Status: <strong>{% if pub_record.is_published %}Officially Published{% else %}Pre-Release Proof{% endif %}</strong>
+      </p>
+      <menu class="pub-actions">
+        {% if pub_record.preview_pdf_file or pub_record.final_pdf_file %}
+          <li><a class="pub-btn pub-btn-primary" href="{% url 'publishing:production_preview_pdf' manuscript.manuscript_number %}" target="_blank" rel="noopener">Preview Official Branded PDF</a></li>
+        {% endif %}
+        {% if pub_record.is_published %}
+          <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:article_detail' manuscript.slug %}">Open Public Article Page</a></li>
+        {% endif %}
+        <li><a class="pub-btn pub-btn-ghost" href="{% url 'publishing:production_studio' %}">Back to Production Queue</a></li>
+      </menu>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container">
+      <section class="pub-grid-2">
+        <article class="pub-card">
+          <h2>1. Publication Metadata, Brand Template &amp; Preview Generation</h2>
+          <p class="text-sm text-muted">
+            The publishing engine preserves the approved scientific content, tables, equations, authors, and references
+            while applying the organization's official branded publication layout.
+          </p>
+          <form method="post" class="pub-form" data-pub-loading-form>
+            {% csrf_token %}
+            {{ form.as_p }}
+            <menu class="pub-actions">
+              <li><button type="submit" name="action" value="generate_preview" class="pub-btn pub-btn-primary" data-loading-label="Rendering Branded PDF...">Generate Branded Preview PDF</button></li>
+              <li><button type="submit" name="action" value="save_metadata" class="pub-btn pub-btn-outline">Save Metadata / Update Notice</button></li>
+            </menu>
+          </form>
+        </article>
+
+        <article class="pub-card">
+          <h2>2. Author Proofing, DOI Reservation &amp; Official Release</h2>
+          <p><strong>Publisher Proof Approved By:</strong> {{ pub_record.proof_approved_by|default:"Pending Publisher Approval" }}</p>
+          <p><strong>Author Proof Status:</strong>
+            <span class="pub-badge pub-badge-{% if pub_record.author_proof_status == 'approved' %}pass{% elif pub_record.author_proof_status == 'corrections_requested' %}fail{% else %}warning{% endif %}">
+              {{ pub_record.get_author_proof_status_display }}
+            </span>
+            {% if pub_record.author_proof_deadline %} (Deadline: {{ pub_record.author_proof_deadline|date:"Y-m-d" }}){% endif %}
+          </p>
+          {% if pub_record.author_proof_notes %}
+            <aside class="pub-callout {% if pub_record.author_proof_requires_editor %}pub-callout-danger{% endif %}">
+              <strong>Author Proof Notes:</strong> {{ pub_record.author_proof_notes }}
+              {% if pub_record.author_proof_requires_editor %}
+                <br><strong>Editor Sign-Off Required:</strong> Author flagged a scientific content change; manuscript returned to handling editor.
+              {% endif %}
+            </aside>
+          {% endif %}
+          <p><strong>Current Branded PDF:</strong>
+            {% if pub_record.final_pdf_file %}Final Locked PDF Ready{% elif pub_record.preview_pdf_file %}Preview PDF Generated{% else %}Not Generated Yet{% endif %}
+          </p>
+          <p><strong>DOI:</strong> {{ pub_record.display_doi }} ({{ pub_record.get_doi_status_display }})</p>
+          {% if pub_record.doi_registration_log %}
+            <aside class="pub-callout pub-callout-warn">
+              <strong>DOI Registration Log:</strong>
+              {{ pub_record.doi_registration_log.reason|default:pub_record.doi_registration_log.error|default:pub_record.doi_registration_log.agency_message|default:pub_record.doi_registration_log.status }}
+              {% if pub_record.doi_registration_log.test_system %}<br><em>Sent to the Crossref test system: this DOI will not resolve publicly.</em>{% endif %}
+            </aside>
+          {% endif %}
+
+          <menu class="pub-actions" style="margin-top: 1rem;">
+            <li>
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reserve_doi">
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Reserve DOI Pre-Render</button>
+              </form>
+            </li>
+            <li>
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="send_author_proof">
+                <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Send Proof to Author (7-Day Deadline)</button>
+              </form>
+            </li>
+            <li>
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="approve_proof">
+                <button type="submit" class="pub-btn pub-btn-navy">Approve Final Proof PDF</button>
+              </form>
+            </li>
+            <li>
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="register_doi">
+                <button type="submit" class="pub-btn pub-btn-outline">{% if pub_record.doi_status == "registered" %}Update DOI Metadata at Crossref{% else %}Register DOI via Crossref{% endif %}</button>
+              </form>
+            </li>
+            <li>
+              <form method="post" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="publish_official">
+                <button type="submit" class="pub-btn pub-btn-primary">Officially Publish to Repository</button>
+              </form>
+            </li>
+          </menu>
+
+          <details style="margin-top: 1rem;">
+            <summary class="text-sm"><strong>Waive Author Proofing (Recorded Justification)</strong></summary>
+            <form method="post" class="pub-form" style="margin-top: 0.5rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="waive_author_proof">
+              <p><textarea name="proof_waiver_reason" rows="2" minlength="8" required placeholder="Explain why author proofing is waived (e.g. urgent erratum/retraction notice)."></textarea></p>
+              <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Waive Author Proofing</button>
+            </form>
+          </details>
+        </article>
+      </section>
+
+      <section class="pub-grid-2" style="margin-top: 1.25rem;">
+        <article class="pub-card">
+          <h2>3. Automated Source-vs-Output Parity Report</h2>
+          {% if pub_record.parity_check_json %}
+            <p>
+              <strong>Overall Parity:</strong>
+              <span class="pub-badge pub-badge-{% if pub_record.parity_check_json.passed %}pass{% else %}warning{% endif %}">
+                {% if pub_record.parity_check_json.passed %}PASSED{% else %}REVIEW REQUIRED{% endif %}
+              </span>
+              | Pages: {{ pub_record.parity_check_json.page_count|default:"-" }}
+            </p>
+            {% if pub_record.parity_check_json.checks %}
+              <ul>
+                {% for key, val in pub_record.parity_check_json.checks.items %}
+                  <li class="text-sm">
+                    <strong>{{ key|title }}:</strong>
+                    <span class="pub-badge pub-badge-{% if val.ok %}pass{% else %}fail{% endif %}">{% if val.ok %}OK{% else %}CHECK{% endif %}</span>
+                    {% if val.expected is not None %} (Expected: {{ val.expected }}{% if val.matched is not None %}, Matched: {{ val.matched }}{% endif %}{% if val.embedded_pdf_images is not None %}, PDF Images: {{ val.embedded_pdf_images }}{% endif %}){% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          {% else %}
+            <p class="text-muted">Generate a Branded Preview PDF to run automated Source-vs-Output parity verification.</p>
+          {% endif %}
+
+          <h3 style="margin-top: 1rem;">Production Copyedit / Layout Edit Log</h3>
+          <form method="post" class="pub-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="log_production_edit">
+            <p><input type="text" name="edit_summary" required placeholder="Record non-scientific layout or copyedit adjustment"></p>
+            <button type="submit" class="pub-btn pub-btn-outline pub-btn-sm">Log Production Edit</button>
+          </form>
+          {% if pub_record.production_edit_log_json %}
+            <ul>
+              {% for entry in pub_record.production_edit_log_json %}
+                <li class="text-xs">{{ entry.timestamp|slice:":19" }} ({{ entry.editor }}): {{ entry.summary }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </article>
+
+        <article class="pub-card">
+          <h2>4. Immutable Archival Version History</h2>
+          <p class="text-sm text-muted">
+            Every approved publication release, correction, or retraction archives an immutable PDF snapshot so published versions are never silently overwritten.
+          </p>
+          {% if version_history %}
+            <ul>
+              {% for snap in version_history %}
+                <li class="text-sm" style="margin-bottom: 0.45rem;">
+                  <strong>Version {{ snap.version_number }}</strong> ({{ snap.get_notice_type_display }}, {{ snap.created_at|date:"Y-m-d H:i" }})
+                  {% if snap.archived_by %} by {{ snap.archived_by }}{% endif %}
+                  {% if pub_record.is_published and snap.archived_pdf_name %}
+                    - <a href="{% url 'publishing:article_download_version_pdf' manuscript.slug snap.pk %}">Download Archived PDF</a>
+                  {% endif %}
+                  {% if snap.notice_text %}<br><span class="text-xs text-muted">{{ snap.notice_text }}</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-muted">No immutable archival version snapshots recorded yet.</p>
+          {% endif %}
+        </article>
+      </section>
+    </section>
+  </section>
+{% endblock %}

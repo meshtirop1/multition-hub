@@ -1,0 +1,63 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Audit Logs{% endblock %}
+{% block page_heading %}Security &amp; Operational Audit Logs{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Immutable Audit Trail</h2>
+      <p class="text-small text-muted" style="margin: 0;">Authentication, role grants, authorization denials, document downloads, and critical mutations.</p>
+    </section>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="q">Search</label>
+      <input id="q" name="q" value="{{ q }}" class="form-control" placeholder="Action, actor email, resource, or request ID">
+    </section>
+    <section class="form-group">
+      <label for="outcome">Outcome</label>
+      <select id="outcome" name="outcome" class="form-control">
+        <option value="">All outcomes</option>
+        {% for key, label in outcome_choices %}
+          <option value="{{ key }}" {% if selected_outcome == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Resource</th>
+          <th>Outcome</th>
+          <th>Request ID</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in events %}
+          <tr>
+            <td class="font-mono text-xs">{{ ev.created_at|date:"Y-m-d H:i:s" }}</td>
+            <td class="text-small">{{ ev.actor_email|default:"Anonymous" }}</td>
+            <td class="font-mono text-xs">{{ ev.action }}</td>
+            <td class="text-xs">{{ ev.resource_type }}{% if ev.resource_id %}: <span class="font-mono">{{ ev.resource_id|slice:":12" }}</span>{% endif %}</td>
+            <td>
+              <span class="badge {% if ev.outcome == 'success' %}badge-success{% elif ev.outcome == 'denied' %}badge-danger{% else %}badge-warning{% endif %}">
+                {{ ev.outcome }}
+              </span>
+            </td>
+            <td class="font-mono text-xs text-muted">{{ ev.request_id|slice:":12"|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-muted text-small">No audit events match your filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

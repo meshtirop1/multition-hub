@@ -1,0 +1,25 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Register Document{% endblock %}
+{% block page_heading %}Register Controlled Document{% endblock %}
+
+{% block content %}
+  <section class="card" style="max-width: 740px;">
+    <h2>New Document Record</h2>
+    <p class="text-small text-muted">
+      Classify every document at creation (Section 10.3). Do not upload identifiable patient records into general company folders.
+    </p>
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% for field in form %}
+        <section class="form-group">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<section class="form-error">{{ field.errors|join:", " }}</section>{% endif %}
+        </section>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">Register Document (v1)</button>
+      <a href="{% url 'workspace:documents_list' %}" class="btn btn-outline">Cancel</a>
+    </form>
+  </section>
+{% endblock %}

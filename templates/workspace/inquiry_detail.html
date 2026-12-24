@@ -1,0 +1,50 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Inquiry #{{ inquiry.pk }}{% endblock %}
+{% block page_heading %}Review Public Inquiry{% endblock %}
+
+{% block content %}
+  <section style="margin-bottom: 1rem;">
+    <a href="{% url 'workspace:inquiries_list' %}" class="text-small">&larr; Back to Inquiries Queue</a>
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <section class="card-header">
+        <section>
+          <span class="badge badge-navy">{{ inquiry.get_inquiry_type_display }}</span>
+          <h2 style="margin: 0.45rem 0 0;">{{ inquiry.subject }}</h2>
+        </section>
+        <span class="badge badge-info">{{ inquiry.get_status_display }}</span>
+      </section>
+
+      <section class="grid grid-2 text-small" style="margin-bottom: 1rem;">
+        <section><strong>From:</strong> {{ inquiry.full_name }}</section>
+        <section><strong>Email:</strong> <a href="mailto:{{ inquiry.email }}">{{ inquiry.email }}</a></section>
+        <section><strong>Organization:</strong> {{ inquiry.organization|default:"-" }}</section>
+        <section><strong>Role:</strong> {{ inquiry.role_title|default:"-" }}</section>
+        <section><strong>Product:</strong> {{ inquiry.related_product|default:"-" }}</section>
+        <section><strong>Consent Recorded:</strong> {% if inquiry.consent_given %}Yes{% else %}No{% endif %}</section>
+      </section>
+
+      <section style="padding-top: 1rem; border-top: 1px solid var(--border);">
+        <strong class="text-small">Message:</strong>
+        <p class="text-small" style="margin-top: 0.5rem;">{{ inquiry.message|linebreaksbr }}</p>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Triage &amp; Internal Notes</h3>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Save Triage Update</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

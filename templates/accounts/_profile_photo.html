@@ -1,0 +1,22 @@
+{% load profile_tags %}
+{# Profile picture panel. Expects: photo_form, update_url, photo_url, card_class, btn_prefix. #}
+<article class="{{ card_class }}">
+  <h2>Profile picture</h2>
+  <section class="profile-photo-panel">
+    {% if request.user.profile_photo %}
+      <img class="app-avatar" src="{{ photo_url }}?v={{ request.user.profile_photo.name|slice:'-12:' }}" alt="Your profile picture" width="96" height="96">
+    {% else %}
+      <span class="app-avatar app-avatar-initials" aria-hidden="true">{{ request.user.full_name|initials }}</span>
+    {% endif %}
+    <form method="post" action="{{ update_url }}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label for="id_photo">{{ photo_form.photo.label }}</label>
+      {{ photo_form.photo }}
+      <small class="text-muted">{{ photo_form.photo.help_text }} Your picture is shown publicly only on your public page.</small>
+      {% if request.user.profile_photo %}
+        <label class="text-sm">{{ photo_form.remove }} {{ photo_form.remove.label }}</label>
+      {% endif %}
+      <p><button type="submit" class="{{ btn_prefix }}-btn {{ btn_prefix }}-btn-primary">Save picture</button></p>
+    </form>
+  </section>
+</article>

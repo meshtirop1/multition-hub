@@ -1,0 +1,67 @@
+{% extends "base_public.html" %}
+
+{% block content %}
+  {% include "internships/_subnav.html" %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">Certificate verification</p>
+      <h1>Verify an internship certificate</h1>
+      <p class="ims-hero-lead">Enter a Certificate Identification Number or scan the QR code printed on any official A4 landscape certificate.</p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <article class="ims-card" style="max-width: 720px; margin: 0 auto 1.5rem;">
+        <form method="get" action="{% url 'internships:verify_certificate' %}" class="ims-form">
+          <p>
+            <label for="id_verify_num">Certificate ID</label>
+            <input id="id_verify_num" type="text" name="certificate_number" value="{{ queried_number }}" placeholder="e.g. MHT-CERT-2026-A1B2C3" required>
+          </p>
+          <button type="submit" class="ims-btn ims-btn-primary">Verify</button>
+        </form>
+      </article>
+
+      {% if queried_number %}
+        {% if certificate %}
+          <article class="ims-card {% if certificate.status == 'valid' %}ims-cert-verified{% elif certificate.status == 'revoked' %}ims-cert-revoked{% endif %}" style="max-width: 780px; margin: 0 auto;">
+            <p style="margin: 0 0 0.5rem;">
+              {% if certificate.status == 'valid' %}
+                <span class="ims-badge ims-badge-green">AUTHENTIC &amp; VALID CERTIFICATE</span>
+              {% elif certificate.status == 'revoked' %}
+                <span class="ims-badge ims-badge-red">REVOKED CERTIFICATE</span>
+              {% else %}
+                <span class="ims-badge ims-badge-amber">SUPERSEDED BY REISSUED VERSION</span>
+              {% endif %}
+              <span class="ims-badge ims-badge-navy">{{ certificate.certificate_number }} (Version {{ certificate.version_number }})</span>
+            </p>
+            <h2>{{ certificate.get_certificate_type_display }}</h2>
+            <dl>
+              <dt><strong>Recipient Full Name</strong></dt><dd>{{ certificate.recipient_full_name }}</dd>
+              <dt><strong>Internship / Project Title</strong></dt><dd>{{ certificate.internship_or_project_title }}</dd>
+              <dt><strong>Department</strong></dt><dd>{{ certificate.department_name }}</dd>
+              <dt><strong>Issuing Organization</strong></dt><dd>{{ certificate.template.organization_name }}</dd>
+              <dt><strong>Completion Period</strong></dt><dd>{{ certificate.start_date }} to {{ certificate.completion_date }}</dd>
+              <dt><strong>Issued Date</strong></dt><dd>{{ certificate.issued_at|date:"d F Y" }}</dd>
+              <dt><strong>Authorized Signatories</strong></dt><dd>{{ certificate.supervisor_name }} ({{ certificate.supervisor_title }}) &amp; {{ certificate.director_name }} ({{ certificate.director_title }})</dd>
+              {% if certificate.pdf_sha256 %}
+                <dt><strong>Document SHA-256 Digest</strong></dt><dd><code>{{ certificate.pdf_sha256 }}</code></dd>
+              {% endif %}
+            </dl>
+            {% if certificate.status == 'revoked' %}
+              <aside class="callout callout-danger" style="margin-top: 1rem;">
+                <strong>Revocation Notice ({{ certificate.revoked_at|date:"d F Y" }}):</strong> {{ certificate.revocation_reason }}
+              </aside>
+            {% endif %}
+          </article>
+        {% else %}
+          <article class="ims-card ims-cert-revoked" style="max-width: 720px; margin: 0 auto;">
+            <h2>Certificate Not Found</h2>
+            <p>No official certificate matching <strong>{{ queried_number }}</strong> exists in the Multition Health Tech registry. Please verify the ID carefully.</p>
+          </article>
+        {% endif %}
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}

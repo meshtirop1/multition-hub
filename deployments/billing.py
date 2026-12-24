@@ -1,0 +1,523 @@
+"""
+Automated Hospital, Health-Tech App & OEM Hardware Billing Engine.
+
+Converts metered `InferenceJob` cloud analyses, contracted monthly subscriptions,
+perpetual model license purchases, and `RegisteredEdgeDevice` fleet seats into
+auditable USD / KES `DeploymentInvoice` records with Paystack settlement support.
+"""
+
+from __future__ import annotations
+
+import calendar
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.conf import settings
+from django.core.mail import send_mail
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from accounts.audit import log_audit_event
+from payments import discounts
+from payments import paystack as paystack_core
+from payments.models import DiscountCode
+from payments.receipts import Receipt
+from deployments.models import (
+    ClientDeployment,
+    DeploymentInvoice,
+    InferenceJob,
+    InvoiceLineItem,
+    RegisteredEdgeDevice,
+)
+
+DEFAULT_KES_PER_USD = Decimal('129.0000')
+TWO_DP = Decimal('0.01')
+
+
+def _quantize_money(val: Decimal) -> Decimal:
+    return val.quantize(TWO_DP, rounding=ROUND_HALF_UP)
+
+
+def resolve_billing_period(year: int | None = None, month: int | None = None) -> tuple[date, date]:
+    """Return inclusive (period_start, period_end) dates for the requested calendar month (defaults to current month)."""
+    today = timezone.localdate()
+    y = year or today.year
+    m = month or today.month
+    last_day = calendar.monthrange(y, m)[1]
+    return date(y, m, 1), date(y, m, last_day)
+
+
+def generate_deployment_invoice(
+    deployment: ClientDeployment,
+    *,
+    period_start: date | None = None,
+    period_end: date | None = None,
+    currency: str = DeploymentInvoice.Currency.USD,
+    fx_rate_kes_per_usd: Decimal = DEFAULT_KES_PER_USD,
+    tax_rate_pct: Decimal = Decimal('0.00'),
+    include_perpetual_if_unbilled: bool = True,
+    created_by=None,
+    notes: str = '',
+) -> DeploymentInvoice:
+    """
+    Meter a client deployment's usage over [period_start, period_end] and generate an itemized invoice.
+    Idempotent on (deployment, billing_period_start, billing_period_end) for non-void invoices if already issued:
+    creates a fresh invoice when none exists for that period, or returns the existing open/paid invoice.
+    """
+    if period_start is None or period_end is None:
+        period_start, period_end = resolve_billing_period()
+
+    existing = deployment.invoices.exclude(status=DeploymentInvoice.Status.VOID).filter(
+        billing_period_start=period_start,
+        billing_period_end=period_end,
+    ).first()
+    if existing:
+        return existing
+
+    tz = timezone.get_current_timezone()
+    start_dt = timezone.make_aware(datetime.combine(period_start, time.min), tz)
+    end_dt = timezone.make_aware(datetime.combine(period_end, time.max), tz)
+
+    period_jobs = InferenceJob.objects.filter(
+        deployment=deployment,
+        created_at__gte=start_dt,
+        created_at__lte=end_dt,
+        status=InferenceJob.Status.COMPLETED,
+    ).select_related('package')
+
+    metered_calls = int(period_jobs.aggregate(total=Sum('billable_units'))['total'] or 0)
+    active_devices_qs = deployment.devices.exclude(status=RegisteredEdgeDevice.Status.DECOMMISSIONED)
+    active_devices = active_devices_qs.count()
+    edge_inferences = int(active_devices_qs.aggregate(total=Sum('local_inference_count'))['total'] or 0)
+
+    overage_calls = 0
+    if deployment.monthly_call_quota > 0 and metered_calls > deployment.monthly_call_quota:
+        overage_calls = metered_calls - deployment.monthly_call_quota
+
+    line_specs: list[dict] = []
+    packages = list(deployment.licensed_packages.filter(is_active=True))
+
+    if deployment.commercial_model == ClientDeployment.CommercialModel.RENT_SUBSCRIPTION:
+        if deployment.monthly_contract_value_usd > 0:
+            line_specs.append({
+                'category': InvoiceLineItem.Category.SUBSCRIPTION,
+                'description': f'Monthly Hosted/On-Prem AI Subscription ({deployment.get_delivery_mode_display()})',
+                'quantity': 1,
+                'unit_price_usd': deployment.monthly_contract_value_usd,
+                'amount_usd': _quantize_money(deployment.monthly_contract_value_usd),
+            })
+        else:
+            for pkg in packages:
+                line_specs.append({
+                    'category': InvoiceLineItem.Category.SUBSCRIPTION,
+                    'description': f'{pkg.code} ({pkg.name}) Monthly Rental',
+                    'quantity': 1,
+                    'unit_price_usd': pkg.monthly_rent_usd,
+                    'amount_usd': _quantize_money(pkg.monthly_rent_usd),
+                })
+
+        if overage_calls > 0:
+            avg_per_1k = (
+                sum((p.price_per_1k_calls_usd for p in packages), Decimal('0.00')) / Decimal(len(packages))
+                if packages
+                else Decimal('25.00')
+            )
+            unit_call_price = (avg_per_1k / Decimal('1000')).quantize(Decimal('0.0001'))
+            overage_amount = _quantize_money((Decimal(overage_calls) / Decimal('1000')) * avg_per_1k)
+            line_specs.append({
+                'category': InvoiceLineItem.Category.OVERAGE,
+                'description': f'Quota overage analyses beyond {deployment.monthly_call_quota:,} included calls',
+                'quantity': overage_calls,
+                'unit_price_usd': unit_call_price,
+                'amount_usd': overage_amount,
+            })
+
+    elif deployment.commercial_model == ClientDeployment.CommercialModel.RENT_PAY_PER_CALL:
+        # Base platform fee (if contracted) + metered calls per package
+        if deployment.monthly_contract_value_usd > 0:
+            line_specs.append({
+                'category': InvoiceLineItem.Category.SUBSCRIPTION,
+                'description': 'Managed Cloud Inference API Platform Base Tier',
+                'quantity': 1,
+                'unit_price_usd': deployment.monthly_contract_value_usd,
+                'amount_usd': _quantize_money(deployment.monthly_contract_value_usd),
+            })
+
+        pkg_usage: dict[str, tuple[object, int]] = {}
+        for job in period_jobs:
+            code = job.package.code
+            prev_pkg, prev_count = pkg_usage.get(code, (job.package, 0))
+            pkg_usage[code] = (prev_pkg, prev_count + int(job.billable_units or 1))
+
+        for code, (pkg, count) in pkg_usage.items():
+            unit_call_price = (pkg.price_per_1k_calls_usd / Decimal('1000')).quantize(Decimal('0.0001'))
+            amt = _quantize_money(max(Decimal('0.01'), (Decimal(count) / Decimal('1000')) * pkg.price_per_1k_calls_usd))
+            line_specs.append({
+                'category': InvoiceLineItem.Category.API_USAGE,
+                'description': f'Metered API Analyses: {code} ({count:,} calls @ ${pkg.price_per_1k_calls_usd}/1k)',
+                'quantity': count,
+                'unit_price_usd': unit_call_price,
+                'amount_usd': amt,
+            })
+
+    elif deployment.commercial_model == ClientDeployment.CommercialModel.BUY_PERPETUAL:
+        has_prior_perpetual = InvoiceLineItem.objects.filter(
+            invoice__deployment=deployment,
+            category=InvoiceLineItem.Category.PERPETUAL_LICENSE,
+        ).exclude(invoice__status=DeploymentInvoice.Status.VOID).exists()
+
+        if include_perpetual_if_unbilled and not has_prior_perpetual:
+            purchase_total = deployment.one_time_purchase_usd or sum(
+                (p.perpetual_buy_usd for p in packages), Decimal('0.00')
+            )
+            if purchase_total > 0:
+                line_specs.append({
+                    'category': InvoiceLineItem.Category.PERPETUAL_LICENSE,
+                    'description': f'Perpetual Model License Purchase ({", ".join(p.code for p in packages) or deployment.client_code})',
+                    'quantity': 1,
+                    'unit_price_usd': purchase_total,
+                    'amount_usd': _quantize_money(purchase_total),
+                })
+        elif active_devices > 0:
+            # Optional hardware support & update maintenance seat fee if recurring support applies
+            support_fee = deployment.monthly_contract_value_usd
+            if support_fee > 0:
+                line_specs.append({
+                    'category': InvoiceLineItem.Category.SUPPORT,
+                    'description': f'Annual/Monthly Model Updates & SLA Support ({active_devices} enrolled hardware nodes)',
+                    'quantity': 1,
+                    'unit_price_usd': support_fee,
+                    'amount_usd': _quantize_money(support_fee),
+                })
+
+    elif deployment.commercial_model == ClientDeployment.CommercialModel.OEM_ROYALTY:
+        if active_devices > 0:
+            avg_oem_usd = (
+                sum((p.oem_per_device_usd for p in packages), Decimal('0.00')) / Decimal(len(packages))
+                if packages
+                else Decimal('50.00')
+            )
+            amt = _quantize_money(avg_oem_usd * Decimal(active_devices))
+            line_specs.append({
+                'category': InvoiceLineItem.Category.OEM_DEVICE_ROYALTY,
+                'description': f'OEM Embedded Hardware Royalty ({active_devices} active units @ ${avg_oem_usd:.2f}/unit)',
+                'quantity': active_devices,
+                'unit_price_usd': avg_oem_usd.quantize(Decimal('0.0001')),
+                'amount_usd': amt,
+            })
+
+    if not line_specs:
+        # Pilot / zero-fee institutional evaluation statement
+        line_specs.append({
+            'category': InvoiceLineItem.Category.SUPPORT,
+            'description': f'Controlled Institutional Pilot Statement ({metered_calls:,} cloud calls, {active_devices} edge units)',
+            'quantity': 1,
+            'unit_price_usd': Decimal('0.0000'),
+            'amount_usd': Decimal('0.00'),
+        })
+
+    subtotal_usd = _quantize_money(sum((item['amount_usd'] for item in line_specs), Decimal('0.00')))
+    tax_usd = _quantize_money(subtotal_usd * (tax_rate_pct / Decimal('100')))
+    total_usd = _quantize_money(subtotal_usd + tax_usd)
+
+    currency_norm = DeploymentInvoice.Currency.KES if str(currency).upper() == 'KES' else DeploymentInvoice.Currency.USD
+    if currency_norm == DeploymentInvoice.Currency.KES:
+        total_currency_amount = _quantize_money(total_usd * fx_rate_kes_per_usd)
+    else:
+        total_currency_amount = total_usd
+
+    initial_status = (
+        DeploymentInvoice.Status.PAID if total_usd == Decimal('0.00') else DeploymentInvoice.Status.ISSUED
+    )
+
+    with transaction.atomic():
+        invoice = DeploymentInvoice.objects.create(
+            deployment=deployment,
+            billing_period_start=period_start,
+            billing_period_end=period_end,
+            currency=currency_norm,
+            fx_rate_kes_per_usd=fx_rate_kes_per_usd,
+            metered_cloud_calls=metered_calls,
+            overage_calls=overage_calls,
+            active_edge_devices=active_devices,
+            edge_local_inferences=edge_inferences,
+            subtotal_usd=subtotal_usd,
+            tax_rate_pct=tax_rate_pct,
+            tax_usd=tax_usd,
+            total_usd=total_usd,
+            total_currency_amount=total_currency_amount,
+            status=initial_status,
+            due_date=period_end + timedelta(days=14),
+            paid_at=timezone.now() if initial_status == DeploymentInvoice.Status.PAID else None,
+            payer_email=deployment.contact_email or '',
+            notes=notes,
+            created_by=created_by,
+        )
+        for spec in line_specs:
+            InvoiceLineItem.objects.create(invoice=invoice, **spec)
+        invoice.receipt_sha256 = invoice.compute_receipt_hash()
+        invoice.save(update_fields=['receipt_sha256'])
+
+    return invoice
+
+
+def initialize_invoice_paystack_checkout(
+    invoice: DeploymentInvoice,
+    *,
+    payer_email: str = '',
+    callback_url: str = '',
+) -> dict:
+    """
+    Create a Paystack checkout session for a hospital, app, or OEM invoice through the shared payments layer.
+    Returns mode live | sandbox (local development only) | unavailable | error | already_paid.
+    """
+    if invoice.status == DeploymentInvoice.Status.PAID:
+        return {'mode': 'already_paid', 'reference': invoice.payment_reference}
+
+    email = (payer_email or invoice.payer_email or invoice.deployment.contact_email or 'billing@multition.com').strip()
+    reference = paystack_core.new_reference('deployments')
+    res = paystack_core.initialize_checkout(
+        kind='deployments',
+        reference=reference,
+        email=email,
+        amount=invoice.total_currency_amount,
+        currency=invoice.currency,
+        callback_url=callback_url,
+        metadata={
+            'invoice_number': invoice.invoice_number,
+            'client_code': invoice.deployment.client_code,
+            'commercial_model': invoice.deployment.commercial_model,
+        },
+    )
+    if res.get('mode') not in {'live', 'sandbox'}:
+        return res
+
+    invoice.payer_email = email
+    invoice.payment_reference = res.get('reference') or reference
+    invoice.payment_method = 'paystack' if res['mode'] == 'live' else 'sandbox'
+    invoice.paystack_access_code = res.get('access_code') or ''
+    invoice.paystack_authorization_url = res.get('authorization_url') or ''
+    invoice.save(
+        update_fields=[
+            'payer_email',
+            'payment_reference',
+            'payment_method',
+            'paystack_access_code',
+            'paystack_authorization_url',
+        ]
+    )
+    return {**res, 'reference': invoice.payment_reference}
+
+
+def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple[bool, str]:
+    """Settle a deployment invoice from a verified Paystack charge (webhook, return callback or local sandbox)."""
+    invoice = (
+        DeploymentInvoice.objects.select_related('deployment')
+        .filter(payment_reference=event.reference)
+        .first()
+    )
+    if not invoice:
+        return False, f'No deployment invoice matches Paystack reference {event.reference}.'
+    if event.event != 'charge.success':
+        return True, f'Paystack event "{event.event}" acknowledged for {invoice.invoice_number}.'
+    if invoice.status == DeploymentInvoice.Status.PAID:
+        return True, f'Invoice {invoice.invoice_number} already settled (idempotent).'
+    if invoice.status == DeploymentInvoice.Status.VOID:
+        return False, f'Invoice {invoice.invoice_number} is void and cannot be settled.'
+    ok, why = paystack_core.amount_matches(event, invoice.total_currency_amount, invoice.currency)
+    if not ok:
+        log_audit_event(
+            action='deployment_invoice_amount_mismatch',
+            resource_type='DeploymentInvoice',
+            resource_id=str(invoice.id),
+            request=request,
+            metadata={'invoice_number': invoice.invoice_number, 'reference': event.reference, 'detail': why},
+        )
+        return False, why
+    mark_invoice_paid(
+        invoice,
+        payment_reference=event.reference,
+        payment_method='sandbox_paystack' if event.sandbox else 'paystack',
+        webhook_event_id=event.event_id,
+        request=request,
+    )
+    return True, f'Invoice {invoice.invoice_number} settled via Paystack ({event.reference}).'
+
+
+def _send_invoice_receipt(invoice: DeploymentInvoice) -> None:
+    """Email a settlement receipt to the invoice payer (falls back to the deployment billing contact)."""
+    recipient = (invoice.payer_email or invoice.deployment.contact_email or '').strip()
+    if not recipient:
+        return
+    method_labels = {
+        'paystack': 'Paystack',
+        'sandbox_paystack': 'Paystack (sandbox)',
+        'wire_eft': 'Bank transfer (EFT)',
+    }
+    receipt = Receipt(
+        description=(
+            f'Invoice {invoice.invoice_number} for {invoice.deployment.organization_name} '
+            f'({invoice.billing_period_start:%d %b %Y} to {invoice.billing_period_end:%d %b %Y})'
+        ),
+        reference=invoice.payment_reference or invoice.invoice_number,
+        amount=invoice.total_currency_amount,
+        currency=invoice.currency,
+        paid_at=invoice.paid_at,
+        method=method_labels.get(invoice.payment_method, invoice.payment_method or 'Payment'),
+        payer_name=invoice.deployment.organization_name,
+        extra_lines=(f'Invoice     : {invoice.invoice_number}', f'Receipt hash: {invoice.receipt_sha256[:16]}...'),
+    )
+    send_mail(
+        subject=f'[Multition Health Tech] {receipt.subject} (invoice {invoice.invoice_number})',
+        message=receipt.as_text(),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[recipient],
+        fail_silently=True,
+    )
+
+
+def mark_invoice_paid(
+    invoice: DeploymentInvoice,
+    *,
+    payment_reference: str = '',
+    payment_method: str = 'paystack',
+    webhook_event_id: str = '',
+    actor=None,
+    request=None,
+) -> DeploymentInvoice:
+    """Idempotently settle an invoice, compute tamper-evident SHA-256 receipt hash, and write an audit event."""
+    if invoice.status == DeploymentInvoice.Status.PAID:
+        return invoice
+
+    invoice.status = DeploymentInvoice.Status.PAID
+    invoice.paid_at = timezone.now()
+    if payment_reference:
+        invoice.payment_reference = payment_reference[:80]
+    if payment_method:
+        invoice.payment_method = payment_method[:32]
+    if webhook_event_id:
+        invoice.webhook_event_id = webhook_event_id[:120]
+    invoice.receipt_sha256 = invoice.compute_receipt_hash()
+    invoice.save(
+        update_fields=[
+            'status',
+            'paid_at',
+            'payment_reference',
+            'payment_method',
+            'webhook_event_id',
+            'receipt_sha256',
+            'updated_at',
+        ]
+    )
+
+    _send_invoice_receipt(invoice)
+    log_audit_event(
+        action='deployment_invoice_settled',
+        resource_type='DeploymentInvoice',
+        resource_id=str(invoice.id),
+        actor=actor,
+        request=request,
+        metadata={
+            'invoice_number': invoice.invoice_number,
+            'client_code': invoice.deployment.client_code,
+            'currency': invoice.currency,
+            'total_currency_amount': str(invoice.total_currency_amount),
+            'payment_method': invoice.payment_method,
+            'payment_reference': invoice.payment_reference,
+            'receipt_sha256': invoice.receipt_sha256,
+        },
+    )
+    return invoice
+
+
+DISCOUNTABLE_STATUSES = {DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE}
+
+
+def discount_key(invoice: DeploymentInvoice) -> str:
+    return f'partner_invoice:{invoice.invoice_number}'
+
+
+def apply_discount_code(invoice: DeploymentInvoice, raw_code: str, *, payer_user, request=None) -> tuple[bool, str]:
+    """
+    Apply a discount code to an unpaid partner invoice. The discount is added as a negative line item and
+    the totals are recomputed; a 100% code settles the invoice with payment method ``discount_code``.
+    """
+    if invoice.status not in DISCOUNTABLE_STATUSES or invoice.total_currency_amount <= 0:
+        return False, f'Invoice {invoice.invoice_number} has nothing to pay.'
+    try:
+        redemption = discounts.redeem(
+            raw_code=raw_code,
+            scope=DiscountCode.AppliesTo.PARTNER_INVOICE,
+            target_key=discount_key(invoice),
+            target_label=f'Invoice {invoice.invoice_number} ({invoice.deployment.client_code})',
+            amount=invoice.total_currency_amount,
+            currency=invoice.currency,
+            payer_email=getattr(payer_user, 'email', '') or '',
+            payer_user=payer_user,
+            restriction=discounts.Restriction(client_deployment_id=invoice.deployment_id),
+            request=request,
+        )
+    except discounts.DiscountError as exc:
+        return False, str(exc)
+
+    pct = Decimal(redemption.percent_off)
+    with transaction.atomic():
+        discount_usd = invoice.subtotal_usd if pct >= 100 else _quantize_money(invoice.subtotal_usd * pct / Decimal('100'))
+        InvoiceLineItem.objects.create(
+            invoice=invoice,
+            category=InvoiceLineItem.Category.DISCOUNT,
+            description=f'Discount code {redemption.code.code} ({redemption.percent_off}% off)',
+            quantity=1,
+            unit_price_usd=-discount_usd,
+            amount_usd=-discount_usd,
+        )
+        invoice.subtotal_usd = _quantize_money(invoice.subtotal_usd - discount_usd)
+        invoice.tax_usd = _quantize_money(invoice.subtotal_usd * (invoice.tax_rate_pct / Decimal('100')))
+        invoice.total_usd = _quantize_money(invoice.subtotal_usd + invoice.tax_usd)
+        if invoice.currency == DeploymentInvoice.Currency.KES:
+            invoice.total_currency_amount = _quantize_money(invoice.total_usd * invoice.fx_rate_kes_per_usd)
+        else:
+            invoice.total_currency_amount = invoice.total_usd
+        invoice.notes = '\n'.join(filter(None, [invoice.notes, discounts.describe(redemption)]))
+        invoice.receipt_sha256 = invoice.compute_receipt_hash()
+        invoice.save(
+            update_fields=['subtotal_usd', 'tax_usd', 'total_usd', 'total_currency_amount', 'notes', 'receipt_sha256', 'updated_at']
+        )
+        # Record what the invoice now actually charges (line-level rounding can differ by a cent).
+        redemption.final_amount = invoice.total_currency_amount
+        redemption.discount_amount = redemption.original_amount - invoice.total_currency_amount
+        redemption.save(update_fields=['final_amount', 'discount_amount'])
+
+    if invoice.total_currency_amount <= 0:
+        mark_invoice_paid(
+            invoice,
+            payment_reference=f'DISCOUNT-{redemption.code.code}',
+            payment_method='discount_code',
+            actor=payer_user,
+            request=request,
+        )
+        return True, f'Code {redemption.code.code} applied. Invoice {invoice.invoice_number} is settled.'
+    return True, f'Code {redemption.code.code} applied: you now pay {invoice.currency} {invoice.total_currency_amount}.'
+
+
+def generate_monthly_invoices_for_all_active(
+    *,
+    year: int | None = None,
+    month: int | None = None,
+    currency: str = DeploymentInvoice.Currency.USD,
+    created_by=None,
+) -> list[DeploymentInvoice]:
+    """Batch-generate invoices for all active commercial deployments for a billing month."""
+    period_start, period_end = resolve_billing_period(year=year, month=month)
+    created: list[DeploymentInvoice] = []
+    for dep in ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE):
+        inv = generate_deployment_invoice(
+            dep,
+            period_start=period_start,
+            period_end=period_end,
+            currency=currency,
+            created_by=created_by,
+        )
+        created.append(inv)
+    return created

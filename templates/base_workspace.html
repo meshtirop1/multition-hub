@@ -1,0 +1,159 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>{% block title %}Multition Workspace{% endblock %} &middot; {{ SITE.COMPANY_NAME }}</title>
+  {% include 'partials/favicons.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,500;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/multition.css' %}">
+  {% if APP_ASSETS %}
+    <link rel="stylesheet" href="{% static APP_ASSETS.css %}">
+  {% endif %}
+  {% block app_css %}{% endblock %}
+</head>
+<body data-app="{{ APP_ASSETS.app|default:'workspace' }}">
+  <a class="skip-link" href="#ws-main-content">Skip to workspace content</a>
+  <section class="ws-shell">
+    <aside class="ws-sidebar" data-ws-sidebar aria-label="Workspace navigation">
+      <section class="ws-brand">
+        <a href="{% url 'workspace:dashboard' %}">
+          <img src="{% static 'img/logo-wordmark-light.svg' %}" alt="Multition Workspace">
+        </a>
+        <section class="text-xs" style="color: #8CD7D8; margin-top: 0.35rem;">INTERNAL WORKSPACE</section>
+      </section>
+
+      <section class="ws-nav-section">Company Operations</section>
+      <nav class="ws-nav">
+        <a href="{% url 'workspace:dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}class="is-active"{% endif %}>Dashboard</a>
+        <a href="{% url 'workspace:directory' %}" {% if request.resolver_match.url_name in 'directory employee_create' %}class="is-active"{% endif %}>Employee Directory</a>
+        <a href="{% url 'workspace:projects_list' %}" {% if 'project' in request.resolver_match.url_name %}class="is-active"{% endif %}>Projects</a>
+        <a href="{% url 'workspace:tasks_list' %}" {% if 'task' in request.resolver_match.url_name %}class="is-active"{% endif %}>Tasks</a>
+        <a href="{% url 'workspace:documents_list' %}" {% if 'document' in request.resolver_match.url_name %}class="is-active"{% endif %}>Documents</a>
+        <a href="{% url 'workspace:meetings_list' %}" {% if 'meeting' in request.resolver_match.url_name %}class="is-active"{% endif %}>Meetings &amp; Decisions</a>
+        <a href="{% url 'workspace:recruitment_list' %}" {% if 'recruitment' in request.resolver_match.url_name or 'applicant' in request.resolver_match.url_name %}class="is-active"{% endif %}>Recruitment</a>
+        <a href="{% url 'workspace:finance_dashboard' %}" {% if request.resolver_match.url_name == 'finance_dashboard' %}class="is-active"{% endif %}>Finance &amp; Budgets</a>
+        <a href="{% url 'payments:finance_overview' %}" {% if request.resolver_match.namespace == 'payments' %}class="is-active"{% endif %}>Payments &amp; Revenue</a>
+        <a href="{% url 'workspace:inquiries_list' %}" {% if 'inquir' in request.resolver_match.url_name %}class="is-active"{% endif %}>Public Inquiries</a>
+      </nav>
+
+      <section class="ws-nav-section">Research Institute (M1-M14)</section>
+      <nav class="ws-nav">
+        <a href="{% url 'research:overview' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'overview' %}class="is-active"{% endif %}>Command Center</a>
+        <a href="{% url 'research:studies_list' %}" {% if request.resolver_match.namespace == 'research' and 'stud' in request.resolver_match.url_name %}class="is-active"{% endif %}>Study Registry</a>
+        <a href="{% url 'research:lims_eln' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'lims_eln' %}class="is-active"{% endif %}>LIMS &amp; Lab Notebook</a>
+        <a href="{% url 'research:datasets_list' %}" {% if request.resolver_match.namespace == 'research' and 'dataset' in request.resolver_match.url_name %}class="is-active"{% endif %}>Dataset Catalogue</a>
+        <a href="{% url 'research:access_and_references' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'access_and_references' %}class="is-active"{% endif %}>Data Access &amp; Ref Genomes</a>
+        <a href="{% url 'research:pipelines_hub' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'pipelines_hub' %}class="is-active"{% endif %}>Pipelines &amp; Compute</a>
+        <a href="{% url 'research:experiments_list' %}" {% if request.resolver_match.namespace == 'research' and 'experiment' in request.resolver_match.url_name %}class="is-active"{% endif %}>Experiment Runs</a>
+        <a href="{% url 'research:models_list' %}" {% if request.resolver_match.namespace == 'research' and 'model' in request.resolver_match.url_name %}class="is-active"{% endif %}>AI Model Registry</a>
+        <a href="{% url 'research:lineage_visuals' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'lineage_visuals' %}class="is-active"{% endif %}>Lineage &amp; Visuals</a>
+        <a href="{% url 'research:knowledge_hub' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'knowledge_hub' %}class="is-active"{% endif %}>Wiki, Lit &amp; Assistant</a>
+        <a href="{% url 'research:grants_hub' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'grants_hub' %}class="is-active"{% endif %}>Grants &amp; Budgets</a>
+        <a href="{% url 'research:calls_manage' %}" {% if request.resolver_match.namespace == 'research' and request.resolver_match.url_name == 'calls_manage' %}class="is-active"{% endif %}>Researcher Calls</a>
+        <a href="{% url 'research:submissions_desk' %}" {% if request.resolver_match.namespace == 'research' and 'submission' in request.resolver_match.url_name %}class="is-active"{% endif %}>Under-Review Desk</a>
+        <a href="{% url 'research:payments_ledger' %}" {% if request.resolver_match.namespace == 'research' and 'payment' in request.resolver_match.url_name %}class="is-active"{% endif %}>Payments (Paystack)</a>
+        <a href="{% url 'research:publications_list' %}" {% if request.resolver_match.namespace == 'research' and 'publication' in request.resolver_match.url_name %}class="is-active"{% endif %}>Legacy Publications</a>
+        <a href="{% url 'research:partner_access_manage' %}" {% if request.resolver_match.namespace == 'research' and 'partner' in request.resolver_match.url_name %}class="is-active"{% endif %}>Clinical Partners</a>
+        <a href="{% url 'research_public:papers_list' %}" target="_blank" rel="noopener">Public Papers Library &rarr;</a>
+        <a href="{% url 'partner_portal:dashboard' %}">Partner Portal &rarr;</a>
+      </nav>
+
+      <section class="ws-nav-section">Academic Publishing</section>
+      <nav class="ws-nav">
+        <a href="{% url 'publishing:editorial_desk' %}">Editorial Desk</a>
+        <a href="{% url 'publishing:production_studio' %}">Publisher Studio (PDF)</a>
+        <a href="{% url 'publishing:admin_dashboard' %}">Publishing Admin</a>
+        <a href="{% url 'publishing:author_templates' %}" target="_blank" rel="noopener">Author Templates &rarr;</a>
+        <a href="{% url 'publishing:publications_repository' %}" target="_blank" rel="noopener">Public Repository &rarr;</a>
+      </nav>
+
+      <section class="ws-nav-section">Internship Management</section>
+      <nav class="ws-nav">
+        <a href="{% url 'internships:admin_dashboard' %}">IMS Admin &amp; Certificates</a>
+        <a href="{% url 'internships:recruitment_dashboard' %}">Recruitment Desk</a>
+        <a href="{% url 'internships:supervisor_dashboard' %}">Supervisor Desk</a>
+        <a href="{% url 'internships:opportunities_list' %}" target="_blank" rel="noopener">Public Opportunities &rarr;</a>
+        <a href="{% url 'internships:verify_certificate' %}" target="_blank" rel="noopener">Verify Certificate &rarr;</a>
+      </nav>
+
+      <section class="ws-nav-section">Clinical AI Delivery</section>
+      <nav class="ws-nav">
+        <a href="{% url 'deployments:hub' %}" {% if request.resolver_match.namespace == 'deployments' and request.resolver_match.url_name != 'sandbox' %}class="is-active"{% endif %}>Model Licensing &amp; OEMs</a>
+        <a href="{% url 'deployments:sandbox' %}" {% if request.resolver_match.namespace == 'deployments' and request.resolver_match.url_name == 'sandbox' %}class="is-active"{% endif %}>Live Inference Sandbox</a>
+      </nav>
+
+      <section class="ws-nav-section">Security &amp; Defense</section>
+      <nav class="ws-nav">
+        <a href="{% url 'security_ops:center' %}" {% if request.resolver_match.namespace == 'security_ops' and request.resolver_match.url_name == 'center' %}class="is-active"{% endif %}>Security Center (SOC)</a>
+        <a href="{% url 'security_ops:vulnerabilities' %}" {% if request.resolver_match.namespace == 'security_ops' and 'vulnerabilit' in request.resolver_match.url_name %}class="is-active"{% endif %}>Vulnerability Scanner</a>
+        <a href="{% url 'security_ops:recovery_vault' %}" {% if request.resolver_match.namespace == 'security_ops' and 'recovery' in request.resolver_match.url_name %}class="is-active"{% endif %}>Data Recovery Vault</a>
+        <a href="{% url 'security_ops:incidents' %}" {% if request.resolver_match.namespace == 'security_ops' and 'incident' in request.resolver_match.url_name %}class="is-active"{% endif %}>WAF &amp; IP Defense</a>
+        <a href="{% url 'security_ops:dsr_list' %}" {% if request.resolver_match.namespace == 'security_ops' and 'dsr' in request.resolver_match.url_name %}class="is-active"{% endif %}>Data Subject Requests</a>
+        <a href="{% url 'accounts:security' %}" {% if request.resolver_match.url_name == 'security' %}class="is-active"{% endif %}>Account &amp; MFA</a>
+        <a href="{% url 'accounts:invite_user' %}" {% if request.resolver_match.url_name == 'invite_user' %}class="is-active"{% endif %}>Invite Staff</a>
+        <a href="{% url 'workspace:audit_log' %}" {% if request.resolver_match.url_name == 'audit_log' %}class="is-active"{% endif %}>Audit Logs</a>
+        {% if request.user.is_staff %}
+          <a href="/admin/" target="_blank" rel="noopener">CMS / Django Admin</a>
+        {% endif %}
+      </nav>
+
+      <section class="ws-sidebar-footer">
+        <a href="{% url 'website:home' %}" style="color: #8CD7D8; display: inline-block; margin-bottom: 0.5rem;">&larr; Public Website</a>
+        <section style="color: rgba(255,255,255,0.75);">{{ request.user.full_name|default:request.user.email }}</section>
+        <section class="text-xs" style="color: rgba(255,255,255,0.55);">{{ request.user.email }}</section>
+      </section>
+    </aside>
+
+    <section class="ws-main">
+      <header class="ws-topbar">
+        <section class="ws-topbar-title">
+          <button class="btn btn-outline btn-sm ws-toggle-btn" type="button" data-ws-toggle aria-expanded="false">Menu</button>
+          <section>
+            <h1 class="ws-page-heading">{% block page_heading %}Workspace{% endblock %}</h1>
+            {% if request.request_id %}
+              <span class="text-xs text-muted font-mono ws-request-id" title="Quote this ID when reporting a problem">req:{{ request.request_id|slice:":8" }}</span>
+            {% endif %}
+          </section>
+        </section>
+        <section class="ws-topbar-actions">
+          <a href="{% url 'workspace:notifications' %}" class="btn btn-outline btn-sm" aria-label="Workspace Notifications">
+            Notifications{% if unread_notifications_count %} <span class="badge badge-teal" style="margin-left: 0.25rem;">{{ unread_notifications_count }}</span>{% endif %}
+          </a>
+          {% if not request.user.has_totp_enrolled %}
+            <a href="{% url 'accounts:security' %}" class="badge badge-warning">MFA Recommended</a>
+          {% else %}
+            <span class="badge badge-success">MFA Active</span>
+          {% endif %}
+          <form method="post" action="{% url 'accounts:logout' %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline btn-sm">Sign out</button>
+          </form>
+        </section>
+      </header>
+
+      <main class="ws-content" id="ws-main-content">
+        {% if messages %}
+          {% for message in messages %}
+            <section class="alert alert-{{ message.tags|default:'info' }}" role="status">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss">&times;</button>
+            </section>
+          {% endfor %}
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </section>
+  </section>
+  <script src="{% static 'js/multition.js' %}" defer></script>
+  {% if APP_ASSETS %}
+    <script src="{% static APP_ASSETS.js %}" defer></script>
+  {% endif %}
+  {% block app_js %}{% endblock %}
+</body>
+</html>

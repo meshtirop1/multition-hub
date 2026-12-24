@@ -1,0 +1,62 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Projects{% endblock %}
+{% block page_heading %}Projects &amp; Charters{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Company Projects</h2>
+      <p class="text-small text-muted" style="margin: 0;">Track project proposals, approvals, owners, milestones, risks, and deliverables.</p>
+    </section>
+    <a href="{% url 'workspace:project_create' %}" class="btn btn-primary">+ Propose Project</a>
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="q">Search</label>
+      <input id="q" name="q" value="{{ q }}" class="form-control" placeholder="Code, name, or objective">
+    </section>
+    <section class="form-group">
+      <label for="status">Status</label>
+      <select id="status" name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for key, label in status_choices %}
+          <option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Project Name</th>
+          <th>Department</th>
+          <th>Owner</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Target Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in projects %}
+          <tr>
+            <td class="font-mono text-xs">{{ p.code }}</td>
+            <td><a href="{{ p.get_absolute_url }}"><strong>{{ p.name }}</strong></a></td>
+            <td class="text-small">{{ p.department.name|default:"-" }}</td>
+            <td class="text-small">{{ p.owner }}</td>
+            <td><span class="badge {% if p.priority == 'critical' or p.priority == 'high' %}badge-warning{% else %}badge-muted{% endif %}">{{ p.get_priority_display }}</span></td>
+            <td><span class="badge badge-teal">{{ p.get_status_display }}</span></td>
+            <td class="font-mono text-xs">{{ p.target_end_date|date:"Y-m-d"|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-muted text-small">No projects found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

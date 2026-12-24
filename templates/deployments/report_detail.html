@@ -1,0 +1,60 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ job.reference_code }} | Clinical Report{% endblock %}
+{% block topbar_title %}Clinical Analysis Report: {{ job.reference_code }}{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <a href="{% url 'deployments:client_detail' pk=job.deployment_id %}" class="text-xs">&larr; Back to {{ job.deployment.organization_name }}</a>
+      <h1 style="font-size: 1.5rem; margin: 0.2rem 0; color: var(--navy);">{{ job.clinical_report.primary_classification|default:job.reference_code }}</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        <span class="font-mono">{{ job.reference_code }}</span> &middot;
+        External Study Ref: <span class="font-mono">{{ job.external_study_ref|default:"-" }}</span> &middot;
+        Model: <span class="font-mono">{{ job.package.model_ref_label }}</span> &middot;
+        Latency: {{ job.latency_ms }} ms
+      </p>
+    </section>
+    <span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">
+      {{ job.risk_tier|upper }} RISK ({{ job.risk_score|floatformat:2 }})
+    </span>
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <h2 style="margin-top: 0;">Structured Clinical Findings &amp; Risk Factors</h2>
+      <p class="text-small">{{ job.clinical_report.summary }}</p>
+
+      {% for f in job.clinical_report.risk_factors %}
+        <section style="padding: 0.65rem 0.85rem; border-left: 3px solid {% if f.direction == 'risk_up' %}#D9534F{% elif f.direction == 'quality_warn' %}#E67E22{% else %}#159A9C{% endif %}; background: #F8F9FA; margin-bottom: 0.55rem; border-radius: 0 8px 8px 0;">
+          <section style="display: flex; justify-content: space-between;">
+            <strong class="text-small">{{ f.factor }}</strong>
+            <span class="font-mono text-xs">{{ f.measured }} (impact {{ f.impact }})</span>
+          </section>
+          <section class="text-xs text-muted">{{ f.detail }}</section>
+        </section>
+      {% endfor %}
+
+      <h3 style="font-size: 0.95rem; margin: 1.15rem 0 0.45rem;">Clinician-in-the-Loop Disposition</h3>
+      <p class="text-small">
+        Status: <span class="badge badge-info">{{ job.get_clinician_disposition_display }}</span>
+        {% if job.reviewed_by_label %} &middot; Reviewed by {{ job.reviewed_by_label }} ({{ job.reviewed_at|date:"Y-m-d H:i" }}){% endif %}
+      </p>
+      {% if job.clinician_notes %}
+        <p class="text-xs text-muted">{{ job.clinician_notes }}</p>
+      {% endif %}
+
+      <p class="text-xs text-muted" style="border-top: 1px solid var(--border); padding-top: 0.65rem; margin-top: 1rem;">
+        {{ job.clinical_report.safety_disclaimer }}
+      </p>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">HL7 FHIR R4 DiagnosticReport Bundle</h2>
+      <pre style="padding: 0.9rem; background: #102D43; color: #E2F1F3; border-radius: 10px; font-size: 0.78rem; overflow-x: auto; max-height: 380px;">{{ fhir_pretty }}</pre>
+
+      <h3 style="font-size: 0.95rem; margin: 1.1rem 0 0.45rem;">De-Identified Input Features</h3>
+      <pre style="padding: 0.8rem; background: #F8F9FA; border: 1px solid var(--border); border-radius: 10px; font-size: 0.78rem; overflow-x: auto;">{{ input_pretty }}</pre>
+    </section>
+  </section>
+{% endblock %}

@@ -1,0 +1,470 @@
+"""
+Internal Workspace Views for Multition Clinical AI Model Distribution, Licensing & Hardware Fleet.
+Mounted at /workspace/deployments/.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+from django.contrib import messages
+from django.db.models import Sum
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from accounts.audit import log_audit_event
+from accounts.permissions import require_workspace_permission
+from deployments.forms import (
+    ClientDeploymentForm,
+    IssueApiKeyForm,
+    IssueLicenseForm,
+    RegisterDeviceForm,
+)
+from deployments.models import (
+    ClientDeployment,
+    DeploymentApiKey,
+    InferenceJob,
+    ModelLicenseCertificate,
+    ModelPackage,
+    RegisteredEdgeDevice,
+)
+from deployments.tasks import execute_inference_job
+
+SANDBOX_PRESETS = {
+    'ecg_biosignal': {
+        'label': 'CardioAI - ECG Rhythm & Interval Analysis',
+        'package_code': 'PKG-CARDIO-ECG-01',
+        'sample_payload': {
+            'heart_rate_bpm': 124,
+            'rr_intervals_ms': [470, 610, 445, 705, 520, 635],
+            'pr_interval_ms': 168,
+            'qrs_duration_ms': 92,
+            'qtc_ms': 482,
+            'st_deviation_mm': 1.2,
+            'irregular_rhythm': True,
+        },
+    },
+    'glycemic_metabolic': {
+        'label': 'MetabolicAI - Blood Sugar / CGM & Cardiometabolic Risk',
+        'package_code': 'PKG-METABOLIC-CGM-01',
+        'sample_payload': {
+            'unit': 'mmol/L',
+            'fasting_glucose_mmol': 7.4,
+            'hba1c_pct': 7.8,
+            'glucose_readings_24h': [3.3, 3.7, 6.4, 12.2, 9.8, 7.5, 13.1, 8.9, 5.2],
+            'resting_hr_bpm': 92,
+            'systolic_bp_mmhg': 142,
+            'bmi': 30.8,
+        },
+    },
+    'chest_xray_dicom': {
+        'label': 'VisionAI - Chest X-Ray & Medical Scan Triage',
+        'package_code': 'PKG-VISION-CXR-01',
+        'sample_payload': {
+            'scan_type': 'Chest X-Ray (PA)',
+            'cardiothoracic_ratio': 0.57,
+            'pulmonary_opacity_score': 0.68,
+            'pleural_effusion_score': 0.45,
+            'pneumothorax_score': 0.06,
+            'suspicious_nodule_mm': 8.5,
+            'image_quality_snr_db': 27.5,
+        },
+    },
+    'clinical_lab_panel': {
+        'label': 'Multi-Factor Clinical Lab & Organ Risk Panel',
+        'package_code': 'PKG-LAB-RISK-01',
+        'sample_payload': {
+            'egfr_ml_min': 52.0,
+            'ldl_mmol_l': 4.4,
+            'crp_mg_l': 24.5,
+            'hba1c_pct': 7.1,
+            'spo2_pct': 94.0,
+            'systolic_bp_mmhg': 152.0,
+        },
+    },
+}
+
+
+@require_workspace_permission('can_access_research')
+def deployments_hub_view(request):
+    """Commercial AI Model Distribution, Hospital Licensing, API Metering & Hardware Fleet Hub."""
+    if request.method == 'POST':
+        form = ClientDeploymentForm(request.POST)
+        if form.is_valid():
+            dep = form.save(commit=False)
+            dep.created_by = request.user
+            dep.save()
+            form.save_m2m()
+            log_audit_event(
+                action='client_deployment_created',
+                resource_type='ClientDeployment',
+                resource_id=str(dep.id),
+                request=request,
+                metadata={'client_code': dep.client_code, 'delivery_mode': dep.delivery_mode, 'commercial_model': dep.commercial_model},
+            )
+            messages.success(request, f'Onboarded client deployment {dep.client_code} ({dep.organization_name}).')
+            return redirect('deployments:client_detail', pk=dep.pk)
+        messages.error(request, 'Please correct the errors in the client onboarding form.')
+    else:
+        form = ClientDeploymentForm()
+
+    packages = ModelPackage.objects.filter(is_active=True).select_related('model_version')
+    clients = ClientDeployment.objects.prefetch_related('licensed_packages', 'api_keys', 'licenses', 'devices')
+    recent_jobs = InferenceJob.objects.select_related('deployment', 'package')[:15]
+    devices = RegisteredEdgeDevice.objects.select_related('deployment', 'license_certificate')[:12]
+
+    mrr_total = clients.filter(status=ClientDeployment.Status.ACTIVE).aggregate(
+        total=Sum('monthly_contract_value_usd')
+    )['total'] or 0
+    perpetual_total = clients.aggregate(total=Sum('one_time_purchase_usd'))['total'] or 0
+    local_hw_inferences = RegisteredEdgeDevice.objects.aggregate(total=Sum('local_inference_count'))['total'] or 0
+
+    return render(
+        request,
+        'deployments/hub.html',
+        {
+            'packages': packages,
+            'clients': clients,
+            'recent_jobs': recent_jobs,
+            'devices': devices,
+            'form': form,
+            'stats': {
+                'active_clients': clients.filter(status=ClientDeployment.Status.ACTIVE).count(),
+                'packages_count': packages.count(),
+                'active_licenses': ModelLicenseCertificate.objects.filter(revoked_at__isnull=True).count(),
+                'enrolled_devices': RegisteredEdgeDevice.objects.count(),
+                'cloud_inferences': InferenceJob.objects.count(),
+                'edge_inferences': local_hw_inferences,
+                'mrr_usd': mrr_total,
+                'perpetual_usd': perpetual_total,
+            },
+        },
+    )
+
+
+@require_workspace_permission('can_access_research')
+def client_detail_view(request, pk):
+    """Manage a hospital, app builder, or hardware OEM's API keys, signed licenses, devices, and reports."""
+    deployment = get_object_or_404(
+        ClientDeployment.objects.prefetch_related('licensed_packages', 'api_keys', 'licenses__package', 'devices'),
+        pk=pk,
+    )
+    newly_issued_key = request.session.pop(f'new_api_key_{deployment.pk}', None)
+
+    key_form = IssueApiKeyForm()
+    license_form = IssueLicenseForm()
+    license_form.fields['package'].queryset = deployment.licensed_packages.filter(is_active=True) or ModelPackage.objects.filter(is_active=True)
+    device_form = RegisterDeviceForm()
+    device_form.fields['license_certificate'].queryset = deployment.licenses.filter(revoked_at__isnull=True)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'issue_key':
+            key_form = IssueApiKeyForm(request.POST)
+            if key_form.is_valid():
+                cd = key_form.cleaned_data
+                key_obj, raw_secret = DeploymentApiKey.issue_key(
+                    deployment=deployment,
+                    name=cd['name'],
+                    environment=cd['environment'],
+                    rate_limit_per_minute=cd['rate_limit_per_minute'],
+                    expires_days=cd['expires_days'],
+                    created_by=request.user,
+                )
+                request.session[f'new_api_key_{deployment.pk}'] = raw_secret
+                log_audit_event(
+                    action='deployment_api_key_issued',
+                    resource_type='DeploymentApiKey',
+                    resource_id=str(key_obj.id),
+                    request=request,
+                    metadata={'client_code': deployment.client_code, 'key_prefix': key_obj.key_prefix},
+                )
+                messages.success(request, f'Issued new API key "{key_obj.name}". Copy it now because it will not be shown again.')
+                return redirect('deployments:client_detail', pk=deployment.pk)
+
+        elif action == 'issue_license':
+            license_form = IssueLicenseForm(request.POST)
+            license_form.fields['package'].queryset = ModelPackage.objects.filter(is_active=True)
+            if license_form.is_valid():
+                cd = license_form.cleaned_data
+                expires_at = None
+                if cd['license_type'] != ModelLicenseCertificate.LicenseType.BUY_PERPETUAL and cd['valid_days']:
+                    expires_at = timezone.now() + timedelta(days=cd['valid_days'])
+                cert = ModelLicenseCertificate(
+                    deployment=deployment,
+                    package=cd['package'],
+                    license_type=cd['license_type'],
+                    hardware_binding=cd['hardware_binding'].strip(),
+                    max_seats_or_devices=cd['max_seats_or_devices'],
+                    offline_grace_days=cd['offline_grace_days'],
+                    expires_at=expires_at,
+                    issued_by=request.user,
+                )
+                cert.sign_and_save()
+                if not deployment.licensed_packages.filter(pk=cd['package'].pk).exists():
+                    deployment.licensed_packages.add(cd['package'])
+                log_audit_event(
+                    action='model_license_certificate_issued',
+                    resource_type='ModelLicenseCertificate',
+                    resource_id=str(cert.id),
+                    request=request,
+                    metadata={'license_key': cert.license_key, 'package_code': cert.package.code, 'license_type': cert.license_type},
+                )
+                messages.success(request, f'Signed portable license {cert.license_key} issued for {cert.package.code}.')
+                return redirect('deployments:client_detail', pk=deployment.pk)
+
+        elif action == 'register_device':
+            device_form = RegisterDeviceForm(request.POST)
+            device_form.fields['license_certificate'].queryset = deployment.licenses.filter(revoked_at__isnull=True)
+            if device_form.is_valid():
+                device = device_form.save(commit=False)
+                device.deployment = deployment
+                device.last_heartbeat_at = timezone.now()
+                device.save()
+                log_audit_event(
+                    action='edge_device_registered',
+                    resource_type='RegisteredEdgeDevice',
+                    resource_id=str(device.id),
+                    request=request,
+                    metadata={'device_id': device.device_id, 'client_code': deployment.client_code},
+                )
+                messages.success(request, f'Registered medical hardware device {device.device_id}.')
+                return redirect('deployments:client_detail', pk=deployment.pk)
+
+    month_usage = deployment.current_month_usage()
+    quota_pct = 0
+    if deployment.monthly_call_quota > 0:
+        quota_pct = min(100, int((month_usage / deployment.monthly_call_quota) * 100))
+
+    return render(
+        request,
+        'deployments/client_detail.html',
+        {
+            'deployment': deployment,
+            'newly_issued_key': newly_issued_key,
+            'key_form': key_form,
+            'license_form': license_form,
+            'device_form': device_form,
+            'recent_jobs': deployment.inference_jobs.select_related('package')[:15],
+            'month_usage': month_usage,
+            'quota_pct': quota_pct,
+        },
+    )
+
+
+@require_POST
+@require_workspace_permission('can_access_research')
+def revoke_api_key_view(request, pk):
+    key = get_object_or_404(DeploymentApiKey, pk=pk)
+    key.is_active = False
+    key.save(update_fields=['is_active'])
+    log_audit_event(
+        action='deployment_api_key_revoked',
+        resource_type='DeploymentApiKey',
+        resource_id=str(key.id),
+        request=request,
+        metadata={'key_prefix': key.key_prefix, 'client_code': key.deployment.client_code},
+    )
+    messages.warning(request, f'Revoked API key {key.key_prefix}...')
+    return redirect('deployments:client_detail', pk=key.deployment_id)
+
+
+@require_POST
+@require_workspace_permission('can_access_research')
+def revoke_license_view(request, pk):
+    cert = get_object_or_404(ModelLicenseCertificate, pk=pk)
+    cert.revoked_at = timezone.now()
+    cert.revocation_reason = (request.POST.get('reason') or 'Revoked by Multition Operations')[:220]
+    cert.save(update_fields=['revoked_at', 'revocation_reason'])
+    log_audit_event(
+        action='model_license_revoked',
+        resource_type='ModelLicenseCertificate',
+        resource_id=str(cert.id),
+        request=request,
+        metadata={'license_key': cert.license_key, 'reason': cert.revocation_reason},
+    )
+    messages.warning(request, f'Revoked license certificate {cert.license_key}.')
+    return redirect('deployments:client_detail', pk=cert.deployment_id)
+
+
+@require_workspace_permission('can_access_research')
+def license_download_view(request, pk):
+    """Export cryptographically signed portable license certificate (.json) for hospital Docker or OEM hardware."""
+    cert = get_object_or_404(ModelLicenseCertificate.objects.select_related('deployment', 'package'), pk=pk)
+    response = JsonResponse(cert.export_portable_bundle(), json_dumps_params={'indent': 2})
+    response['Content-Disposition'] = f'attachment; filename="{cert.license_key}.json"'
+    return response
+
+
+@require_workspace_permission('can_access_research')
+def inference_sandbox_view(request):
+    """Interactive Multi-Modality Clinical Analysis & HL7 FHIR R4 Sandbox for ECG, Blood Sugar, X-Ray, and Labs."""
+    packages = ModelPackage.objects.filter(is_active=True)
+    clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE)
+    selected_modality = request.GET.get('modality') or 'ecg_biosignal'
+    if selected_modality not in SANDBOX_PRESETS:
+        selected_modality = 'ecg_biosignal'
+
+    job = None
+    payload_text = json.dumps(SANDBOX_PRESETS[selected_modality]['sample_payload'], indent=2)
+    selected_package = packages.filter(modality=selected_modality).first() or packages.first()
+    selected_client = clients.first()
+
+    if request.method == 'POST':
+        package_id = request.POST.get('package_id')
+        client_id = request.POST.get('client_id')
+        external_ref = (request.POST.get('external_study_ref') or 'SANDBOX-DEMO-001').strip()[:120]
+        payload_text = request.POST.get('payload_json') or '{}'
+        selected_package = get_object_or_404(ModelPackage, pk=package_id)
+        selected_client = get_object_or_404(ClientDeployment, pk=client_id)
+        selected_modality = selected_package.modality
+
+        try:
+            parsed_payload = json.loads(payload_text)
+            if not isinstance(parsed_payload, dict):
+                raise ValueError('Payload must be a JSON object.')
+            job = InferenceJob.objects.create(
+                deployment=selected_client,
+                package=selected_package,
+                external_study_ref=external_ref,
+                modality=selected_package.modality,
+                input_summary=parsed_payload,
+                billable_units=1,
+            )
+            execute_inference_job(job)
+            messages.success(request, f'Generated clinical report {job.reference_code} ({job.risk_tier.upper()} risk, {job.latency_ms} ms).')
+        except Exception as exc:
+            messages.error(request, f'Invalid JSON payload: {exc}')
+
+    return render(
+        request,
+        'deployments/sandbox.html',
+        {
+            'packages': packages,
+            'clients': clients,
+            'presets': SANDBOX_PRESETS,
+            'selected_modality': selected_modality,
+            'selected_package': selected_package,
+            'selected_client': selected_client,
+            'payload_text': payload_text,
+            'job': job,
+            'fhir_pretty': json.dumps(job.fhir_diagnostic_report, indent=2) if job else '',
+        },
+    )
+
+
+@require_workspace_permission('can_access_research')
+def inference_report_detail_view(request, pk):
+    """Detailed clinical report, multi-factor attribution breakdown, and HL7 FHIR R4 bundle viewer."""
+    job = get_object_or_404(InferenceJob.objects.select_related('deployment', 'package', 'device'), pk=pk)
+    return render(
+        request,
+        'deployments/report_detail.html',
+        {
+            'job': job,
+            'fhir_pretty': json.dumps(job.fhir_diagnostic_report, indent=2),
+            'input_pretty': json.dumps(job.input_summary, indent=2),
+        },
+    )
+
+
+@require_workspace_permission('can_access_research')
+def billing_hub_view(request):
+    """Automated hospital, app, and OEM billing ledger with monthly invoice generation and settlement."""
+    from deployments.billing import (
+        generate_deployment_invoice,
+        generate_monthly_invoices_for_all_active,
+    )
+    from deployments.models import DeploymentInvoice
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        currency = request.POST.get('currency') or DeploymentInvoice.Currency.USD
+        if action == 'generate_all':
+            invoices = generate_monthly_invoices_for_all_active(currency=currency, created_by=request.user)
+            messages.success(request, f'Generated or verified {len(invoices)} active client invoice(s) in {currency}.')
+            return redirect('deployments:billing_hub')
+        if action == 'generate_single':
+            client_id = request.POST.get('client_id')
+            dep = get_object_or_404(ClientDeployment, pk=client_id)
+            inv = generate_deployment_invoice(dep, currency=currency, created_by=request.user)
+            messages.success(request, f'Invoice {inv.invoice_number} ready for {dep.organization_name}.')
+            return redirect('deployments:invoice_detail', pk=inv.pk)
+
+    invoices = DeploymentInvoice.objects.select_related('deployment').prefetch_related('line_items')
+    clients = ClientDeployment.objects.filter(status=ClientDeployment.Status.ACTIVE)
+    paid_usd = invoices.filter(status=DeploymentInvoice.Status.PAID).aggregate(total=Sum('total_usd'))['total'] or 0
+    outstanding_usd = invoices.filter(
+        status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]
+    ).aggregate(total=Sum('total_usd'))['total'] or 0
+
+    return render(
+        request,
+        'deployments/billing.html',
+        {
+            'invoices': invoices,
+            'clients': clients,
+            'stats': {
+                'total_invoices': invoices.count(),
+                'paid_count': invoices.filter(status=DeploymentInvoice.Status.PAID).count(),
+                'open_count': invoices.filter(status__in=[DeploymentInvoice.Status.ISSUED, DeploymentInvoice.Status.OVERDUE]).count(),
+                'paid_usd': paid_usd,
+                'outstanding_usd': outstanding_usd,
+            },
+        },
+    )
+
+
+@require_workspace_permission('can_access_research')
+def invoice_detail_view(request, pk):
+    """View itemized deployment invoice, verify SHA-256 receipt hash, or settle manually."""
+    from deployments.billing import mark_invoice_paid
+    from deployments.models import DeploymentInvoice
+
+    invoice = get_object_or_404(
+        DeploymentInvoice.objects.select_related('deployment').prefetch_related('line_items'),
+        pk=pk,
+    )
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'mark_paid':
+            ref = (request.POST.get('payment_reference') or f'MANUAL-{invoice.invoice_number}').strip()
+            method = (request.POST.get('payment_method') or 'wire_eft').strip()
+            mark_invoice_paid(
+                invoice,
+                payment_reference=ref,
+                payment_method=method,
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, f'Invoice {invoice.invoice_number} marked as PAID ({method}).')
+            return redirect('deployments:invoice_detail', pk=invoice.pk)
+        if action == 'void_invoice' and invoice.status != DeploymentInvoice.Status.PAID:
+            invoice.status = DeploymentInvoice.Status.VOID
+            invoice.save(update_fields=['status', 'updated_at'])
+            messages.warning(request, f'Invoice {invoice.invoice_number} voided.')
+            return redirect('deployments:billing_hub')
+
+    return render(
+        request,
+        'deployments/invoice_detail.html',
+        {'invoice': invoice},
+    )
+
+
+@require_workspace_permission('can_access_research')
+def invoice_receipt_json_view(request, pk):
+    """Download machine-readable JSON billing receipt with SHA-256 integrity hash."""
+    from deployments.models import DeploymentInvoice
+
+    invoice = get_object_or_404(
+        DeploymentInvoice.objects.select_related('deployment').prefetch_related('line_items'),
+        pk=pk,
+    )
+    response = JsonResponse(invoice.export_receipt_dict(), json_dumps_params={'indent': 2})
+    response['Content-Disposition'] = f'attachment; filename="{invoice.invoice_number}.json"'
+    return response
+

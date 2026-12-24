@@ -1,0 +1,92 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Employee Directory{% endblock %}
+{% block page_heading %}Employee Directory &amp; Departments{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <h2 style="margin-bottom: 0.2rem;">Staff Directory</h2>
+      <p class="text-small text-muted" style="margin: 0;">Departments, reporting lines, skills, and onboarding status.</p>
+    </section>
+    {% if can_manage_directory %}
+      <a href="{% url 'workspace:employee_create' %}" class="btn btn-primary">+ Add Employee / Department</a>
+    {% endif %}
+  </section>
+
+  <form method="get" class="filter-bar">
+    <section class="form-group">
+      <label for="q">Search</label>
+      <input id="q" name="q" value="{{ q }}" class="form-control" placeholder="Name, ID, title, skill or email">
+    </section>
+    <section class="form-group">
+      <label for="department">Department</label>
+      <select id="department" name="department" class="form-control">
+        <option value="">All departments</option>
+        {% for d in departments %}
+          <option value="{{ d.id }}" {% if selected_department == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <section class="form-group">
+      <label for="status">Status</label>
+      <select id="status" name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for key, label in status_choices %}
+          <option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </section>
+    <button type="submit" class="btn btn-navy">Filter</button>
+  </form>
+
+  <section class="table-wrap" style="margin-bottom: 2rem;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name &amp; Email</th>
+          <th>Title</th>
+          <th>Department</th>
+          <th>Status</th>
+          <th>Skills</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for emp in employees %}
+          <tr>
+            <td class="font-mono text-xs">{{ emp.employee_number }}</td>
+            <td>
+              <strong>{{ emp.full_name }}</strong>
+              <section class="text-xs text-muted">{{ emp.user.email }}</section>
+            </td>
+            <td class="text-small">{{ emp.title }}</td>
+            <td class="text-small">{{ emp.department.name|default:"-" }}</td>
+            <td>
+              <span class="badge {% if emp.employment_status == 'active' %}badge-success{% elif emp.employment_status == 'onboarding' %}badge-info{% else %}badge-muted{% endif %}">
+                {{ emp.get_employment_status_display }}
+              </span>
+            </td>
+            <td class="text-xs text-muted">{{ emp.skills|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-muted text-small">No matching employee records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <h3 style="margin-bottom: 0.75rem;">Departments</h3>
+  <section class="grid grid-3">
+    {% for dept in departments %}
+      <section class="card">
+        <section class="card-header">
+          <strong>{{ dept.name }}</strong>
+          <span class="badge badge-navy font-mono">{{ dept.code }}</span>
+        </section>
+        <p class="text-small text-muted" style="margin-bottom: 0.5rem;">{{ dept.description|default:"No description recorded." }}</p>
+        <section class="text-xs text-muted">Lead: {{ dept.manager|default:"Unassigned" }}</section>
+      </section>
+    {% endfor %}
+  </section>
+{% endblock %}

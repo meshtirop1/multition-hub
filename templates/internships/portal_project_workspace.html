@@ -1,0 +1,209 @@
+{% extends "internships/base_portal.html" %}
+{% block title %}Project workspace | Multition Internships{% endblock %}
+
+{% block content %}
+
+  <section class="ims-hero">
+    <section class="container">
+      <p class="ims-hero-kicker">{{ project.reference_number }} | {{ project.department.name }} | Priority: {{ project.get_priority_display }}</p>
+      <h1>{{ project.title }}</h1>
+      <p class="ims-hero-lead">
+        Status: <strong>{{ project.get_status_display }}</strong> | Completion: <strong>{{ project.completion_percentage }}%</strong> |
+        Supervisor: <strong>{{ project.supervisor.full_name|default:project.supervisor.email }}</strong>
+        {% if project.mentor %} | Mentor: <strong>{{ project.mentor.full_name|default:project.mentor.email }}</strong>{% endif %}
+      </p>
+    </section>
+  </section>
+
+  <section class="ims-section">
+    <section class="container">
+      <section class="ims-grid-2" style="margin-bottom: 1.4rem;">
+        <article class="ims-card">
+          <h2>Project Instructions &amp; Completion Criteria</h2>
+          <p>{{ project.description|linebreaksbr }}</p>
+          {% if project.objectives %}<p><strong>Objectives:</strong> {{ project.objectives }}</p>{% endif %}
+          {% if project.expected_outcomes %}<p><strong>Expected Outcomes:</strong> {{ project.expected_outcomes }}</p>{% endif %}
+          {% if project.required_technologies %}<p><strong>Technologies:</strong> {{ project.required_technologies }}</p>{% endif %}
+          {% if project.completion_criteria %}<p><strong>Completion Criteria:</strong> {{ project.completion_criteria }}</p>{% endif %}
+          {% if can_manage %}
+            <form method="post" class="ims-form" style="margin-top: 0.85rem; border-top: 1px solid #e2e8f0; padding-top: 0.75rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_project_status">
+              <p>
+                <label for="prj_st">Update Project Status</label>
+                <select id="prj_st" name="status">
+                  {% for val, lbl in status_choices %}
+                    <option value="{{ val }}" {% if project.status == val %}selected{% endif %}>{{ lbl }}</option>
+                  {% endfor %}
+                </select>
+              </p>
+              <p><textarea name="final_evaluation_notes" rows="2" placeholder="Optional final evaluation / supervisor notes">{{ project.final_evaluation_notes }}</textarea></p>
+              <button type="submit" class="ims-btn ims-btn-navy">Save Project Status</button>
+            </form>
+          {% endif %}
+        </article>
+
+        <article class="ims-card">
+          <h2>Project Team &amp; Individual Accountability</h2>
+          {% for m in project.members.all %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><strong>{{ m.enrollment.intern.full_name|default:m.enrollment.intern.email }}</strong> ({{ m.role_title }})</p>
+              {% if m.assigned_responsibilities %}<small style="color: #475569;">Responsibilities: {{ m.assigned_responsibilities }}</small>{% endif %}
+            </article>
+          {% empty %}
+            <p>No team members assigned yet.</p>
+          {% endfor %}
+
+          {% if can_manage %}
+            <form method="post" class="ims-form" style="margin-top: 0.8rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="add_member">
+              <p>
+                <label for="mem_enr">Assign Intern to Project</label>
+                <select id="mem_enr" name="enrollment_id" required>
+                  {% for enr in eligible_enrollments %}
+                    <option value="{{ enr.pk }}">{{ enr.reference_number }} - {{ enr.intern.full_name|default:enr.intern.email }}</option>
+                  {% endfor %}
+                </select>
+              </p>
+              <p><input type="text" name="role_title" placeholder="Role (e.g. ML Engineer Intern)" value="Intern Contributor"></p>
+              <p><textarea name="assigned_responsibilities" rows="2" placeholder="Specific individual deliverables and responsibilities"></textarea></p>
+              <button type="submit" class="ims-btn ims-btn-primary">Add Team Member</button>
+            </form>
+          {% endif %}
+        </article>
+      </section>
+
+      <section class="ims-grid-2" style="margin-bottom: 1.4rem;">
+        <article class="ims-card">
+          <h2>Milestones</h2>
+          {% for ms in project.milestones.all %}
+            <article class="ims-task-card">
+              <p style="margin: 0;">
+                <strong>{{ ms.title }}</strong> (Weight {{ ms.weight_pct }}% | Due {{ ms.due_date|default:"-" }})
+                {% if ms.is_completed %}<span class="ims-badge ims-badge-green">Completed</span>{% else %}<span class="ims-badge ims-badge-amber">In Progress</span>{% endif %}
+              </p>
+              {% if ms.deliverable_description %}<small>{{ ms.deliverable_description }}</small>{% endif %}
+              {% if can_manage %}
+                <form method="post" style="margin-top: 0.4rem;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_milestone">
+                  <input type="hidden" name="milestone_id" value="{{ ms.pk }}">
+                  <button type="submit" class="ims-btn ims-btn-outline">{% if ms.is_completed %}Reopen Milestone{% else %}Approve &amp; Complete Milestone{% endif %}</button>
+                </form>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p>No milestones created yet.</p>
+          {% endfor %}
+
+          {% if can_manage %}
+            <details style="margin-top: 0.75rem;">
+              <summary style="font-weight: 700; cursor: pointer;">+ Add Project Milestone</summary>
+              <form method="post" class="ims-form" style="margin-top: 0.6rem;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_milestone">
+                {{ milestone_form.as_p }}
+                <button type="submit" class="ims-btn ims-btn-primary">Add Milestone</button>
+              </form>
+            </details>
+          {% endif %}
+        </article>
+
+        <article class="ims-card">
+          <h2>Project Work Submissions</h2>
+          {% for sub in project.work_submissions.all %}
+            <article class="ims-task-card">
+              <p style="margin: 0;"><a href="{% url 'internships:submission_detail' submission_code=sub.submission_code %}"><strong>{{ sub.submission_code }} - {{ sub.title }}</strong></a> (v{{ sub.current_version_number }})</p>
+              <small>{{ sub.enrollment.intern.full_name|default:sub.enrollment.intern.email }} | <span class="ims-badge ims-badge-teal">{{ sub.get_status_display }}</span></small>
+            </article>
+          {% empty %}
+            <p>No work submissions uploaded for this project yet.</p>
+          {% endfor %}
+        </article>
+      </section>
+
+      <article class="ims-card" style="margin-bottom: 1.4rem;">
+        <h2>Project Tasks (Board / List / Calendar)</h2>
+        <nav class="ims-tabs-bar" data-ims-view-group="prj-tasks">
+          <button type="button" class="ims-tab-btn is-active" data-ims-view-btn="board">Task Board</button>
+          <button type="button" class="ims-tab-btn" data-ims-view-btn="list">List View</button>
+          <button type="button" class="ims-tab-btn" data-ims-view-btn="calendar">Calendar View</button>
+        </nav>
+
+        <section class="ims-board" data-ims-view-panel="prj-tasks:board">
+          {% for col_title, col_tasks in board_columns %}
+            <article class="ims-board-col">
+              <h4>{{ col_title }}</h4>
+              {% for t in col_tasks %}
+                <article class="ims-task-card">
+                  <p style="margin: 0;"><a href="{% url 'internships:task_detail' task_code=t.task_code %}"><strong>{{ t.title }}</strong></a></p>
+                  <small>{{ t.assigned_enrollment.intern.full_name|default:t.assigned_enrollment.intern.email }} | Due: {{ t.due_date|default:"-" }}</small>
+                </article>
+              {% empty %}
+                <small>No tasks</small>
+              {% endfor %}
+            </article>
+          {% endfor %}
+        </section>
+
+        <section class="ims-table-wrap is-hidden" data-ims-view-panel="prj-tasks:list">
+          <table class="ims-table">
+            <thead><tr><th>Code</th><th>Task</th><th>Assigned To</th><th>Milestone</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody>
+              {% for t in project.tasks.all %}
+                <tr>
+                  <td><a href="{% url 'internships:task_detail' task_code=t.task_code %}">{{ t.task_code }}</a></td>
+                  <td>{{ t.title }}</td>
+                  <td>{{ t.assigned_enrollment.intern.full_name|default:t.assigned_enrollment.intern.email }}</td>
+                  <td>{{ t.milestone.title|default:"-" }}</td>
+                  <td>{{ t.due_date|default:"-" }}</td>
+                  <td><span class="ims-badge">{{ t.get_status_display }}</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+
+        <section class="is-hidden" data-ims-view-panel="prj-tasks:calendar">
+          <ul>
+            {% for t in calendar_tasks %}
+              <li><strong>{{ t.due_date }}:</strong> <a href="{% url 'internships:task_detail' task_code=t.task_code %}">{{ t.title }}</a> ({{ t.assigned_enrollment.intern.full_name|default:t.assigned_enrollment.intern.email }} - {{ t.get_status_display }})</li>
+            {% empty %}
+              <li>No scheduled task due dates yet.</li>
+            {% endfor %}
+          </ul>
+        </section>
+
+        {% if can_manage %}
+          <details style="margin-top: 1rem;">
+            <summary style="font-weight: 700; cursor: pointer; color: #102d43;">+ Create &amp; Assign New Task</summary>
+            <form method="post" enctype="multipart/form-data" class="ims-form" style="margin-top: 0.75rem;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="create_task">
+              {{ task_form.as_p }}
+              <button type="submit" class="ims-btn ims-btn-primary">Assign Task</button>
+            </form>
+          </details>
+        {% endif %}
+      </article>
+
+      <article class="ims-card">
+        <h2>Project Discussion &amp; Updates</h2>
+        {% for c in project.comments.all %}
+          <p style="border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem;">
+            <strong>{{ c.author.full_name|default:c.author.email }}</strong> <small>({{ c.created_at|date:"d M Y H:i" }})</small><br>{{ c.body }}
+          </p>
+        {% empty %}
+          <p>No project discussion comments yet.</p>
+        {% endfor %}
+        <form method="post" class="ims-form" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="post_comment">
+          <p><label for="prj_c">Post Project Comment</label><textarea id="prj_c" name="body" rows="2" required></textarea></p>
+          <button type="submit" class="ims-btn ims-btn-navy">Post Comment</button>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

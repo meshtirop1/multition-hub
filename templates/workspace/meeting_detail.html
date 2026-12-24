@@ -1,0 +1,121 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}{{ meeting.title }}{% endblock %}
+{% block page_heading %}Meeting Record{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <section style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem;">
+        <span class="badge badge-teal">{{ meeting.get_cadence_display }}</span>
+        <span class="font-mono text-xs text-muted">{{ meeting.scheduled_for|date:"Y-m-d H:i" }}</span>
+        {% if meeting.project %}
+          <a href="{{ meeting.project.get_absolute_url }}" class="badge badge-navy">{{ meeting.project.code }}</a>
+        {% endif %}
+      </section>
+      <h2 style="margin: 0;">{{ meeting.title }}</h2>
+    </section>
+    <a href="{% url 'workspace:meetings_list' %}" class="btn btn-outline btn-sm">&larr; All Meetings</a>
+  </section>
+
+  <section class="split-2">
+    <section class="grid">
+      <section class="card">
+        <h3>Agenda &amp; Notes</h3>
+        <section class="text-small" style="margin-bottom: 0.75rem;">
+          <strong>Chair:</strong> {{ meeting.chair }}
+        </section>
+        <section class="text-small" style="margin-bottom: 1rem;">
+          <strong>Participants:</strong>
+          {% for p in participants %}
+            <span class="badge badge-muted">{{ p }}</span>
+          {% empty %}
+            <span class="text-muted">None listed</span>
+          {% endfor %}
+        </section>
+        <section style="padding-top: 0.75rem; border-top: 1px solid var(--border); margin-bottom: 0.9rem;">
+          <strong class="text-small">Agenda</strong>
+          <p class="text-small text-muted" style="margin: 0.35rem 0 0;">{{ meeting.agenda|default:"No agenda recorded."|linebreaksbr }}</p>
+        </section>
+        <section style="padding-top: 0.75rem; border-top: 1px solid var(--border);">
+          <strong class="text-small">Meeting Notes</strong>
+          <p class="text-small text-muted" style="margin: 0.35rem 0 0;">{{ meeting.notes|default:"No notes recorded yet."|linebreaksbr }}</p>
+        </section>
+      </section>
+
+      <section class="card">
+        <h3>Recorded Decisions ({{ decisions|length }})</h3>
+        {% for dec in decisions %}
+          <section style="padding: 0.7rem 0; border-bottom: 1px solid var(--border);">
+            <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+              <strong>{{ dec.title }}</strong>
+              <span class="badge {% if dec.status == 'approved' %}badge-success{% elif dec.status == 'superseded' %}badge-muted{% else %}badge-warning{% endif %}">{{ dec.get_status_display }}</span>
+            </section>
+            {% if dec.rationale %}
+              <p class="text-small text-muted" style="margin: 0.35rem 0;">{{ dec.rationale|linebreaksbr }}</p>
+            {% endif %}
+            <section class="text-xs text-muted">Owner: {{ dec.owner|default:"Unassigned" }} &middot; {{ dec.decided_at|date:"Y-m-d H:i" }}</section>
+          </section>
+        {% empty %}
+          <p class="text-small text-muted">No decisions recorded for this meeting yet.</p>
+        {% endfor %}
+
+        <form method="post" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_decision">
+          <h4 style="margin-bottom: 0.5rem;">Log Formal Decision</h4>
+          {% for field in decision_form %}
+            <section class="form-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+            </section>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary btn-sm">Record Decision</button>
+        </form>
+      </section>
+    </section>
+
+    <section class="card">
+      <h3>Action Items ({{ action_items|length }})</h3>
+      {% for item in action_items %}
+        <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid var(--border);">
+          <section>
+            <section class="text-small" style="{% if item.is_completed %}text-decoration: line-through; color: var(--muted);{% else %}font-weight: 600; color: var(--navy);{% endif %}">
+              {{ item.description }}
+            </section>
+            <section class="text-xs text-muted">
+              Owner: {{ item.owner|default:"Unassigned" }}
+              {% if item.due_date %}&middot; Due: <span class="font-mono">{{ item.due_date|date:"Y-m-d" }}</span>{% endif %}
+              {% if item.completed_at %}&middot; Done {{ item.completed_at|date:"Y-m-d" }}{% endif %}
+            </section>
+          </section>
+          <form method="post" style="margin: 0; flex-shrink: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="toggle_action_item">
+            <input type="hidden" name="item_id" value="{{ item.pk }}">
+            <button type="submit" class="btn {% if item.is_completed %}btn-outline{% else %}btn-navy{% endif %} btn-sm">
+              {% if item.is_completed %}Reopen{% else %}Complete{% endif %}
+            </button>
+          </form>
+        </section>
+      {% empty %}
+        <p class="text-small text-muted">No action items recorded yet.</p>
+      {% endfor %}
+
+      <form method="post" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_action_item">
+        <h4 style="margin-bottom: 0.5rem;">Assign Action Item</h4>
+        {% for field in action_form %}
+          <section class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<section class="text-xs" style="color: var(--danger);">{{ error }}</section>{% endfor %}
+          </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-outline btn-sm">Add Action Item</button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

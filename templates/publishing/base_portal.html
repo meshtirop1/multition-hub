@@ -1,0 +1,48 @@
+{% extends "base_app.html" %}
+{% block portal_key %}publishing{% endblock %}
+{% block rail_label %}Publishing portal{% endblock %}
+{% block home_url %}{% url 'publishing:author_dashboard' %}{% endblock %}
+{% block product_name %}Publishing{% endblock %}
+{% block product_tagline %}Authors, reviewers &amp; editors{% endblock %}
+{% block profile_url %}{% url 'publishing:author_profile' %}{% endblock %}
+{% block own_photo_url %}{% url 'publishing:own_photo' %}?v={{ request.user.profile_photo.name|slice:"-12:" }}{% endblock %}
+{% block resend_url %}{% url 'publishing:resend_verification' %}{% endblock %}
+{% block user_role %}{% if is_pub_admin %}Publishing administrator{% elif is_pub_publisher %}Production &amp; publisher{% elif is_pub_editor %}Editor{% else %}Author{% endif %}{% endblock %}
+{% block topbar_context %}Multition Academic Publishing{% endblock %}
+{% block rail_nav %}
+  {% with un=request.resolver_match.url_name %}
+  <nav class="app-nav" aria-label="My work">
+    <p class="app-nav-label">My work</p>
+    <menu>
+      <li><a href="{% url 'publishing:author_dashboard' %}" {% if un == 'author_dashboard' %}class="is-active" aria-current="page"{% endif %}>Manuscripts</a></li>
+      <li><a href="{% url 'publishing:submit_manuscript' %}" {% if un == 'submit_manuscript' %}class="is-active" aria-current="page"{% endif %}>New submission</a></li>
+      <li><a href="{% url 'publishing:reviewer_dashboard' %}" {% if 'reviewer' in un or 'review_' in un %}class="is-active" aria-current="page"{% endif %}>Peer reviews</a></li>
+    </menu>
+  </nav>
+  {% if is_pub_editor or is_pub_publisher or is_pub_admin or request.user.is_staff %}
+  <nav class="app-nav" aria-label="Journal operations">
+    <p class="app-nav-label">Journal operations</p>
+    <menu>
+      {% if is_pub_editor or request.user.is_staff %}<li><a href="{% url 'publishing:editorial_desk' %}" {% if 'editorial' in un or 'editor_' in un %}class="is-active" aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
+      {% if is_pub_publisher or request.user.is_staff %}<li><a href="{% url 'publishing:production_studio' %}" {% if 'production' in un %}class="is-active" aria-current="page"{% endif %}>Production</a></li>{% endif %}
+      {% if is_pub_admin or request.user.is_staff %}<li><a href="{% url 'publishing:admin_dashboard' %}" {% if 'admin' in un %}class="is-active" aria-current="page"{% endif %}>Administration</a></li>{% endif %}
+    </menu>
+  </nav>
+  {% endif %}
+  <nav class="app-nav" aria-label="Account">
+    <p class="app-nav-label">Account</p>
+    <menu>
+      <li><a href="{% url 'publishing:author_profile' %}" {% if un == 'author_profile' %}class="is-active" aria-current="page"{% endif %}>Profile &amp; picture</a></li>
+      <li><a href="{% url 'publishing:author_guidelines' %}">Author guidelines</a></li>
+      <li><a href="{% url 'publishing:author_templates' %}">Manuscript templates</a></li>
+    </menu>
+  </nav>
+  {% endwith %}
+{% endblock %}
+{% block rail_foot %}
+  <a href="{% url 'publishing:home' %}">Public journals site</a>
+  <form method="post" action="{% url 'publishing:logout' %}">
+    {% csrf_token %}
+    <button type="submit">Sign out</button>
+  </form>
+{% endblock %}

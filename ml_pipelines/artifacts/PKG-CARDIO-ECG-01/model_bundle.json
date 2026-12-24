@@ -1,0 +1,43 @@
+{
+  "architecture": "Standardized L2-Regularized Logistic Regression + Temperature Calibration",
+  "bias": 2.868872,
+  "calibration_temperature": 1.25,
+  "decision_threshold": 0.79,
+  "feature_means": [
+    86.476111,
+    8.824563,
+    172.147718,
+    97.982817,
+    433.177222,
+    0.635234
+  ],
+  "feature_names": [
+    "heart_rate_bpm",
+    "rr_cv_pct",
+    "pr_interval_ms",
+    "qrs_duration_ms",
+    "qtc_ms",
+    "abs_st_deviation_mm"
+  ],
+  "feature_stds": [
+    22.760494,
+    5.684284,
+    26.161089,
+    17.443576,
+    35.355659,
+    0.5926
+  ],
+  "model_id": "cardioai-ecg-baseline",
+  "onnx_sha256": "a3baf6fdfaec46740997b982647d025261a1d16d9990ddbe0d7a13019e5bd50d",
+  "package_code": "PKG-CARDIO-ECG-01",
+  "schema": "multition-ml-bundle-v1",
+  "version": "1.1.0-eval",
+  "weights": [
+    0.585414,
+    0.487994,
+    0.288479,
+    0.460001,
+    0.350064,
+    0.598107
+  ]
+}

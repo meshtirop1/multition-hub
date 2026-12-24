@@ -1,0 +1,125 @@
+{% extends "publishing/base_portal.html" %}
+{% block title %}Submit a manuscript | Multition Publishing{% endblock %}
+{% block meta_robots %}noindex, nofollow, noarchive{% endblock %}
+{% block content %}
+
+  <header class="pub-hero">
+    <section class="container">
+      <p class="pub-hero-kicker">Manuscript Submission &amp; Automated Verification</p>
+      <h1>{% if draft_instance %}Resume Draft {{ draft_instance.manuscript_number }}{% else %}Submit a Research Manuscript{% endif %}</h1>
+      <p class="pub-hero-lead">
+        Select your target journal, complete required metadata and research integrity declarations, and upload your
+        DOCX (preferred) or PDF manuscript. You may save a draft at any point or submit directly for automated verification.
+      </p>
+    </section>
+  </header>
+
+  <section class="pub-section">
+    <section class="container" style="max-width: 880px;">
+      <aside class="pub-callout">
+        <strong>Before You Upload:</strong> Make sure your manuscript uses the journal's official downloadable
+        <a href="{% url 'publishing:author_templates' %}">Author Template (.DOCX)</a>. Macro-enabled files (.docm / VBA)
+        are rejected automatically. Existing submissions permanently retain the template version against which they were submitted.
+      </aside>
+
+      <article class="pub-card">
+        <form method="post" enctype="multipart/form-data" class="pub-form" data-pub-loading-form>
+          {% csrf_token %}
+          <input type="hidden" name="declarations_present" value="1">
+          {% if form.errors %}
+            <aside class="pub-callout pub-callout-danger" role="alert">
+              <strong>Please correct the highlighted fields before submitting:</strong>
+              <ul>
+                {% for field in form %}
+                  {% for err in field.errors %}
+                    <li><strong>{{ field.label }}:</strong> {{ err }}</li>
+                  {% endfor %}
+                {% endfor %}
+                {% for err in form.non_field_errors %}
+                  <li>{{ err }}</li>
+                {% endfor %}
+              </ul>
+            </aside>
+          {% endif %}
+
+          <h2>1. Journal &amp; Manuscript Metadata</h2>
+          <p>{{ form.journal.label_tag }} {{ form.journal }} {{ form.journal.errors }}</p>
+          <p>{{ form.article_type.label_tag }} {{ form.article_type }} {{ form.article_type.errors }}</p>
+          <p>{{ form.title.label_tag }} {{ form.title }} {{ form.title.errors }}</p>
+          <p>{{ form.abstract.label_tag }} {{ form.abstract }} {{ form.abstract.errors }}</p>
+          <p>{{ form.keywords.label_tag }} {{ form.keywords }} {{ form.keywords.errors }}</p>
+
+          <h2>2. Authors, Standardized Affiliations &amp; CRediT Roles</h2>
+          <p>
+            {{ form.co_authors_lines.label_tag }}
+            {{ form.co_authors_lines }}
+            <span class="helptext">{{ form.co_authors_lines.help_text }}</span>
+            {{ form.co_authors_lines.errors }}
+          </p>
+
+          <h2>3. Cover Letter &amp; Reviewer Preferences (Optional)</h2>
+          <p>{{ form.cover_letter.label_tag }} {{ form.cover_letter }} {{ form.cover_letter.errors }}</p>
+          <section class="pub-grid-2">
+            <p>{{ form.suggested_reviewers.label_tag }} {{ form.suggested_reviewers }} {{ form.suggested_reviewers.errors }}</p>
+            <p>{{ form.opposed_reviewers.label_tag }} {{ form.opposed_reviewers }} {{ form.opposed_reviewers.errors }}</p>
+          </section>
+
+          <h2>4. Declarations, Ethics &amp; AI Disclosure</h2>
+          <p>{{ form.funding_declaration.label_tag }} {{ form.funding_declaration }} {{ form.funding_declaration.errors }}</p>
+          <p>{{ form.coi_declaration.label_tag }} {{ form.coi_declaration }} {{ form.coi_declaration.errors }}</p>
+          <p>{{ form.ethical_approval_info.label_tag }} {{ form.ethical_approval_info }} {{ form.ethical_approval_info.errors }}</p>
+          <p>{{ form.data_availability_statement.label_tag }} {{ form.data_availability_statement }} {{ form.data_availability_statement.errors }}</p>
+          <p>{{ form.ai_use_disclosure_type.label_tag }} {{ form.ai_use_disclosure_type }} {{ form.ai_use_disclosure_type.errors }}</p>
+          <p>{{ form.ai_use_disclosure_details.label_tag }} {{ form.ai_use_disclosure_details }} {{ form.ai_use_disclosure_details.errors }}</p>
+
+          <fieldset style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.9rem 1rem; margin: 1rem 0;">
+            <legend><strong>Mandatory Author Declarations (Required for Submission)</strong></legend>
+            <p style="margin: 0.45rem 0;">
+              <label style="display: flex; align-items: flex-start; gap: 0.55rem; font-weight: 500;">
+                {{ form.originality_confirmed }} <span>{{ form.originality_confirmed.label }}</span>
+              </label>
+              {{ form.originality_confirmed.errors }}
+            </p>
+            <p style="margin: 0.45rem 0;">
+              <label style="display: flex; align-items: flex-start; gap: 0.55rem; font-weight: 500;">
+                {{ form.no_parallel_submission_confirmed }} <span>{{ form.no_parallel_submission_confirmed.label }}</span>
+              </label>
+              {{ form.no_parallel_submission_confirmed.errors }}
+            </p>
+            <p style="margin: 0.45rem 0;">
+              <label style="display: flex; align-items: flex-start; gap: 0.55rem; font-weight: 500;">
+                {{ form.license_policy_confirmed }} <span>{{ form.license_policy_confirmed.label }}</span>
+              </label>
+              {{ form.license_policy_confirmed.errors }}
+            </p>
+          </fieldset>
+
+          <h2>5. Upload Manuscript &amp; Supplementary Materials</h2>
+          <p>
+            {{ form.manuscript_file.label_tag }}
+            <input type="file" name="manuscript_file" id="id_manuscript_file" accept=".docx,.pdf" data-manuscript-input>
+            <span class="helptext" data-file-feedback>{{ form.manuscript_file.help_text }}</span>
+            {{ form.manuscript_file.errors }}
+          </p>
+          <p>
+            {{ form.anonymized_review_file.label_tag }}
+            {{ form.anonymized_review_file }}
+            <span class="helptext">For Double-Blind journals, uploading a DOCX will automatically scrub author metadata/comments if left blank.</span>
+            {{ form.anonymized_review_file.errors }}
+          </p>
+          <section class="pub-grid-3">
+            <p>{{ form.supplementary_title.label_tag }} {{ form.supplementary_title }}</p>
+            <p>{{ form.supplementary_category.label_tag }} {{ form.supplementary_category }}</p>
+            <p>{{ form.supplementary_file.label_tag }} {{ form.supplementary_file }}</p>
+          </section>
+
+          <menu class="pub-actions" style="margin-top: 1rem;">
+            <li><button type="submit" name="submission_mode" value="submit" class="pub-btn pub-btn-primary" data-loading-label="Uploading &amp; Running Automated Verification...">Submit Manuscript &amp; Run Verification</button></li>
+            <li><button type="submit" name="submission_mode" value="draft" formnovalidate class="pub-btn pub-btn-navy">Save Draft for Later</button></li>
+            <li><a class="pub-btn pub-btn-outline" href="{% url 'publishing:author_dashboard' %}">Cancel</a></li>
+          </menu>
+        </form>
+      </article>
+    </section>
+  </section>
+{% endblock %}

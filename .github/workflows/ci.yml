@@ -1,0 +1,232 @@
+name: CI
+
+on:
+  # Every branch is checked from its first push, before a pull request exists. A pull request into
+  # dev shows those same results; one into main runs again on the merged code.
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  UV_FROZEN: "1"
+  DJANGO_DEBUG: "true"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  lint:
+    name: Lint and guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Lockfile matches pyproject.toml
+        run: uv lock --check
+
+      - name: Ruff (syntax errors and undefined names)
+        run: uvx ruff check . --isolated --target-version py312 --select E9,F63,F7,F82 --output-format github
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: JavaScript syntax
+        run: |
+          shopt -s nullglob
+          for js in static/js/*.js */static/*/js/*.js; do
+            node --check "$js"
+          done
+
+      - name: Template and copy guards
+        run: uv run --no-dev python scripts/ci_guards.py
+
+  django:
+    name: Django checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - run: uv sync
+
+      - name: System checks
+        run: uv run python manage.py check --fail-level WARNING
+
+      - name: No missing migrations
+        run: uv run python manage.py makemigrations --check --dry-run
+
+      - name: Production settings pass the deploy check
+        env:
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: ci.example.com
+          DJANGO_SECURE_SSL_REDIRECT: "true"
+        run: |
+          export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+          export MULTITION_DATA_ENCRYPTION_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          uv run python manage.py check --deploy --fail-level WARNING
+
+      - name: OpenAPI schema has no warnings
+        run: uv run python manage.py spectacular --validate --fail-on-warn --file "$RUNNER_TEMP/openapi.yml"
+
+      # Tests run Celery eagerly without a broker, so make sure production's Redis transport imports.
+      - name: Celery Redis transport imports
+        run: uv run python -c "import kombu.transport.redis, celery.backends.redis; from multition.celery import app; print(app.main)"
+
+      - name: Static files collect
+        run: uv run python manage.py collectstatic --noinput --verbosity 0
+
+  test:
+    name: Tests (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint]
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: ${{ matrix.database == 'postgres' && 'postgres:16-alpine' || '' }}
+        env:
+          POSTGRES_DB: multition
+          POSTGRES_USER: multition
+          POSTGRES_PASSWORD: multition
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U multition"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - run: uv sync
+
+      - name: Point Django at PostgreSQL
+        if: matrix.database == 'postgres'
+        run: |
+          {
+            echo "POSTGRES_DB=multition"
+            echo "POSTGRES_USER=multition"
+            echo "POSTGRES_PASSWORD=multition"
+            echo "POSTGRES_HOST=127.0.0.1"
+            echo "POSTGRES_PORT=5432"
+          } >> "$GITHUB_ENV"
+
+      # The suite runs serially on purpose: the portal-aware test runner patches the test
+      # client in-process, and parallel workers would not receive the patch.
+      - name: Test suite
+        run: uv run python manage.py test --verbosity 2
+
+  smoke:
+    name: Seed and security smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - run: uv sync
+
+      - name: Migrate a fresh database
+        run: uv run python manage.py migrate --noinput
+
+      - name: Reference and ML seeds
+        run: |
+          uv run python manage.py seed_multition --demo
+          uv run python manage.py register_ml_pipeline --all
+
+      - name: Demo data for every portal and role
+        run: uv run python manage.py seed_demo
+
+      # Scanned with production-style settings: the development defaults (DEBUG on, the
+      # built-in secret key) are reported as critical by design and are never used in production.
+      - name: Security scan with production settings (fails on critical findings)
+        env:
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: ci.example.com
+          DJANGO_SECURE_SSL_REDIRECT: "true"
+        run: |
+          export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+          export MULTITION_DATA_ENCRYPTION_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          uv run python manage.py security_scan --fail-on-critical
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [django, test, smoke]
+    # Images are built for main and for pull requests into main, to save Actions minutes on dev.
+    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: web
+            dockerfile: Dockerfile
+          - image: edge
+            dockerfile: multition_edge/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-${{ matrix.image }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && ' and push' || '' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

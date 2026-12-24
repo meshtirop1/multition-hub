@@ -1,0 +1,26 @@
+{% with un=request.resolver_match.url_name %}
+<nav class="pub-subnav" aria-label="Academic publishing">
+  <section class="container">
+    <menu class="pub-subnav-list">
+      <li><a href="{% url 'publishing:home' %}" {% if un == 'home' %}class="is-active" aria-current="page"{% endif %}>Overview</a></li>
+      <li><a href="{% url 'publishing:journals_list' %}" {% if 'journal' in un %}class="is-active" aria-current="page"{% endif %}>Journals</a></li>
+      <li><a href="{% url 'publishing:publications_repository' %}" {% if 'publication' in un or 'article' in un %}class="is-active" aria-current="page"{% endif %}>Articles</a></li>
+      <li><a href="{% url 'publishing:author_templates' %}" {% if un == 'author_templates' %}class="is-active" aria-current="page"{% endif %}>Templates</a></li>
+      <li><a href="{% url 'publishing:author_guidelines' %}" {% if un == 'author_guidelines' %}class="is-active" aria-current="page"{% endif %}>Author guidelines</a></li>
+      <li><a href="{% url 'publishing:editorial_policies' %}" {% if un == 'editorial_policies' %}class="is-active" aria-current="page"{% endif %}>Editorial policies</a></li>
+      <li><a href="{% url 'publishing:publication_ethics' %}" {% if un == 'publication_ethics' %}class="is-active" aria-current="page"{% endif %}>Ethics</a></li>
+      <li class="pub-subnav-sep" aria-hidden="true"></li>
+      {% if request.user.is_authenticated %}
+        <li class="pub-subnav-portal"><a href="{% url 'publishing:author_dashboard' %}" {% if 'author' in un or un == 'submit_manuscript' or un == 'manuscript_detail' %}class="is-active" aria-current="page"{% endif %}>My manuscripts</a></li>
+        <li class="pub-subnav-portal"><a href="{% url 'publishing:reviewer_dashboard' %}" {% if 'reviewer' in un %}class="is-active" aria-current="page"{% endif %}>Reviews</a></li>
+        {% if is_pub_editor or request.user.is_staff %}<li class="pub-subnav-portal"><a href="{% url 'publishing:editorial_desk' %}" {% if 'editorial' in un %}class="is-active" aria-current="page"{% endif %}>Editorial desk</a></li>{% endif %}
+        {% if is_pub_publisher or request.user.is_staff %}<li class="pub-subnav-portal"><a href="{% url 'publishing:production_studio' %}" {% if 'production' in un %}class="is-active" aria-current="page"{% endif %}>Production</a></li>{% endif %}
+        {% if is_pub_admin or request.user.is_staff %}<li class="pub-subnav-portal"><a href="{% url 'publishing:admin_dashboard' %}" {% if un == 'admin_dashboard' %}class="is-active" aria-current="page"{% endif %}>Admin</a></li>{% endif %}
+      {% else %}
+        <li class="pub-subnav-portal"><a href="{% url 'publishing:login' %}" {% if un == 'login' %}class="is-active" aria-current="page"{% endif %}>Author sign in</a></li>
+        <li class="pub-subnav-portal"><a href="{% url 'publishing:register' %}" {% if un == 'register' %}class="is-active" aria-current="page"{% endif %}>Register</a></li>
+      {% endif %}
+    </menu>
+  </section>
+</nav>
+{% endwith %}

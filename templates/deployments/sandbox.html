@@ -1,0 +1,116 @@
+{% extends "base_workspace.html" %}
+
+{% block title %}Live Clinical AI Inference Sandbox{% endblock %}
+{% block topbar_title %}Live Clinical AI Inference Sandbox{% endblock %}
+
+{% block content %}
+  <section class="toolbar">
+    <section>
+      <a href="{% url 'deployments:hub' %}" class="text-xs">&larr; Back to Model Distribution Hub</a>
+      <h1 style="font-size: 1.55rem; margin: 0.2rem 0 0.25rem; color: var(--navy);">Multi-Modality Clinical Analysis &amp; HL7 FHIR R4 Sandbox</h1>
+      <p class="text-small text-muted" style="margin: 0;">
+        Simulate exactly what hospitals, mobile diabetes apps, X-ray PACS gateways, and OEM medical hardware receive from <code class="font-mono">POST /api/v1/deployments/inference/</code>.
+      </p>
+    </section>
+  </section>
+
+  <!-- Modality Quick Presets -->
+  <section style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem;">
+    {% for mod_key, preset in presets.items %}
+      <a href="?modality={{ mod_key }}" class="btn {% if selected_modality == mod_key %}btn-primary{% else %}btn-outline{% endif %} btn-sm">
+        {{ preset.label }}
+      </a>
+    {% endfor %}
+  </section>
+
+  <section class="split-2">
+    <section class="card">
+      <h2 style="margin-top: 0;">Send De-Identified Clinical Input Payload</h2>
+      <form method="post">
+        {% csrf_token %}
+        <section class="grid grid-2" style="gap: 0.75rem; margin-bottom: 0.75rem;">
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Model Package</label>
+            <select name="package_id">
+              {% for pkg in packages %}
+                <option value="{{ pkg.pk }}" {% if selected_package and pkg.pk == selected_package.pk %}selected{% endif %}>
+                  {{ pkg.code }} - {{ pkg.name }}
+                </option>
+              {% endfor %}
+            </select>
+          </section>
+          <section>
+            <label class="text-xs" style="font-weight: 700;">Client Tenant (Billing / Audit)</label>
+            <select name="client_id">
+              {% for c in clients %}
+                <option value="{{ c.pk }}" {% if selected_client and c.pk == selected_client.pk %}selected{% endif %}>
+                  {{ c.client_code }} - {{ c.organization_name }}
+                </option>
+              {% endfor %}
+            </select>
+          </section>
+        </section>
+        <section style="margin-bottom: 0.75rem;">
+          <label class="text-xs" style="font-weight: 700;">De-Identified Study / Encounter Ref (Never Raw Patient PII)</label>
+          <input type="text" name="external_study_ref" value="SANDBOX-ENC-2026-01">
+        </section>
+        <section style="margin-bottom: 0.9rem;">
+          <label class="text-xs" style="font-weight: 700;">Structured Feature Payload (JSON)</label>
+          <textarea name="payload_json" rows="12" class="font-mono" style="font-size: 0.84rem;">{{ payload_text }}</textarea>
+        </section>
+        <button type="submit" class="btn btn-primary">Run Model &amp; Generate Clinical Report + FHIR R4</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Generated Clinical Report &amp; Risk Attribution</h2>
+      {% if job %}
+        <section style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.9rem 1rem; border-radius: 12px; background: #F8F9FA; border: 1px solid var(--border); margin-bottom: 1rem;">
+          <section>
+            <section class="text-xs font-mono text-muted">{{ job.reference_code }} &middot; {{ job.package.model_ref_label }}</section>
+            <strong style="font-size: 1.08rem; color: var(--navy);">{{ job.clinical_report.primary_classification }}</strong>
+          </section>
+          <section style="text-align: right;">
+            <span class="badge {% if job.risk_tier in 'high critical' %}badge-danger{% elif job.risk_tier == 'elevated' %}badge-warning{% else %}badge-success{% endif %}">
+              {{ job.risk_tier|upper }} RISK ({{ job.risk_score|floatformat:2 }})
+            </span>
+            <section class="text-xs text-muted" style="margin-top: 0.25rem;">Confidence: {{ job.confidence_score|floatformat:2 }} &middot; {{ job.latency_ms }} ms</section>
+          </section>
+        </section>
+
+        <p class="text-small" style="margin-bottom: 1rem;">{{ job.clinical_report.summary }}</p>
+
+        <h3 style="font-size: 0.95rem; margin-bottom: 0.5rem;">Multi-Factor Drivers</h3>
+        {% for f in job.clinical_report.risk_factors %}
+          <section style="padding: 0.55rem 0.75rem; border-left: 3px solid {% if f.direction == 'risk_up' %}#D9534F{% elif f.direction == 'quality_warn' %}#E67E22{% else %}#159A9C{% endif %}; background: #F8F9FA; margin-bottom: 0.5rem; border-radius: 0 8px 8px 0;">
+            <section style="display: flex; justify-content: space-between; gap: 0.5rem;">
+              <strong class="text-small">{{ f.factor }}</strong>
+              <span class="font-mono text-xs">{{ f.measured }} (+{{ f.impact }})</span>
+            </section>
+            <section class="text-xs text-muted">{{ f.detail }}</section>
+          </section>
+        {% endfor %}
+
+        <h3 style="font-size: 0.95rem; margin: 1rem 0 0.4rem;">Recommended Clinician Actions</h3>
+        <ul class="text-small" style="margin: 0 0 1rem; padding-left: 1.15rem;">
+          {% for rec in job.clinical_report.recommended_clinical_actions %}
+            <li>{{ rec }}</li>
+          {% endfor %}
+        </ul>
+
+        <details>
+          <summary style="cursor: pointer; font-weight: 700; font-size: 0.88rem; color: var(--navy);">Inspect HL7 FHIR R4 DiagnosticReport JSON</summary>
+          <pre style="margin-top: 0.65rem; padding: 0.85rem; background: #102D43; color: #E2F1F3; border-radius: 10px; font-size: 0.76rem; overflow-x: auto; max-height: 320px;">{{ fhir_pretty }}</pre>
+        </details>
+
+        <p class="text-xs text-muted" style="margin: 0.85rem 0 0; border-top: 1px solid var(--border); padding-top: 0.65rem;">
+          <strong>Safety Boundary:</strong> {{ job.clinical_report.safety_disclaimer }}
+        </p>
+      {% else %}
+        <p class="text-small text-muted">
+          Choose a clinical modality preset (ECG, Blood Sugar / CGM, Chest X-Ray, or Multi-Factor Lab Panel) and click <strong>Run Model</strong> to inspect the generated risk report, factor breakdown, and HL7 FHIR R4 payload.
+        </p>
+      {% endif %}
+    </section>
+  </section>
+{% endblock %}
