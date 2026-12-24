@@ -84,6 +84,8 @@ class ModelPackage(models.Model):
         CHEST_XRAY_DICOM = 'chest_xray_dicom', 'Medical Scans & X-Ray Triage (DICOM)'
         CLINICAL_LAB_PANEL = 'clinical_lab_panel', 'Multi-Biomarker Lab & Risk Panel'
         MULTIMODAL_RISK = 'multimodal_risk', 'Multimodal Clinical Risk Stratification'
+        # For the test model of ai_cloud. The inference engine refuses it.
+        TECHNICAL_TEST = 'technical_test', 'Technical test, not medical'
 
     class ArtifactFormat(models.TextChoices):
         ONNX = 'onnx', 'ONNX Runtime (Cross-Platform CPU/NPU)'

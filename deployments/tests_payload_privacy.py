@@ -27,6 +27,7 @@ from kombu.exceptions import OperationalError
 from rest_framework.test import APIClient
 
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
+from deployments.engine import SUPPORTED_MODALITIES
 from deployments.forms import ClientDeploymentForm
 from deployments.licensing import canonical_json, fingerprint_payload
 from deployments.models import ClientDeployment, DeploymentApiKey, InferenceJob, ModelPackage
@@ -125,7 +126,9 @@ class PayloadPrivacyTestCase(TestCase):
 
 class NoPayloadStoredTests(PayloadPrivacyTestCase):
     def test_every_modality_is_covered(self):
-        self.assertEqual(set(SUBMISSIONS), set(ModelPackage.Modality.values))
+        self.assertEqual(set(SUBMISSIONS), SUPPORTED_MODALITIES)
+        # The engine answers for every kind of package but the technical test, which is not medical.
+        self.assertEqual(set(ModelPackage.Modality.values) - SUPPORTED_MODALITIES, {'technical_test'})
 
     def test_sync_api_returns_readings_once_and_stores_none(self):
         for modality, (payload, markers) in SUBMISSIONS.items():
