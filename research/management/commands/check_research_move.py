@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand
 
 from accounts.models import User
 from publishing.models import Manuscript
-from research.desk_rules import EMAIL, conflict, current_acceptance
+from research.desk_rules import EMAIL, current_acceptance, own_hands
 from research.doi import is_invented
 from research.models import FeeRule, ManuscriptSubmission, PaymentTransaction, Publication, ResearchCall
 from research.paystack import is_fee_satisfied
@@ -52,7 +52,7 @@ class Command(BaseCommand):
         count('open publication fee', lambda p: not is_fee_satisfied(p, FeeRule.FeeType.PUBLICATION_FEE), approved)
         count('approved without a decision', lambda paper: not paper.editorial_decisions.exists(), approved)
         count('approved, but it cannot be published without a new decision', lambda paper: not current_acceptance(paper), approved)
-        count('reviewed or decided by a person who may be an author', self._own_hands)
+        count('reviewed or decided by a person who may be an author', own_hands)
         payments = Counter(PaymentTransaction.objects.order_by().values_list('status', flat=True))
         self.stdout.write('payments: ' + (', '.join(f'{name} {number}' for name, number in sorted(payments.items())) or 'none'))
         self.stdout.write(f'open calls: {ResearchCall.objects.filter(is_open=True).count()}')
@@ -60,9 +60,3 @@ class Command(BaseCommand):
         self.stdout.write(f'study publications with a DOI under 10.5555: {invented}')
         sample = any(paper.submission_code == SAMPLE_PAPER for paper in papers)
         self.stdout.write(f'sample paper: {"yes" if sample else "no"}')
-
-    @staticmethod
-    def _own_hands(paper) -> bool:
-        people = [decision.editor for decision in paper.editorial_decisions.select_related('editor')]
-        people += [review.reviewer for review in paper.peer_reviews.select_related('reviewer')]
-        return any(conflict(person, paper) for person in people)

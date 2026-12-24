@@ -8,8 +8,14 @@ from publishing.models import PublishingNotification
 logger = logging.getLogger(__name__)
 
 
-def notify_user(recipient, subject: str, body: str, event_type: str, manuscript=None) -> PublishingNotification:
-    """Record an in-app notification and dispatch email via the configured Django EMAIL_BACKEND."""
+def notify_user(recipient, subject: str, body: str, event_type: str, manuscript=None) -> PublishingNotification | None:
+    """
+    Record an in-app notification and dispatch email via the configured Django EMAIL_BACKEND.
+
+    The author of a paper moved from the research desk may have no account. Then nobody is written to.
+    """
+    if recipient is None:
+        return None
     email_sent = False
     if recipient and getattr(recipient, 'email', ''):
         try:

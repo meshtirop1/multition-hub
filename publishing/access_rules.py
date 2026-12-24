@@ -196,6 +196,7 @@ def register() -> None:
         models.ManuscriptAuthor,
         models.ManuscriptStateTransition,
         models.ManuscriptVersion,
+        models.MovedSubmission,
         models.PeerReview,
         models.PublicationRecord,
         models.PublishingFeeInvoice,

@@ -393,6 +393,9 @@ def article_download_pdf_view(request, slug):
         is_published=True,
     )
     pdf_field = publication.final_pdf_file or publication.preview_pdf_file
+    if not pdf_field and publication.has_only_old_pdf:
+        PublicationRecord.objects.filter(pk=publication.pk).update(download_count=F('download_count') + 1)
+        return redirect(publication.manuscript.moved_record.submission.pdf_url)
     if not pdf_field:
         raise Http404('Official branded PDF is not yet available.')
     resp = build_high_throughput_file_response(
@@ -527,7 +530,7 @@ def article_cite_bibtex_view(request, slug):
         is_published=True,
     )
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
-    authors_bib = ' and '.join(a.full_name for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author)
+    authors_bib = ' and '.join(a.full_name for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author or '')
     cite_key = f'{pub.journal.code.lower()}{year}{pub.article_number.lower()}'
     doi_line = f'  doi = {{{pub.doi}}},\n' if (pub.doi_status == PublicationRecord.DOIStatus.REGISTERED and pub.doi) else ''
     content = (

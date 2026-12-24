@@ -1486,7 +1486,22 @@ class ManuscriptSubmission(models.Model):
             self.slug = candidate
         super().save(*args, **kwargs)
 
+    @property
+    def article(self):
+        """The published article in a journal, once the paper has moved there. Fetch ``moved_to__manuscript__publication_record`` with lists."""
+        moved = getattr(self, 'moved_to', None)
+        return moved.manuscript.publication_record if moved else None
+
+    def show_what_the_journal_says(self) -> None:
+        """A moved paper gets its notices and its DOI in the journal. Put them on this copy, which must not be saved."""
+        article = self.article
+        if article:
+            self.notice_type, self.notice_text = article.notice_type, article.notice_text
+            self.doi = article.doi if article.doi_url else ''
+
     def get_absolute_url(self):
+        if self.article:
+            return self.article.get_absolute_url()
         return reverse('research_public:paper_detail', kwargs={'slug': self.slug})
 
     def get_checkout_url(self) -> str:
@@ -1627,6 +1642,8 @@ class EditorialDecision(models.Model):
     def save(self, *args, **kwargs):
         if not self._state.adding:
             raise ValidationError('Editorial decisions are immutable audit records and cannot be modified.')
+        if self.submission.article:
+            raise ValidationError('This paper has moved to a journal, so decisions about it are made there.')
         super().save(*args, **kwargs)
         # Apply decision state transition to submission
         sub = self.submission
