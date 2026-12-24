@@ -31,7 +31,7 @@ from website.seo import absolute_url, list_page_seo, safe_jsonld
 def published_records_for(user):
     """Published articles the user submitted or is listed on as an author."""
     return (
-        PublicationRecord.objects.filter(is_published=True)
+        PublicationRecord.objects.public()
         .filter(manuscript__in=Manuscript.objects.filter(open_to_author(user)))
         .select_related('manuscript', 'journal')
         .order_by('-publication_date', '-published_at')
@@ -39,9 +39,11 @@ def published_records_for(user):
 
 
 def _has_published_article():
-    by_submitter = PublicationRecord.objects.filter(is_published=True, manuscript__submitting_author=OuterRef('user'))
+    by_submitter = PublicationRecord.objects.public().filter(manuscript__submitting_author=OuterRef('user'))
     by_author_email = ManuscriptAuthor.objects.filter(
-        manuscript__publication_record__is_published=True, email__iexact=OuterRef('user__email'), denied_at__isnull=True
+        manuscript__publication_record__in=PublicationRecord.objects.public(),
+        email__iexact=OuterRef('user__email'),
+        denied_at__isnull=True,
     )
     return Q(Exists(by_submitter)) | Q(Exists(by_author_email), user__email_verified_at__isnull=False)
 

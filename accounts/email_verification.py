@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 
 from accounts.audit import log_audit_event
+from multition.addresses import main_url
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def send_verification_email(user, request, *, next_url: str = '', force: bool = 
     cooldown_key = f'email-verification-sent:{user.pk}'
     if not force and not cache.add(cooldown_key, 1, timeout=RESEND_COOLDOWN_SECONDS):
         return False
-    link = request.build_absolute_uri(reverse('account:verify_email', kwargs={'token': make_token(user)}))
+    link = main_url(request, reverse('account:verify_email', kwargs={'token': make_token(user)}))
     next_url = safe_next(request, next_url)
     if next_url:
         link = f'{link}?{urlencode({"next": next_url})}'

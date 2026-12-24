@@ -162,7 +162,14 @@ class Journal(models.Model):
     review_deadline_days = models.PositiveSmallIntegerField(default=14)
     policy_version = models.CharField(max_length=24, default='v2.0')
     is_featured = models.BooleanField(default=True)
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(
+        default=True,
+        help_text=(
+            'Off hides the journal and everything it published: its pages, articles, PDF files and library records. '
+            'The DOIs of its articles then lead to a missing page. To close a journal and keep its articles public, '
+            'switch off "Takes new papers" instead.'
+        ),
+    )
     takes_new_papers = models.BooleanField(
         default=True, help_text='Off for a journal that only keeps older articles. Its public pages stay.'
     )
@@ -193,7 +200,8 @@ class Journal(models.Model):
             self.slug = slugify(self.title)[:110]
         if self.code:
             self.code = self.code.strip().upper()
-        self.subdomain = self.subdomain or None  # Two journals without an address must not collide.
+        # Two journals without an address must not collide.
+        self.subdomain = (self.subdomain or '').strip().lower() or None
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
@@ -1471,6 +1479,15 @@ class EditorialDecisionRecord(models.Model):
         return f'{self.manuscript.manuscript_number}: {self.get_decision_display()}'
 
 
+class PublicationRecordQuerySet(models.QuerySet):
+    def public(self):
+        """
+        The articles a visitor may see, for every page, file, list and API. Switching a journal off hides its articles.
+        A journal that takes no new papers, or whose division goes back to draft, keeps them: DOIs are permanent.
+        """
+        return self.filter(is_published=True, journal__is_active=True)
+
+
 class PublicationRecord(models.Model):
     """
     Official Publisher Record (Sections 10, 11 & 15).
@@ -1568,6 +1585,8 @@ class PublicationRecord(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = PublicationRecordQuerySet.as_manager()
+
     class Meta:
         ordering = ['-publication_date', '-published_at']
         indexes = [
@@ -1623,6 +1642,11 @@ class PublicationRecord(models.Model):
 
     def get_absolute_url(self):
         return reverse('publishing:article_detail', kwargs={'slug': self.manuscript.slug})
+
+    @property
+    def is_public(self) -> bool:
+        """The same rule as ``public``. Fetch ``journal`` with lists."""
+        return self.is_published and self.journal.is_active
 
     @property
     def display_doi(self) -> str:

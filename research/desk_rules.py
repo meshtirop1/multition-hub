@@ -15,13 +15,14 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 from accounts.audit import log_audit_event
-from accounts.models import AuditEvent
+from accounts.models import AuditEvent, User
 from publishing.services.review_rules import MIN_REASON
 from research.models import EditorialDecision, ManuscriptSubmission, PeerReviewAssignment
 
 Status = ManuscriptSubmission.Status
 
 REQUIRED_REVIEWS = 2
+PROFILES = ('researcher_profile', 'publishing_profile')
 # The stages an editor moves a paper through by hand. Everything else is the result of a decision or a payment.
 WORKING_STATUSES = (Status.SUBMITTED, Status.SCREENING, Status.UNDER_REVIEW, Status.REVISION_REQUESTED)
 # A published paper changes only through a public notice.
@@ -78,8 +79,9 @@ def _orcids(text: str) -> set[str]:
 
 
 def _orcids_of(person) -> set[str]:
-    profiles = (getattr(person, 'researcher_profile', None), getattr(person, 'publishing_profile', None))
-    return _orcids(' '.join(profile.orcid for profile in profiles if profile))
+    # Only this column: check_research_move also runs on a database from before the newest migrations.
+    profiles = (User.objects.filter(pk=person.pk).values_list(f'{name}__orcid', flat=True) for name in PROFILES)
+    return _orcids(' '.join(orcid or '' for found in profiles for orcid in found))
 
 
 def is_author(person, paper: ManuscriptSubmission) -> bool:
@@ -90,7 +92,8 @@ def is_author(person, paper: ManuscriptSubmission) -> bool:
     addresses.add((paper.corresponding_email or '').strip().casefold())
     if person.email and person.email.casefold() in addresses:
         return True
-    return bool(_orcids_of(person) & _orcids(paper.authors_text))
+    named = _orcids(paper.authors_text)
+    return bool(named and named & _orcids_of(person))
 
 
 def conflict(person, paper: ManuscriptSubmission) -> str:

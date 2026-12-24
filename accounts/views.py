@@ -20,6 +20,7 @@ from accounts.totp import (
     render_qr_svg_data_uri,
     verify_totp_code,
 )
+from multition.addresses import main_url
 
 
 def _default_post_login_url(user, requested_next: str | None) -> str:
@@ -343,8 +344,8 @@ def invite_user_view(request):
             request=request,
             metadata={'invited_email': user.email, 'role': assignment.role.slug},
         )
-        invitation_link = request.build_absolute_uri(
-            reverse('accounts:accept_invitation', kwargs={'token': token})
+        invitation_link = main_url(
+            request, reverse('accounts:accept_invitation', kwargs={'token': token})
         )
         send_invitation_email(
             recipient_email=user.email,

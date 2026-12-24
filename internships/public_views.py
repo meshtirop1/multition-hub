@@ -34,6 +34,7 @@ from internships.permissions import (
     is_ims_supervisor_or_mentor,
 )
 from internships.services.workflows import verify_and_record_application_fee_webhook
+from multition.addresses import main_url
 from multition.certificates.checks import check_page, refuse_too_many
 from multition.certificates.numbers import clean_number
 from multition.query_values import id_or_none
@@ -242,9 +243,9 @@ def opportunity_detail_view(request, slug: str):
             'hiringOrganization': {
                 '@type': 'Organization',
                 'name': 'Multition Health Tech',
-                'sameAs': request.build_absolute_uri('/'),
+                'sameAs': main_url(request, '/'),
             },
-            'url': request.build_absolute_uri(request.path),
+            'url': main_url(request, request.path),
             'directApply': True,
             'jobLocation': {
                 '@type': 'Place',

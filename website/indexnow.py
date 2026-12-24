@@ -34,7 +34,7 @@ def key() -> str:
 def _pages_of_article(article) -> list[str]:
     from publishing.journal_sites import public_address
 
-    if not article.is_published or not article.journal.is_active:
+    if not type(article).objects.public().filter(pk=article.pk).exists():
         return []
     journal = article.journal
     return [

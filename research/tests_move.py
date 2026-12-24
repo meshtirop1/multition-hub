@@ -386,6 +386,23 @@ class AddressTests(MoveCase):
         )
         self.assertEqual(self.client.get(response.url).json()['article_number'], 'MS-DONE')
 
+    def test_a_paper_in_a_journal_that_is_switched_off_is_not_public(self):
+        other = self.published('MS-STAY')
+        paper = self.moved()
+        type(self.journal).objects.filter(pk=self.journal.pk).update(is_active=False)
+        entry = reverse('api-public-papers-detail', kwargs={'slug': self.done.slug})
+        for address in (*self.old_addresses(self.done), entry):
+            answer = self.client.get(address)
+            self.assertEqual((answer.status_code, answer.get('Location')), (404, None), address)
+        for address in (
+            reverse('research_public:papers_list'), reverse('api-public-papers-list'), reverse('website:rss_feed'),
+            reverse('django.contrib.sitemaps.views.sitemap'),
+        ):
+            page = self.client.get(address)
+            self.assertContains(page, other.slug)
+            for sign in (paper.slug + '/', self.done.slug + '/', 'MS-DONE'):
+                self.assertNotContains(page, sign)
+
     def test_the_private_link_of_the_author_keeps_working(self):
         link = self.done.get_checkout_url()
         before = self.client.get(link)

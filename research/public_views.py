@@ -25,6 +25,7 @@ from django.urls import reverse
 
 from accounts.audit import log_audit_event
 from divisions.services import division_frame
+from multition.addresses import main_url
 from research.calls import attach_open_journals, journal_of, open_call
 from research.citations import build_paper_bibtex, build_paper_ris
 from research.institute_forms import ResearcherApplicationForm
@@ -69,10 +70,7 @@ def _approved_papers_queryset():
     and rejected papers are NEVER returned here.
     """
     return (
-        ManuscriptSubmission.objects.filter(
-            status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
-            published_at__isnull=False,
-        )
+        ManuscriptSubmission.objects.public()
         .select_related('call', 'related_study', 'linked_workflow_run', 'moved_to__manuscript__publication_record')
         .order_by('-published_at')
     )
@@ -395,7 +393,7 @@ def submission_checkout_view(request, code, token=None):
                 currency='USD',
                 status=PaymentTransaction.Status.PENDING,
             )
-            init_res = initialize_paystack_transaction(tx, callback_url=request.build_absolute_uri(page_url))
+            init_res = initialize_paystack_transaction(tx, callback_url=main_url(request, page_url))
             if init_res.get('mode') == 'live' and init_res.get('authorization_url'):
                 return redirect(init_res['authorization_url'])
             if init_res.get('mode') == 'sandbox':

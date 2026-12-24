@@ -23,7 +23,7 @@ from payments.fees import journal_fees
 from publishing import seo as article_seo
 from publishing.forms import AuthorRegistrationForm
 from publishing.full_text import article_sections, word_count
-from publishing.journal_sites import to_its_address
+from publishing.journal_sites import page_url, to_its_address
 from publishing.orcid_views import SESSION_PENDING, link_pending_orcid_after_login
 from publishing.services import orcid as orcid_client
 from publishing.models import (
@@ -43,7 +43,7 @@ from website.seo import list_page_seo, page_title, safe_jsonld, summary
 def publishing_home_view(request):
     journals = list(Journal.objects.public().by_division())
     recent_publications = (
-        PublicationRecord.objects.filter(is_published=True)
+        PublicationRecord.objects.public()
         .select_related('manuscript', 'journal', 'brand_template')
         .prefetch_related('manuscript__authors')[:6]
     )
@@ -51,7 +51,7 @@ def publishing_home_view(request):
     if stats is None:
         stats = {
             'journals_count': len(journals),
-            'published_count': PublicationRecord.objects.filter(is_published=True).count(),
+            'published_count': PublicationRecord.objects.public().count(),
             'templates_count': JournalAuthorTemplate.objects.public().count(),
             'authors_count': AuthorProfile.objects.count(),
         }
@@ -95,7 +95,7 @@ def journal_detail_view(request, slug):
         return elsewhere
     active_template = journal.active_author_template if journal.accepts_submissions else None
     publications = (
-        PublicationRecord.objects.filter(journal=journal, is_published=True)
+        PublicationRecord.objects.public().filter(journal=journal)
         .select_related('manuscript', 'brand_template')
         .prefetch_related('manuscript__authors')
     )
@@ -137,7 +137,7 @@ def journal_archive_view(request, slug):
     if elsewhere := to_its_address(request, journal):
         return elsewhere
     rows = (
-        PublicationRecord.objects.filter(journal=journal, is_published=True)
+        PublicationRecord.objects.public().filter(journal=journal)
         .values('volume', 'issue')
         .annotate(articles=Count('pk'), latest=Max('publication_date'))
     )
@@ -177,7 +177,7 @@ def journal_issue_view(request, slug, volume, issue):
     if elsewhere := to_its_address(request, journal):
         return elsewhere
     publications = list(
-        PublicationRecord.objects.filter(journal=journal, is_published=True, volume=volume, issue=issue)
+        PublicationRecord.objects.public().filter(journal=journal, volume=volume, issue=issue)
         .select_related('manuscript')
         .prefetch_related('manuscript__authors')
     )
@@ -278,7 +278,7 @@ def download_template_pdf_view(request, template_id):
 
 def publications_repository_view(request):
     qs = (
-        PublicationRecord.objects.filter(is_published=True)
+        PublicationRecord.objects.public()
         .select_related('manuscript', 'journal', 'brand_template')
         .prefetch_related('manuscript__authors')
     )
@@ -311,10 +311,7 @@ def publications_repository_view(request):
     if years is None:
         years = [
             d.year
-            for d in PublicationRecord.objects.filter(
-                is_published=True,
-                publication_date__isnull=False,
-            ).dates('publication_date', 'year', order='DESC')
+            for d in PublicationRecord.objects.public().filter(publication_date__isnull=False).dates('publication_date', 'year', order='DESC')
         ]
         cache.set('pub:repo_years:v1', years, timeout=300)
 
@@ -340,12 +337,11 @@ def publications_repository_view(request):
 
 def article_detail_view(request, slug):
     publication = get_object_or_404(
-        PublicationRecord.objects.select_related('manuscript', 'journal', 'brand_template').prefetch_related(
+        PublicationRecord.objects.public().select_related('manuscript', 'journal', 'brand_template').prefetch_related(
             'manuscript__authors',
             'version_history',
         ),
         manuscript__slug=slug,
-        is_published=True,
     )
     if elsewhere := to_its_address(request, publication.journal):
         return elsewhere
@@ -354,8 +350,8 @@ def article_detail_view(request, slug):
 
     pdf_path = reverse('publishing:article_download_pdf', kwargs={'slug': publication.manuscript.slug})
     abs_path = reverse('publishing:article_detail', kwargs={'slug': publication.manuscript.slug})
-    citation_pdf_url = request.build_absolute_uri(pdf_path)
-    citation_abstract_url = request.build_absolute_uri(abs_path)
+    citation_pdf_url = page_url(request, pdf_path)
+    citation_abstract_url = page_url(request, abs_path)
 
     page_range = (publication.page_range or publication.article_number or '').strip()
     if '-' in page_range:
@@ -367,7 +363,7 @@ def article_detail_view(request, slug):
 
     authors = publication.manuscript.credited_authors
     public_profiles = public_profiles_by_email(a.email for a in authors)
-    author_pages = {email: author_profile_public_url(p) for email, p in public_profiles.items()}
+    author_pages = {email: page_url(request, author_profile_public_url(p)) for email, p in public_profiles.items()}
     for author in authors:
         author.public_page = author_pages.get((author.email or '').lower(), '')
     keywords = publication.manuscript.keyword_list()
@@ -412,9 +408,9 @@ def article_detail_view(request, slug):
                 'feed': article_seo.journal_feed(publication.journal),
                 'og_type': 'article',
                 'jsonld_blocks': [
-                    safe_jsonld(article_seo.article_jsonld(request, publication, authors, {
-                        e: request.build_absolute_uri(u) for e, u in author_pages.items()
-                    }, words=word_count(full_text))),
+                    safe_jsonld(article_seo.article_jsonld(
+                        request, publication, authors, author_pages, words=word_count(full_text)
+                    )),
                     safe_jsonld(article_seo.article_breadcrumbs(request, publication)),
                 ],
             },
@@ -424,10 +420,11 @@ def article_detail_view(request, slug):
 
 def article_download_pdf_view(request, slug):
     publication = get_object_or_404(
-        PublicationRecord.objects.select_related('journal'),
+        PublicationRecord.objects.public().select_related('journal'),
         manuscript__slug=slug,
-        is_published=True,
     )
+    if elsewhere := to_its_address(request, publication.journal):
+        return elsewhere
     pdf_field = publication.final_pdf_file or publication.preview_pdf_file
     if not pdf_field and publication.has_only_old_pdf:
         PublicationRecord.objects.filter(pk=publication.pk).update(download_count=F('download_count') + 1)
@@ -458,8 +455,10 @@ def article_download_version_pdf_view(request, slug, history_id):
         PublicationVersionHistory.objects.select_related('publication__journal', 'publication__manuscript'),
         pk=history_id,
         publication__manuscript__slug=slug,
-        publication__is_published=True,
+        publication__in=PublicationRecord.objects.public(),
     )
+    if elsewhere := to_its_address(request, snap.publication.journal):
+        return elsewhere
     if not snap.archived_pdf_name or not default_storage.exists(snap.archived_pdf_name):
         raise Http404('Archived version PDF is unavailable.')
     fh = default_storage.open(snap.archived_pdf_name, 'rb')
@@ -561,10 +560,11 @@ def coauthor_confirm_view(request, token):
 
 def article_cite_bibtex_view(request, slug):
     pub = get_object_or_404(
-        PublicationRecord.objects.select_related('manuscript', 'journal').prefetch_related('manuscript__authors'),
+        PublicationRecord.objects.public().select_related('manuscript', 'journal').prefetch_related('manuscript__authors'),
         manuscript__slug=slug,
-        is_published=True,
     )
+    if elsewhere := to_its_address(request, pub.journal):
+        return elsewhere
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
     authors_bib = ' and '.join(a.full_name for a in pub.manuscript.credited_authors) or str(pub.manuscript.submitting_author or '')
     cite_key = f'{pub.journal.code.lower()}{year}{pub.article_number.lower()}'
@@ -589,10 +589,11 @@ def article_cite_bibtex_view(request, slug):
 
 def article_cite_ris_view(request, slug):
     pub = get_object_or_404(
-        PublicationRecord.objects.select_related('manuscript', 'journal').prefetch_related('manuscript__authors'),
+        PublicationRecord.objects.public().select_related('manuscript', 'journal').prefetch_related('manuscript__authors'),
         manuscript__slug=slug,
-        is_published=True,
     )
+    if elsewhere := to_its_address(request, pub.journal):
+        return elsewhere
     year = pub.publication_date.year if pub.publication_date else timezone.now().year
     lines = ['TY  - JOUR', f'TI  - {pub.manuscript.title}']
     for author in pub.manuscript.credited_authors:

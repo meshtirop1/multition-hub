@@ -13,6 +13,7 @@ from accounts.audit import log_audit_event
 from deployments.billing import any_package_for_sale
 from divisions.registry import Module
 from divisions.services import contact_form_url, division_frame, live_division, live_divisions, module_is_on, published_module_url
+from multition.addresses import main_url
 from research.models import Publication, ResearchStudy
 from website import indexnow
 from website.cms import get_cms_context
@@ -509,7 +510,7 @@ def robots_txt_view(request):
         'Disallow: /internships/logout/',
         'Disallow: /media/',
         '',
-        f'Sitemap: {request.build_absolute_uri("/sitemap.xml")}',
+        f'Sitemap: {main_url(request, "/sitemap.xml")}',
     ]
     return HttpResponse('\n'.join(lines) + '\n', content_type='text/plain; charset=utf-8')
 

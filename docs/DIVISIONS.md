@@ -152,7 +152,7 @@ The rows of the section "Services" stand in until the division has an active ser
 | Promise | It is written |
 | Journal in preparation | It is written, the journals module is on and the division has no open journal yet |
 
-A journal in preparation is text, not a `Journal` row. `Journal.is_active` cannot tell a journal that has not opened from one that has closed. Add the row when the journal opens; the text then hides itself.
+A journal in preparation is text, not a `Journal` row. Switching `Journal.is_active` off hides a journal and all its articles, and it cannot say whether the journal opens later. A journal that has closed keeps it on and switches off "Takes new papers". Add the row when the journal opens; the text then hides itself.
 
 Write only what is true today. Do not write counts, clients or results that the database does not hold.
 

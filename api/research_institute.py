@@ -501,10 +501,7 @@ class PublicApprovedPaperViewSet(viewsets.ReadOnlyModelViewSet):
     """M13 Public API: STRICTLY returns only published (or formally retracted) approved papers."""
 
     permission_classes = [permissions.AllowAny]
-    queryset = ManuscriptSubmission.objects.filter(
-        status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
-        published_at__isnull=False,
-    ).select_related('moved_to__manuscript__publication_record')
+    queryset = ManuscriptSubmission.objects.public().select_related('moved_to__manuscript__publication_record')
     serializer_class = PublicApprovedPaperSerializer
     lookup_field = 'slug'
     filterset_class = PublicApprovedPaperFilter

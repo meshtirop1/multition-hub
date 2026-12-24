@@ -32,7 +32,7 @@ class JournalFeed(Feed):
 
     def items(self, journal):
         return (
-            PublicationRecord.objects.filter(journal=journal, is_published=True)
+            PublicationRecord.objects.public().filter(journal=journal)
             .select_related('manuscript', 'journal')
             .prefetch_related('manuscript__authors')
             .order_by('-publication_date', '-published_at')[:ARTICLES]

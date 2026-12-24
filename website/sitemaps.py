@@ -161,11 +161,8 @@ class ApprovedPaperSitemap(Sitemap):
     priority = 0.95
 
     def items(self):
-        return ManuscriptSubmission.objects.filter(
-            status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
-            published_at__isnull=False,
-            moved_to__isnull=True,  # PublishingArticleSitemap lists the ones a journal has now.
-        )
+        # PublishingArticleSitemap lists the ones a journal has now.
+        return ManuscriptSubmission.objects.public().filter(moved_to__isnull=True)
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -206,7 +203,7 @@ class PublishingArticleSitemap(Sitemap):
         from publishing.models import PublicationRecord
 
         return without_own_address(
-            PublicationRecord.objects.filter(is_published=True).select_related('manuscript'), 'journal__'
+            PublicationRecord.objects.public().select_related('manuscript'), 'journal__'
         )
 
     def lastmod(self, obj):
@@ -242,7 +239,7 @@ class PublishingIssueSitemap(Sitemap):
         journals = without_own_address(Journal.objects.public()).filter(publications__is_published=True).distinct()
         entries = [('archive', j.slug, '', '', j.updated_at) for j in journals]
         issues = (
-            without_own_address(PublicationRecord.objects.filter(is_published=True, journal__is_active=True), 'journal__')
+            without_own_address(PublicationRecord.objects.public(), 'journal__')
             .values('journal__slug', 'volume', 'issue')
             .annotate(lastmod=Max('updated_at'))
             .order_by('journal__slug', 'volume', 'issue')

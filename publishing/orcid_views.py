@@ -22,6 +22,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.audit import log_audit_event
 from accounts.email_verification import safe_next
+from multition.addresses import main_url
 from publishing.models import AuthorProfile
 from publishing.services import orcid as orcid_client
 
@@ -30,7 +31,7 @@ SESSION_PENDING = 'orcid_pending_link'
 
 
 def _redirect_uri(request) -> str:
-    return request.build_absolute_uri(reverse('publishing:orcid_callback'))
+    return main_url(request, reverse('publishing:orcid_callback'))
 
 
 def orcid_start_view(request):
