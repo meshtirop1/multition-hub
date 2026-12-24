@@ -28,7 +28,10 @@ class Command(BaseCommand):
                 self.stdout.write(f'  {currency} {amount}  {reference} {title}')
         self.stdout.write('Journals with an amount. Today nobody is charged automatically. After the migration they are:')
         found = False
-        for journal in Journal.objects.order_by('title'):
+        # Only columns that an older database has too. This runs before its migrations.
+        for journal in Journal.objects.only(
+            'title', 'fee_currency', 'submission_fee', 'publication_fee_apc'
+        ).order_by('title'):
             if journal.submission_fee > 0 or journal.publication_fee_apc > 0:
                 found = True
                 self.stdout.write(

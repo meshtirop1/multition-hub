@@ -6,6 +6,7 @@ All records are explicitly labelled as synthetic/demo data for local verificatio
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.utils import timezone
 
 from accounts.models import Role
@@ -487,6 +488,10 @@ def seed_research_institute_demo(admin_user, research_user, study: ResearchStudy
             'is_active': True,
         },
     )
+
+    # Papers go to the journals. Only a developer's computer gets these samples of papers of the old desk.
+    if not settings.DEBUG:
+        return
 
     # M12 & M13: One Published Approved Paper (Public!) + One Strictly Private Under-Review Paper
     published_paper, pub_created = ManuscriptSubmission.objects.get_or_create(

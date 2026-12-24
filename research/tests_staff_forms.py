@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from io import StringIO
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import User
@@ -45,7 +45,8 @@ class Page(HTMLParser):
 class StaffFormTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        call_command('seed_multition', demo=True, stdout=StringIO())
+        with override_settings(DEBUG=True):  # the sample papers of the desk
+            call_command('seed_multition', demo=True, stdout=StringIO())
         cls.person = User.objects.create_superuser(
             email='forms@example.org', password='StrongPass!2026x', full_name='Form Reader'
         )

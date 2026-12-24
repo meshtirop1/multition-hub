@@ -27,7 +27,10 @@ class Command(BaseCommand):
     help = 'Count the research papers, their accounts, authors, addresses, DOIs and open fees. Changes nothing.'
 
     def handle(self, *args, **options):
-        papers = list(ManuscriptSubmission.objects.select_related('call', 'corresponding_author'))
+        # A database from before the release has no journal on its calls yet.
+        papers = list(
+            ManuscriptSubmission.objects.select_related('call', 'corresponding_author').defer('call__journal')
+        )
         Status = ManuscriptSubmission.Status
         self.stdout.write(f'Papers in total: {len(papers)}')
         statuses = Counter(paper.status for paper in papers)

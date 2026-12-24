@@ -4,9 +4,11 @@ REST API Serializers, ViewSets & Paystack Webhook for the Research Institute Pla
 
 from __future__ import annotations
 
+from django.db.models import Q
 from django.http import HttpResponsePermanentRedirect
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
+from django_filters import rest_framework as filters
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, serializers, viewsets
@@ -480,6 +482,21 @@ class PublicResearchCallViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_fields = ['call_type']
 
 
+class PublicApprovedPaperFilter(filters.FilterSet):
+    notice_type = filters.ChoiceFilter(choices=ManuscriptSubmission.NoticeType.choices, method='with_notice')
+
+    class Meta:
+        model = ManuscriptSubmission
+        fields = ['field', 'notice_type']
+
+    def with_notice(self, papers, name, value):
+        """The notice a reader sees: of a moved paper the one of its journal, else the one of the desk."""
+        return papers.filter(
+            Q(moved_to__isnull=True, notice_type=value)
+            | Q(moved_to__manuscript__publication_record__notice_type=value)
+        )
+
+
 class PublicApprovedPaperViewSet(viewsets.ReadOnlyModelViewSet):
     """M13 Public API: STRICTLY returns only published (or formally retracted) approved papers."""
 
@@ -490,8 +507,11 @@ class PublicApprovedPaperViewSet(viewsets.ReadOnlyModelViewSet):
     ).select_related('moved_to__manuscript__publication_record')
     serializer_class = PublicApprovedPaperSerializer
     lookup_field = 'slug'
-    filterset_fields = ['field', 'notice_type']
-    search_fields = ['title', 'abstract', 'authors_text', 'keywords', 'doi']
+    filterset_class = PublicApprovedPaperFilter
+    # The old DOI of a moved paper still finds it, and so does the one its journal gave it.
+    search_fields = [
+        'title', 'abstract', 'authors_text', 'keywords', 'doi', 'moved_to__manuscript__publication_record__doi',
+    ]
 
     def retrieve(self, request, *args, **kwargs):
         paper = self.get_object()

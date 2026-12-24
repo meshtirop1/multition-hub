@@ -107,6 +107,7 @@ def approved_papers_list_view(request):
             | Q(authors_text__icontains=q)
             | Q(keywords__icontains=q)
             | Q(doi__icontains=q)
+            | Q(moved_to__manuscript__publication_record__doi__icontains=q)
         )
     if field_filter:
         qs = qs.filter(field__iexact=field_filter)
