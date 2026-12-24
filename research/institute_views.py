@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,6 +14,7 @@ from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
 from multition.form_ids import own_ids
+from research import desk_rules
 from research.assistant import answer_research_query
 from research.citations import build_literature_bibtex, generate_sample_qr_svg
 from research.institute_forms import (
@@ -440,7 +442,7 @@ def lineage_and_visuals_view(request):
             ).distinct()
         )
         models = list(ModelVersion.objects.filter(training_run__study=selected_study).select_related('approved_by'))
-        submissions = list(selected_study.manuscript_submissions.all())
+        submissions = list(desk_rules.visible_submissions(request.user).filter(related_study=selected_study))
     else:
         samples, eln_entries, datasets, workflow_runs, experiments, models, submissions = [], [], [], [], [], [], []
 
@@ -453,7 +455,7 @@ def lineage_and_visuals_view(request):
             'workflow_runs': [{'id': r.run_id, 'pipeline': r.pipeline.pipeline_id, 'status': r.status, 'cost_usd': float(r.est_cost_usd)} for r in workflow_runs],
             'experiments': [{'id': x.run_id, 'dataset': x.dataset.dataset_id, 'status': x.status} for x in experiments],
             'models': [{'id': f'{m.model_id} v{m.version}', 'state': m.release_state, 'approved': bool(m.approved_at)} for m in models],
-            'manuscripts': [{'id': p.submission_code, 'title': p.title, 'status': p.status, 'doi': p.doi} for p in submissions],
+            'manuscripts': [{'id': p.submission_code, 'title': p.title, 'status': p.status, 'doi': p.public_doi} for p in submissions],
         },
     }
 
@@ -721,7 +723,7 @@ def calls_manage_view(request):
 @require_workspace_permission('can_access_research', resource_type='manuscript_submission')
 def submissions_desk_view(request):
     status_filter = request.GET.get('status', '').strip()
-    submissions = ManuscriptSubmission.objects.select_related('call', 'corresponding_author', 'related_study', 'linked_workflow_run').all()
+    submissions = desk_rules.visible_submissions(request.user)
     if status_filter:
         submissions = submissions.filter(status=status_filter)
 
@@ -731,7 +733,10 @@ def submissions_desk_view(request):
         {
             'submissions': submissions,
             'status_filter': status_filter,
-            'status_choices': ManuscriptSubmission.Status.choices,
+            'status_choices': [
+                choice for choice in ManuscriptSubmission.Status.choices if choice[0] != ManuscriptSubmission.Status.FEE_PENDING
+            ],
+            'can_edit': desk_rules.manages_research(request.user),
         },
     )
 
@@ -739,36 +744,52 @@ def submissions_desk_view(request):
 @require_workspace_permission('can_access_research', resource_type='manuscript_submission')
 def submission_detail_view(request, pk):
     sub = get_object_or_404(
-        ManuscriptSubmission.objects.select_related('call', 'corresponding_author', 'related_study', 'linked_workflow_run'),
+        desk_rules.visible_submissions(request.user).select_related(
+            'call', 'corresponding_author', 'related_study', 'linked_workflow_run'
+        ),
         pk=pk,
     )
-    can_edit = request.user.is_superuser or request.user.has_workspace_permission('can_manage_research')
-    val_form = SubmissionValidationForm(instance=sub)
+    # One check for the page and every action on it, so no action can be forgotten.
+    conflict = desk_rules.conflict(request.user, sub)
+    if conflict:
+        action = request.POST.get('action', '') if request.method == 'POST' else 'open'
+        desk_rules.note_conflict(request, sub, attempted=action)
+        messages.error(request, conflict)
+        return redirect('research:submissions_desk')
+
+    can_edit = desk_rules.manages_research(request.user)
+    val_form = SubmissionValidationForm(instance=sub) if can_edit else None
     decision_form = EditorialDecisionForm()
     my_assignment = sub.peer_reviews.filter(reviewer=request.user).order_by('-round_number').first()
-    review_form = PeerReviewForm(instance=my_assignment) if my_assignment else PeerReviewForm()
+    may_review = my_assignment is not None and sub.status in desk_rules.WORKING_STATUSES
+    review_form = PeerReviewForm(instance=my_assignment) if may_review else None
 
     if request.method == 'POST':
         action = request.POST.get('action')
+        back = redirect('research:submission_detail', pk=sub.pk)
 
         if action == 'update_validations' and can_edit:
-            val_form = SubmissionValidationForm(request.POST, instance=sub)
-            if val_form.is_valid():
-                updated = val_form.save(commit=False)
-                # Guard: cannot manually flip status to PUBLISHED without immutable editorial decision + fee
-                if updated.status == ManuscriptSubmission.Status.PUBLISHED:
-                    messages.error(request, 'Use the "Publish to Approved Papers Library" button to enforce editorial & Paystack fee gates.')
-                    return redirect('research:submission_detail', pk=sub.pk)
-                updated.save()
-                log_audit_event(
-                    action='research.manuscript.validations_updated',
-                    resource_type='manuscript_submission',
-                    resource_id=str(sub.id),
-                    request=request,
-                    metadata={'code': sub.submission_code, 'passed_checks': sub.passed_validations_count},
-                )
-                messages.success(request, f'Validation checks updated ({sub.passed_validations_count}/6 passed).')
-                return redirect('research:submission_detail', pk=sub.pk)
+            # The form writes only its own fields, so it cannot undo a decision made in the meantime.
+            old_status = sub.status
+            with transaction.atomic():
+                locked = ManuscriptSubmission.objects.select_for_update().get(pk=sub.pk)
+                val_form = SubmissionValidationForm(request.POST, instance=locked)
+                if val_form.is_valid():
+                    updated = val_form.save()
+                    log_audit_event(
+                        action='research.manuscript.validations_updated',
+                        resource_type='manuscript_submission',
+                        resource_id=str(sub.id),
+                        request=request,
+                        metadata={
+                            'code': sub.submission_code,
+                            'passed_checks': updated.passed_validations_count,
+                            'status_before': old_status,
+                            'status_after': updated.status,
+                        },
+                    )
+                    messages.success(request, f'Validation checks updated ({updated.passed_validations_count}/6 passed).')
+                    return back
 
         elif action == 'run_ai_prescreen' and can_edit:
             checks_missing = [c['label'] for c in sub.validation_checks_summary() if not c['passed']]
@@ -782,129 +803,48 @@ def submission_detail_view(request, pk):
             sub.ai_screening_confirmed_by = request.user
             sub.save(update_fields=['ai_screening_note', 'ai_screening_confirmed_by', 'updated_at'])
             messages.info(request, 'Automated pre-screening note generated and confirmed by editor.')
-            return redirect('research:submission_detail', pk=sub.pk)
+            return back
 
         elif action == 'assign_reviewer' and can_edit:
-            reviewer = get_object_or_404(User, pk=request.POST.get('reviewer_pk'))
-            assignment, created = PeerReviewAssignment.objects.get_or_create(
-                submission=sub,
-                reviewer=reviewer,
-                round_number=sub.revision_round,
-            )
-            if created:
-                if sub.status in {ManuscriptSubmission.Status.SUBMITTED, ManuscriptSubmission.Status.SCREENING}:
-                    sub.status = ManuscriptSubmission.Status.UNDER_REVIEW
-                    sub.save(update_fields=['status', 'updated_at'])
-                log_audit_event(
-                    action='research.peer_review.assigned',
-                    resource_type='manuscript_submission',
-                    resource_id=str(sub.id),
-                    request=request,
-                    metadata={'code': sub.submission_code, 'reviewer': reviewer.email, 'round': sub.revision_round},
-                )
-                messages.success(request, f'Assigned {reviewer} as peer reviewer for Round {sub.revision_round}.')
-            else:
-                messages.info(request, f'{reviewer} is already assigned to Round {sub.revision_round}.')
-            return redirect('research:submission_detail', pk=sub.pk)
+            _assign_reviewer(request, sub)
+            return back
 
         elif action == 'submit_review':
-            target_assignment = my_assignment
-            if not target_assignment and can_edit:
-                target_assignment, _ = PeerReviewAssignment.objects.get_or_create(
-                    submission=sub,
-                    reviewer=request.user,
-                    round_number=sub.revision_round,
+            if not may_review:
+                messages.error(request, 'Only an assigned reviewer can send a review, and only before the decision.')
+                return back
+            review_form = PeerReviewForm(request.POST, instance=my_assignment)
+            if review_form.is_valid():
+                rev = review_form.save(commit=False)
+                rev.completed_at = timezone.now()
+                rev.save()
+                log_audit_event(
+                    action='research.peer_review.submitted',
+                    resource_type='peer_review_assignment',
+                    resource_id=str(rev.id),
+                    request=request,
+                    metadata={'code': sub.submission_code, 'recommendation': rev.recommendation},
                 )
-            if target_assignment:
-                review_form = PeerReviewForm(request.POST, instance=target_assignment)
-                if review_form.is_valid():
-                    rev = review_form.save(commit=False)
-                    rev.completed_at = timezone.now()
-                    rev.save()
-                    log_audit_event(
-                        action='research.peer_review.submitted',
-                        resource_type='peer_review_assignment',
-                        resource_id=str(rev.id),
-                        request=request,
-                        metadata={'code': sub.submission_code, 'recommendation': rev.recommendation},
-                    )
-                    messages.success(request, 'Structured peer review recorded.')
-                    return redirect('research:submission_detail', pk=sub.pk)
+                messages.success(request, 'Structured peer review recorded.')
+                return back
 
         elif action == 'record_decision' and can_edit:
             decision_form = EditorialDecisionForm(request.POST)
             if decision_form.is_valid():
-                dec = decision_form.save(commit=False)
-                dec.submission = sub
-                dec.editor = request.user
-                dec.round_number = sub.revision_round
-                dec.save()
-                log_audit_event(
-                    action='research.editorial_decision.recorded',
-                    resource_type='editorial_decision',
-                    resource_id=str(dec.id),
-                    request=request,
-                    metadata={'code': sub.submission_code, 'decision': dec.decision, 'editor': request.user.email},
-                )
-                messages.success(
-                    request,
-                    f'Immutable editorial decision "{dec.get_decision_display()}" recorded by {request.user}.',
-                )
-                return redirect('research:submission_detail', pk=sub.pk)
+                _record_decision(request, sub, decision_form)
+                return back
 
         elif action == 'publish_paper' and can_edit:
-            has_accept_decision = sub.editorial_decisions.filter(decision=EditorialDecision.Decision.ACCEPT).exists()
-            pub_fee_ok = is_fee_satisfied(sub, FeeRule.FeeType.PUBLICATION_FEE)
-            if not has_accept_decision:
-                messages.error(request, 'Blocked: Paper cannot be published without a named editor\'s immutable Accept decision (M12 rule).')
-            elif not pub_fee_ok:
-                req_amt = get_required_fee_amount(sub, FeeRule.FeeType.PUBLICATION_FEE)
-                messages.error(
-                    request,
-                    f'Blocked: Publication step is locked until the USD {req_amt} publication fee is paid via Paystack or waived (M14 rule).',
-                )
-            else:
-                if not sub.doi:
-                    sub.doi = f'10.5555/mlt.{timezone.now().year}.{sub.submission_code.lower()}'
-                sub.status = ManuscriptSubmission.Status.PUBLISHED
-                sub.published_at = timezone.now()
-                sub.copyediting_status = ManuscriptSubmission.CopyeditingStatus.COMPLETED
-                sub.save(update_fields=['doi', 'status', 'published_at', 'copyediting_status', 'updated_at'])
-                log_audit_event(
-                    action='research.manuscript.published',
-                    resource_type='manuscript_submission',
-                    resource_id=str(sub.id),
-                    request=request,
-                    metadata={'code': sub.submission_code, 'doi': sub.doi},
-                )
-                messages.success(request, f'Published {sub.submission_code} to the Public Approved Papers Library (DOI: {sub.doi}).')
-            return redirect('research:submission_detail', pk=sub.pk)
+            _publish_paper(request, sub)
+            return back
 
         elif action == 'post_notice' and can_edit:
-            notice_type = request.POST.get('notice_type', ManuscriptSubmission.NoticeType.CORRECTION)
-            notice_text = request.POST.get('notice_text', '').strip()
-            if notice_text:
-                sub.notice_type = notice_type
-                sub.notice_text = notice_text
-                if notice_type == ManuscriptSubmission.NoticeType.RETRACTION:
-                    sub.status = ManuscriptSubmission.Status.RETRACTED
-                sub.save(update_fields=['notice_type', 'notice_text', 'status', 'updated_at'])
-                log_audit_event(
-                    action='research.manuscript.notice_posted',
-                    resource_type='manuscript_submission',
-                    resource_id=str(sub.id),
-                    request=request,
-                    metadata={'code': sub.submission_code, 'notice_type': notice_type},
-                )
-                messages.warning(request, f'Public {sub.get_notice_type_display()} banner posted (record preserved, never silently deleted).')
-            return redirect('research:submission_detail', pk=sub.pk)
+            _post_notice(request, sub)
+            return back
 
-    reviewers_pool = User.objects.filter(is_active=True).order_by('full_name', 'email')
-    pub_fee_required = get_required_fee_amount(sub, FeeRule.FeeType.PUBLICATION_FEE)
-    pub_fee_satisfied = is_fee_satisfied(sub, FeeRule.FeeType.PUBLICATION_FEE)
-    sub_fee_required = get_required_fee_amount(sub, FeeRule.FeeType.ABSTRACT_SUBMISSION)
-    sub_fee_satisfied = is_fee_satisfied(sub, FeeRule.FeeType.ABSTRACT_SUBMISSION)
-
+    peer_reviews = sub.peer_reviews.select_related('reviewer')
+    if not can_edit:
+        peer_reviews = peer_reviews.filter(reviewer=request.user)
     return render(
         request,
         'research/submission_detail.html',
@@ -913,17 +853,145 @@ def submission_detail_view(request, pk):
             'val_form': val_form,
             'review_form': review_form,
             'decision_form': decision_form,
-            'peer_reviews': sub.peer_reviews.select_related('reviewer').all(),
-            'decisions': sub.editorial_decisions.select_related('editor').all(),
-            'payments': sub.payments.select_related('fee_rule', 'waived_by').all(),
-            'reviewers_pool': reviewers_pool,
+            'peer_reviews': peer_reviews,
+            'decisions': sub.editorial_decisions.select_related('editor').all() if can_edit else [],
+            'reviewers_pool': User.objects.filter(is_active=True).exclude(pk=request.user.pk).order_by('full_name', 'email')
+            if can_edit
+            else [],
             'can_edit': can_edit,
-            'pub_fee_required': pub_fee_required,
-            'pub_fee_satisfied': pub_fee_satisfied,
-            'sub_fee_required': sub_fee_required,
-            'sub_fee_satisfied': sub_fee_satisfied,
+            'can_decide': can_edit and sub.status in desk_rules.DECIDABLE_STATUSES,
+            'can_publish': can_edit and sub.status == ManuscriptSubmission.Status.APPROVED,
+            'show_authors': can_edit or sub.review_mode != ResearchCall.ReviewMode.DOUBLE_BLIND,
+            'required_reviews': desk_rules.REQUIRED_REVIEWS,
         },
     )
+
+
+def _assign_reviewer(request, sub) -> None:
+    reviewer = get_object_or_404(User, pk=request.POST.get('reviewer_pk'), is_active=True)
+    if sub.status not in desk_rules.WORKING_STATUSES:
+        messages.error(request, 'This paper already has a decision, so it gets no new reviewers.')
+        return
+    if reviewer.pk == request.user.pk:
+        messages.error(request, 'You cannot review a paper that you handle. Ask somebody else.')
+        return
+    if desk_rules.conflict(reviewer, sub):
+        messages.error(request, f'{reviewer} may be an author of this paper and cannot review it. Choose somebody else.')
+        return
+    _, created = PeerReviewAssignment.objects.get_or_create(submission=sub, reviewer=reviewer, round_number=sub.revision_round)
+    if not created:
+        messages.info(request, f'{reviewer} is already assigned to Round {sub.revision_round}.')
+        return
+    if sub.status in {ManuscriptSubmission.Status.SUBMITTED, ManuscriptSubmission.Status.SCREENING}:
+        sub.status = ManuscriptSubmission.Status.UNDER_REVIEW
+        sub.save(update_fields=['status', 'updated_at'])
+    log_audit_event(
+        action='research.peer_review.assigned',
+        resource_type='manuscript_submission',
+        resource_id=str(sub.id),
+        request=request,
+        metadata={'code': sub.submission_code, 'reviewer': reviewer.email, 'round': sub.revision_round},
+    )
+    messages.success(request, f'Assigned {reviewer} as peer reviewer for Round {sub.revision_round}.')
+
+
+def _record_decision(request, sub, form) -> None:
+    accepts = form.cleaned_data['decision'] == EditorialDecision.Decision.ACCEPT
+    reason = form.cleaned_data['review_exception_reason'].strip()
+    with transaction.atomic():
+        sub = ManuscriptSubmission.objects.select_for_update().get(pk=sub.pk)
+        if sub.status not in desk_rules.DECIDABLE_STATUSES:
+            messages.error(request, f'This paper is {sub.get_status_display().lower()}, so it gets no new decision.')
+            return
+        if accepts and sub.status == ManuscriptSubmission.Status.APPROVED and desk_rules.current_acceptance(sub):
+            messages.info(request, 'This paper is already accepted.')
+            return
+        exception = None
+        if accepts:
+            try:
+                exception = desk_rules.require_reviews(sub, editor=request.user, exception_reason=reason)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+                return
+        dec = form.save(commit=False)
+        dec.submission = sub
+        dec.editor = request.user
+        dec.round_number = sub.revision_round
+        if exception is not None:
+            dec.rationale += f'\n\nAccepted with {exception} of {desk_rules.REQUIRED_REVIEWS} reviews. Reason: {reason}'
+        dec.save()
+        log_audit_event(
+            action='research.editorial_decision.recorded',
+            resource_type='editorial_decision',
+            resource_id=str(dec.id),
+            request=request,
+            metadata={'code': sub.submission_code, 'decision': dec.decision, 'editor': request.user.email},
+        )
+        if exception is not None:
+            log_audit_event(
+                action='research.editorial_decision.review_exception',
+                resource_type='editorial_decision',
+                resource_id=str(dec.id),
+                request=request,
+                metadata={
+                    'code': sub.submission_code,
+                    'completed': exception,
+                    'needed': desk_rules.REQUIRED_REVIEWS,
+                    'reason': reason[:400],
+                },
+            )
+    messages.success(request, f'Immutable editorial decision "{dec.get_decision_display()}" recorded by {request.user}.')
+
+
+def _publish_paper(request, sub) -> None:
+    with transaction.atomic():
+        sub = ManuscriptSubmission.objects.select_for_update().get(pk=sub.pk)
+        if sub.status != ManuscriptSubmission.Status.APPROVED or not desk_rules.current_acceptance(sub):
+            messages.error(
+                request, 'Only an accepted paper can be published. The last decision must accept it, made by somebody who is not an author.'
+            )
+            return
+        if not is_fee_satisfied(sub, FeeRule.FeeType.PUBLICATION_FEE):
+            messages.error(request, 'This paper is on hold. The finance office has to release it before it can be published.')
+            return
+        sub.status = ManuscriptSubmission.Status.PUBLISHED
+        sub.published_at = timezone.now()
+        sub.copyediting_status = ManuscriptSubmission.CopyeditingStatus.COMPLETED
+        sub.save(update_fields=['status', 'published_at', 'copyediting_status', 'updated_at'])
+        log_audit_event(
+            action='research.manuscript.published',
+            resource_type='manuscript_submission',
+            resource_id=str(sub.id),
+            request=request,
+            metadata={'code': sub.submission_code, 'doi': sub.public_doi},
+        )
+    messages.success(request, f'Published {sub.submission_code} to the Public Approved Papers Library.')
+
+
+def _post_notice(request, sub) -> None:
+    allowed = (
+        ManuscriptSubmission.NoticeType.CORRECTION,
+        ManuscriptSubmission.NoticeType.RETRACTION,
+        ManuscriptSubmission.NoticeType.WITHDRAWAL,
+    )
+    notice_type = request.POST.get('notice_type', ManuscriptSubmission.NoticeType.CORRECTION)
+    notice_text = request.POST.get('notice_text', '').strip()
+    if not sub.is_publicly_visible or notice_type not in allowed or not notice_text:
+        messages.error(request, 'A notice needs a published paper, a kind and a text.')
+        return
+    sub.notice_type = notice_type
+    sub.notice_text = notice_text
+    if notice_type == ManuscriptSubmission.NoticeType.RETRACTION:
+        sub.status = ManuscriptSubmission.Status.RETRACTED
+    sub.save(update_fields=['notice_type', 'notice_text', 'status', 'updated_at'])
+    log_audit_event(
+        action='research.manuscript.notice_posted',
+        resource_type='manuscript_submission',
+        resource_id=str(sub.id),
+        request=request,
+        metadata={'code': sub.submission_code, 'notice_type': notice_type},
+    )
+    messages.warning(request, f'Public {sub.get_notice_type_display()} banner posted (record preserved, never silently deleted).')
 
 
 # =============================================================================
@@ -931,12 +999,35 @@ def submission_detail_view(request, pk):
 # =============================================================================
 
 
-@require_workspace_permission('can_access_research', resource_type='payment_transaction')
+OWN_FEE = 'This fee is yours, or the paper lists somebody with your name. Ask another person from finance.'
+
+
+def _pays_own_fee(request, sub, attempted: str) -> bool:
+    if not desk_rules.conflict(request.user, sub):
+        return False
+    desk_rules.note_conflict(request, sub, attempted=attempted)
+    return True
+
+
+def _waiver_problem(request, sub, fee_type: str, reason: str) -> str:
+    if fee_type not in FeeRule.FeeType.values:
+        return 'Unknown fee type.'
+    if not reason:
+        return 'Write down why the fee is waived.'
+    if _pays_own_fee(request, sub, 'waive fee'):
+        return OWN_FEE
+    if is_fee_satisfied(sub, fee_type):
+        return 'This fee is already settled.'
+    return ''
+
+
+@require_workspace_permission('can_access_finance', resource_type='payment_transaction')
 def payments_ledger_view(request):
     fee_form = FeeRuleForm()
-    can_manage = request.user.is_superuser or request.user.has_workspace_permission('can_manage_research')
+    # Papers this person still reviews or decides about are left out, as on the other finance pages.
+    submissions = ManuscriptSubmission.objects.exclude(desk_rules.fees_hidden_from(request.user))
 
-    if request.method == 'POST' and can_manage:
+    if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_fee_rule':
             fee_form = FeeRuleForm(request.POST)
@@ -946,9 +1037,13 @@ def payments_ledger_view(request):
                 return redirect('research:payments_ledger')
 
         elif action == 'grant_waiver':
-            sub = get_object_or_404(ManuscriptSubmission, pk=request.POST.get('submission_pk'))
+            sub = get_object_or_404(submissions, pk=request.POST.get('submission_pk'))
             fee_type = request.POST.get('fee_type', FeeRule.FeeType.PUBLICATION_FEE)
-            reason = request.POST.get('waiver_reason', 'Low-income country / institutional fee waiver').strip()
+            reason = request.POST.get('waiver_reason', '').strip()
+            problem = _waiver_problem(request, sub, fee_type, reason)
+            if problem:
+                messages.error(request, problem)
+                return redirect('research:payments_ledger')
             rule = get_applicable_fee_rule(sub, fee_type)
             amount = get_required_fee_amount(sub, fee_type)
             tx = PaymentTransaction.objects.create(
@@ -961,7 +1056,7 @@ def payments_ledger_view(request):
                 amount_usd=amount,
                 currency='USD',
                 status=PaymentTransaction.Status.WAIVED,
-                waiver_reason=reason,
+                waiver_reason=reason[:240],
                 waived_by=request.user,
                 paid_at=timezone.now(),
             )
@@ -979,8 +1074,11 @@ def payments_ledger_view(request):
             return redirect('research:payments_ledger')
 
         elif action == 'issue_refund':
-            tx = get_object_or_404(PaymentTransaction, pk=request.POST.get('tx_pk'))
+            tx = get_object_or_404(PaymentTransaction, pk=request.POST.get('tx_pk'), submission__in=submissions)
             reason = request.POST.get('refund_reason', 'Manuscript rejected or duplicate payment').strip()
+            if tx.payer_user_id == request.user.pk or _pays_own_fee(request, tx.submission, 'refund'):
+                messages.error(request, OWN_FEE)
+                return redirect('research:payments_ledger')
             ok, msg = issue_paystack_refund(tx, reason, actor=request.user, request=request)
             if ok:
                 messages.success(request, msg)
@@ -989,8 +1087,7 @@ def payments_ledger_view(request):
             return redirect('research:payments_ledger')
 
     fee_rules = FeeRule.objects.select_related('call').all()
-    transactions = PaymentTransaction.objects.select_related('submission', 'fee_rule', 'waived_by').all()
-    submissions = ManuscriptSubmission.objects.all()
+    transactions = PaymentTransaction.objects.filter(submission__in=submissions).select_related('submission', 'waived_by')
     totals = {
         'paid_usd': transactions.filter(status=PaymentTransaction.Status.PAID).aggregate(s=Sum('amount_usd'))['s'] or Decimal('0.00'),
         'waived_count': transactions.filter(status=PaymentTransaction.Status.WAIVED).count(),
@@ -1006,12 +1103,12 @@ def payments_ledger_view(request):
             'submissions': submissions,
             'fee_form': fee_form,
             'totals': totals,
-            'can_manage': can_manage,
+            'papers_left_out': ManuscriptSubmission.objects.filter(desk_rules.fees_hidden_from(request.user)).exists(),
         },
     )
 
 
-@require_workspace_permission('can_access_research', resource_type='payment_transaction')
+@require_workspace_permission('can_access_finance', resource_type='payment_transaction')
 def payments_export_csv_view(request):
     log_audit_event(action='research.payments.exported_csv', resource_type='payment_transaction', request=request)
     response = HttpResponse(content_type='text/csv')
@@ -1033,7 +1130,8 @@ def payments_export_csv_view(request):
             'refunded_at',
         ]
     )
-    for tx in PaymentTransaction.objects.select_related('submission').all():
+    submissions = ManuscriptSubmission.objects.exclude(desk_rules.fees_hidden_from(request.user))
+    for tx in PaymentTransaction.objects.filter(submission__in=submissions).select_related('submission'):
         writer.writerow(
             [
                 tx.reference,

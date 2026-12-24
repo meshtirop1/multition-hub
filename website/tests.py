@@ -233,7 +233,7 @@ class SuperClassSeoTests(TestCase):
                 'authors_text': 'Dr. Amina Ochieng (Nairobi)\nEng. Samuel Mutua (Multition Health Tech)',
                 'corresponding_email': 'research@multitionhealth.com',
                 'field': 'Cardiovascular AI',
-                'doi': '10.5555/mht.2026.001',
+                'doi': '10.1234/mht.2026.001',
                 'license_spdx': 'CC-BY-4.0',
                 'status': ManuscriptSubmission.Status.PUBLISHED,
                 'published_at': timezone.now(),

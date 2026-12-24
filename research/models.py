@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from divisions.visibility import DivisionRecordQuerySet, in_public_division
+from research.doi import is_invented
 
 
 class ResearchStudyQuerySet(DivisionRecordQuerySet):
@@ -1518,6 +1519,11 @@ class ManuscriptSubmission(models.Model):
     @property
     def all_validations_passed(self) -> bool:
         return self.passed_validations_count == 6
+
+    @property
+    def public_doi(self) -> str:
+        """The DOI without the ones that were made up. Show this one, never ``doi``."""
+        return '' if is_invented(self.doi) else self.doi.strip()
 
     @property
     def is_publicly_visible(self) -> bool:

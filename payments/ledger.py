@@ -89,7 +89,10 @@ def _safe_reverse(name: str, **kwargs) -> str:
 
 
 def _research_entries(viewer) -> list[LedgerEntry]:
-    from research.models import PaymentTransaction
+    from research.desk_rules import fees_hidden_from
+    from research.models import ManuscriptSubmission, PaymentTransaction
+
+    left_out = ManuscriptSubmission.objects.filter(fees_hidden_from(viewer))
 
     status_map = {
         PaymentTransaction.Status.PAID: PAID,
@@ -100,7 +103,7 @@ def _research_entries(viewer) -> list[LedgerEntry]:
         PaymentTransaction.Status.EXPIRED: CLOSED,
     }
     rows = []
-    for tx in PaymentTransaction.objects.select_related('submission'):
+    for tx in PaymentTransaction.objects.select_related('submission').exclude(submission__in=left_out):
         rows.append(
             LedgerEntry(
                 flow='research',
@@ -112,7 +115,7 @@ def _research_entries(viewer) -> list[LedgerEntry]:
                 status=status_map.get(tx.status, CLOSED),
                 status_detail=tx.get_status_display(),
                 occurred_at=tx.refunded_at or tx.paid_at or tx.created_at,
-                url=_safe_reverse('research:submission_detail', pk=tx.submission_id),
+                url=_safe_reverse('research_public:submission_checkout', code=tx.submission.submission_code),
             )
         )
     return rows

@@ -204,13 +204,13 @@ def build_scholarly_article_schema(request, paper, authors: list[str]) -> dict[s
         'publisher': {'@id': f'{site_url}#organization'},
         'about': paper.field,
     }
-    if paper.doi:
+    if paper.public_doi:
         schema['identifier'] = {
             '@type': 'PropertyValue',
             'propertyID': 'DOI',
-            'value': paper.doi,
+            'value': paper.public_doi,
         }
-        schema['sameAs'] = f'https://doi.org/{paper.doi}'
+        schema['sameAs'] = f'https://doi.org/{paper.public_doi}'
     if paper.keywords:
         schema['keywords'] = paper.keywords
     if paper.license_spdx:

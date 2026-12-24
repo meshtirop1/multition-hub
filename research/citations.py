@@ -38,8 +38,8 @@ def build_paper_bibtex(sub: ManuscriptSubmission) -> str:
         f'  year = {{{year}}},',
         f'  note = {{Submission {sub.submission_code}; License {sub.license_spdx}}},',
     ]
-    if sub.doi:
-        lines.append(f'  doi = {{{sub.doi}}},')
+    if sub.public_doi:
+        lines.append(f'  doi = {{{sub.public_doi}}},')
     if sub.keywords:
         lines.append(f'  keywords = {{{sub.keywords}}},')
     lines.append('}')
@@ -61,8 +61,8 @@ def build_paper_ris(sub: ManuscriptSubmission) -> str:
             f'AB  - {sub.abstract.replace(chr(10), " ")}',
         ]
     )
-    if sub.doi:
-        lines.append(f'DO  - {sub.doi}')
+    if sub.public_doi:
+        lines.append(f'DO  - {sub.public_doi}')
     for kw in [k.strip() for k in sub.keywords.split(',') if k.strip()]:
         lines.append(f'KW  - {kw}')
     lines.append('ER  - ')

@@ -28,7 +28,7 @@
     </section>
     <section class="stat-card">
       <section class="stat-label">Published Papers / Paystack</section>
-      <section class="stat-value">{{ counts.published_papers }} <span class="text-small text-muted">(${{ counts.payments_usd }})</span></section>
+      <section class="stat-value">{{ counts.published_papers }}{% if shows_payments %} <span class="text-small text-muted">(${{ counts.payments_usd }})</span>{% endif %}</section>
       <section class="text-xs text-muted">{{ counts.under_review_papers }} under review &middot; {{ counts.open_calls }} open calls</section>
     </section>
   </section>
@@ -48,7 +48,7 @@
         <a href="{% url 'research:grants_hub' %}" class="btn btn-outline btn-sm">Grants ({{ counts.active_grants }})</a>
         <a href="{% url 'research:calls_manage' %}" class="btn btn-outline btn-sm">Calls ({{ counts.open_calls }})</a>
         <a href="{% url 'research:submissions_desk' %}" class="btn btn-primary btn-sm">Editorial Desk</a>
-        <a href="{% url 'research:payments_ledger' %}" class="btn btn-outline btn-sm">Paystack Ledger</a>
+        {% if shows_payments %}<a href="{% url 'research:payments_ledger' %}" class="btn btn-outline btn-sm">Paystack Ledger</a>{% endif %}
       </section>
     </section>
   </section>
@@ -121,7 +121,7 @@
             <a href="{% url 'research:submission_detail' pk=sub.pk %}"><strong class="text-small">{{ sub.submission_code }} - {{ sub.title|truncatechars:48 }}</strong></a>
             <span class="badge {% if sub.status == 'published' %}badge-success{% elif sub.status == 'rejected' %}badge-danger{% else %}badge-warning{% endif %}">{{ sub.get_status_display }}</span>
           </section>
-          <section class="text-xs text-muted">{{ sub.field }} &middot; Validations: {{ sub.passed_validations_count }}/6 {% if sub.doi %}&middot; DOI: {{ sub.doi }}{% endif %}</section>
+          <section class="text-xs text-muted">{{ sub.field }} &middot; Validations: {{ sub.passed_validations_count }}/6 {% if sub.public_doi %}&middot; DOI: {{ sub.public_doi }}{% endif %}</section>
         </section>
       {% empty %}
         <p class="text-small text-muted">No manuscript submissions yet.</p>

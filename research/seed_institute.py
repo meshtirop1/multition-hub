@@ -530,7 +530,6 @@ def seed_research_institute_demo(admin_user, research_user, study: ResearchStudy
             'validation_reproducibility_passed': True,
             'copyediting_status': ManuscriptSubmission.CopyeditingStatus.COMPLETED,
             'author_proof_approved': True,
-            'doi': '10.5555/mlt.2026.ms-2026-001',
             'license_spdx': 'CC-BY-4.0',
             'version_label': 'v1.0',
             'approved_at': timezone.now() - timedelta(days=3),

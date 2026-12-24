@@ -11,6 +11,8 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from multition.form_ids import own_ids
+from payments.fee_rules import is_finance
+from research.desk_rules import visible_submissions
 from research.forms import (
     DatasetChecklistForm,
     DatasetForm,
@@ -120,7 +122,8 @@ def build_model_card_payload(model_version: ModelVersion) -> dict:
 @require_workspace_permission('can_access_research', resource_type='research')
 def research_overview_view(request):
     compute_cost = WorkflowRun.objects.aggregate(total=Sum('est_cost_usd'))['total'] or Decimal('0.00')
-    payments_usd = (
+    shows_payments = is_finance(request.user)
+    payments_usd = shows_payments and (
         PaymentTransaction.objects.filter(status=PaymentTransaction.Status.PAID).aggregate(total=Sum('amount_usd'))['total']
         or Decimal('0.00')
     )
@@ -133,8 +136,9 @@ def research_overview_view(request):
             'experiments': ExperimentRun.objects.select_related('study', 'dataset', 'created_by')[:5],
             'models': ModelVersion.objects.select_related('owner', 'training_run', 'approved_by')[:5],
             'recent_runs': WorkflowRun.objects.select_related('pipeline', 'study')[:5],
-            'recent_submissions': ManuscriptSubmission.objects.select_related('call')[:5],
+            'recent_submissions': visible_submissions(request.user).select_related('call')[:5],
             'publications': Publication.objects.select_related('related_study')[:5],
+            'shows_payments': shows_payments,
             'counts': {
                 'studies': ResearchStudy.objects.count(),
                 'datasets': Dataset.objects.count(),
@@ -152,7 +156,11 @@ def research_overview_view(request):
                 'active_grants': ResearchGrant.objects.filter(status=ResearchGrant.Status.ACTIVE).count(),
                 'open_calls': ResearchCall.objects.filter(is_open=True).count(),
                 'under_review_papers': ManuscriptSubmission.objects.exclude(
-                    status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.REJECTED]
+                    status__in=[
+                        ManuscriptSubmission.Status.PUBLISHED,
+                        ManuscriptSubmission.Status.REJECTED,
+                        ManuscriptSubmission.Status.FEE_PENDING,
+                    ]
                 ).count(),
                 'published_papers': ManuscriptSubmission.objects.filter(
                     status=ManuscriptSubmission.Status.PUBLISHED
