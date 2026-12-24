@@ -11,6 +11,7 @@ settings so they can follow the published policy exactly:
                                   deleted and personal fields anonymized; fee/payment fields kept
                                   (financial records follow the 7-year schedule)
 - Data subject export archives .. DSR_EXPORT_TTL_DAYS after generation
+- Reading help for reviewers .... PUBLISHING_READING_HELP_DAYS_KEPT, or earlier when the paper is decided
 - Kept model inputs ............. the client's own ``input_retention_until`` date (none are kept by default)
 
 Payments, published research and audit logs are never touched here; they have their own legal bases.
@@ -150,6 +151,12 @@ def _clean_security_ops(*, dry_run: bool, export_cutoff) -> dict[str, int]:
     return {'privacy_exports_deleted': len(dsrs)}
 
 
+def _clean_publishing(*, dry_run: bool) -> dict[str, int]:
+    from publishing.services.reading_help import clean_up
+
+    return {'reading_help_deleted': clean_up(dry_run=dry_run)}
+
+
 def _clean_deployments(*, dry_run: bool) -> dict[str, int]:
     from deployments.tasks import purge_expired_inputs
 
@@ -174,6 +181,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         'internship_documents_deleted': 0,
         'privacy_exports_deleted': 0,
         'kept_model_inputs_deleted': 0,
+        'reading_help_deleted': 0,
     }
 
     steps = (
@@ -182,6 +190,7 @@ def apply_retention(*, dry_run: bool = False) -> dict:
         ('website', lambda: _clean_website(dry_run=dry_run, inquiry_cutoff=inquiry_cutoff)),
         ('research', lambda: _clean_research(dry_run=dry_run, app_cutoff=app_cutoff)),
         ('security_ops', lambda: _clean_security_ops(dry_run=dry_run, export_cutoff=export_cutoff)),
+        ('publishing', lambda: _clean_publishing(dry_run=dry_run)),
         ('deployments', lambda: _clean_deployments(dry_run=dry_run)),
     )
 
