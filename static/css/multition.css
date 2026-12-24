@@ -20,6 +20,12 @@
   --teal-50: #EAF7F7;
   --teal-100: #CDEDEE;
 
+  /* Division colours. These group values apply until divisions/partials/theme.html replaces them. */
+  --division: var(--navy);
+  --division-tint: #F5F8FA;
+  --division-deep: var(--navy-900);
+  --division-on: #FFFFFF;
+
   /* Neutrals */
   --white: #FFFFFF;
   --gray-25: #FBFCFD;

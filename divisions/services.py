@@ -1,0 +1,138 @@
+"""
+What other apps may ask about divisions.
+
+All answers come from one cached snapshot of the registry, so a page costs one cache read per call and no
+database query, however many divisions exist. The snapshot is replaced when a division, a module switch or
+watched content is saved. ``QuerySet.update`` and ``bulk_create`` send no signals: call
+``invalidate_divisions`` after them, or wait for ``CACHE_SECONDS``.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+
+from django.core.cache import cache
+from django.db import connection, transaction
+from django.urls import reverse
+
+from divisions.models import Division, DivisionModule
+from divisions.registry import Module, providers
+
+logger = logging.getLogger(__name__)
+
+# The digit changes when the shape of the snapshot changes, so a new release never reads an old shape.
+SNAPSHOT_KEY = 'divisions:snapshot:1'
+VERSION_KEY = 'divisions:version'
+CACHE_SECONDS = 600
+_FIELDS = [field.attname for field in Division._meta.concrete_fields]
+
+
+def _load() -> dict:
+    enabled: dict[int, list[str]] = {}
+    for division_id, module in DivisionModule.objects.values_list('division_id', 'module'):
+        enabled.setdefault(division_id, []).append(module)
+    return {
+        'divisions': list(Division.objects.values_list(*_FIELDS)),
+        'enabled': enabled,
+        'published': {
+            module.value: [pk for pk in provider.published_division_ids() if pk is not None]
+            for module, provider in providers.items()
+        },
+    }
+
+
+def _change_is_pending() -> bool:
+    """
+    True while this transaction holds registry changes that are not committed.
+
+    Django drops ``run_on_commit`` entries on rollback, so the answer is right after a rollback as well.
+    """
+    return any(entry[1] is _start_new_version for entry in connection.run_on_commit)
+
+
+def _start_new_version() -> None:
+    try:
+        cache.set(VERSION_KEY, uuid.uuid4().hex, None)
+    except Exception:
+        logger.exception('Could not refresh the division cache. Old values can show for %s seconds.', CACHE_SECONDS)
+
+
+def invalidate_divisions(**_signal_arguments) -> None:
+    """Drop the cached snapshot once the current transaction commits."""
+    if not _change_is_pending():
+        transaction.on_commit(_start_new_version)
+
+
+def _snapshot() -> dict:
+    # Uncommitted changes are read from the database and never put where other requests can see them.
+    if _change_is_pending():
+        return _load()
+    try:
+        found = cache.get_many([VERSION_KEY, SNAPSHOT_KEY])
+        version, entry = found.get(VERSION_KEY), found.get(SNAPSHOT_KEY)
+        if version and entry and entry['version'] == version:
+            return entry['data']
+        if not version:
+            cache.add(VERSION_KEY, uuid.uuid4().hex, None)
+            version = cache.get(VERSION_KEY)
+    except Exception:
+        logger.exception('The cache did not answer, so divisions were read from the database.')
+        return _load()
+    data = _load()
+    try:
+        # Stored with the version read before loading. If something was saved meanwhile the version has
+        # moved on and this entry is ignored, so a slow reader cannot bring old data back.
+        cache.set(SNAPSHOT_KEY, {'version': version, 'data': data}, CACHE_SECONDS)
+    except Exception:
+        logger.exception('Could not store the division cache.')
+    return data
+
+
+def live_divisions() -> list[Division]:
+    """Live divisions in menu order."""
+    divisions = [Division.from_db('default', _FIELDS, values) for values in _snapshot()['divisions']]
+    return [division for division in divisions if division.status == Division.Status.LIVE]
+
+
+def live_division(slug: str) -> Division | None:
+    return next((division for division in live_divisions() if division.slug == slug), None)
+
+
+def visible_modules(division: Division) -> list[Module]:
+    """Modules that are switched on for this division and have something published."""
+    data = _snapshot()
+    enabled = data['enabled'].get(division.pk, ())
+    return [
+        module for module in Module
+        if module.value in enabled and division.pk in data['published'].get(module.value, ())
+    ]
+
+
+def module_url(division: Division, module: str) -> str:
+    return reverse('divisions:module', kwargs={'division': division.slug, 'module': module})
+
+
+def division_menu(division: Division) -> list[dict]:
+    """Menu entries (``key``, ``label``, ``url``) for the visible modules."""
+    return [
+        {'key': module.value, 'label': module.label, 'url': module_url(division, module)}
+        for module in visible_modules(division)
+    ]
+
+
+def division_context(division: Division) -> dict:
+    """Template context for any page that belongs to a division, wherever its address is."""
+    return {
+        'division': division,
+        'division_menu': division_menu(division),
+        'division_theme': division.theme,
+    }
+
+
+def set_division_modules(division: Division, modules) -> None:
+    """Switch on exactly these modules."""
+    wanted = {Module(module).value for module in modules}
+    division.modules.exclude(module__in=wanted).delete()
+    for module in wanted - set(division.modules.values_list('module', flat=True)):
+        division.modules.create(module=module)

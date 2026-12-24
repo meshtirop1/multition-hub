@@ -58,6 +58,8 @@ urlpatterns = [
     path('workspace/', include('workspace.urls')),
     path('', include('research.public_urls')),
     path('', include('website.urls')),
+    # Last on purpose: a division can never take an address that already exists.
+    path('', include('divisions.urls')),
 ]
 
 if settings.DEBUG:

@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     'django_filters',
     'drf_spectacular',
     # Multition modular monolith apps
+    'divisions.apps.DivisionsConfig',
     'accounts.apps.AccountsConfig',
     'website.apps.WebsiteConfig',
     'workspace.apps.WorkspaceConfig',
@@ -114,6 +115,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'website.context_processors.site_metadata',
+                'divisions.context_processors.divisions',
                 'workspace.context_processors.workspace_notifications',
                 'accounts.context_processors.email_verification',
             ],
