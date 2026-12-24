@@ -23,7 +23,18 @@ from pathlib import Path
 from typing import Any
 
 from multition_edge.license_guard import LicenseStatus
-from multition_edge.readings import OTHER_FORMS, READINGS, note_extensions, read_readings, scan_label
+from multition_edge.readings import (
+    ABOVE_RANGE_ACTION,
+    ABOVE_RANGE_LOWEST_SCORE,
+    ABOVE_RANGE_TEXT,
+    OTHER_FORMS,
+    READINGS,
+    above_range_factor,
+    note_extensions,
+    nothing_reached_factor,
+    read_readings,
+    scan_label,
+)
 
 CLINICAL_SAFETY_NOTICE = (
     'Assistive analysis output generated offline by a governed Multition Health Tech Edge Appliance. '
@@ -323,7 +334,7 @@ class LocalModelRuntime:
                     'st_deviation_mm': readings.metric('st_deviation_mm', st_dev),
                     'rr_variability_cv_pct': readings.metric('rr_intervals_ms', rr_cv),
                 },
-                'risk_factors': factors or [{'factor': 'Normal Sinus Features' if rhythm_given else 'Rate Within Reference Band (rhythm not given)', 'measured': f'{hr:.0f} BPM', 'impact': 0.02, 'direction': 'neutral'}],
+                'risk_factors': factors or [nothing_reached_factor(f'{hr:.0f} BPM' if rhythm_given else f'{hr:.0f} BPM, rhythm not given')],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
             }, not_scored=not_scored),
         }
@@ -379,10 +390,14 @@ class LocalModelRuntime:
             else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.05, 0.98), 4)
+        high_glucose = readings.high_glucose()
+        if high_glucose:  # with trained weights too, because they were never checked on glucose this high
+            risk_score = max(risk_score, ABOVE_RANGE_LOWEST_SCORE)
+            factors.insert(0, above_range_factor(high_glucose))
         if ml_prob is not None:
             not_scored = self._not_in_trained_model(package_code, 'glycemic_metabolic')
         else:
-            not_scored = ('bmi', 'fasting_glucose_mmol') if series else ('bmi',)
+            not_scored = ('bmi', 'fasting_glucose_mmol') if series and not readings.high_fasting() else ('bmi',)
         tier = _tier(risk_score)
         return {
             'risk_score': risk_score,
@@ -394,7 +409,7 @@ class LocalModelRuntime:
                     f'Edge MetabolicAI Assessment: TIR {tir:.1f}%, Mean {mean_g:.1f} mmol/L, Risk {tier.upper()}.'
                     if series
                     else f'Edge MetabolicAI Assessment: no glucose series given, Risk {tier.upper()}.'
-                ),
+                ) + (f' {ABOVE_RANGE_TEXT}' if high_glucose else ''),
                 'model_reference': model_ref,
                 'metrics': {
                     'time_in_range_pct': tir if series else None,
@@ -403,7 +418,8 @@ class LocalModelRuntime:
                     'glycemic_variability_cv_pct': round(cv_pct, 1) if series else None,
                     'hba1c_pct': readings.metric('hba1c_pct', hba1c),
                 },
-                'risk_factors': factors or [{'factor': 'Target-Range Glycemic Profile', 'measured': f'TIR {tir:.1f}%' if series else readings.measured(('fasting_glucose_mmol', f'Fasting {fasting:.1f} mmol/L'), ('hba1c_pct', f'HbA1c {hba1c:.1f}%')), 'impact': 0.02, 'direction': 'neutral'}],
+                **({'recommended_clinical_actions': [ABOVE_RANGE_ACTION]} if high_glucose else {}),
+                'risk_factors': factors or [nothing_reached_factor(f'TIR {tir:.1f}%' if series else readings.measured(('fasting_glucose_mmol', f'Fasting {fasting:.1f} mmol/L'), ('hba1c_pct', f'HbA1c {hba1c:.1f}%')))],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
             }, not_scored=not_scored),
         }
@@ -450,7 +466,7 @@ class LocalModelRuntime:
                     'pneumothorax_score': readings.metric('pneumothorax_score', pneumo),
                     'image_quality_snr_db': readings.metric('image_quality_snr_db', snr),
                 },
-                'risk_factors': factors or [{'factor': 'Routine Review Priority', 'measured': readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}')), 'impact': 0.02, 'direction': 'neutral'}],
+                'risk_factors': factors or [nothing_reached_factor(readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}')))],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
             }, not_scored=('suspicious_nodule_mm',)),
         }
@@ -491,7 +507,7 @@ class LocalModelRuntime:
                     'spo2_pct': readings.metric('spo2_pct', spo2),
                     'systolic_bp_mmhg': readings.metric('systolic_bp_mmhg', sbp),
                 },
-                'risk_factors': factors or [{'factor': 'Within Reference Ranges', 'measured': readings.measured(('spo2_pct', f'SpO2 {spo2:.0f}%')), 'impact': 0.02, 'direction': 'neutral'}],
+                'risk_factors': factors or [nothing_reached_factor(readings.measured(('spo2_pct', f'SpO2 {spo2:.0f}%'), ('systolic_bp_mmhg', f'SBP {sbp:.0f}')))],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
             }, not_scored=('ldl_mmol_l', 'hba1c_pct')),
         }

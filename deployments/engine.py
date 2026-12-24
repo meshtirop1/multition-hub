@@ -21,8 +21,14 @@ from typing import Any
 from django.utils import timezone
 
 from deployments.readings import (
+    ABOVE_RANGE_ACTION,
+    ABOVE_RANGE_LOWEST_SCORE,
+    ABOVE_RANGE_TEXT,
     NOTE_FHIR_URLS,
+    NOTHING_REACHED,
+    above_range_factor,
     note_extensions,
+    nothing_reached_factor,
     notes_text,
     read_readings,
     scan_label,
@@ -100,8 +106,12 @@ def _tier_from_score(score: float) -> str:
     return 'low'
 
 
+def _first_finding(factors: list[dict[str, Any]]) -> str:
+    """The title of a report whose readings fit no named pattern."""
+    return next((factor['factor'] for factor in factors if factor['direction'] == 'risk_up'), NOTHING_REACHED)
+
+
 RHYTHM_NOT_GIVEN_LABELS = {
-    'Normal Sinus Pattern': 'Rate Within Reference Band',
     'Sinus Rhythm with ST-Segment Deviation': 'ST-Segment Deviation',
     'Sinus Tachycardia Pattern': 'Tachycardia',
     'Sinus Bradycardia Pattern': 'Bradycardia',
@@ -162,7 +172,7 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp(0.84 + (0.06 if rr_cv > 0 else 0.0) - (0.04 if len(factors) <= 1 else 0.0), 0.72, 0.95), 4)
 
-    rhythm_label = 'Normal Sinus Pattern'
+    rhythm_label = _first_finding(factors)
     if irregular_flag or rr_cv >= 12.0:
         rhythm_label = 'Irregularly Irregular Pattern (Suspected AFib)'
     elif abs(st_dev) >= 1.0:
@@ -172,8 +182,8 @@ def analyze_ecg_payload(payload: dict[str, Any], model_ref: str) -> dict[str, An
     elif hr < 50:
         rhythm_label = 'Sinus Bradycardia Pattern'
     if not readings.given('rr_intervals_ms') and not readings.given('irregular_rhythm'):
-        # Nothing sent says whether the beat is regular, so the report must not call it sinus or normal.
-        rhythm_label = f'{RHYTHM_NOT_GIVEN_LABELS[rhythm_label]} (rhythm not given)'
+        # Nothing sent says whether the beat is regular, so the report must not call it sinus.
+        rhythm_label = f'{RHYTHM_NOT_GIVEN_LABELS.get(rhythm_label, rhythm_label)} (rhythm not given)'
 
     recommendations = [
         'Confirm automated interval measurements on standard 12-lead ECG tracing.',
@@ -260,7 +270,7 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         score += 0.11
         factors.append({'factor': 'Borderline Glycemia (Prediabetes Band)', 'measured': f'{hba1c:.1f}%', 'impact': 0.11, 'direction': 'risk_up', 'detail': 'HbA1c in 5.7-6.4% range; monitor longitudinal trajectory.'})
     else:
-        factors.append({'factor': 'Longitudinal HbA1c', 'measured': f'{hba1c:.1f}%', 'impact': 0.02, 'direction': 'neutral', 'detail': 'Within normoglycemic reference range.'})
+        factors.append({'factor': 'Longitudinal HbA1c', 'measured': f'{hba1c:.1f}%', 'impact': 0.02, 'direction': 'neutral', 'detail': 'Below 5.7%, the first limit of these rules. They have no limit for a very low HbA1c.'})
 
     if tbr_pct >= 4.0 or min_mmol < 3.9:
         contrib = 0.26 if min_mmol >= 3.0 else 0.38
@@ -279,6 +289,11 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         score += 0.08
         factors.append({'factor': 'Elevated BMI', 'measured': f'{bmi:.1f} kg/m2', 'impact': 0.08, 'direction': 'risk_up', 'detail': 'Metabolic syndrome risk contributor.'})
 
+    high_glucose = readings.high_glucose()
+    if high_glucose:
+        score = max(score, ABOVE_RANGE_LOWEST_SCORE)
+        factors.insert(0, above_range_factor(high_glucose))
+
     risk_score = round(_clamp(score, 0.05, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)
     confidence = round(_clamp(0.81 + (0.09 if len(series_mmol) >= 6 else 0.0), 0.75, 0.94), 4)
@@ -292,6 +307,8 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
         recommendations.append('Evaluate post-prandial excursion patterns and structured lifestyle or therapy adjustments.')
     if resting_hr >= 88 or systolic_bp >= 140:
         recommendations.append('Consider paired cardiovascular screening (12-lead ECG and blood pressure review).')
+    if high_glucose:
+        recommendations.insert(0, ABOVE_RANGE_ACTION)
 
     return {
         'risk_score': risk_score,
@@ -303,15 +320,17 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
                 f'({mean_mmol * 18.0182:.0f} mg/dL), Risk Tier {risk_tier.upper()}.'
                 if has_series
                 else f'Glycemic & Cardiometabolic Assessment: no glucose series given, Risk Tier {risk_tier.upper()}.'
-            ),
+            ) + (f' {ABOVE_RANGE_TEXT}' if high_glucose else ''),
             'primary_classification': (
                 'Hypoglycemia Alert Pattern'
                 if min_mmol < 3.5
+                else 'Glucose Above Range'
+                if high_glucose
                 else 'Unstable / Elevated Cardiometabolic Risk'
                 if risk_tier in {'high', 'critical'}
-                else 'Borderline Glycemic Instability'
+                else 'Elevated Cardiometabolic Risk'
                 if risk_tier == 'elevated'
-                else 'Target-Range Glycemic Profile'
+                else _first_finding(factors)
             ),
             'model_reference': model_ref,
             'metrics': {
@@ -330,7 +349,7 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
             'uncertainty_interval': [round(_clamp(risk_score - 0.06), 3), round(_clamp(risk_score + 0.06), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        }, not_scored=('fasting_glucose_mmol',) if has_series else ()),
+        }, not_scored=('fasting_glucose_mmol',) if has_series and not readings.high_fasting() else ()),
     }
 
 
@@ -378,7 +397,7 @@ def analyze_imaging_payload(payload: dict[str, Any], model_ref: str) -> dict[str
         factors.append({'factor': 'Focal Nodule / Mass Measurement', 'measured': f'{nodule_mm:.1f} mm', 'impact': contrib, 'direction': 'risk_up', 'detail': 'Focal lesion >= 6 mm flagged for Fleischner-guided follow-up assessment.'})
 
     if not factors:
-        factors.append({'factor': 'No High-Priority Acute Triage Signals', 'measured': readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}')), 'impact': 0.02, 'direction': 'neutral', 'detail': 'Scan features fall within routine review priority.'})
+        factors.append(nothing_reached_factor(readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}'))))
 
     risk_score = round(_clamp(score, 0.04, 0.99), 4)
     risk_tier = _tier_from_score(risk_score)
@@ -456,7 +475,7 @@ def analyze_multifactor_lab_payload(payload: dict[str, Any], model_ref: str) -> 
         factors.append({'factor': 'Hypertensive Blood Pressure', 'measured': f'{systolic_bp:.0f} mmHg', 'impact': 0.16, 'direction': 'risk_up', 'detail': 'Elevated systolic pressure.'})
 
     if not factors:
-        factors.append({'factor': 'Biomarkers Within Reference Ranges', 'measured': readings.measured(('egfr_ml_min', f'eGFR {egfr:.0f}'), ('spo2_pct', f'SpO2 {spo2:.0f}%')), 'impact': 0.02, 'direction': 'neutral', 'detail': 'No acute multi-organ risk flags triggered.'})
+        factors.append(nothing_reached_factor(readings.measured(('egfr_ml_min', f'eGFR {egfr:.0f}'), ('spo2_pct', f'SpO2 {spo2:.0f}%'), ('systolic_bp_mmhg', f'SBP {systolic_bp:.0f} mmHg'))))
 
     risk_score = round(_clamp(score, 0.04, 0.98), 4)
     risk_tier = _tier_from_score(risk_score)

@@ -331,7 +331,7 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 - **Refused requests** get `400` with `detail` and `fields`, the names of the readings at fault. They use no quota, are not billed and nothing is stored. The answer and our logs never repeat the value. A body that contains `NaN` or `Infinity` is not valid JSON, so that `400` has only `detail`.
 - **Main readings.** At least one reading marked "main" is needed, otherwise the request is refused.
 - **Readings you leave out.** Leave out a reading that was not measured, or send `null`. The rules then use a reference value for the score, and the report says so: `clinical_report.readings_not_given` lists the names, the summary repeats them, and the FHIR report has them in its `conclusion` and in the extension `https://multition.com/fhir/StructureDefinition/readings-not-given`. Their `metrics` are `null` and no risk factor quotes them as measured. When nothing is missing, `readings_not_given` is absent.
-- **Readings that do not count.** A reading that was sent but is not used in the score is named in `clinical_report.readings_not_scored`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-not-scored`. On the hosted service these are the fasting glucose when a glucose series is sent, the second form when both forms of a reading are sent, and readings of another package type. The edge appliance has more, see its README.
+- **Readings that do not count.** A reading that was sent but is not used in the score is named in `clinical_report.readings_not_scored`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-not-scored`. On the hosted service these are a fasting glucose of 10.0 mmol/L or less when a glucose series is sent, the second form when both forms of a reading are sent, and readings of another package type. The edge appliance has more, see its README.
 - **Unknown names.** Fields with a name we do not know, such as a misspelled reading, are counted in `clinical_report.unknown_fields_count`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/unknown-fields-count`. Their names are not repeated. `unit`, `scan_type` and `modality` are known.
 - **Worked out values.** Without `heart_rate_bpm`, the rate is worked out from `rr_intervals_ms` and the summary says so. Without `rr_intervals_ms` and `irregular_rhythm`, the report says "rhythm not given" and does not call the rhythm normal. Without a glucose series, time in range, mean glucose and variability are `null`.
 - **Flags.** `irregular_rhythm` takes `true`, `false`, `1`, `0`, `"true"` or `"false"`. Anything else is refused.
@@ -376,6 +376,11 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 `fasting_glucose_mgdl` is always mg/dL and needs no unit.
 
 The edge appliance has the same table and gives the same refusals.
+
+#### What the rules do not judge
+
+- **High glucose.** The rules do not score how severe high glucose is. As an interim safeguard that no clinician has confirmed, glucose above range is never below the tier `elevated` (score 0.42 or more), its first factor is "Glucose Above Range (severity not scored)", and the first action is a prompt review by a clinician. Above range means a fasting value above 10.0 mmol/L, or a series with 25% or more of its readings above 10.0 mmol/L or 5% or more above 13.9 mmol/L. The limits for a series are the targets in table 3 of Battelino T, et al. *Diabetes Care* 2019;42(8):1593-1603 ([doi:10.2337/dci19-0028](https://doi.org/10.2337/dci19-0028)). The edge appliance does the same, with trained weights too.
+- **Dangerous values without a limit.** The rules have no limit for some dangerous values, such as a very low blood pressure, and the tier is then `low`. When no rule reacts, the report says "No Limit Reached in These Rules". That does not mean that the person is well.
 
 ### Example Request (`POST /api/v1/deployments/inference/`)
 

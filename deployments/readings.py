@@ -160,6 +160,21 @@ FASTING_NO_UNIT_LIMIT = 35
 # With mg/dL, a value up to this in the field named for mmol/L is more likely to be mmol/L.
 FASTING_MMOL_NAME_LIMIT = 30
 
+# INTERIM LIMITS FOR HIGH GLUCOSE, NOT CONFIRMED BY A CLINICIAN (HAZ-08 in docs/regulatory/PPB_SAMD_READINESS_ANNEX.md).
+# Until a clinician decides, glucose above range is never below the tier "elevated". There is no finer grading.
+# Source: Battelino T, et al. Clinical targets for continuous glucose monitoring data interpretation. Diabetes Care
+# 2019;42(8):1593-1603, doi:10.2337/dci19-0028, table 3, adults with type 1 or type 2 diabetes: less than 25% of the
+# readings above 10.0 mmol/L and less than 5% above 13.9 mmol/L. A series that misses either target is above range.
+GLUCOSE_SERIES_TARGETS = ((10.0, 25), (13.9, 5))  # (mmol/L, percent of the readings above it)
+FASTING_GLUCOSE_HIGH = 10.0  # the top of the range in the same table; it has no target for one fasting value
+ABOVE_RANGE_LOWEST_SCORE = 0.42  # where the tier "elevated" starts in both engines
+ABOVE_RANGE_TEXT = 'Glucose is above range, and these rules do not score how severe it is.'
+ABOVE_RANGE_ACTION = 'Glucose is above range: a clinician should review this person promptly.'
+
+# Shown when no rule reacts. The rules have no limit for many dangerous values, such as a very low blood
+# pressure, so no report may call the readings normal, within range or routine.
+NOTHING_REACHED = 'No Limit Reached in These Rules'
+
 IMAGING_READINGS = {
     'cardiothoracic_ratio': Number(0.1, 1, '', reference=0.46, main=True),
     'pulmonary_opacity_score': Number(0, 1, '', reference=0.12, main=True),
@@ -216,6 +231,21 @@ class Readings:
         """The text of each part whose reading was given, so a reference value is never quoted as measured."""
         return ', '.join(text for name, text in parts if self.given(name)) or 'Not given'
 
+    def high_fasting(self) -> bool:
+        return self.given('fasting_glucose_mmol') and self['fasting_glucose_mmol'] > FASTING_GLUCOSE_HIGH
+
+    def high_glucose(self) -> str:
+        """What was measured above range, or an empty text. See the interim limits above."""
+        parts = []
+        series = self['glucose_readings_24h'] or []
+        shares = [(limit, sum(item > limit for item in series) * 100, percent) for limit, percent in GLUCOSE_SERIES_TARGETS]
+        if series and any(above >= percent * len(series) for _limit, above, percent in shares):
+            limit, above, _percent = shares[0]
+            parts.append(f'{above / len(series):.1f}% above {limit} mmol/L (max {max(series):.1f} mmol/L)')
+        if self.high_fasting():
+            parts.append(f'Fasting {self["fasting_glucose_mmol"]:.1f} mmol/L')
+        return ', '.join(parts)
+
     def add_notes(self, report: dict[str, Any], not_scored: tuple[str, ...] = ()) -> dict[str, Any]:
         """
         Copy a report and say, there and in its summary, which readings were not given and which were sent but
@@ -234,6 +264,26 @@ class Readings:
         }
         report = {**report, **{key: value for key, value in notes.items() if value}}
         return {**report, 'summary': f'{summary}{notes_text(report)}'}
+
+
+def above_range_factor(measured: str) -> dict[str, Any]:
+    return {
+        'factor': 'Glucose Above Range (severity not scored)',
+        'measured': measured,
+        'impact': 0.34,  # what lifts the 0.08 that every glycemic score starts with to ABOVE_RANGE_LOWEST_SCORE
+        'direction': 'risk_up',
+        'detail': ABOVE_RANGE_TEXT,
+    }
+
+
+def nothing_reached_factor(measured: str) -> dict[str, Any]:
+    return {
+        'factor': NOTHING_REACHED,
+        'measured': measured,
+        'impact': 0.02,
+        'direction': 'neutral',
+        'detail': 'These rules have no limit for many dangerous values, so this does not mean that the person is well.',
+    }
 
 
 def notes_text(report: dict[str, Any]) -> str:

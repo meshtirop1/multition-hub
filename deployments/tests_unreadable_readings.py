@@ -265,7 +265,9 @@ class FlagAndTextTests(EngineReadingsTestCase):
             for payload in ({'heart_rate_bpm': 80}, {'heart_rate_bpm': 130}, {'heart_rate_bpm': 40}, {'heart_rate_bpm': 80, 'st_deviation_mm': 2}):
                 self.assertNotIn('Sinus', everything_said(run('ecg_biosignal', payload)))
             for rhythm in ({'irregular_rhythm': False}, {'rr_intervals_ms': [750, 750, 750]}):
-                self.assertIn('Normal Sinus', json.dumps(run('ecg_biosignal', {'heart_rate_bpm': 80, **rhythm})['clinical_report']))
+                calm = json.dumps(run('ecg_biosignal', {'heart_rate_bpm': 80, **rhythm})['clinical_report'])
+                self.assertNotIn('Sinus', calm)  # the rules cannot tell where the beat starts
+                self.assertNotIn('rhythm not given', calm)
 
     def test_scan_type(self):
         for bad in (7, True, ['ZEBRA'], {}):
@@ -414,13 +416,15 @@ class NotScoredTests(EngineReadingsTestCase):
                 with_lists = {**calm, **{name: self.LISTS[name][0] for name in table if name in self.LISTS}}
                 for base in (calm, with_lists):
                     for name, rule in table.items():
-                        answers, listed = set(), set()
+                        answers = {True: set(), False: set()}  # by whether the reading was listed as not scored
                         for value in self.probes(name, rule):
                             result = run(modality, {**base, name: value})
-                            answers.add((result['risk_score'], result['confidence_score']))
-                            listed.add(name in result['clinical_report'].get('readings_not_scored', []))
+                            listed = name in result['clinical_report'].get('readings_not_scored', [])
+                            answers[listed].add((result['risk_score'], result['confidence_score']))
                         with self.subTest(engine=run.__name__, modality=modality, name=name, lists=base is with_lists):
-                            self.assertEqual(listed, {len(answers) == 1})
+                            self.assertLessEqual(len(answers[True]), 1)
+                            if answers[False]:
+                                self.assertGreater(len(answers[True] | answers[False]), 1)
 
     def test_the_edge_names_what_only_the_hosted_rules_score(self):
         for modality, names in {
