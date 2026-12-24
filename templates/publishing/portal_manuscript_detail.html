@@ -10,7 +10,7 @@
       <p class="pub-hero-lead" style="margin-bottom: 0.75rem;">
         Status: <strong>{% if manuscript.submission_held and manuscript.status == 'draft' %}Waiting for the submission fee{% else %}{{ manuscript.get_status_display }}{% endif %}</strong> |
         Current Version: <strong>v{{ manuscript.current_version_number }}</strong> |
-        Submitted Template Version: <strong>{% if manuscript.template_version %}{{ manuscript.template_version.version_label }}{% else %}Default{% endif %}</strong>
+        {% if manuscript.moved_from_research %}Moved from the research desk: <strong>{{ manuscript.moved_record.submission.submission_code }}</strong>{% else %}Submitted Template Version: <strong>{% if manuscript.template_version %}{{ manuscript.template_version.version_label }}{% else %}Default{% endif %}</strong>{% endif %}
       </p>
       <menu class="pub-actions">
         {% if latest_v_report %}

@@ -68,7 +68,7 @@
         <li>Downloads: {{ publication.download_count }}</li>
       </ul>
       <menu class="mt-pub-actions">
-        <li><a class="mt-button" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">Download Official Branded PDF</a></li>
+        <li><a class="mt-button" href="{% url 'publishing:article_download_pdf' manuscript.slug %}">{% if publication.has_only_old_pdf %}Download PDF{% else %}Download Official Branded PDF{% endif %}</a></li>
         <li><a class="mt-button mt-button--outline" href="{% url 'publishing:article_cite_bibtex' manuscript.slug %}">Export BibTeX (.bib)</a></li>
         <li><a class="mt-button mt-button--outline" href="{% url 'publishing:article_cite_ris' manuscript.slug %}">Export RIS (.ris)</a></li>
       </menu>
@@ -90,12 +90,14 @@
             <p>{{ manuscript.abstract }}</p>
           </section>
 
-          <h3>Keywords</h3>
-          <ul class="mt-pub-tags">
-            {% for kw in keywords %}
-              <li class="mt-pub-tag">{{ kw }}</li>
-            {% endfor %}
-          </ul>
+          {% if keywords %}
+            <h3>Keywords</h3>
+            <ul class="mt-pub-tags">
+              {% for kw in keywords %}
+                <li class="mt-pub-tag">{{ kw }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
 
           <h3>Authors &amp; Affiliations</h3>
           <ul class="mt-pub-authors">
@@ -124,7 +126,11 @@
             <dt>Article Type</dt>
             <dd>{{ manuscript.article_type }}</dd>
             <dt>Article Number</dt>
-            <dd>{{ publication.article_number }} (Vol. {{ publication.volume }}, Issue {{ publication.issue }}, pp. {{ publication.page_range }})</dd>
+            <dd>{{ publication.article_number }} (Vol. {{ publication.volume }}, Issue {{ publication.issue }}{% if publication.page_range %}, pp. {{ publication.page_range }}{% endif %})</dd>
+            {% if manuscript.moved_from_research %}
+              <dt>First published in</dt>
+              <dd>Approved Papers Library of the Multition Research Institute, as {{ manuscript.moved_record.submission.submission_code }}. It passed {{ manuscript.moved_record.submission.passed_validations_count }} of 6 checks there.</dd>
+            {% endif %}
             <dt>Publication Dates</dt>
             <dd>
               {% if manuscript.submitted_at %}Received: {{ manuscript.submitted_at|date:"Y-m-d" }}{% endif %}
@@ -150,7 +156,7 @@
           </menu>
 
           <h3>Research Integrity Declarations</h3>
-          <p><strong>Funding:</strong> {{ manuscript.funding_declaration }}</p>
+          {% if manuscript.funding_declaration %}<p><strong>Funding:</strong> {{ manuscript.funding_declaration }}</p>{% endif %}
           <p><strong>Conflict of Interest:</strong> {{ manuscript.coi_declaration }}</p>
           {% if manuscript.ethical_approval_info %}
             <p><strong>Ethical Approval:</strong> {{ manuscript.ethical_approval_info }}</p>

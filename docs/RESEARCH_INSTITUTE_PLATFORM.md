@@ -14,14 +14,14 @@ The Research Institute Platform unifies wet-lab provenance, computational bioinf
 | --- | --- | --- |
 | Data Models | `research/models.py` | All core + M1-M14 models, immutability invariants (`LabNotebookEntry`, `EditorialDecision`), Responsible AI gate (`ModelVersion.approve_for_release`), and 6-check manuscript validation |
 | Migration | `research/migrations/0003_feerule_referencedataasset_researchcall_and_more.py` | Schema migration adding all M1-M14 tables and Dataset/ModelVersion extensions |
-| Paystack Service | `research/paystack.py` | Server-side Paystack USD checkout initialization, HMAC-SHA512 signature check, idempotent webhook processor, API verification, receipt emails, fee-lock guards, and refunds |
+| Paystack Service | `research/paystack.py` | Fees of the papers on the old desk: checkout, applying a verified Paystack event once, receipt emails, fee-lock guards, and refunds. Signatures and API verification are in `payments/paystack.py` |
 | Grounded Assistant | `research/assistant.py` | RBAC-safe retrieval engine over internal Wiki, Literature, Pipelines, Studies, and **permitted Datasets only** (strictly excludes controlled/restricted data without an approved, non-expired DAR) |
 | Citations & QR | `research/citations.py` | `segno` inline SVG QR label generator for LIMS biosamples + BibTeX & RIS citation exporters |
 | Internal Views | `research/views.py` & `research/institute_views.py` | Authenticated Research Institute workspace views (`/workspace/research/...`) |
-| Public Views | `research/public_views.py` & `research/public_urls.py` | Public Approved Papers Library (`/papers/`), Open Calls (`/research/calls/`), Author Abstract Submission (`/research/submit/`), and Paystack Checkout Status |
+| Public Views | `research/public_views.py` & `research/public_urls.py` | Public Approved Papers Library (`/papers/`), Open Calls (`/research/calls/`), the old submission address (`/research/submit/`, which leads to the journals), and Paystack Checkout Status |
 | Forms | `research/forms.py` & `research/institute_forms.py` | Validated Django ModelForms across all 14 modules |
 | REST API & Webhook | `api/research_institute.py` & `api/urls.py` | OpenAPI-validated DRF endpoints (`/api/v1/research/...`, `/api/v1/public/papers/`, `/api/v1/public/calls/`) + CSRF-exempt HMAC-SHA512 Paystack webhook |
-| Demo Seeder | `research/seed_institute.py` & `workspace/management/commands/seed_multition.py` | Idempotent synthetic demo data & extra institute RBAC roles |
+| Demo Seeder | `research/seed_institute.py` & `workspace/management/commands/seed_multition.py` | Idempotent synthetic demo data & extra institute RBAC roles. Sample papers only with `DEBUG` on |
 | Automated Tests | `research/tests.py` | Unit + integration tests verifying every governance, immutability, RBAC, and payment invariant |
 
 ---
@@ -156,7 +156,7 @@ flowchart LR
     - The status form moves a paper only between submitted, screening, under review and revision requested. A decision, a payment or a notice sets every other status.
     - A reviewer sees only the assigned papers, without authors in a double-blind review and without the reviews of others.
     - A paper that waits for its submission fee is not on the desk, and no editorial page shows payments.
-  - `python manage.py check_research_move` counts the research papers for their planned move into the journals. It prints only numbers.
+  - `python manage.py check_research_move` counts the research papers for their planned move into the journals. It prints only numbers. The move itself, and the way back, are in [MOVING_RESEARCH_PAPERS.md](MOVING_RESEARCH_PAPERS.md).
 
 ### M13. Publication & Public Approved Papers Library
 - **Public Routes**:

@@ -18,7 +18,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import messages
 from django.db.models import Q
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -67,17 +67,31 @@ def _approved_papers_queryset():
             status__in=[ManuscriptSubmission.Status.PUBLISHED, ManuscriptSubmission.Status.RETRACTED],
             published_at__isnull=False,
         )
-        .select_related('call', 'related_study', 'linked_workflow_run')
+        .select_related('call', 'related_study', 'linked_workflow_run', 'moved_to__manuscript__publication_record')
         .order_by('-published_at')
     )
 
 
-def _with_public_doi(papers):
-    """The pages read ``paper.doi``, so an invented one is taken off here. These copies are never saved."""
+def _for_readers(papers):
+    """
+    The pages read ``paper.doi``, so an invented one is taken off here. A moved paper shows the notice and the DOI
+    its journal shows now. These copies are never saved.
+    """
     papers = list(papers)
     for paper in papers:
+        paper.show_what_the_journal_says()
         paper.doi = paper.public_doi
     return papers
+
+
+def _moved(paper, page: str):
+    """
+    Lead an old address to the article in the journal, for good. Browsers keep it for an hour only, so that a move
+    can still be undone.
+    """
+    response = HttpResponsePermanentRedirect(reverse(page, kwargs={'slug': paper.article.manuscript.slug}))
+    response['Cache-Control'] = 'public, max-age=3600'
+    return response
 
 
 def approved_papers_list_view(request):
@@ -93,6 +107,7 @@ def approved_papers_list_view(request):
             | Q(authors_text__icontains=q)
             | Q(keywords__icontains=q)
             | Q(doi__icontains=q)
+            | Q(moved_to__manuscript__publication_record__doi__icontains=q)
         )
     if field_filter:
         qs = qs.filter(field__iexact=field_filter)
@@ -136,7 +151,7 @@ def approved_papers_list_view(request):
         request,
         'research/public_papers_list.html',
         {
-            'papers': _with_public_doi(qs),
+            'papers': _for_readers(qs),
             'query': q,
             'field_filter': field_filter,
             'year_filter': year_filter,
@@ -149,7 +164,10 @@ def approved_papers_list_view(request):
 
 
 def approved_paper_detail_view(request, slug):
-    paper = _with_public_doi([get_object_or_404(_approved_papers_queryset(), slug=slug)])[0]
+    paper = get_object_or_404(_approved_papers_queryset(), slug=slug)
+    if paper.article:
+        return _moved(paper, 'publishing:article_detail')
+    paper = _for_readers([paper])[0]
     authors = paper.author_list()
     seo_ctx = build_page_seo_bundle(
         request,
@@ -179,6 +197,8 @@ def approved_paper_detail_view(request, slug):
 
 def approved_paper_bibtex_view(request, slug):
     paper = get_object_or_404(_approved_papers_queryset(), slug=slug)
+    if paper.article:
+        return _moved(paper, 'publishing:article_cite_bibtex')
     resp = HttpResponse(build_paper_bibtex(paper), content_type='application/x-bibtex; charset=utf-8')
     resp['Content-Disposition'] = f'attachment; filename="{paper.submission_code}.bib"'
     return resp
@@ -186,6 +206,8 @@ def approved_paper_bibtex_view(request, slug):
 
 def approved_paper_ris_view(request, slug):
     paper = get_object_or_404(_approved_papers_queryset(), slug=slug)
+    if paper.article:
+        return _moved(paper, 'publishing:article_cite_ris')
     resp = HttpResponse(build_paper_ris(paper), content_type='application/x-research-info-systems; charset=utf-8')
     resp['Content-Disposition'] = f'attachment; filename="{paper.submission_code}.ris"'
     return resp

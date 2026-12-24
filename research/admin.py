@@ -245,7 +245,8 @@ class ManuscriptSubmissionAdmin(admin.ModelAdmin):
         return request.user.is_superuser
 
     def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser
+        # A paper that moved to a journal is changed there.
+        return request.user.is_superuser and not (obj and obj.article)
 
     def has_add_permission(self, request):
         return False

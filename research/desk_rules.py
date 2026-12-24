@@ -102,6 +102,13 @@ def conflict(person, paper: ManuscriptSubmission) -> str:
     return SAME_NAME if name_in_authors(person.full_name, paper.authors_text) else ''
 
 
+def own_hands(paper: ManuscriptSubmission) -> bool:
+    """Whether somebody who may be an author has reviewed the paper or decided about it."""
+    people = [decision.editor for decision in paper.editorial_decisions.select_related('editor')]
+    people += [review.reviewer for review in paper.peer_reviews.select_related('reviewer')]
+    return any(conflict(person, paper) for person in people)
+
+
 def note_conflict(request, paper: ManuscriptSubmission, *, attempted: str) -> None:
     log_audit_event(
         action='research.manuscript.conflict_of_interest',

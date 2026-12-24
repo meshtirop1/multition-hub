@@ -47,7 +47,7 @@ class JournalQuerySet(DivisionRecordQuerySet):
         return self.filter(in_public_division() | models.Q(models.Exists(published)), is_active=True)
 
     def accepting_submissions(self):
-        return self.in_public_division().filter(is_active=True)
+        return self.in_public_division().filter(is_active=True, takes_new_papers=True)
 
 
 class Journal(models.Model):
@@ -146,6 +146,9 @@ class Journal(models.Model):
     policy_version = models.CharField(max_length=24, default='v2.0')
     is_featured = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
+    takes_new_papers = models.BooleanField(
+        default=True, help_text='Off for a journal that only keeps older articles. Its public pages stay.'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -181,7 +184,7 @@ class Journal(models.Model):
     @property
     def accepts_submissions(self) -> bool:
         """The same rule as ``accepting_submissions``. Fetch ``division`` with lists."""
-        return self.is_active and is_public_division(self.division)
+        return self.is_active and self.takes_new_papers and is_public_division(self.division)
 
     @property
     def active_author_template(self):
@@ -657,7 +660,14 @@ class Manuscript(models.Model):
     submitting_author = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
+        null=True,
         related_name='submitted_manuscripts',
+        help_text='Empty only for a paper moved from the research desk whose author has no account.',
+    )
+    moved_from_research = models.BooleanField(
+        default=False,
+        editable=False,
+        help_text='Sent to the research desk and moved here later. Its MovedSubmission row leads to the old record.',
     )
     assigned_editor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -724,6 +734,12 @@ class Manuscript(models.Model):
             models.Index(fields=['status', '-submitted_at'], name='pub_ms_status_sub_idx'),
             models.Index(fields=['assigned_editor', 'status'], name='pub_ms_editor_status_idx'),
         ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(submitting_author__isnull=False) | models.Q(moved_from_research=True),
+                name='pub_ms_author_unless_moved',
+            ),
+        ]
 
     def _assign_unique_identifiers(self, attempt: int = 0) -> None:
         if not self.manuscript_number:
@@ -749,7 +765,8 @@ class Manuscript(models.Model):
             self.slug = candidate
 
     def save(self, *args, **kwargs):
-        if not self.template_version_id and self.journal_id:
+        # A moved paper was never written against a template of the journal.
+        if not self.template_version_id and self.journal_id and not self.moved_from_research:
             active_tpl = self.journal.active_author_template
             if active_tpl:
                 self.template_version = active_tpl
@@ -878,6 +895,9 @@ class ManuscriptAuthor(models.Model):
 
     @property
     def should_display_public_email(self) -> bool:
+        if self.manuscript.moved_from_research:
+            # The research desk never told authors that the contact address would be public.
+            return self.publish_email
         return bool(self.is_corresponding or self.publish_email)
 
     def formatted_display(self) -> str:
@@ -1579,6 +1599,8 @@ class PublicationRecord(models.Model):
             return f'{self.doi} (Reserved)'
         if self.doi_status == self.DOIStatus.SUBMITTED and self.doi:
             return f'{self.doi} (Awaiting Crossref Confirmation)'
+        if self.doi_status == self.DOIStatus.NOT_ASSIGNED:
+            return 'Not assigned'
         return 'Pending Registration'
 
     @property
@@ -1588,8 +1610,18 @@ class PublicationRecord(models.Model):
             return f'https://doi.org/{self.doi}'
         return ''
 
+    @property
+    def has_only_old_pdf(self) -> bool:
+        """A moved paper whose PDF is a link on the old record. The journal has no file it could typeset."""
+        return (
+            self.manuscript.moved_from_research
+            and not self.final_pdf_file
+            and not self.preview_pdf_file
+            and self.manuscript.latest_version is None
+        )
+
     def citation_text(self) -> str:
-        authors = ', '.join(a.full_name for a in self.manuscript.credited_authors) or str(self.manuscript.submitting_author)
+        authors = ', '.join(a.full_name for a in self.manuscript.credited_authors) or str(self.manuscript.submitting_author or '')
         year = self.publication_date.year if self.publication_date else timezone.now().year
         doi_part = f' https://doi.org/{self.doi}' if (self.doi_status == self.DOIStatus.REGISTERED and self.doi) else ''
         return (
@@ -1599,6 +1631,29 @@ class PublicationRecord(models.Model):
 
     def __str__(self):
         return f'{self.article_number} - {self.manuscript.title}'
+
+
+class MovedSubmission(models.Model):
+    """
+    One paper moved from the research desk into a journal. The old record stays as it was, and its addresses lead here.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    manuscript = models.OneToOneField(Manuscript, on_delete=models.PROTECT, related_name='moved_record')
+    submission = models.OneToOneField('research.ManuscriptSubmission', on_delete=models.PROTECT, related_name='moved_to')
+    moved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    moved_at = models.DateTimeField(default=timezone.now)
+    fingerprint = models.JSONField(
+        default=dict, help_text='A checksum for each kind of record after the move. The move can be undone while they still match.'
+    )
+
+    class Meta:
+        ordering = ['-moved_at']
+
+    def __str__(self):
+        return f'{self.submission.submission_code} moved to {self.manuscript.manuscript_number}'
 
 
 class PublicationVersionHistory(models.Model):

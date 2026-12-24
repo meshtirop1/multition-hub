@@ -147,11 +147,6 @@ def apply_discount_code(
     return True, f'Code {redemption.code.code} applied. This fee is waived.'
 
 
-def verify_paystack_signature(raw_body: bytes, signature_header: str) -> bool:
-    """Verify Paystack X-Paystack-Signature using HMAC-SHA512 (delegates to the shared payments layer)."""
-    return paystack_core.verify_signature(raw_body, signature_header)
-
-
 def initialize_paystack_transaction(
     tx: PaymentTransaction,
     callback_url: str = '',
@@ -178,11 +173,6 @@ def initialize_paystack_transaction(
         tx.paystack_authorization_url = res.get('authorization_url') or ''
         tx.save(update_fields=['paystack_reference', 'paystack_access_code', 'paystack_authorization_url'])
     return res
-
-
-def verify_paystack_transaction_api(reference: str) -> dict:
-    """Server-to-server Paystack verification. Never reports success without a live key."""
-    return paystack_core.verify_transaction(reference)
 
 
 def send_payment_receipt_email(tx: PaymentTransaction) -> None:
@@ -313,24 +303,6 @@ def handle_charge_event(event: paystack_core.ChargeEvent, request=None) -> tuple
             return True, f'Unhandled Paystack event "{event.event}" acknowledged.'
     except IntegrityError:
         return True, 'Duplicate webhook event ignored (idempotent constraint).'
-
-
-def process_paystack_webhook(payload: dict, request=None, skip_remote_verify: bool = False) -> tuple[bool, str]:
-    """
-    Backwards-compatible entry point: apply a raw Paystack webhook payload to research transactions.
-    New code should post to the shared webhook (payments.paystack.process_webhook) instead.
-    """
-    event = paystack_core.event_from_webhook(payload)
-    if not event.reference:
-        return False, 'Missing transaction reference in webhook payload.'
-    if event.event == 'charge.success' and not skip_remote_verify and paystack_core.live_enabled():
-        verified = paystack_core.verify_transaction(event.reference)
-        if not verified.get('verified'):
-            return False, f'Paystack API verification failed for {event.reference}.'
-        event.amount_minor = verified.get('amount_minor', event.amount_minor)
-        event.currency = verified.get('currency') or event.currency
-        event.verified_via_api = True
-    return handle_charge_event(event, request=request)
 
 
 def issue_paystack_refund(

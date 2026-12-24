@@ -1792,6 +1792,11 @@ def production_manage_view(request, manuscript_number):
 
     if request.method == 'POST':
         action = request.POST.get('action', '')
+        if pub_record.has_only_old_pdf and action in {'generate_preview', 'send_author_proof', 'approve_proof'}:
+            messages.error(
+                request, 'This paper came from the research desk with its own PDF. There is no manuscript file to make a new PDF from.'
+            )
+            return redirect('publishing:production_manage', manuscript_number=ms.manuscript_number)
         if action in {'generate_preview', 'approve_proof', 'publish_official'}:
             allowed, retry_after = check_rate_limit(
                 request,

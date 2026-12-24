@@ -415,15 +415,7 @@
   max-width: 100%;
 }
 
-/* Submission steps and checkout ------------------------------------------- */
-.mt-res-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding-left: 1.35rem;
-  color: var(--mt-text);
-}
-
+/* Checkout ---------------------------------------------------------------- */
 .mt-res-fee-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
