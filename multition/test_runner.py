@@ -8,13 +8,20 @@ forms instead, which set only the cookie for that portal.
 
 It also supplies a data encryption key when none is configured. Tests run with DEBUG off, where a missing
 key is an error, and model analyses need one to fingerprint what was submitted.
+
+With ``TEST_PART=2/4`` it runs the second of four parts of the tests. GitHub runs the parts side by side on their own
+machines, each serially. Together the parts are all tests, each one once.
 """
 
 from __future__ import annotations
 
+import os
+from collections import defaultdict
+
 from django.core.mail.utils import DNS_NAME
 from django.test import Client
 from django.test.runner import DiscoverRunner
+from django.test.utils import iter_test_cases
 
 _original_set_login_cookies = Client._set_login_cookies
 _original_session = Client.session
@@ -49,7 +56,37 @@ def portal_aware_session(self):
     return _original_session.fget(self)
 
 
+def tests_of_part(tests, part: int, parts: int) -> list:
+    """
+    One of ``parts`` shares of the tests, in their order. A test class stays whole, because its tests share data.
+
+    Every share is worked out from the same full list, so no machine has to know what the others do.
+    """
+    if not 1 <= part <= parts:
+        raise ValueError(f'There is no part {part} of {parts}.')
+    tests = list(tests)
+    classes = defaultdict(int)
+    for test in tests:
+        classes[f'{type(test).__module__}.{type(test).__qualname__}'] += 1
+    sizes = [0] * parts
+    share_of = {}
+    for name, size in sorted(classes.items(), key=lambda row: (-row[1], row[0])):
+        share_of[name] = sizes.index(min(sizes))
+        sizes[share_of[name]] += size
+    return [test for test in tests if share_of[f'{type(test).__module__}.{type(test).__qualname__}'] == part - 1]
+
+
 class PortalAwareRunner(DiscoverRunner):
+    def build_suite(self, test_labels=None, **kwargs):
+        suite = super().build_suite(test_labels, **kwargs)
+        if not os.environ.get('TEST_PART'):
+            return suite
+        part, parts = (int(number) for number in os.environ['TEST_PART'].split('/'))
+        tests = list(iter_test_cases(suite))
+        chosen = tests_of_part(tests, part, parts)
+        self.log(f'Part {part} of {parts}: {len(chosen)} of {len(tests)} tests.')
+        return self.test_suite(chosen)
+
     def setup_test_environment(self, **kwargs):
         super().setup_test_environment(**kwargs)
         from django.conf import settings
