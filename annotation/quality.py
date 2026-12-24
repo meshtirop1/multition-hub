@@ -62,7 +62,7 @@ def _check_annotator(annotator_id, waiting) -> bool:
     return True
 
 
-def _percent(value: float | None) -> int | None:
+def percent(value: float | None) -> int | None:
     return None if value is None else round(100 * value)
 
 
@@ -100,7 +100,7 @@ def refresh_shown_numbers() -> int:
     ).filter(ordinary__gte=ENOUGH_TO_SHOW))
     now = timezone.now()
     for annotator in rows:
-        annotator.shown_score, annotator.shown_accepted = _percent(annotator.average), annotator.accepted
+        annotator.shown_score, annotator.shown_accepted = percent(annotator.average), annotator.accepted
         annotator.shown_at = now
     Annotator.objects.bulk_update(rows, ['shown_score', 'shown_accepted', 'shown_at'], batch_size=500)
     return len(rows)

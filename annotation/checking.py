@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from django.db.models import Max, Q
 from django.utils import timezone
 
 from accounts.access import allowed, can
@@ -24,6 +25,10 @@ from annotation.states import StepRefused
 from annotation.work import unseen_tests, finish
 
 
+DECIDED = 'Somebody else already decided this item.'
+SENT = (Label.Status.SAVED, Label.Status.ASKED)
+
+
 @dataclass(frozen=True)
 class Side:
     """One of the answers a checker compares. It does not say whose it is."""
@@ -35,15 +40,17 @@ class Side:
 
 
 def queue(project: AnnotationProject, *, by):
-    """The items this person may decide now, the oldest first."""
-    waiting = Item.objects.filter(project=project, status=Item.Status.REVIEW).order_by('created_at', 'pk')
-    return allowed(by, settle_action(project), waiting)
+    """The items this person may decide now, in the order they came."""
+    waiting = Item.objects.filter(project=project, status=Item.Status.REVIEW)
+    return allowed(by, settle_action(project), waiting).annotate(
+        waiting_since=Max('labels__saved_at', filter=Q(labels__status__in=SENT))
+    ).order_by('waiting_since', 'pk')
 
 
 def sides(item: Item, *, by, request=None) -> list[Side]:
     """The answers side by side, without names. The keys are random, so their order says nothing about who was first."""
     need(by, settle_action(item.project), item, request=request)
-    labels = item.labels.filter(status__in=(Label.Status.SAVED, Label.Status.ASKED)).select_related('guide')
+    labels = item.labels.filter(status__in=SENT).select_related('guide')
     return [
         Side(letter, label.answer, label.note, label.guide.version)
         for letter, label in zip('AB', labels.order_by('pk'), strict=False)
@@ -69,7 +76,7 @@ def settle(item: Item, answer, *, by, request=None) -> Item:
     if is_stopped(item.project):
         raise StepRefused('This work is stopped for the moment.')
     if item.status != Item.Status.REVIEW:
-        raise StepRefused('Somebody else already decided this item.')
+        raise StepRefused(DECIDED)
     guide = current_guide(item.project)
     final = answers.clean(answer, item=item, guide=guide)
     for label in Label.objects.filter(item=item, status=Label.Status.SAVED):

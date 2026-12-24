@@ -1,0 +1,17 @@
+{% extends 'base_app.html' %}
+{# Annotators see their own small menu, not that of the whole workspace. #}
+{% block rail_label %}Labelling{% endblock %}
+{% block home_url %}{% url 'labelling:work' %}{% endblock %}
+{% block user_role %}Annotator{% endblock %}
+{% block product_name %}{{ project.name|default:'Data labelling' }}{% endblock %}
+{% block topbar_context %}Data labelling{% endblock %}
+{% block profile_url %}{% url 'accounts:security' %}{% endblock %}
+{% block app_css %}{% include 'annotation/parts/styles.html' %}{% endblock %}
+{% block rail_nav %}{% include 'annotation/parts/labelling_menu.html' %}{% endblock %}
+{% block rail_foot %}
+  <a href="{% url 'workspace:dashboard' %}">Workspace</a>
+  <form method="post" action="{% url 'accounts:logout' %}">
+    {% csrf_token %}
+    <button type="submit">Sign out</button>
+  </form>
+{% endblock %}

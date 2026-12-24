@@ -1,0 +1,11 @@
+{# Needs guide. The colours are attributes of the drawing, so the page needs no inline styles for them. #}
+<p class="svc-text">{{ guide.text|linebreaksbr }}</p>
+<h3>Labels</h3>
+<ul class="ann-names">
+  {% for label in guide.classes.all %}
+    <li>
+      <svg class="ann-swatch" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect width="20" height="20" fill="{{ label.colour }}"/></svg>
+      <span>{{ label.name }}</span>{% if label.key %} <kbd>{{ label.key }}</kbd>{% endif %}
+    </li>
+  {% endfor %}
+</ul>
