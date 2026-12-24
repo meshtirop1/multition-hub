@@ -3,11 +3,13 @@
 import threading
 import uuid
 
+from django.apps import apps
 from django.core.cache import cache
 from django.db import close_old_connections
 from django.test import TransactionTestCase, skipUnlessDBFeature
 
 from accounts.models import User
+from divisions.migrations._seed import SEEDED, ensure_division
 from services import invoicing, projects, quotes, requests
 from services.models import Deliverable, Engagement, Quote, ServiceInvoice, ServiceRequest
 from services.states import StepRefused
@@ -16,12 +18,13 @@ from services.testing import World, request_details
 
 @skipUnlessDBFeature('has_select_for_update')
 class SimultaneousTests(World, TransactionTestCase):
-    # The seed migrations (divisions) are needed again after each test empties the tables.
-    serialized_rollback = True
-
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)
+        # Each test of this kind empties the tables, so the divisions of the seed migration may be gone.
+        # serialized_rollback would bring them back only when no other such test ran before.
+        for spec in SEEDED:
+            ensure_division(apps, spec)
         type(self).build()
 
     def together(self, *steps) -> list[str]:
