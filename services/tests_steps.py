@@ -568,6 +568,69 @@ class TwoSidesTests(ServicesTestCase):
             requests.take(record, by=self.coordinator)
         requests.take(record, by=self.manager)
 
+    def test_own_contact_email_blocks_handling_and_empty_email_never_matches(self):
+        record, _ = requests.send_request(
+            self.offering,
+            submission_key=uuid.uuid4(),
+            details=request_details(contact_email=self.coordinator.email.upper()),
+        )
+        with self.assertRaises(PermissionDenied):
+            requests.take(record, by=self.coordinator)
+        requests.take(record, by=self.manager)
+
+        blank_staff = make_user('blank-staff@multition.example')
+        grant(blank_staff, COORDINATOR, self.division)
+        User.objects.filter(pk=blank_staff.pk).update(email='')
+        blank_staff.refresh_from_db()
+        blank_request = self.new_request()
+        ServiceRequest.objects.filter(pk=blank_request.pk).update(contact_email='')
+        blank_request.refresh_from_db()
+        requests.take(blank_request, by=blank_staff)
+
+    def test_a_conflicted_manager_or_superuser_cannot_manage_project_roles(self):
+        from accounts.role_admin import controlled_places, grants_in_reach
+        from accounts.role_services import grant_role
+        from services.access_rules import GRANT_ROLES, PROJECT_MEMBER
+
+        engagement = self.project()
+        colleague_manager = make_user('colleague-manager@multition.example')
+        grant(colleague_manager, 'division-manager', self.division)
+        self.assertIn(f'project:{engagement.pk}', controlled_places(colleague_manager)[GRANT_ROLES])
+
+        grant_row = UserRoleAssignment.objects.live().get(
+            user=self.member, scope_type='project', scope_id=str(engagement.pk)
+        )
+        for person in (self.manager, self.superuser):
+            grant(person, CLIENT_REVIEWER, self.client_org)
+            person._live_grants = None
+            self.addCleanup(setattr, person, '_live_grants', None)
+            with self.subTest(person=person.email):
+                self.assertNotIn(f'project:{engagement.pk}', controlled_places(person)[GRANT_ROLES])
+                with self.assertRaises(ValidationError):
+                    grant_role(self.other_manager, PROJECT_MEMBER, engagement, by=person)
+                with self.assertRaises(ValidationError):
+                    end_grant(grant_row, by=person)
+        self.assertFalse(UserRoleAssignment.objects.filter(grants_in_reach(self.manager), pk=grant_row.pk).exists())
+
+    def test_add_member_locks_the_user_before_checking_client_roles(self):
+        engagement = self.project()
+        events = []
+        original_lock = User.objects.select_for_update
+        original_is_client = projects.is_client
+
+        def track_lock(*args, **kwargs):
+            events.append('lock_user')
+            return original_lock(*args, **kwargs)
+
+        def track_is_client(person):
+            events.append('is_client')
+            return original_is_client(person)
+
+        with mock.patch.object(User.objects, 'select_for_update', side_effect=track_lock), \
+                mock.patch.object(projects, 'is_client', side_effect=track_is_client):
+            projects.add_member(engagement, self.other_manager.email, by=self.manager)
+        self.assertEqual(events[:2], ['lock_user', 'is_client'])
+
     def test_a_client_cannot_join_the_team(self):
         engagement = self.project()
         with self.assertRaisesMessage(StepRefused, 'belongs to a client'):

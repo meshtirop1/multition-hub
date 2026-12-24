@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape as xml_escape
 logger = logging.getLogger(__name__)
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.mail import send_mail
 from django.db import transaction
@@ -53,6 +53,41 @@ ALLOWED_SUBMISSION_EXTENSIONS = {
 }
 FORBIDDEN_EXTENSIONS = {'.exe', '.bat', '.cmd', '.sh', '.ps1', '.dll', '.msi', '.php', '.jsp', '.html', '.htm', '.js'}
 MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+
+
+UNWITHDRAWABLE_APPLICATION_STATUSES = frozenset({
+    InternshipApplication.Status.DRAFT,
+    InternshipApplication.Status.ACCEPTED,
+    InternshipApplication.Status.REJECTED,
+    InternshipApplication.Status.WITHDRAWN,
+})
+
+
+def can_withdraw_application(application: InternshipApplication) -> bool:
+    """Whether an applicant may withdraw this application in its current status."""
+    return application.status not in UNWITHDRAWABLE_APPLICATION_STATUSES
+
+
+def withdraw_application(application: InternshipApplication, *, actor, request=None) -> bool:
+    """Withdraw an application after checking its current status on the locked row."""
+    with transaction.atomic():
+        # Fresh and locked, so a concurrent decision or payment is not overwritten.
+        locked = InternshipApplication.objects.select_for_update().get(pk=application.pk)
+        if locked.applicant_id != actor.pk:
+            raise PermissionDenied('Only the applicant can withdraw this application.')
+        if not can_withdraw_application(locked):
+            return False
+        locked.status = InternshipApplication.Status.WITHDRAWN
+        locked.save(update_fields=['status', 'updated_at'])
+        log_audit_event(
+            action='internships.application.withdrawn',
+            resource_type='internship_application',
+            resource_id=locked.application_number,
+            actor=actor,
+            request=request,
+        )
+    application.refresh_from_db(fields=['status', 'updated_at'])
+    return True
 
 
 def validate_ims_upload(uploaded_file, *, allowed_extensions: set[str] | None = None, max_bytes: int = MAX_UPLOAD_SIZE_BYTES):
@@ -542,6 +577,13 @@ def _apply_webhook_payment(app: InternshipApplication, payload: dict, reference:
         if app.fee_status == InternshipApplication.FeeStatus.PAID:
             if app.payment_reference != reference:
                 refuse(Kind.DUPLICATE, 409, f'Already paid with {app.payment_reference}. Refund this payment.', '')
+            return {'ok': True, 'status_code': 200, 'duplicate': True, 'application_number': app.application_number}
+        if (
+            app.fee_status == InternshipApplication.FeeStatus.REFUNDED
+            and reference
+            and app.payment_reference
+            and app.payment_reference == reference[:140]
+        ):
             return {'ok': True, 'status_code': 200, 'duplicate': True, 'application_number': app.application_number}
         return refuse(
             Kind.LATE, 409, 'The payment arrived when nothing was due any more. Refund it.',

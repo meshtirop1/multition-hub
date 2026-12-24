@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django import forms
 from django.utils import timezone
 
 from services.access_rules import MANAGE_OFFERINGS
 from services.files import ACCEPT, MAX_FILES_AT_ONCE
 from services.models import (
+    MAX_MONEY,
     DataAgreement,
     Quote,
     QuoteMilestone,
@@ -264,8 +267,13 @@ class BaseMilestoneFormSet(forms.BaseFormSet):
         ]
 
     def clean(self):
-        if not any(self.errors) and not self.milestones():
+        if any(self.errors):
+            return
+        rows = self.milestones()
+        if not rows:
             raise forms.ValidationError('Add at least one milestone.')
+        if sum((row['amount'] for row in rows), Decimal('0.00')) > MAX_MONEY:
+            raise forms.ValidationError(f'The total of the milestones cannot be more than {MAX_MONEY:,.2f}.')
 
 
 def milestone_formset(data=None, *, quote: Quote | None = None):

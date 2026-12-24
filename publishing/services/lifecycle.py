@@ -546,6 +546,17 @@ def _apply_fee_webhook(
             if reference and invoice.external_reference and reference != invoice.external_reference:
                 needs_a_person(Kind.DUPLICATE, f'Already paid with {invoice.external_reference}. Refund this payment.')
             return invoice, True, f'Invoice {invoice.invoice_number} already paid (idempotent).'
+        if (
+            invoice.status == PublishingFeeInvoice.Status.REFUNDED
+            and reference
+            and invoice.external_reference
+            and reference == invoice.external_reference
+        ):
+            return (
+                invoice,
+                True,
+                f'Invoice {invoice.invoice_number} was already paid with this reference and refunded (idempotent).',
+            )
         if invoice.status != PublishingFeeInvoice.Status.UNPAID:
             needs_a_person(Kind.LATE, 'The payment arrived after the invoice was closed. Refund it.')
             return None, False, f'Invoice {invoice.invoice_number} is {invoice.status} and cannot be marked paid.'

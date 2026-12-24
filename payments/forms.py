@@ -36,7 +36,9 @@ class FeeProposalForm(forms.Form):
         from publishing.models import Journal
 
         programmes = InternshipProgram.objects.order_by('name')
-        positions = InternshipOpportunity.objects.listed().order_by('title')
+        positions = InternshipOpportunity.objects.exclude(
+            status__in=[InternshipOpportunity.Status.ARCHIVED, InternshipOpportunity.Status.CANCELLED]
+        ).order_by('title')
         journals = Journal.objects.order_by('title')
         if not is_finance(person):
             programmes = allowed(person, PROPOSE_FEES, programmes)

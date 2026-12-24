@@ -71,6 +71,9 @@ def is_client(person) -> bool:
 def conflict(person, path: str = '') -> Q:
     """Work a person asked for themselves, or that belongs to a client they act for."""
     rule = Q(**{f'{path}requester': person})
+    email = (getattr(person, 'email', '') or '').strip()
+    if email:
+        rule |= Q(**{f'{path}contact_email__iexact': email})
     organizations = _own_organizations(person)
     if organizations:
         rule |= Q(**{f'{path}organization__in': organizations})
@@ -87,6 +90,10 @@ def _client_rows(person, action: str, path: str = '') -> Q | None:
 def request_limits(person, action):
     # Client actions come only from a client role, never from superuser status.
     return EVERYTHING if action in CLIENT_ACTIONS else conflict(person)
+
+
+def engagement_limits(person, action):
+    return EVERYTHING if action in CLIENT_ACTIONS else conflict(person, 'request__')
 
 
 def request_own(person, action):
@@ -125,7 +132,12 @@ def register() -> None:
     from services import models
 
     register_place(
-        'project', label='Client project', model=models.Engagement, parent='division', parent_path='request__division'
+        'project',
+        label='Client project',
+        model=models.Engagement,
+        parent='division',
+        parent_path='request__division',
+        limits=engagement_limits,
     )
     register_subject(
         models.ServiceRequest, path='division', place='division', limits=request_limits, own=request_own

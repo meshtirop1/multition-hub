@@ -166,7 +166,7 @@ def _end_team(engagement: Engagement) -> int:
 def add_member(engagement: Engagement, email: str, *, by, request=None) -> User:
     """Put somebody of Multition on the team of this project."""
     _service_request, engagement = _locked(engagement)  # So nobody joins while the project closes.
-    person = User.objects.filter(email__iexact=email, is_active=True, portal=WORKSPACE).first()
+    person = User.objects.select_for_update().filter(email__iexact=email, is_active=True, portal=WORKSPACE).first()
     if person is None:
         raise StepRefused('There is no active workspace account with this email address.')
     if person.is_partner_only or is_client(person):

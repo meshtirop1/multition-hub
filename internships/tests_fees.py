@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.audit import events_visible_to
+from accounts.audit import events_visible_to, log_audit_event
 from accounts.models import AuditEvent
 from internships.models import (
     ApplicationDocument,
@@ -209,6 +209,28 @@ class HiddenFromRecruitersTests(ApplicationCase):
         self.pay(self.app)
         self.assertTrue(events_visible_to(self.recruiter).filter(resource_id=self.app.application_number).exists())
 
+    def test_the_audit_log_hides_payment_events_of_waiting_applications(self):
+        from payments.issues import record_issue
+
+        DiscountCode.objects.create(code='HALFWAIT', percent_off=50)
+        self.assertTrue(apply_discount_code(self.app, 'HALFWAIT')[0])
+        record_issue(
+            flow='internships', kind='mismatch', record=self.app.application_number, reference='IMS-PAY-BAD',
+            amount=Decimal('1.00'), currency='USD', detail='Wrong amount',
+        )
+        log_audit_event(
+            action='payments.refund.failed', resource_type='payment', resource_id=self.app.application_number,
+            metadata={'flow': 'internships'},
+        )
+        payment_events = AuditEvent.objects.filter(
+            action__in=('payments.discount_code.redeemed', 'payments.issue.recorded', 'payments.refund.failed')
+        )
+        self.assertEqual(payment_events.count(), 3)
+        self.assertEqual(events_visible_to(self.finance).filter(pk__in=payment_events.values('pk')).count(), 3)
+        self.assertEqual(events_visible_to(self.recruiter).filter(pk__in=payment_events.values('pk')).count(), 0)
+        self.pay(self.app, minor=500)
+        self.assertEqual(events_visible_to(self.recruiter).filter(pk__in=payment_events.values('pk')).count(), 3)
+
     def test_it_cannot_move_forward(self):
         self.as_recruiter()
         url = reverse('internships:recruitment_application_review', args=[self.app.application_number])
@@ -299,6 +321,45 @@ class ApplicationPaymentTests(ApplicationCase):
         self.client.post(url, {'action': 'submit_payment_reference', 'payment_method': 'Bank', 'payment_reference': 'B-1'})
         self.app.refresh_from_db()
         self.assertEqual((self.app.status, self.app.fee_status), (Status.AWAITING_PAYMENT, FeeStatus.PENDING_VERIFICATION))
+
+    @override_settings(IMS_FEE_WEBHOOK_SECRET='test-webhook-secret')
+    def test_older_fee_webhook_recognises_known_payment_after_refund(self):
+        import hashlib
+        import hmac
+        import json
+
+        from internships.services.workflows import verify_and_record_application_fee_webhook
+
+        def send(payload):
+            body = json.dumps(payload).encode('utf-8')
+            sig = hmac.new(b'test-webhook-secret', body, hashlib.sha256).hexdigest()
+            return verify_and_record_application_fee_webhook(body, sig)
+
+        first = send({
+            'event_id': 'evt-1', 'application_number': self.app.application_number,
+            'event_type': 'payment.succeeded', 'payment_reference': 'GW-REF-1',
+            'amount': '10.00', 'currency': 'USD',
+        })
+        self.assertEqual((first['ok'], first['duplicate']), (True, False))
+        refunded = send({
+            'event_id': 'evt-2', 'application_number': self.app.application_number,
+            'event_type': 'payment.refunded', 'payment_reference': 'RFD-1',
+        })
+        self.assertEqual((refunded['ok'], refunded['fee_status']), (True, FeeStatus.REFUNDED))
+        replayed = send({
+            'event_id': 'evt-3', 'application_number': self.app.application_number,
+            'event_type': 'payment.succeeded', 'payment_reference': 'GW-REF-1',
+            'amount': '10.00', 'currency': 'USD',
+        })
+        self.assertEqual((replayed['ok'], replayed['status_code'], replayed['duplicate']), (True, 200, True))
+        self.assertEqual(self.issues(), [])
+        other = send({
+            'event_id': 'evt-4', 'application_number': self.app.application_number,
+            'event_type': 'payment.succeeded', 'payment_reference': 'GW-REF-OTHER',
+            'amount': '10.00', 'currency': 'USD',
+        })
+        self.assertEqual((other['ok'], other['status_code']), (False, 409))
+        self.assertEqual(self.issues(), [('late', 'GW-REF-OTHER')])
 
 
 class FinanceTests(ApplicationCase):
@@ -451,3 +512,32 @@ class ReminderTests(ApplicationCase):
         self.assertEqual(keys(), [f'ims-fee:{app.pk}:d2'])
         InternshipOpportunity.objects.update(status='cancelled')
         self.assertEqual(keys(), [])
+
+
+class WithdrawTests(ApplicationCase):
+    def test_a_draft_cannot_be_withdrawn(self):
+        draft = make_application(self.position, self.applicant, status=Status.DRAFT, submitted_at=None)
+        url = reverse('internships:applicant_application_detail', args=[draft.application_number])
+        self.client.force_login(self.applicant)
+        page = self.client.get(url)
+        self.assertNotContains(page, 'value="withdraw_application"')
+        page = self.client.post(url, {'action': 'withdraw_application'}, follow=True)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, Status.DRAFT)
+        self.assertContains(page, 'cannot be withdrawn')
+        self.assertFalse(AuditEvent.objects.filter(
+            action='internships.application.withdrawn', resource_id=draft.application_number
+        ).exists())
+
+    def test_withdrawing_checks_status_on_the_locked_row(self):
+        from internships.services.workflows import withdraw_application
+
+        app = make_application(self.position, self.applicant, status=Status.SUBMITTED)
+        stale = InternshipApplication.objects.get(pk=app.pk)
+        InternshipApplication.objects.filter(pk=app.pk).update(status=Status.ACCEPTED)
+        self.assertFalse(withdraw_application(stale, actor=self.applicant))
+        app.refresh_from_db()
+        self.assertEqual(app.status, Status.ACCEPTED)
+        self.assertFalse(AuditEvent.objects.filter(
+            action='internships.application.withdrawn', resource_id=app.application_number
+        ).exists())
