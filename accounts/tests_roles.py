@@ -384,3 +384,28 @@ class OtherWaysToGetARoleTests(TestCase):
         offered = InviteUserForm().fields['role'].queryset
         self.assertIn(workspace, offered)
         self.assertFalse(offered.filter(slug__in=roles).exists())
+
+    def test_onboarding_a_researcher_gives_only_research_roles(self):
+        """The role comes from the browser, so it must not name an editor-in-chief of the whole group."""
+        from research.models import ResearchCall, ResearcherApplication
+
+        grant(make_user(), EDITOR_IN_CHIEF, make_journal('ONBD'))
+        research = Role.objects.create(slug='research-only', name='Research only', can_access_research=True)
+        call = ResearchCall.objects.create(title='Call', slug='call')
+        applicant = ResearcherApplication.objects.create(call=call, full_name='New Person', email='new@example.org')
+        self.client.force_login(make_user(is_superuser=True))
+        self.client.post(
+            reverse('research:calls_manage'),
+            {'action': 'onboard_applicant', 'app_pk': applicant.pk, 'role_slug': EDITOR_IN_CHIEF},
+        )
+        given = UserRoleAssignment.objects.get(user__email='new@example.org')
+        self.assertEqual(given.role, research)
+
+    def test_an_erased_account_keeps_no_open_role(self):
+        from security_ops.privacy import plan_or_execute_erasure
+
+        person = make_user('erase-me@example.org')
+        given = grant(person, REVIEWER, make_journal('ERAS'))
+        plan_or_execute_erasure('erase-me@example.org', execute=True)
+        given.refresh_from_db()
+        self.assertIsNotNone(given.revoked_at)
