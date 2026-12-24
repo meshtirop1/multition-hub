@@ -8,18 +8,43 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+LICENSE_SCHEMA = 'multition-license-v2'
 
 
 def canonical_json(payload: dict[str, Any]) -> str:
     return json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
 
 
-def derive_signing_key(raw_secret: str) -> bytes:
-    return hashlib.sha256(f'multition-license-v1:{raw_secret}'.encode('utf-8')).digest()
+def verify_signature(claims: dict[str, Any], signature_hex: str, public_key: str) -> tuple[bool, str]:
+    """
+    Check the Ed25519 signature on license claims with the public key set on this machine.
+    The algorithm is fixed: nothing inside the license can choose another one or supply its own key.
+    """
+    key_hex = str(public_key or '').strip()
+    if not key_hex:
+        return False, 'No Multition public key is configured, so the license cannot be checked.'
+    if not re.fullmatch(r'[0-9a-fA-F]{64}', key_hex):
+        return False, 'The configured Multition public key is not valid: expected 64 hexadecimal characters.'
+    if claims.get('schema') != LICENSE_SCHEMA:
+        return False, 'This license uses an old or unknown format. Ask Multition to reissue it.'
+    if not re.fullmatch(r'[0-9a-fA-F]{128}', signature_hex):
+        return False, 'The license signature is malformed.'
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key_hex)).verify(
+            bytes.fromhex(signature_hex), canonical_json(claims).encode('utf-8')
+        )
+    except (InvalidSignature, ValueError):
+        return False, 'License signature check failed: it was not issued by Multition or has been changed.'
+    return True, ''
 
 
 def compute_sha256(path: str | Path) -> str:
@@ -66,11 +91,11 @@ class EdgeLicenseGuard:
     def __init__(
         self,
         *,
-        signing_secret: str,
+        public_key: str,
         hardware_fingerprint: str,
         artifact_dir: str | Path | None = None,
     ):
-        self.signing_secret = signing_secret
+        self.public_key = public_key
         self.hardware_fingerprint = hardware_fingerprint
         self.artifact_dir = Path(artifact_dir) if artifact_dir else None
         self._bundles_by_package: dict[str, dict[str, Any]] = {}
@@ -104,10 +129,11 @@ class EdgeLicenseGuard:
             return LicenseStatus(valid=False, reason='Invalid license file structure.')
 
         claims = bundle['certificate']
-        sig_hex = str(bundle.get('signature_hex') or '').strip().lower()
+        sig_hex = str(bundle.get('signature_hex') or '').strip()
         if not isinstance(claims, dict) or not sig_hex:
             return LicenseStatus(valid=False, reason='Missing certificate claims or signature.')
 
+        grace = claims.get('offline_grace_days')
         base = dict(
             license_key=str(claims.get('license_key', '')),
             package_code=str(claims.get('package_code', '')),
@@ -116,17 +142,13 @@ class EdgeLicenseGuard:
             license_type=str(claims.get('license_type', '')),
             artifact_sha256=str(claims.get('artifact_sha256', '')),
             expires_at=str(claims.get('expires_at', '')),
-            offline_grace_days=int(claims.get('offline_grace_days') or 30),
+            offline_grace_days=grace if isinstance(grace, int) and grace > 0 else 30,
             hardware_binding=str(claims.get('hardware_binding', '')),
         )
 
-        expected = hmac.new(
-            derive_signing_key(self.signing_secret),
-            canonical_json(claims).encode('utf-8'),
-            hashlib.sha256,
-        ).hexdigest()
-        if not hmac.compare_digest(expected, sig_hex):
-            return LicenseStatus(valid=False, reason='HMAC-SHA256 license signature verification failed.', **base)
+        signature_ok, signature_problem = verify_signature(claims, sig_hex, self.public_key)
+        if not signature_ok:
+            return LicenseStatus(valid=False, reason=signature_problem, **base)
 
         if bundle.get('status') == 'revoked':
             return LicenseStatus(valid=False, reason='License bundle is revoked.', **base)

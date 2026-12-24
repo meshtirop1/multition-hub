@@ -1,13 +1,13 @@
 # Multition Health Tech Python SDK (`multition-sdk`)
 
-Zero-dependency Python client library for hospitals, digital health applications, diagnostic labs, and medical hardware OEMs integrating with Multition Health Tech clinical AI models.
+Python client library for hospitals, digital health applications, diagnostic labs, and medical hardware OEMs integrating with Multition Health Tech clinical AI models.
 
 ## Features
 
 - **Cloud Inference & HL7 FHIR R4**: Run ECG (`PKG-CARDIO-ECG-01`), Blood Sugar/CGM (`PKG-METABOLIC-CGM-01`), Chest X-Ray/Scan (`PKG-VISION-CXR-01`), and Multi-Factor Lab (`PKG-LAB-RISK-01`) analyses with scoped `X-Multition-Key` authentication.
 - **Clinician-in-the-Loop Feedback**: Submit clinician disposition (`agreed`, `modified`, `overridden`) back to Multition safety governance.
 - **Webhook Verification**: Constant-time HMAC-SHA256 verification of `X-Multition-Signature` headers with replay-window protection.
-- **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates and ONNX/TensorRT artifact SHA-256 checksums without internet connectivity.
+- **Offline License & Artifact Integrity**: Verify signed `.json` model license certificates with Multition's Ed25519 public key, and ONNX/TensorRT artifact SHA-256 checksums, without internet connectivity.
 - **OEM Hardware Heartbeats**: Report offline edge inference totals to `/api/v1/deployments/devices/heartbeat/`.
 
 ## Quickstart
@@ -46,5 +46,25 @@ client.submit_feedback(
     notes="Confirmed nocturnal hypoglycemia excursion; adjusted evening dose.",
 )
 ```
+
+## Checking a License Offline
+
+Use the public key shown beside your license download in the Partner Portal. It cannot be used to create a license.
+
+```python
+import json
+import os
+
+from multition_sdk import verify_offline_license
+
+with open("MHT-LIC-2026-OEMECG01.json", encoding="utf-8") as fh:
+    ok, reason = verify_offline_license(
+        json.load(fh),
+        os.environ["MULTITION_LICENSE_PUBLIC_KEY"],
+        hardware_fingerprint="YOUR-DEVICE-FINGERPRINT",
+    )
+```
+
+The only third-party dependency is `cryptography`, used for this check.
 
 > **Clinical Safety Notice**: Outputs are clinician-assistive research/evaluation reports and must be interpreted by a licensed healthcare professional. Never transmit raw patient names, National IDs, or phone numbers in API payloads.

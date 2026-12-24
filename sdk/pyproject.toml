@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "multition-sdk"
 version = "1.0.0"
-description = "Official zero-dependency Python SDK for Multition Health Tech Clinical AI APIs, HL7 FHIR R4 reports, webhook verification, and offline hardware licensing."
+description = "Official Python SDK for Multition Health Tech Clinical AI APIs, HL7 FHIR R4 reports, webhook verification, and offline hardware licensing."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["cryptography>=42"]
 
 [tool.setuptools.packages.find]
 where = ["."]
