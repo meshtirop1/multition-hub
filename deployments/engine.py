@@ -21,9 +21,9 @@ from typing import Any
 from django.utils import timezone
 
 from deployments.readings import (
-    NOT_GIVEN_FHIR_URL,
-    not_given_extension,
-    not_given_note,
+    NOTE_FHIR_URLS,
+    note_extensions,
+    notes_text,
     read_readings,
     scan_label,
 )
@@ -79,7 +79,7 @@ def label_demonstration_fhir(fhir: dict[str, Any], package_name: str) -> dict[st
                 'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer',
                 'valueString': CLINICAL_SAFETY_NOTICE,
             },
-            *(item for item in fhir.get('extension', []) if item.get('url') == NOT_GIVEN_FHIR_URL),
+            *(item for item in fhir.get('extension', []) if item.get('url') in NOTE_FHIR_URLS.values()),
         ],
     }
 
@@ -330,7 +330,7 @@ def analyze_glycemic_payload(payload: dict[str, Any], model_ref: str) -> dict[st
             'uncertainty_interval': [round(_clamp(risk_score - 0.06), 3), round(_clamp(risk_score + 0.06), 3)],
             'recommended_clinical_actions': recommendations,
             'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-        }),
+        }, not_scored=('fasting_glucose_mmol',) if has_series else ()),
     }
 
 
@@ -614,7 +614,7 @@ def build_fhir_diagnostic_report(
                 'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer',
                 'valueString': clinical_report.get('safety_disclaimer') or CLINICAL_SAFETY_NOTICE,
             },
-            *not_given_extension(clinical_report.get('readings_not_given')),
+            *note_extensions(clinical_report),
         ],
     }
     if clinical_report.get('engine') != ENGINE_TRAINED_MODEL:
@@ -630,7 +630,10 @@ STORED_REPORT_FIELDS = (
     'uncertainty_interval',
     'recommended_clinical_actions',
     'safety_disclaimer',
-    'readings_not_given',  # names from our own table, never values
+    # Names from our own tables and a count, never values or names made up by the client.
+    'readings_not_given',
+    'readings_not_scored',
+    'unknown_fields_count',
 )
 STORED_FACTOR_FIELDS = ('factor', 'impact', 'direction', 'detail')
 STORED_IMPACT_BANDS = frozenset({'low', 'moderate', 'high'})
@@ -673,7 +676,7 @@ def strip_echoed_inputs(
     if scan_type:
         classification = classification.replace(scan_type, 'Scan', 1)
     summary = f'{classification} (Risk Tier: {risk_tier.upper()}, Score: {risk_score:.2f}).'
-    summary += not_given_note(clinical_report.get('readings_not_given'))
+    summary += notes_text(clinical_report)
 
     report = {key: clinical_report[key] for key in STORED_REPORT_FIELDS if key in clinical_report}
     report['primary_classification'] = classification

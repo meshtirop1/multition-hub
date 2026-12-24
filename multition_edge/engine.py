@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from multition_edge.license_guard import LicenseStatus
-from multition_edge.readings import not_given_extension, read_readings, scan_label
+from multition_edge.readings import OTHER_FORMS, READINGS, note_extensions, read_readings, scan_label
 
 CLINICAL_SAFETY_NOTICE = (
     'Assistive analysis output generated offline by a governed Multition Health Tech Edge Appliance. '
@@ -67,6 +67,15 @@ def _tier(score: float) -> str:
     if score >= 0.22:
         return 'moderate'
     return 'low'
+
+
+# The reading behind each model input whose name is not the name of a reading.
+MODEL_INPUT_READINGS = {
+    'rr_cv_pct': 'rr_intervals_ms',
+    'abs_st_deviation_mm': 'st_deviation_mm',
+    'time_in_range_pct': 'glucose_readings_24h',
+    'glycemic_cv_pct': 'glucose_readings_24h',
+}
 
 
 class LocalModelRuntime:
@@ -176,6 +185,12 @@ class LocalModelRuntime:
 
         scaled = max(-30.0, min(30.0, logit / temperature))
         return round(1.0 / (1.0 + math.exp(-scaled)), 4)
+
+    def _not_in_trained_model(self, package_code: str, modality: str) -> tuple[str, ...]:
+        """The readings of a modality that the loaded model has no input for."""
+        inputs = self._bundles[package_code]['feature_names']
+        scored = {MODEL_INPUT_READINGS.get(name, name) for name in inputs}
+        return tuple(name for name in READINGS[modality] if OTHER_FORMS.get(name, name) not in scored)
 
     def run_inference(
         self,
@@ -288,6 +303,9 @@ class LocalModelRuntime:
             else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.04, 0.98), 4)
+        not_scored = (
+            self._not_in_trained_model(package_code, 'ecg_biosignal') if ml_prob is not None else ('pr_interval_ms',)
+        )
         tier = _tier(risk_score)
         return {
             'risk_score': risk_score,
@@ -307,7 +325,7 @@ class LocalModelRuntime:
                 },
                 'risk_factors': factors or [{'factor': 'Normal Sinus Features' if rhythm_given else 'Rate Within Reference Band (rhythm not given)', 'measured': f'{hr:.0f} BPM', 'impact': 0.02, 'direction': 'neutral'}],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-            }),
+            }, not_scored=not_scored),
         }
 
     def _analyze_glycemic(
@@ -361,6 +379,10 @@ class LocalModelRuntime:
             else None
         )
         risk_score = ml_prob if ml_prob is not None else round(_clamp(rule_score, 0.05, 0.98), 4)
+        if ml_prob is not None:
+            not_scored = self._not_in_trained_model(package_code, 'glycemic_metabolic')
+        else:
+            not_scored = ('bmi', 'fasting_glucose_mmol') if series else ('bmi',)
         tier = _tier(risk_score)
         return {
             'risk_score': risk_score,
@@ -383,7 +405,7 @@ class LocalModelRuntime:
                 },
                 'risk_factors': factors or [{'factor': 'Target-Range Glycemic Profile', 'measured': f'TIR {tir:.1f}%' if series else readings.measured(('fasting_glucose_mmol', f'Fasting {fasting:.1f} mmol/L'), ('hba1c_pct', f'HbA1c {hba1c:.1f}%')), 'impact': 0.02, 'direction': 'neutral'}],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-            }),
+            }, not_scored=not_scored),
         }
 
     def _analyze_imaging(self, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
@@ -430,7 +452,7 @@ class LocalModelRuntime:
                 },
                 'risk_factors': factors or [{'factor': 'Routine Review Priority', 'measured': readings.measured(('cardiothoracic_ratio', f'CTR {ctr:.2f}')), 'impact': 0.02, 'direction': 'neutral'}],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-            }),
+            }, not_scored=('suspicious_nodule_mm',)),
         }
 
     def _analyze_lab(self, payload: dict[str, Any], model_ref: str) -> dict[str, Any]:
@@ -471,7 +493,7 @@ class LocalModelRuntime:
                 },
                 'risk_factors': factors or [{'factor': 'Within Reference Ranges', 'measured': readings.measured(('spo2_pct', f'SpO2 {spo2:.0f}%')), 'impact': 0.02, 'direction': 'neutral'}],
                 'safety_disclaimer': CLINICAL_SAFETY_NOTICE,
-            }),
+            }, not_scored=('ldl_mmol_l', 'hba1c_pct')),
         }
 
 
@@ -522,6 +544,6 @@ def build_edge_fhir_report(
         'result': [{'reference': f"#{obs['id']}"} for obs in observations],
         'extension': [
             {'url': 'https://multition.com/fhir/StructureDefinition/assistive-ai-disclaimer', 'valueString': clinical_report.get('safety_disclaimer') or CLINICAL_SAFETY_NOTICE},
-            *not_given_extension(clinical_report.get('readings_not_given')),
+            *note_extensions(clinical_report),
         ],
     }

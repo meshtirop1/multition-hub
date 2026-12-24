@@ -305,7 +305,8 @@ class NotGivenTests(EngineReadingsTestCase):
                 result = run(modality, payload)
                 self.assertNotIn('readings_not_given', result['clinical_report'])
                 self.assertNotIn('ot given', everything_said(result))
-                self.assertEqual(len(result['fhir_diagnostic_report']['extension']), 1)
+                self.assertNotIn('readings-not-given', everything_said(result))
+                self.assertNotIn('unknown_fields_count', result['clinical_report'])
 
     def test_each_reading_left_out_is_named_and_not_shown_as_measured(self):
         for modality, complete in COMPLETE.items():
@@ -375,6 +376,109 @@ class NotGivenTests(EngineReadingsTestCase):
         self.assertEqual(fhir['conclusion'], report['summary'])
         self.assertIn('pr_interval_ms', label_demonstration_fhir(fhir, 'Package')['extension'][1]['valueString'])
         self.assertNotIn('137', json.dumps([report, fhir]))
+
+
+def trained_edge(modality: str, payload: dict) -> dict:
+    """The edge as it answers with a paid licence for the bundled model weights."""
+    artifacts = Path(hosted_readings.__file__).resolve().parent.parent / 'ml_pipelines' / 'artifacts'
+    runtime = LocalModelRuntime(artifacts)
+    with mock.patch.object(runtime, '_bundle_is_validated', return_value=True):
+        result = runtime.run_inference(package_code=EDGE_PACKAGES[modality], payload=payload)
+    assert result['inference_engine'] == 'trained_ml_artifact', result['inference_engine']
+    return result
+
+
+class NotScoredTests(EngineReadingsTestCase):
+    """A reading that was sent but does not count in the score is named, so nobody relies on it."""
+
+    LISTS = {
+        'rr_intervals_ms': ([800, 800, 800], [400, 1200, 600]),
+        'glucose_readings_24h': ([5, 6, 7], [2, 15, 3], [5, 5, 5, 5, 5, 5]),
+    }
+
+    def probes(self, name, rule):
+        if name in self.LISTS:
+            return self.LISTS[name]
+        if name == 'irregular_rhythm':
+            return True, False
+        return [rule.low + (rule.high - rule.low) * step / 80 for step in range(81)]
+
+    def test_the_names_are_exactly_the_readings_that_never_move_the_answer(self):
+        engines = [(hosted, set(COMPLETE)), (edge, set(COMPLETE)), (trained_edge, {'ecg_biosignal', 'glycemic_metabolic'})]
+        for run, modalities in engines:
+            for modality in modalities:
+                table = {n: r for n, r in hosted_readings.READINGS[modality].items() if not r.other_form_of}
+                calm = {name: rule.reference for name, rule in table.items() if rule.reference is not None}
+                with_lists = {**calm, **{name: self.LISTS[name][0] for name in table if name in self.LISTS}}
+                for base in (calm, with_lists):
+                    for name, rule in table.items():
+                        answers, listed = set(), set()
+                        for value in self.probes(name, rule):
+                            result = run(modality, {**base, name: value})
+                            answers.add((result['risk_score'], result['confidence_score']))
+                            listed.add(name in result['clinical_report'].get('readings_not_scored', []))
+                        with self.subTest(engine=run.__name__, modality=modality, name=name, lists=base is with_lists):
+                            self.assertEqual(listed, {len(answers) == 1})
+
+    def test_the_edge_names_what_only_the_hosted_rules_score(self):
+        for modality, names in {
+            'ecg_biosignal': ['pr_interval_ms'],
+            'glycemic_metabolic': ['fasting_glucose_mmol', 'bmi'],
+            'chest_xray_dicom': ['suspicious_nodule_mm'],
+            'clinical_lab_panel': ['ldl_mmol_l', 'hba1c_pct'],
+        }.items():
+            result = edge(modality, COMPLETE[modality])
+            report, fhir = result['clinical_report'], result['fhir_diagnostic_report']
+            self.assertEqual(report['readings_not_scored'], names)
+            self.assertIn(f'Sent but not used in the score: {", ".join(names)}.', report['summary'])
+            self.assertEqual(fhir['conclusion'], report['summary'])
+            self.assertIn(', '.join(names), [e['valueString'] for e in fhir['extension']])
+
+    def test_only_what_was_sent_is_named(self):
+        for run, _ in self.on_both():
+            for modality, name in FIRST_READING.items():
+                payload = {name: COMPLETE[modality][name], 'ldl_mmol_l': None, 'pr_interval_ms': None, 'bmi': None}
+                if name != 'hba1c_pct':
+                    self.assertNotIn('readings_not_scored', run(modality, payload)['clinical_report'])
+
+    def test_the_second_form_of_a_reading_is_named(self):
+        for run, _ in self.on_both():
+            both = {'fasting_glucose_mmol': 5, 'fasting_glucose_mgdl': 400}
+            self.assertEqual(run('glycemic_metabolic', both)['clinical_report']['readings_not_scored'], ['fasting_glucose_mgdl'])
+            both = {'glucose_readings': [5, 6], 'glucose_readings_24h': [15, 16]}
+            self.assertEqual(run('glycemic_metabolic', both)['clinical_report']['readings_not_scored'], ['glucose_readings_24h'])
+            both = {'fasting_glucose_mgdl': 90, 'glucose_readings': [5, 6]}
+            self.assertEqual(run('glycemic_metabolic', both)['clinical_report']['readings_not_scored'], ['fasting_glucose_mgdl'])
+
+    def test_a_reading_of_another_modality_is_named(self):
+        for run, _ in self.on_both():
+            report = run('clinical_lab_panel', {'spo2_pct': 98, 'heart_rate_bpm': 190, 'st_deviation_mm': 'ZEBRA'})
+            self.assertEqual(report['clinical_report']['readings_not_scored'], ['heart_rate_bpm', 'st_deviation_mm'])
+            self.assertNotIn('ZEBRA', everything_said(report))
+
+    def test_unknown_names_are_counted_and_never_repeated(self):
+        known = {'heart_rate_bpm': 80, 'unit': 'x', 'scan_type': 'x', 'modality': 'CR', 'ZEBRA-EMPTY': None}
+        for run, _ in self.on_both():
+            self.assertNotIn('unknown_fields_count', run('ecg_biosignal', known)['clinical_report'])
+            one = run('ecg_biosignal', {**known, 'ZEBRA hart_rate': 190})
+            self.assertEqual(one['clinical_report']['unknown_fields_count'], 1)
+            self.assertIn('1 field with an unknown name was ignored.', one['clinical_report']['summary'])
+            two = run('ecg_biosignal', {**known, 'ZEBRA hart_rate': 190, 'ZEBRA': 'ZEBRA'})
+            self.assertEqual(two['clinical_report']['unknown_fields_count'], 2)
+            self.assertIn('2 fields with unknown names were ignored.', two['clinical_report']['summary'])
+            self.assertIn(2, [e.get('valueInteger') for e in two['fhir_diagnostic_report']['extension']])
+            self.assertNotIn('ZEBRA', everything_said(one) + everything_said(two))
+
+    def test_the_stored_report_keeps_the_notes(self):
+        result = hosted('ecg_biosignal', {**COMPLETE['ecg_biosignal'], 'bmi': 31.7, 'ZEBRA': 1})
+        report, fhir = strip_echoed_inputs(
+            result['clinical_report'], result['fhir_diagnostic_report'], risk_tier='low', risk_score=0.1
+        )
+        self.assertEqual((report['readings_not_scored'], report['unknown_fields_count']), (['bmi'], 1))
+        self.assertIn('Sent but not used in the score: bmi. 1 field with', report['summary'])
+        self.assertEqual(fhir['conclusion'], report['summary'])
+        self.assertEqual(label_demonstration_fhir(fhir, 'P')['extension'], result['fhir_diagnostic_report']['extension'])
+        self.assertNotIn('31.7', json.dumps([report, fhir]))
 
 
 class HeartRateFromIntervalsTests(EngineReadingsTestCase):
@@ -639,7 +743,7 @@ class EdgeServerTests(SimpleTestCase):
                 self.assertEqual(post('{}')[0], 400)
                 self.assertEqual(telemetry.total_count(), 0)
 
-                code, answer = post('{"heart_rate_bpm": 80}')
+                code, answer = post('{"heart_rate_bpm": 80, "pr_interval_ms": 240, "ZEBRA": 1}')
                 self.assertEqual(code, 201)
                 with urllib_request.urlopen(base + answer['fhir_url'], timeout=10) as response:
                     saved = json.load(response)
@@ -647,4 +751,6 @@ class EdgeServerTests(SimpleTestCase):
             server.shutdown()
             server.server_close()
         self.assertIn('qtc_ms', saved['extension'][1]['valueString'])
-        self.assertNotIn('ZEBRA', output.getvalue())
+        self.assertEqual(saved['extension'][2]['valueString'], 'pr_interval_ms')
+        self.assertEqual(saved['extension'][3]['valueInteger'], 1)
+        self.assertNotIn('ZEBRA', json.dumps([answer, saved]) + output.getvalue())

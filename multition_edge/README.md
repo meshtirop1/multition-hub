@@ -31,11 +31,11 @@ Leave out a reading that was not measured, or send `null`. The rules then use a 
 
 The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6. Always send `unit` (`mg/dL` or `mmol/L`) with glucose readings: a series that could be either is refused without it. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
 
-The edge rules do not score `ldl_mmol_l`, `hba1c_pct` (lab panel), `suspicious_nodule_mm` or `pr_interval_ms`, so the hosted service can give a different score for the same request.
+A reading that was sent but does not count in the score is named in `clinical_report.readings_not_scored`, in the summary and in the FHIR report, saved result included. The edge rules do not score `ldl_mmol_l` and `hba1c_pct` (lab panel), `suspicious_nodule_mm`, `pr_interval_ms`, `bmi`, or the fasting glucose when a glucose series is sent, so the hosted service can give a different score for the same request. When a trained `model_bundle.json` answers, the names are the readings that the model has no input for. Fields with an unknown name are counted in `clinical_report.unknown_fields_count`, and their names are never repeated.
 
 ## What Is Stored
 
-The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier, confidence and the names of readings that were not given. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
+The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier, confidence, the names of readings that were not given or not scored, and the number of unknown fields. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
 
 Earlier versions saved the full report. The first start of this version removes the readings and references from those rows and rewrites the database file. Usage counts are kept. It cannot clean backups, disk snapshots or other copies made before the update, so delete those yourself. If you go back to an earlier version, it saves full reports again and a later update does not clean them.
 

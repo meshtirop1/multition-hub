@@ -331,6 +331,8 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 - **Refused requests** get `400` with `detail` and `fields`, the names of the readings at fault. They use no quota, are not billed and nothing is stored. The answer and our logs never repeat the value. A body that contains `NaN` or `Infinity` is not valid JSON, so that `400` has only `detail`.
 - **Main readings.** At least one reading marked "main" is needed, otherwise the request is refused.
 - **Readings you leave out.** Leave out a reading that was not measured, or send `null`. The rules then use a reference value for the score, and the report says so: `clinical_report.readings_not_given` lists the names, the summary repeats them, and the FHIR report has them in its `conclusion` and in the extension `https://multition.com/fhir/StructureDefinition/readings-not-given`. Their `metrics` are `null` and no risk factor quotes them as measured. When nothing is missing, `readings_not_given` is absent.
+- **Readings that do not count.** A reading that was sent but is not used in the score is named in `clinical_report.readings_not_scored`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/readings-not-scored`. On the hosted service these are the fasting glucose when a glucose series is sent, the second form when both forms of a reading are sent, and readings of another package type. The edge appliance has more, see its README.
+- **Unknown names.** Fields with a name we do not know, such as a misspelled reading, are counted in `clinical_report.unknown_fields_count`, in the summary, and in the FHIR extension `https://multition.com/fhir/StructureDefinition/unknown-fields-count`. Their names are not repeated. `unit`, `scan_type` and `modality` are known.
 - **Worked out values.** Without `heart_rate_bpm`, the rate is worked out from `rr_intervals_ms` and the summary says so. Without `rr_intervals_ms` and `irregular_rhythm`, the report says "rhythm not given" and does not call the rhythm normal. Without a glucose series, time in range, mean glucose and variability are `null`.
 - **Flags.** `irregular_rhythm` takes `true`, `false`, `1`, `0`, `"true"` or `"false"`. Anything else is refused.
 
@@ -373,7 +375,7 @@ A reading that cannot be used is refused. It is never replaced by a normal value
 
 `fasting_glucose_mgdl` is always mg/dL. Without a unit, a true 40 mmol/L is still read as 40 mg/dL and a true 15 mg/dL as 15 mmol/L, so send the unit every time.
 
-A field name we do not know is ignored, so check `readings_not_given` for a misspelled name. The edge appliance has the same table and gives the same refusals.
+The edge appliance has the same table and gives the same refusals.
 
 ### Example Request (`POST /api/v1/deployments/inference/`)
 
@@ -413,7 +415,7 @@ A field name we do not know is ignored, so check `readings_not_given` for a miss
   "latency_ms": 2,
   "clinician_disposition": "pending",
   "clinical_report": {
-    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL.",
+    "summary": "DEMONSTRATION ONLY: Glycemic & Cardiometabolic Assessment: TIR 55.6%, Mean 7.8 mmol/L (140 mg/dL), Risk Tier CRITICAL. Sent but not used in the score: fasting_glucose_mmol.",
     "primary_classification": "Hypoglycemia Alert Pattern",
     "metrics": {
       "time_in_range_pct": 55.6,
@@ -436,6 +438,7 @@ A field name we do not know is ignored, so check `readings_not_given` for a miss
         "direction": "risk_up"
       }
     ],
+    "readings_not_scored": ["fasting_glucose_mmol"],
     "uncertainty_interval": [0.92, 1.0],
     "recommended_clinical_actions": [
       "Review nocturnal and pre-prandial hypoglycemia safety protocol immediately.",

@@ -10,6 +10,8 @@ Rules:
     refused with the name of the reading. It is never replaced, and the message never repeats the value.
   - null, a missing name and an empty list mean "not given". The rules then use the reference value below,
     and the report must name that reading (see Readings.not_given).
+  - A reading that was sent but does not count in the score is named in the report too. Fields with a name
+    we do not know are counted, and their names are never repeated.
   - The unit of a glucose reading is never guessed when it could be either one. The engines get mmol/L.
   - Without any main reading there is nothing to analyse, so the request is refused.
 
@@ -24,7 +26,11 @@ from dataclasses import dataclass
 from typing import Any
 
 MG_DL_PER_MMOL_L = 18.0182
-NOT_GIVEN_FHIR_URL = 'https://multition.com/fhir/StructureDefinition/readings-not-given'
+NOTE_FHIR_URLS = {
+    'readings_not_given': 'https://multition.com/fhir/StructureDefinition/readings-not-given',
+    'readings_not_scored': 'https://multition.com/fhir/StructureDefinition/readings-not-scored',
+    'unknown_fields_count': 'https://multition.com/fhir/StructureDefinition/unknown-fields-count',
+}
 
 
 class ReadingsRefused(ValueError):
@@ -178,6 +184,10 @@ READINGS = {
     'clinical_lab_panel': LAB_READINGS,
     'multimodal_risk': LAB_READINGS,
 }
+READING_NAMES = tuple(dict.fromkeys(name for table in READINGS.values() for name in table))
+OTHER_FORMS = {name: rule.other_form_of for name, rule in GLYCEMIC_READINGS.items() if rule.other_form_of}
+# Known fields that hold no reading. "modality" is the DICOM kind of picture, such as CR.
+OTHER_FIELDS = frozenset({'unit', 'scan_type', 'modality'})
 
 
 @dataclass(frozen=True)
@@ -186,6 +196,9 @@ class Readings:
 
     values: dict[str, Any]
     not_given: tuple[str, ...]
+    sent: tuple[str, ...] = ()  # names as they were sent
+    unused: tuple[str, ...] = ()  # sent, but no engine can use them in this modality or next to the other form
+    unknown_fields: int = 0
     rate_from_intervals: bool = False
 
     def __getitem__(self, name: str) -> Any:
@@ -202,28 +215,47 @@ class Readings:
         """The text of each part whose reading was given, so a reference value is never quoted as measured."""
         return ', '.join(text for name, text in parts if self.given(name)) or 'Not given'
 
-    def add_notes(self, report: dict[str, Any]) -> dict[str, Any]:
-        """Copy a report, naming the readings that were not given in the report and in its summary."""
+    def add_notes(self, report: dict[str, Any], not_scored: tuple[str, ...] = ()) -> dict[str, Any]:
+        """
+        Copy a report and say, there and in its summary, which readings were not given and which were sent but
+        did not count. ``not_scored`` names the readings of this modality that the engine's score does not use.
+        """
         summary = report['summary']
         if self.rate_from_intervals:
             summary = f'{summary} heart_rate_bpm was worked out from rr_intervals_ms.'
-        if not self.not_given:
-            return {**report, 'summary': summary}
-        return {
-            **report,
-            'summary': f'{summary}{not_given_note(self.not_given)}',
+            if 'heart_rate_bpm' not in not_scored:
+                not_scored = tuple(name for name in not_scored if name != 'rr_intervals_ms')
+        ignored = [name for name in self.sent if name in self.unused or OTHER_FORMS.get(name, name) in not_scored]
+        notes = {
             'readings_not_given': list(self.not_given),
+            'readings_not_scored': ignored,
+            'unknown_fields_count': self.unknown_fields,
         }
+        report = {**report, **{key: value for key, value in notes.items() if value}}
+        return {**report, 'summary': f'{summary}{notes_text(report)}'}
 
 
-def not_given_note(names: Any) -> str:
-    """The sentence that follows a summary, or nothing when every reading was given."""
-    return f' Not given, so a reference value was used: {", ".join(names)}.' if names else ''
+def notes_text(report: dict[str, Any]) -> str:
+    """The sentences that follow a summary, or nothing when every reading was given and scored."""
+    text = ''
+    if names := report.get('readings_not_given'):
+        text += f' Not given, so a reference value was used: {", ".join(names)}.'
+    if names := report.get('readings_not_scored'):
+        text += f' Sent but not used in the score: {", ".join(names)}.'
+    if count := report.get('unknown_fields_count'):
+        text += ' 1 field with an unknown name was' if count == 1 else f' {count} fields with unknown names were'
+        text += ' ignored.'
+    return text
 
 
-def not_given_extension(names: Any) -> list[dict[str, str]]:
-    """The FHIR extension that names the readings that were not given, as a list to add."""
-    return [{'url': NOT_GIVEN_FHIR_URL, 'valueString': ', '.join(names)}] if names else []
+def note_extensions(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same notes as FHIR extensions, as a list to add."""
+    extensions = []
+    for key, url in NOTE_FHIR_URLS.items():
+        if value := report.get(key):
+            content = {'valueInteger': value} if isinstance(value, int) else {'valueString': ', '.join(value)}
+            extensions.append({'url': url, **content})
+    return extensions
 
 
 def read_readings(modality: str, payload: dict[str, Any]) -> Readings:
@@ -258,9 +290,14 @@ def read_readings(modality: str, payload: dict[str, Any]) -> Readings:
     if not any(name in values for name in main):
         raise ReadingsRefused(f'There is no reading to analyse. Send at least one of: {", ".join(main)}.', main)
 
+    unused = {name for name in READING_NAMES if name not in table}
     if 'fasting_glucose_mgdl' in values:
+        if 'fasting_glucose_mmol' in values:
+            unused.add('fasting_glucose_mgdl')
         values.setdefault('fasting_glucose_mmol', values['fasting_glucose_mgdl'] / MG_DL_PER_MMOL_L)
     if 'glucose_readings' in values:
+        if 'glucose_readings_24h' in values:
+            unused.add('glucose_readings_24h')
         values['glucose_readings_24h'] = values['glucose_readings']
     rate_from_intervals = 'rr_intervals_ms' in values and 'heart_rate_bpm' not in values
     if rate_from_intervals:
@@ -271,6 +308,12 @@ def read_readings(modality: str, payload: dict[str, Any]) -> Readings:
     return Readings(
         values={**{name: rule.reference for name, rule in table.items()}, **values},
         not_given=not_given,
+        sent=tuple(name for name in dict.fromkeys((*table, *READING_NAMES)) if payload.get(name) not in (None, [])),
+        unused=tuple(unused),
+        # Counted only: an unknown name is free text from outside and could hold anything.
+        unknown_fields=sum(
+            1 for name, raw in payload.items() if raw is not None and name not in READING_NAMES and name not in OTHER_FIELDS
+        ),
         rate_from_intervals=rate_from_intervals,
     )
 

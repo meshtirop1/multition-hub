@@ -49,7 +49,7 @@ client.submit_feedback(
 
 ## Readings that cannot be used
 
-A reading that is not a finite number, or that cannot be measured at all, is refused. `predict()` raises `MultitionApiError` with status `400`. Leave out a reading that was not measured, or send `None`: the report then names it in `report["clinical_report"]["readings_not_given"]` and its metric is `None`.
+A reading that is not a finite number, or that cannot be measured at all, is refused. `predict()` raises `MultitionApiError` with status `400`. Leave out a reading that was not measured, or send `None`: the report then names it in `report["clinical_report"]["readings_not_given"]` and its metric is `None`. `readings_not_scored` names readings that were sent but did not count, and `unknown_fields_count` is the number of fields with a name we do not know, such as a misspelled one.
 
 Always send `unit` (`"mg/dL"` or `"mmol/L"`) with glucose readings. A series that could be either unit is refused without it, and so are values that contradict it. `fasting_glucose_mgdl` is always mg/dL.
 
