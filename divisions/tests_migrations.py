@@ -65,3 +65,11 @@ class ExistingRowsTests(TransactionTestCase):
         state.get_model('workspace', 'Department').objects.create(code='D', name='D')
         new = self.migrate(self.latest)
         self.assertEqual(new.get_model('workspace', 'Department').objects.get(code='D').division.slug, 'health')
+
+    def test_health_is_created_after_the_later_columns_were_added(self):
+        """The same, when the texts of the registry were migrated before the records of an app."""
+        state = self.migrate([('workspace', '0003_division'), ('divisions', '0005_home_words')])
+        state.get_model('divisions', 'Division').objects.all().delete()
+        state.get_model('workspace', 'Department').objects.create(code='D', name='D')
+        new = self.migrate([('workspace', '0004_existing_rows_to_health')])
+        self.assertEqual(new.get_model('workspace', 'Department').objects.get(code='D').division.slug, 'health')
