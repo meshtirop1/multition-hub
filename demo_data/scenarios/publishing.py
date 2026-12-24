@@ -64,6 +64,7 @@ def seed(ctx):
         draft=False,
         article_type="Original Research",
         abstract=ABSTRACT,
+        keywords="clinical AI, external validation, calibration, Kenya",
     ):
         client = ctx.as_user(author_key)
         author = ctx.user(author_key)
@@ -79,7 +80,7 @@ def seed(ctx):
             "article_type": article_type,
             "title": title,
             "abstract": abstract,
-            "keywords": "clinical AI, external validation, calibration, Kenya",
+            "keywords": keywords,
             "co_authors_lines": (
                 f"{author.full_name} | {author.publishing_profile.department or 'Medicine'} | "
                 f"{author.publishing_profile.affiliation} | {author.publishing_profile.city or 'Nairobi'} | "
@@ -247,8 +248,8 @@ def seed(ctx):
         ctx.expect(pub.is_published, f"{ms.manuscript_number} did not publish")
         return pub
 
-    def accepted(author_key, title, journal=main, abstract=ABSTRACT):
-        ms = submit(author_key, title, journal, abstract=abstract)
+    def accepted(author_key, title, journal=main, **words):
+        ms = submit(author_key, title, journal, **words)
         ms = reviewed_and_decided(
             ms,
             EditorialDecisionRecord.Decision.ACCEPT,
@@ -298,13 +299,16 @@ def seed(ctx):
                 days_ago=60 - i * 15,
             )
         )
-    for i, (author_key, title, code, subject) in enumerate(
+    for i, (author_key, title, code, keywords, subject) in enumerate(
         [
             ("author2", "Counting Maize Plants from Drone Pictures on Small Farms in Western Kenya", "MJSAFS",
+             "drone pictures, maize, plant counts, Kenya",
              "counts maize plants in drone pictures of small farms and compares the counts with those made on foot"),
             ("author3", "Passenger Waiting Times on Minibus Routes: A Field Study in Nairobi", "MJITM",
+             "minibuses, waiting time, public transport, Nairobi",
              "measures how long passengers wait at minibus stops at different hours of the day"),
             ("author", "Forecasting Hotel Arrivals on the Kenyan Coast from Bookings and Weather", "MJSTH",
+             "hotels, forecasts, bookings, weather",
              "forecasts weekly hotel arrivals from early bookings and the weather of past seasons"),
         ]
     ):
@@ -315,7 +319,7 @@ def seed(ctx):
                 "discuss what the results mean for people who plan and work in this field. The text is an example for "
                 "a development copy of the site and does not report a real study."
             )
-            ms = accepted(author_key, title, by_code[code], abstract)
+            ms = accepted(author_key, title, by_code[code], abstract=abstract, keywords=keywords)
             published.append(publish(ms, volume="1", issue="1", pages="1-12", days_ago=30 - i * 7))
     ctx.log(f"{len(published)} published articles")
 

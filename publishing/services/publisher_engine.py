@@ -1247,8 +1247,8 @@ def render_branded_publication_pdf_bytes(publication: PublicationRecord) -> byte
     # Compact Open Science & Transparency Snapshot on Page 1 (balanced editorial cover composition)
     decls_p1 = source.get('declarations', {})
     p1_items = [
-        ('ETHICS & GOVERNANCE', (decls_p1.get('ethical_approval') or 'Verified during editorial review.')[:145]),
-        ('DATA AVAILABILITY', (decls_p1.get('data_availability') or 'See Declarations section.')[:145]),
+        ('ETHICS & GOVERNANCE', (decls_p1.get('ethical_approval') or 'The authors gave no statement.')[:145]),
+        ('DATA AVAILABILITY', (decls_p1.get('data_availability') or 'The authors gave no statement.')[:145]),
         ('COMPETING INTERESTS', (decls_p1.get('conflict_of_interest') or 'Declared in manuscript metadata.')[:145]),
         ('AI USE DISCLOSURE', (decls_p1.get('ai_use_disclosure') or 'Transparently disclosed.')[:145]),
     ]
