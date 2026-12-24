@@ -10,6 +10,10 @@
     <code class="font-mono">/api/v1/research/payments/paystack/webhook/</code> with strict idempotency protection.
   </section>
 
+  {% if papers_left_out %}
+    <p class="callout callout-warning">Papers that you review or decide about are left out here. Another person from finance sees them.</p>
+  {% endif %}
+
   <section class="grid grid-4" style="margin-bottom: 1.25rem;">
     <section class="stat-card">
       <section class="stat-label">Verified Paid (USD)</section>
@@ -55,7 +59,7 @@
                 <strong>{{ tx.reference }}</strong>
                 {% if tx.webhook_event_id %}<section class="text-muted">evt: {{ tx.webhook_event_id|truncatechars:20 }}</section>{% endif %}
               </td>
-              <td class="text-small"><a href="{% url 'research:submission_detail' pk=tx.submission.pk %}">{{ tx.submission.submission_code }}</a></td>
+              <td class="text-small"><a href="{% url 'research_public:submission_checkout' code=tx.submission.submission_code %}">{{ tx.submission.submission_code }}</a></td>
               <td class="text-xs">{{ tx.get_fee_type_display }}</td>
               <td class="text-xs">{{ tx.payer_email }}</td>
               <td class="font-mono text-small">${{ tx.amount_usd }} {{ tx.currency }}</td>
@@ -67,7 +71,7 @@
                 {% if tx.refund_reference %}<section class="text-xs font-mono text-muted">Refund: {{ tx.refund_reference }}</section>{% endif %}
               </td>
               <td>
-                {% if can_manage and tx.status == 'paid' %}
+                {% if tx.status == 'paid' %}
                   <form method="post" style="display: flex; gap: 0.35rem; margin: 0;">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="issue_refund">
@@ -104,7 +108,6 @@
         <p class="text-small text-muted">No fee rules configured yet.</p>
       {% endfor %}
 
-      {% if can_manage %}
         <details style="margin-top: 1rem;">
           <summary class="btn btn-outline btn-sm" style="display: inline-block; cursor: pointer;">+ Add Fee Rule</summary>
           <form method="post" style="margin-top: 0.85rem;">
@@ -119,13 +122,11 @@
             <button type="submit" class="btn btn-primary btn-sm">Save Fee Rule</button>
           </form>
         </details>
-      {% endif %}
     </section>
 
     <section class="card">
-      <h3 style="margin-top: 0;">Grant Fee Waiver (Editor / Admin)</h3>
-      <p class="text-xs text-muted">Record an audited waiver for authors eligible under our low-income country, student-lead, or invited-paper policy.</p>
-      {% if can_manage %}
+      <h3 style="margin-top: 0;">Grant Fee Waiver (Finance)</h3>
+      <p class="text-xs text-muted">Record an audited waiver for authors eligible under our low-income country, student-lead, or invited-paper policy. Nobody waives their own fee.</p>
         <form method="post">
           {% csrf_token %}
           <input type="hidden" name="action" value="grant_waiver">
@@ -150,9 +151,6 @@
           </section>
           <button type="submit" class="btn btn-primary">Grant Audited Waiver</button>
         </form>
-      {% else %}
-        <p class="text-small text-muted">Editor or Administrator privileges are required to grant fee waivers.</p>
-      {% endif %}
     </section>
   </section>
 {% endblock %}

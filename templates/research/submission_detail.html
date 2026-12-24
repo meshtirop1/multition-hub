@@ -14,7 +14,6 @@
       {% if submission.is_publicly_visible %}
         <a href="{{ submission.get_absolute_url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">View Public Paper &rarr;</a>
       {% endif %}
-      <a href="{{ submission.get_checkout_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Private author link: share only with the corresponding author">Author Status &amp; Payment Page</a>
     </section>
   </section>
 
@@ -23,18 +22,18 @@
       <section class="card">
         <h2 style="margin-top: 0; font-size: 1.25rem;">{{ submission.title }}</h2>
         <section class="text-xs text-muted" style="margin-bottom: 0.75rem;">
-          Field: <strong>{{ submission.field }}</strong> &middot; {{ submission.get_review_mode_display }} &middot; Round {{ submission.revision_round }} &middot; Corresponding: {{ submission.corresponding_email }}
+          Field: <strong>{{ submission.field }}</strong> &middot; {{ submission.get_review_mode_display }} &middot; Round {{ submission.revision_round }}{% if show_authors %} &middot; Corresponding: {{ submission.corresponding_email }}{% endif %}
         </section>
-        <p class="text-small"><strong>Authors:</strong> {{ submission.authors_text|linebreaksbr }}</p>
+        <p class="text-small"><strong>Authors:</strong> {% if show_authors %}{{ submission.authors_text|linebreaksbr }}{% else %}Not shown, because this review is double-blind.{% endif %}</p>
         <p class="text-small"><strong>Abstract:</strong> {{ submission.abstract }}</p>
         <section class="grid grid-2 text-xs text-muted" style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border);">
           <section><strong>Ethics:</strong> {{ submission.ethics_statement|default:"Not provided" }}</section>
           <section><strong>Data Availability:</strong> {{ submission.data_availability_statement|default:"Not provided" }}</section>
           <section><strong>Code Availability:</strong> {{ submission.code_availability_statement|default:"Not provided" }}</section>
-          <section><strong>COI Declaration:</strong> {{ submission.coi_declaration }}</section>
+          {% if show_authors %}<section><strong>COI Declaration:</strong> {{ submission.coi_declaration }}</section>{% endif %}
         </section>
 
-        {% if submission.ai_screening_note %}
+        {% if can_edit and submission.ai_screening_note %}
           <section class="callout" style="margin-top: 0.85rem;">
             <strong>AI Pre-Screening Suggestion (Confirmed by {{ submission.ai_screening_confirmed_by }}):</strong><br>
             <span class="text-xs">{{ submission.ai_screening_note }}</span>
@@ -50,7 +49,7 @@
       </section>
 
       <section class="card">
-        <h3 style="margin-top: 0;">Peer Reviews ({{ peer_reviews|length }} assigned)</h3>
+        <h3 style="margin-top: 0;">{% if can_edit %}Peer Reviews ({{ peer_reviews|length }} assigned){% else %}Your Review{% endif %}</h3>
         {% for pr in peer_reviews %}
           <section style="padding: 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.7rem;">
             <section style="display: flex; justify-content: space-between; align-items: center;">
@@ -71,7 +70,7 @@
             {% endif %}
           </section>
         {% empty %}
-          <p class="text-small text-muted">Assign at least 2 independent reviewers below.</p>
+          <p class="text-small text-muted">Assign at least {{ required_reviews }} independent reviewers below.</p>
         {% endfor %}
 
         {% if can_edit %}
@@ -87,6 +86,7 @@
           </form>
         {% endif %}
 
+        {% if review_form %}
         <details style="margin-top: 0.85rem;">
           <summary class="text-small" style="cursor: pointer; font-weight: 700; color: var(--navy);">Submit Structured Peer Review</summary>
           <form method="post" style="margin-top: 0.75rem;">
@@ -101,24 +101,26 @@
             <button type="submit" class="btn btn-primary btn-sm">Submit Peer Review</button>
           </form>
         </details>
+        {% endif %}
       </section>
 
+      {% if can_edit %}
       <section class="card">
         <h3 style="margin-top: 0;">Immutable Editorial Decisions ({{ decisions|length }})</h3>
-        <p class="text-xs text-muted">Every editorial decision is permanent and cannot be modified or deleted. A paper reaches Approved only via a named editor's Accept decision.</p>
+        <p class="text-xs text-muted">Every editorial decision is permanent and cannot be modified or deleted. A paper reaches Approved only via a named editor's Accept decision, which needs {{ required_reviews }} completed reviews by people who are not authors.</p>
         {% for d in decisions %}
           <section style="padding: 0.7rem; background: var(--surface); border-left: 3px solid var(--navy); margin-bottom: 0.6rem;">
             <section style="display: flex; justify-content: space-between;">
               <strong>{{ d.get_decision_display }}</strong>
               <span class="text-xs text-muted">{{ d.editor }} &middot; {{ d.created_at|date:"Y-m-d H:i" }}</span>
             </section>
-            <p class="text-small" style="margin: 0.3rem 0 0;">{{ d.rationale }}</p>
+            <p class="text-small" style="margin: 0.3rem 0 0;">{{ d.rationale|linebreaksbr }}</p>
           </section>
         {% empty %}
           <p class="text-small text-muted">No editorial decision recorded yet.</p>
         {% endfor %}
 
-        {% if can_edit %}
+        {% if can_decide %}
           <form method="post" style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid var(--border);">
             {% csrf_token %}
             <input type="hidden" name="action" value="record_decision">
@@ -132,38 +134,25 @@
           </form>
         {% endif %}
       </section>
+      {% endif %}
     </section>
 
+    {% if can_edit %}
     <section class="grid">
+      {% if can_publish %}
       <section class="card">
-        <h3 style="margin-top: 0;">Publication &amp; Paystack Fee Lock (M13 &amp; M14)</h3>
-        <section class="text-small" style="margin-bottom: 0.75rem;">
-          <section>Submission Fee: <strong class="font-mono">${{ sub_fee_required }} USD</strong> &middot;
-            <span class="badge {% if sub_fee_satisfied %}badge-success{% else %}badge-warning{% endif %}">{% if sub_fee_satisfied %}Satisfied / Free{% else %}Pending{% endif %}</span>
-          </section>
-          <section style="margin-top: 0.35rem;">Publication Fee: <strong class="font-mono">${{ pub_fee_required }} USD</strong> &middot;
-            <span class="badge {% if pub_fee_satisfied %}badge-success{% else %}badge-warning{% endif %}">{% if pub_fee_satisfied %}Paid / Waived{% else %}Locked Until Paid or Waived{% endif %}</span>
-          </section>
-        </section>
-
-        {% for tx in payments %}
-          <section class="text-xs font-mono" style="padding: 0.45rem 0; border-bottom: 1px solid var(--border);">
-            {{ tx.reference }} &middot; {{ tx.get_fee_type_display }} &middot; ${{ tx.amount_usd }} &middot; <strong>{{ tx.get_status_display }}</strong>
-          </section>
-        {% endfor %}
-
-        {% if can_edit and submission.status != 'published' %}
-          <form method="post" style="margin-top: 0.9rem;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="publish_paper">
-            <button type="submit" class="btn btn-primary" style="width: 100%;">Publish to Public Approved Papers Library</button>
-          </form>
-        {% endif %}
+        <h3 style="margin-top: 0;">Publication</h3>
+        <p class="text-small">The paper is accepted. If something still holds it back, you get a message.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="publish_paper">
+          <button type="submit" class="btn btn-primary" style="width: 100%;">Publish to Public Approved Papers Library</button>
+        </form>
       </section>
+      {% endif %}
 
       <section class="card">
         <h3 style="margin-top: 0;">Six Mandatory Validation Checks &amp; Production</h3>
-        {% if can_edit %}
           <form method="post">
             {% csrf_token %}
             <input type="hidden" name="action" value="update_validations">
@@ -171,14 +160,14 @@
               <section class="form-group">
                 <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                 {{ field }}
+                {{ field.errors }}
               </section>
             {% endfor %}
             <button type="submit" class="btn btn-outline">Save Validation &amp; Production State</button>
           </form>
-        {% endif %}
       </section>
 
-      {% if can_edit and submission.is_publicly_visible %}
+      {% if submission.is_publicly_visible %}
         <section class="card">
           <h3 style="margin-top: 0;">Post Correction / Retraction Notice (M13)</h3>
           <p class="text-xs text-muted">Published papers are never silently deleted. Post a visible Correction or Retraction banner.</p>
@@ -202,5 +191,6 @@
         </section>
       {% endif %}
     </section>
+    {% endif %}
   </section>
 {% endblock %}

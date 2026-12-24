@@ -230,7 +230,6 @@ def seed(ctx):
         ManuscriptSubmission.objects.filter(pk=sub.pk).update(
             status="published",
             published_at=now - timedelta(days=18),
-            doi="10.5555/mlt.demo.2026.08",
             copyediting_status="completed",
         )
         states.append("published")
@@ -246,7 +245,6 @@ def seed(ctx):
         ManuscriptSubmission.objects.filter(pk=sub.pk).update(
             status="retracted",
             published_at=now - timedelta(days=60),
-            doi="10.5555/mlt.demo.2026.09",
             copyediting_status="completed",
             notice_type="retraction",
             notice_text="Retracted: the altitude cohort overlapped with the training data.",

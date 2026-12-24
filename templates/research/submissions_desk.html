@@ -7,7 +7,7 @@
   <section class="callout callout-warning" style="margin-bottom: 1.25rem;">
     <strong>Publication Isolation Rule (M12 &amp; M13):</strong> This Under-Review queue is strictly internal.
     A manuscript enters the public <a href="{% url 'research_public:papers_list' %}" target="_blank" rel="noopener">Approved Papers Library</a>
-    <strong>only</strong> after a named editor logs an immutable <em>Accept</em> decision and the USD publication fee is verified paid or waived.
+    <strong>only</strong> after a named editor, who is not an author, logs an immutable <em>Accept</em> decision based on at least two completed reviews.
   </section>
 
   <section class="toolbar" style="margin-bottom: 1rem;">
@@ -40,7 +40,7 @@
               <td class="font-mono text-small"><strong>{{ sub.submission_code }}</strong></td>
               <td>
                 <strong>{{ sub.title }}</strong>
-                <section class="text-xs text-muted">{{ sub.field }} &middot; {{ sub.get_review_mode_display }} &middot; {{ sub.corresponding_email }}</section>
+                <section class="text-xs text-muted">{{ sub.field }} &middot; {{ sub.get_review_mode_display }}{% if can_edit %} &middot; {{ sub.corresponding_email }}{% endif %}</section>
               </td>
               <td>
                 <span class="badge {% if sub.status == 'published' %}badge-success{% elif sub.status == 'rejected' or sub.status == 'retracted' %}badge-danger{% else %}badge-warning{% endif %}">
@@ -49,7 +49,7 @@
               </td>
               <td class="font-mono text-small">{{ sub.passed_validations_count }}/6 passed</td>
               <td class="font-mono text-small">R{{ sub.revision_round }}</td>
-              <td class="font-mono text-xs">{{ sub.doi|default:"-" }}</td>
+              <td class="font-mono text-xs">{{ sub.public_doi|default:"-" }}</td>
               <td><a href="{% url 'research:submission_detail' pk=sub.pk %}" class="btn btn-primary btn-sm">Manage</a></td>
             </tr>
           {% empty %}

@@ -12,7 +12,8 @@ from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from api.permissions import CanAccessResearch
+from api.permissions import CanAccessFinance, CanAccessResearch
+from research.desk_rules import fees_hidden_from, visible_submissions
 from research.models import (
     AnalysisSession,
     Biosample,
@@ -248,6 +249,7 @@ class PublicResearchCallSerializer(serializers.ModelSerializer):
 
 
 class PublicApprovedPaperSerializer(serializers.ModelSerializer):
+    doi = serializers.CharField(source='public_doi', read_only=True)
     passed_validations_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -276,6 +278,7 @@ class PublicApprovedPaperSerializer(serializers.ModelSerializer):
 
 
 class InternalSubmissionSerializer(serializers.ModelSerializer):
+    doi = serializers.CharField(source='public_doi', read_only=True)
     passed_validations_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -445,15 +448,26 @@ class InternalSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = ManuscriptSubmission.objects.select_related('call').all()
     serializer_class = InternalSubmissionSerializer
     filterset_fields = ['status', 'review_mode']
-    search_fields = ['submission_code', 'title', 'authors_text']
+    search_fields = ['submission_code', 'title']
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return super().get_queryset()
+        return super().get_queryset().filter(pk__in=visible_submissions(self.request.user).values('pk'))
 
 
 class PaymentTransactionViewSet(viewsets.ReadOnlyModelViewSet):
-    permission_classes = [CanAccessResearch]
+    permission_classes = [CanAccessFinance]
     queryset = PaymentTransaction.objects.select_related('submission').all()
     serializer_class = PaymentTransactionSerializer
     filterset_fields = ['status', 'fee_type', 'currency']
     search_fields = ['reference', 'payer_email', 'submission__submission_code']
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return super().get_queryset()
+        hidden = ManuscriptSubmission.objects.filter(fees_hidden_from(self.request.user))
+        return super().get_queryset().exclude(submission__in=hidden)
 
 
 # ---------------------------------------------------------------------------

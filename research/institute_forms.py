@@ -2,6 +2,8 @@ import json
 
 from django import forms
 
+from research.desk_rules import REQUIRED_REVIEWS, WORKING_STATUSES
+from research.doi import is_invented
 from research.models import (
     AnalysisSession,
     Biosample,
@@ -390,11 +392,29 @@ class SubmissionValidationForm(forms.ModelForm):
             'linked_workflow_run': forms.Select(attrs={'class': 'form-control'}),
             'validation_similarity_pct': forms.NumberInput(attrs={'class': 'form-control font-mono', 'step': '0.1'}),
             'copyediting_status': forms.Select(attrs={'class': 'form-control'}),
-            'doi': forms.TextInput(attrs={'class': 'form-control font-mono', 'placeholder': '10.5555/mlt.2026.001'}),
+            'doi': forms.TextInput(attrs={'class': 'form-control font-mono', 'placeholder': 'Leave empty until the DOI is registered'}),
             'license_spdx': forms.TextInput(attrs={'class': 'form-control'}),
             'notice_type': forms.Select(attrs={'class': 'form-control'}),
             'notice_text': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.stored_doi = self.instance.doi
+        self.initial['doi'] = self.instance.public_doi
+        if self.instance.status in WORKING_STATUSES:
+            labels = dict(ManuscriptSubmission.Status.choices)
+            self.fields['status'].choices = [(status, labels[status]) for status in WORKING_STATUSES]
+        else:  # The result of a decision, a payment or a notice, which a form must not change.
+            del self.fields['status']
+
+    def clean_doi(self):
+        doi = self.cleaned_data['doi'].strip()
+        if is_invented(doi):
+            raise forms.ValidationError('10.5555 is only for tests. Enter a DOI that is registered.')
+        if not doi and is_invented(self.stored_doi):
+            return self.stored_doi
+        return doi
 
 
 class PeerReviewForm(forms.ModelForm):
@@ -422,6 +442,12 @@ class PeerReviewForm(forms.ModelForm):
 
 
 class EditorialDecisionForm(forms.ModelForm):
+    review_exception_reason = forms.CharField(
+        required=False,
+        label=f'Fewer than {REQUIRED_REVIEWS} reviews: why this paper can still be accepted',
+        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+    )
+
     class Meta:
         model = EditorialDecision
         fields = ['decision', 'rationale']

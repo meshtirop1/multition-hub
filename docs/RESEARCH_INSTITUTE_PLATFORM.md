@@ -148,7 +148,14 @@ flowchart LR
     6. Platform reproducibility verification (linked `WorkflowRun`).
   - Optional automated pre-screening suggestion box requiring named editor confirmation (`ai_screening_confirmed_by`).
   - Structured peer review (`PeerReviewAssignment`) with 1-5 scores (originality, methodology, reproducibility, clarity), comments to author, confidential comments to editor, and recommendation.
-  - **Immutable Editorial Decision Rule**: `EditorialDecision.save()` rejects updates to existing rows and `EditorialDecision.delete()` raises `ValidationError`. A paper can only be published if a named editor recorded an `accept` decision.
+  - **Immutable Editorial Decision Rule**: `EditorialDecision.save()` rejects updates to existing rows and `EditorialDecision.delete()` raises `ValidationError`. A paper can only be published if the last decision is an `accept` by an editor who is not an author.
+  - **Desk rules** (`research/desk_rules.py`):
+    - Nobody handles, reviews, waives or refunds their own paper, not even a superuser. The account, the address and the ORCID iD of a person are compared with the author data. If only the name looks the same, or the account has no name, another person has to do it. Every attempt is written to the audit log.
+    - Accepting needs 2 completed reviews by different people. The review of the person who decides, of a possible author, or with a declared conflict does not count. An exception needs a written reason, which stays in the decision and in the audit log.
+    - The status form moves a paper only between submitted, screening, under review and revision requested. A decision, a payment or a notice sets every other status.
+    - A reviewer sees only the assigned papers, without authors in a double-blind review and without the reviews of others.
+    - A paper that waits for its submission fee is not on the desk, and no editorial page shows payments.
+  - `python manage.py check_research_move` counts the research papers for their planned move into the journals. It prints only numbers.
 
 ### M13. Publication & Public Approved Papers Library
 - **Public Routes**:
@@ -158,6 +165,7 @@ flowchart LR
   - `/papers/<slug>/cite.ris`: RIS citation download
   - `/sitemap.xml`: Includes `ApprovedPaperSitemap` for search indexing
 - **Capabilities**:
+  - **No invented DOI**: publishing no longer makes a DOI. Older ones under 10.5555, a prefix for tests, stay stored but are not shown on any page, citation, feed or API.
   - **Strict Isolation**: Only papers with `status in ('published', 'retracted')` and `published_at IS NOT NULL` are returned by public views, sitemap, and `/api/v1/public/papers/`. Under-review, draft, rejected, and approved-unpaid manuscripts return `404`.
   - **Google Scholar / Highwire Press Meta Tags**: `citation_title`, `citation_author`, `citation_publication_date`, `citation_journal_title`, `citation_doi`, `citation_pdf_url`.
   - **Validation Badge** listing each of the 6 passed verification checks.
@@ -171,6 +179,7 @@ flowchart LR
   - Author Checkout Tracker: `/research/submissions/<code>/checkout/`
   - Webhook Endpoint: `POST /api/v1/research/payments/paystack/webhook/`
 - **Security & Financial Integrity Rules**:
+  - **Finance only**: the payments, the CSV file, waivers, refunds and fee rules need the finance permission. A finance person does not see the payments of an undecided paper that they review or have decided about.
   - **Zero Card Storage**: All card processing occurs on Paystack; only transaction references, access codes, authorization URLs, and statuses are stored.
   - **HMAC-SHA512 Verification**: Webhook endpoint validates `X-Paystack-Signature` via `hmac.compare_digest` (rejects invalid signatures with HTTP `403`).
   - **Strict Idempotency**: Duplicate webhook deliveries (matching `webhook_event_id` or already-`paid` reference) return HTTP `200` without double-crediting.

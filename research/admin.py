@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from payments.admin import ReadOnlyAdmin
+from payments.fee_rules import is_finance
 from research.models import (
     AnalysisSession,
     AssistantQueryLog,
@@ -223,38 +225,72 @@ class ResearcherApplicationAdmin(admin.ModelAdmin):
     search_fields = ('full_name', 'email', 'orcid', 'affiliation')
 
 
+class SeenBySuperusersOnly(ReadOnlyAdmin):
+    """Read only: the admin does not know who wrote, reviews or decides about a paper."""
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
 @admin.register(ManuscriptSubmission)
 class ManuscriptSubmissionAdmin(admin.ModelAdmin):
+    # Everything that a decision, a payment or a notice changes goes through the desk, where the rules are checked.
+    readonly_fields = (
+        'submission_code', 'call', 'corresponding_author', 'corresponding_email', 'authors_text', 'status', 'doi', 'approved_at',
+        'published_at', 'notice_type', 'notice_text',
+    )
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     list_display = ('submission_code', 'title', 'field', 'status', 'revision_round', 'doi', 'notice_type', 'published_at')
     list_filter = ('status', 'review_mode', 'notice_type', 'copyediting_status')
     search_fields = ('submission_code', 'title', 'authors_text', 'doi', 'keywords')
 
 
 @admin.register(PeerReviewAssignment)
-class PeerReviewAssignmentAdmin(admin.ModelAdmin):
+class PeerReviewAssignmentAdmin(SeenBySuperusersOnly):
     list_display = ('submission', 'reviewer', 'round_number', 'recommendation', 'completed_at')
     list_filter = ('recommendation', 'round_number')
     search_fields = ('submission__submission_code', 'reviewer__email')
 
 
 @admin.register(EditorialDecision)
-class EditorialDecisionAdmin(admin.ModelAdmin):
+class EditorialDecisionAdmin(SeenBySuperusersOnly):
     list_display = ('submission', 'editor', 'round_number', 'decision', 'created_at')
     list_filter = ('decision',)
     readonly_fields = ('submission', 'editor', 'round_number', 'decision', 'rationale', 'created_at')
 
-    def has_delete_permission(self, request, obj=None):
-        return False
-
 
 @admin.register(FeeRule)
 class FeeRuleAdmin(admin.ModelAdmin):
+    def has_module_permission(self, request):
+        return is_finance(request.user) and super().has_module_permission(request)
+
+    def has_view_permission(self, request, obj=None):
+        return is_finance(request.user) and super().has_view_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return is_finance(request.user) and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return is_finance(request.user) and super().has_change_permission(request, obj)
+
     list_display = ('name', 'fee_type', 'amount_usd', 'currency', 'call', 'is_active')
     list_filter = ('fee_type', 'is_active')
 
 
 @admin.register(PaymentTransaction)
-class PaymentTransactionAdmin(admin.ModelAdmin):
+class PaymentTransactionAdmin(SeenBySuperusersOnly):
     list_display = ('reference', 'submission', 'fee_type', 'amount_usd', 'currency', 'status', 'verified_via_api', 'paid_at')
     list_filter = ('status', 'fee_type', 'verified_via_api')
     search_fields = ('reference', 'paystack_reference', 'payer_email', 'submission__submission_code')

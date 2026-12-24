@@ -729,14 +729,14 @@ class ResearchInstituteModulesTests(TestCase):
         )
         sub.refresh_from_db()
         self.assertEqual(sub.status, ManuscriptSubmission.Status.PUBLISHED)
-        self.assertTrue(bool(sub.doi))
+        self.assertEqual(sub.doi, '')  # Never made up.
 
         self.client.logout()
         detail_resp = self.client.get(reverse('research_public:paper_detail', kwargs={'slug': sub.slug}))
         self.assertEqual(detail_resp.status_code, 200)
         html = detail_resp.content.decode('utf-8')
         self.assertIn('name="citation_title"', html)
-        self.assertIn('name="citation_doi"', html)
+        self.assertNotIn('citation_doi', html)
         self.assertIn('6/6 Checks', html)
 
         bib_resp = self.client.get(reverse('research_public:paper_bibtex', kwargs={'slug': sub.slug}))

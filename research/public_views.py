@@ -35,6 +35,8 @@ from research.models import (
     ResearchCall,
 )
 from payments import discounts
+from payments.fee_rules import is_finance
+from research.desk_rules import fees_hidden_from
 from research.paystack import (
     apply_discount_code,
     discount_key,
@@ -70,6 +72,14 @@ def _approved_papers_queryset():
         .select_related('call', 'related_study', 'linked_workflow_run')
         .order_by('-published_at')
     )
+
+
+def _with_public_doi(papers):
+    """The pages read ``paper.doi``, so an invented one is taken off here. These copies are never saved."""
+    papers = list(papers)
+    for paper in papers:
+        paper.doi = paper.public_doi
+    return papers
 
 
 def approved_papers_list_view(request):
@@ -128,7 +138,7 @@ def approved_papers_list_view(request):
         request,
         'research/public_papers_list.html',
         {
-            'papers': qs,
+            'papers': _with_public_doi(qs),
             'query': q,
             'field_filter': field_filter,
             'year_filter': year_filter,
@@ -141,7 +151,7 @@ def approved_papers_list_view(request):
 
 
 def approved_paper_detail_view(request, slug):
-    paper = get_object_or_404(_approved_papers_queryset(), slug=slug)
+    paper = _with_public_doi([get_object_or_404(_approved_papers_queryset(), slug=slug)])[0]
     authors = paper.author_list()
     seo_ctx = build_page_seo_bundle(
         request,
@@ -350,7 +360,7 @@ def public_manuscript_submit_view(request):
 
 
 def _can_access_submission_checkout(request, sub: ManuscriptSubmission, token: str | None) -> bool:
-    """Private author page: secret link token, the corresponding author's own account, or research staff."""
+    """Private author page: secret link token, the corresponding author's own account, or finance staff."""
     if token and hmac.compare_digest(str(token), sub.access_token):
         return True
     user = request.user
@@ -358,14 +368,15 @@ def _can_access_submission_checkout(request, sub: ManuscriptSubmission, token: s
         return False
     if sub.corresponding_author_id and sub.corresponding_author_id == user.pk:
         return True
-    return user.has_workspace_permission('can_access_research')
+    # Editors never see whether an author has paid, and neither does finance staff who review this paper.
+    return is_finance(user) and not ManuscriptSubmission.objects.filter(fees_hidden_from(user), pk=sub.pk).exists()
 
 
 def submission_checkout_view(request, code, token=None):
     """
     Private author submission tracker & Paystack USD checkout (Module M14).
     Reachable only with the secret link emailed at submission, as the corresponding author, or as
-    research staff. Anyone else gets a 404 so submission codes cannot be probed.
+    finance staff. Anyone else gets a 404 so submission codes cannot be probed.
     """
     sub = get_object_or_404(ManuscriptSubmission.objects.select_related('call'), submission_code=code)
     if not _can_access_submission_checkout(request, sub, token):
