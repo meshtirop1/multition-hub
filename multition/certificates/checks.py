@@ -10,8 +10,10 @@ from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded
 
 
 def refuse_too_many(request) -> HttpResponse | None:
-    """One limit for both pages, so nobody gets twice as many guesses."""
-    allowed, retry_after = check_rate_limit(request, scope='ims_cert_verify', limit=60, window_seconds=300)
+    """One limit for both pages and for all accounts at one address, so nobody gets more guesses."""
+    allowed, retry_after = check_rate_limit(
+        request, scope='ims_cert_verify', limit=60, window_seconds=300, by_address=True
+    )
     if allowed:
         return None
     return rate_limit_exceeded_response('Too many certificate verification requests. Please wait shortly.', retry_after)
