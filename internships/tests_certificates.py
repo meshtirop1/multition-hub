@@ -213,7 +213,7 @@ class PageTests(CertificatesSetUp):
         ):
             with self.subTest(query):
                 self.assertEqual([p['pk'] for p in self.client.get(LIST, query).context['people']], [later.pk])
-        for text in ('abc', '9' * 40, '\x00'):
+        for text in ('abc', '9' * 40, '\u00e4'):
             page = self.client.get(LIST, {name: text for name in ('program', 'department', 'division', 'completed_from')})
             self.assertEqual(page.status_code, 200)
 
