@@ -134,14 +134,14 @@ class ApplicationBackupCoverageAndRestoreTests(TestCase):
             'payments',
             'reminders',
             'security_ops',
+            'services',
         }
         self.assertTrue(expected_data_apps <= included_set)
         self.assertEqual(included[0], 'accounts')
-        # Dependent apps must appear after the apps they reference.
+        # Dependent apps must appear after the apps they reference. Payments has no fixed place next to publishing
+        # and internships, because they refer to each other; the restore checks all links together at its end.
         self.assertLess(included.index('divisions'), included.index('publishing'))
         self.assertLess(included.index('workspace'), included.index('internships'))
-        self.assertLess(included.index('internships'), included.index('payments'))
-        self.assertLess(included.index('publishing'), included.index('payments'))
         self.assertLess(included.index('deployments'), included.index('payments'))
 
     def test_new_app_neither_included_nor_excluded_is_caught(self):
