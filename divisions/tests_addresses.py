@@ -227,8 +227,9 @@ class OldLinksTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        for command in ('seed_multition', 'seed_publishing', 'seed_internships'):
-            call_command(command, verbosity=0)
+        call_command('seed_multition', verbosity=0)
+        call_command('seed_publishing', sample_article=True, verbosity=0)
+        call_command('seed_internships', verbosity=0)
         cls.values = cls.build_values()
 
     @classmethod
