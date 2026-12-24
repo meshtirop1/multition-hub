@@ -683,6 +683,16 @@ class Command(BaseCommand):
                 'is_enabled': False,
             },
         )
+        ExternalProviderConfig.objects.get_or_create(
+            service_type=ExternalProviderConfig.ServiceType.READING_HELP,
+            defaults={
+                'provider_name': 'Google Gemini',
+                'api_base_url': ExternalProviderConfig.READING_HELP_ADDRESS,
+                'api_key_env_var': 'PUBLISHING_GEMINI_API_KEY',
+                'retention_policy_note': 'Only with a paid Google project. See docs/READING_HELP.md.',
+                'is_enabled': False,
+            },
+        )
 
         # 5. One invented article, so that a development copy has something to show
         if options['sample_article'] or options['refresh_sample']:

@@ -455,6 +455,16 @@ CELERY_BEAT_SCHEDULE = {
 CROSSREF_DEPOSITOR_NAME = os.environ.get('CROSSREF_DEPOSITOR_NAME', 'Multition Health Tech').strip()
 CROSSREF_DEPOSITOR_EMAIL = os.environ.get('CROSSREF_DEPOSITOR_EMAIL', 'admin@multition.com').strip()
 
+# Reading help from Gemini for peer reviewers (docs/READING_HELP.md). Off unless somebody turns it on here, and then
+# also in Admin > External Provider Configs, in the journal, and by the author of the paper.
+PUBLISHING_READING_HELP_ENABLED = os.environ.get('PUBLISHING_READING_HELP_ENABLED', 'false').lower() in {'1', 'true', 'yes', 'on'}
+PUBLISHING_READING_HELP_MODEL = os.environ.get('PUBLISHING_READING_HELP_MODEL', 'gemini-3.8-flash').strip()
+PUBLISHING_READING_HELP_PER_DAY = int(os.environ.get('PUBLISHING_READING_HELP_PER_DAY', '5'))  # for one reviewer
+PUBLISHING_READING_HELP_PER_MONTH = int(os.environ.get('PUBLISHING_READING_HELP_PER_MONTH', '100'))  # for one journal
+PUBLISHING_READING_HELP_DAYS_KEPT = int(os.environ.get('PUBLISHING_READING_HELP_DAYS_KEPT', '30'))
+PUBLISHING_READING_HELP_MAX_CHARACTERS = int(os.environ.get('PUBLISHING_READING_HELP_MAX_CHARACTERS', '120000'))
+PUBLISHING_READING_HELP_TIMEOUT_SECONDS = int(os.environ.get('PUBLISHING_READING_HELP_TIMEOUT_SECONDS', '100'))
+
 # ------------------------------------------------------------------------------
 # High-Traffic Publishing Downloads & Upload Offload Settings
 # ------------------------------------------------------------------------------

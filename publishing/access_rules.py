@@ -164,6 +164,13 @@ def hidden_audit_events(person) -> Q:
         | Q(metadata__target__in=[f'publishing_invoice:{number}' for number in invoices])
         | Q(action__startswith='publishing.', actor__in=masked.values('submitting_author'))
     )
+    if not person.is_superuser:
+        # Editors and authors never learn whether the reading help was used, or whether the author agreed to it.
+        hidden |= ~Q(actor=person) & (
+            Q(action='publishing.review.reading_help')
+            | Q(action__startswith='publishing.reading_help.')
+            | Q(resource_type='http_request', resource_id__contains='/reading-help/')
+        )
     if never_learns_who_paid(person):
         hidden |= Q(action__startswith='publishing.fee') | Q(action__startswith='payments.issue')
         hidden |= Q(action__startswith='payments.refund')
@@ -226,12 +233,16 @@ def register() -> None:
         models.PeerReview,
         models.PublicationRecord,
         models.PublishingFeeInvoice,
+        models.ReadingHelpConsent,
         models.ResearchIntegrityCheck,
         models.SupplementaryFile,
     ):
         register_subject(model, path='manuscript', same_as=models.Manuscript)
     for model in (models.VerificationReport, models.AIDetectionReport, models.SimilarityReport):
         register_subject(model, path='manuscript_version', same_as=models.ManuscriptVersion)
+    register_subject(models.ReadingHelp, path='manuscript_version', same_as=models.ManuscriptVersion)
+    register_subject(models.ReadingHelpRequest, path='review', same_as=models.PeerReview)
+    register_subject(models.ReadingHelpUse, place='journal', path='journal')
     register_subject(models.PublicationVersionHistory, path='publication', same_as=models.PublicationRecord)
     register_subject(models.ReviewerCertificate, place='journal', path='journal', limits=_certificates_closed_for)
     register_subject(models.ReviewerCertificateBatch, place='journal', path='journal', limits=_years_closed_for)
