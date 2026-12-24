@@ -9,13 +9,15 @@ import hashlib
 import hmac
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from multition_edge.license_state import LicenseState, grace_problem
 
 LICENSE_SCHEMA = 'multition-license-v2'
 
@@ -94,10 +96,13 @@ class EdgeLicenseGuard:
         public_key: str,
         hardware_fingerprint: str,
         artifact_dir: str | Path | None = None,
+        state: LicenseState | None = None,
     ):
+        """Without a ``state`` nothing is remembered, and the time without contact runs from the issue date."""
         self.public_key = public_key
         self.hardware_fingerprint = hardware_fingerprint
         self.artifact_dir = Path(artifact_dir) if artifact_dir else None
+        self.state = state
         self._bundles_by_package: dict[str, dict[str, Any]] = {}
 
     def load_license_file(self, path: str | Path) -> LicenseStatus:
@@ -211,11 +216,25 @@ class EdgeLicenseGuard:
                 reason=f'Package {package_code} is not licensed on this edge appliance.',
                 package_code=package_code,
             )
-        return self.verify_bundle(bundle, now_utc=now_utc)
+        return self._check_now(bundle, now_utc or datetime.now(timezone.utc))
+
+    def loaded_licenses(self) -> list[tuple[str, str]]:
+        """(license key, signature) of each loaded license."""
+        return [(str(b['certificate'].get('license_key', '')), str(b['signature_hex'])) for b in self._bundles_by_package.values()]
+
+    def _check_now(self, bundle: dict[str, Any], now: datetime) -> LicenseStatus:
+        """The license file itself, then the clock, the time since the last contact and what Multition refused."""
+        status = self.verify_bundle(bundle, now_utc=now)
+        issued_at, days = bundle['certificate'].get('issued_at'), status.offline_grace_days
+        if self.state is None:
+            problem = grace_problem(issued_at, None, days, now)
+        else:  # also for a license that is not valid, so that its last time is remembered
+            problem = self.state.problem(status.license_key, issued_at, days, now)
+        return replace(status, valid=False, reason=problem) if status.valid and problem else status
 
     def list_licensed_packages(self) -> list[dict[str, Any]]:
         items = []
         for pkg_code, bundle in sorted(self._bundles_by_package.items()):
-            st = self.verify_bundle(bundle)
+            st = self._check_now(bundle, datetime.now(timezone.utc))
             items.append(st.to_dict())
         return items

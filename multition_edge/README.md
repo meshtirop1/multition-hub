@@ -9,6 +9,7 @@ Turnkey offline clinical AI inference appliance designed for hospital LANs, radi
 - **Fail-Closed Cryptographic Licensing**: Verifies Ed25519-signed `.json` license bundles with Multition's public key, expiry dates, perpetual entitlements, and TPM/CPU hardware fingerprints completely offline.
 - **Artifact SHA-256 Integrity**: Hashes the exact `model_bundle.json` bytes loaded into memory and compares that digest with `artifact_sha256` inside the verified, signed license. The edge runtime does not load or run `.onnx` files.
 - **Offline Usage Queue**: Records runs in local SQLite (`edge_telemetry.sqlite3`) and sends device details and the number of runs to `/api/v1/deployments/devices/heartbeat/` only when configured and online.
+- **Contact Within the Days of the License**: Refuses the analysis after too long without a sync, see [Staying in Contact](#staying-in-contact).
 
 ## What Answers a Request
 
@@ -31,13 +32,13 @@ Leave out a reading that was not measured, or send `null`. The rules then use a 
 
 The hosted service applies the same limits. They are listed in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`, section 6. Always send `unit` (`mg/dL` or `mmol/L`) with glucose readings: a list of glucose readings is always refused without it, and so is a `fasting_glucose_mmol` above 35. In this package they are in `readings.py`, which must stay the same as `deployments/readings.py`.
 
-A reading that was sent but does not count in the score is named in `clinical_report.readings_not_scored`, in the summary and in the FHIR report, saved result included. The edge rules do not score `ldl_mmol_l` and `hba1c_pct` (lab panel), `suspicious_nodule_mm`, `pr_interval_ms`, `bmi`, or a fasting glucose of 10.0 mmol/L or less when a glucose series is sent, so the hosted service can give a different score for the same request. When a trained `model_bundle.json` answers, the names are the readings that the model has no input for. Fields with an unknown name are counted in `clinical_report.unknown_fields_count`, and their names are never repeated.
+A reading that was sent but does not count in the score is named in `clinical_report.readings_not_scored`, in the summary and in the FHIR report, saved result included. The edge rules do not score `ldl_mmol_l` and `hba1c_pct` (lab panel), `suspicious_nodule_mm` and `bmi` (unless they are beyond their limits), `pr_interval_ms`, or a fasting glucose within its limits when a glucose series is sent, so the hosted service can give a different score for the same request. When a trained `model_bundle.json` answers, the names are the readings that the model has no input for. Fields with an unknown name are counted in `clinical_report.unknown_fields_count`, and their names are never repeated.
 
-Glucose above range is never below the tier `elevated`, with trained weights too, and the report asks for a prompt review by a clinician. The rules have no limit for some other dangerous values, such as a very low blood pressure. When no rule reacts, the report says "No Limit Reached in These Rules", which does not mean that the person is well. See "What the rules do not judge" in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`.
+A reading beyond one of the interim limits in `readings.py`, such as a systolic pressure of 90 mmHg or less, is never below the tier `elevated`, with trained weights too. The report names it in `clinical_report.readings_beyond_limits` and asks for a prompt review by a clinician. No clinician has confirmed these limits yet. Where the rules have no limit, such as for a very low HbA1c, `clinical_report.readings_without_limit` says so. When no rule reacts, the report says "No Limit Reached in These Rules", which does not mean that the person is well. See "What the rules do not judge" in `docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md`.
 
 ## What Is Stored
 
-The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier, confidence, the names of readings that were not given or not scored, and the number of unknown fields. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
+The answer to `POST /v1/inference` is complete and is sent once, so the calling system must keep it if it needs it. For each run the appliance saves a random job ID, package code, risk tier, latency, time, and a FHIR result with only the risk score, risk tier, confidence, the names of readings that were not given, not scored or have no limit in these rules, and the number of unknown fields. Which readings were beyond a limit is only in the immediate answer. `GET /v1/inference/<job_id>/fhir` returns that shorter result. Your `external_study_ref` is not saved either.
 
 Earlier versions saved the full report. The first start of this version removes the readings and references from those rows and rewrites the database file. Usage counts are kept. It cannot clean backups, disk snapshots or other copies made before the update, so delete those yourself. If you go back to an earlier version, it saves full reports again and a later update does not clean them.
 
@@ -57,6 +58,23 @@ python -m multition_edge verify-artifact ./ml_pipelines/artifacts/PKG-CARDIO-ECG
 export MULTITION_EDGE_LOCAL_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 python -m multition_edge serve --port 8090 --license-dir ./edge_licenses --artifact-dir ./ml_pipelines/artifacts
 ```
+
+## Turning the Analysis On
+
+The analysis of health readings is off unless `CLINICAL_ANALYSIS_ENABLED=true` is set, in `docker-compose.edge.yml` too. While it is off, `POST /v1/inference` gives `503` with a plain message and nothing is saved or counted. The other endpoints work. Turn it on only when the clinical owner has approved the rules, and restart the program afterwards.
+
+## Staying in Contact
+
+Each license, perpetual ones too, names the days that the appliance may run without contact (`offline_grace_days`). After that `POST /v1/inference` gives `403` and says why. Nothing syncs by itself, so call one of these regularly, for example every day:
+
+```bash
+curl -X POST -H "X-Edge-Token: $MULTITION_EDGE_LOCAL_TOKEN" http://127.0.0.1:8090/v1/sync
+python -m multition_edge sync --cloud-url "$MULTITION_CLOUD_URL" --cloud-api-key "$MULTITION_CLOUD_API_KEY" --license-dir ./edge_licenses
+```
+
+A sync sends the number of runs and asks about each license. `licenses` in the answer has `valid` or the reason for each one. When Multition has revoked a license or quarantined the device, the analysis stays off until a later sync says otherwise, and `POST /v1/sync` gives `403` for a quarantined device. The command ends with code 2 unless every license is valid.
+
+The clock must be right. An appliance refuses a clock that is set back, and a sync does not count when its clock is more than an hour wrong. The appliance keeps this in `edge_license_state.sqlite3`, beside the usage database. If that file is damaged, the analysis is refused until the next sync. A device that can never connect needs a license with enough days, up to 3650.
 
 ## Local Token
 

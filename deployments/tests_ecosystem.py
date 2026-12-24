@@ -45,7 +45,7 @@ from deployments.models import (
 from deployments.tasks import execute_inference_job
 from deployments.testing import A_LONG_TIME_AGO, bill_last_month
 from deployments.tests_not_for_sale import make_sellable
-from multition.testing import health_division
+from multition.testing import EdgeAnalysisOn, health_division
 from research.models import (
     EvaluationReport,
     ExperimentRun,
@@ -301,7 +301,7 @@ class CommercialBillingAndPaystackTests(TestCase):
         self.assertEqual(inv.status, DeploymentInvoice.Status.PAID)
 
 
-class SdkAndHospitalEdgeApplianceTests(TestCase):
+class SdkAndHospitalEdgeApplianceTests(EdgeAnalysisOn, TestCase):
     """Tests Track 1: Official Python SDK & Standalone Hospital On-Premise Edge Agent."""
 
     def setUp(self):

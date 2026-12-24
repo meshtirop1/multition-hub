@@ -19,6 +19,7 @@ from deployments.tests_unreadable_readings import (
     hosted,
     trained_edge,
 )
+from multition_edge.telemetry import strip_readings
 
 TIERS = ('low', 'moderate', 'elevated', 'high', 'critical')
 ABOVE = 'Glucose Above Range (severity not scored)'
@@ -109,12 +110,141 @@ class HighGlucoseTests(EngineReadingsTestCase):
         )  # fmt: skip
         self.assertEqual((report['risk_factors'][0]['factor'], report['risk_factors'][0]['detail']), (ABOVE, SENTENCE))
         self.assertIn('Glucose Above Range', fhir['conclusion'])
-        self.assertNotIn('20.0', json.dumps([report, fhir]))
+        self.assertNotStored('20.0', report, fhir)
 
     def test_the_lowest_score_is_the_start_of_elevated_on_both_engines(self):
-        lowest = hosted_readings.ABOVE_RANGE_LOWEST_SCORE
+        lowest = hosted_readings.LIMIT_LOWEST_SCORE
         for tier in (hosted_engine._tier_from_score, edge_engine._tier):
             self.assertEqual((tier(lowest), tier(lowest - 0.0001)), ('elevated', 'moderate'))
+
+
+class LimitTests(EngineReadingsTestCase):
+    """Every interim limit, at and beyond it, in every engine that takes the reading."""
+
+    CALM = {
+        'ecg_biosignal': {'heart_rate_bpm': 72},
+        'glycemic_metabolic': {'unit': 'mmol/L', 'hba1c_pct': 5.0},
+        'chest_xray_dicom': {'cardiothoracic_ratio': 0.45},
+        'clinical_lab_panel': {'spo2_pct': 98},
+    }
+
+    def cases(self):
+        """(modality, limit, payload with a value) for a value inside, at, just beyond and far beyond each limit."""
+        for limit in hosted_readings.LIMITS:
+            for modality, calm in self.CALM.items():
+                rule = hosted_readings.READINGS[modality].get(limit.reading)
+                if rule is None:
+                    continue
+                step, end = (0.01, 35 if 'glucose' in limit.reading else rule.high)
+                if limit.side == 'Below':
+                    step, end = -step, rule.low
+                for place, value in (
+                    ('inside', limit.value - step), ('at', limit.value), ('beyond', limit.value + step), ('far', end),
+                ):  # fmt: skip
+                    if limit.reading in hosted_readings.GLUCOSE_SERIES:
+                        value = [value] * 3 + [6.0] * (9 if limit.percent else 285)
+                    yield limit, place, modality, {**calm, limit.reading: value}
+
+    def test_each_limit_at_and_beyond_it(self):
+        engines = set()
+        for limit, place, modality, payload in self.cases():
+            reached = place in {'beyond', 'far'} or (place == 'at' and '=' in limit.sign)
+            name = f'{hosted_readings.LIMIT_LABELS[limit.reading]} {limit.side} Range (severity not scored)'
+            for engine, result in answers(modality, payload):
+                engines.add(engine)
+                with self.subTest(engine=engine, reading=limit.reading, sign=limit.sign, place=place):
+                    report = result['clinical_report']
+                    names = [factor['factor'] for factor in report['risk_factors']]
+                    if not reached:
+                        self.assertNotIn(name, names)
+                        continue
+                    self.assertEqual(names[0], name)
+                    self.assertGreaterEqual(TIERS.index(result['risk_tier']), TIERS.index('elevated'))
+                    self.assertGreaterEqual(result['risk_score'], 0.42)
+                    label = hosted_readings.LIMIT_LABELS[limit.reading]
+                    sentence = f'{label} is {limit.side.lower()} range'
+                    self.assertEqual(
+                        report['recommended_clinical_actions'][0], f'{sentence}: a clinician should review this person promptly.'
+                    )
+                    self.assertIn(f'{sentence}, and these rules', result['fhir_diagnostic_report']['conclusion'])
+                    self.assertNotIn(limit.reading, report.get('readings_not_scored', []))
+        self.assertEqual(engines, {'hosted', 'edge', 'trained_edge'})
+
+    def test_every_limit_has_a_label_and_a_source(self):
+        for limit in hosted_readings.LIMITS:
+            self.assertIn(limit.reading, hosted_readings.LIMIT_LABELS)
+            self.assertRegex(limit.read, r'^20\d\d-\d\d-\d\d$')
+            self.assertGreater(len(limit.source), 20)
+
+    def test_two_readings_beyond_their_limits_are_both_named(self):
+        for _engine, result in answers('clinical_lab_panel', {'spo2_pct': 80, 'systolic_bp_mmhg': 60}):
+            self.assertEqual(
+                result['clinical_report']['recommended_clinical_actions'][0],
+                'Systolic Blood Pressure is below range and Oxygen Saturation is below range: '
+                'a clinician should review this person promptly.',
+            )
+
+    def test_a_calm_rate_does_not_hide_intervals_beyond_the_limit(self):
+        for interval, side in ((300, 'Above'), (2000, 'Below')):
+            payload = {'heart_rate_bpm': 72, 'rr_intervals_ms': [interval] * 4}
+            for _engine, result in answers('ecg_biosignal', payload):
+                factor = result['clinical_report']['risk_factors'][0]
+                self.assertEqual(factor['factor'], f'Heart Rate {side} Range (severity not scored)')
+                self.assertEqual(factor['measured'], f'{60000 / interval:g} BPM')
+
+    def test_a_reference_value_never_reaches_a_limit(self):
+        for modality, calm in self.CALM.items():
+            for _engine, result in answers(modality, calm):
+                self.assertNotIn('readings_beyond_limits', result['clinical_report'])
+
+    # The best possible values, or values that only say that the picture is good.
+    HARMLESS = {
+        ('spo2_pct', 'high'), ('crp_mg_l', 'low'), ('suspicious_nodule_mm', 'low'), ('image_quality_snr_db', 'high'),
+        ('pulmonary_opacity_score', 'low'), ('pleural_effusion_score', 'low'), ('pneumothorax_score', 'low'),
+    }
+
+    def test_every_extreme_value_is_found_or_named_as_without_a_limit(self):
+        for modality, calm in self.CALM.items():
+            for name, rule in hosted_readings.READINGS[modality].items():
+                if not hasattr(rule, 'low') or rule.other_form_of:
+                    continue
+                ends = {'low': rule.low, 'high': 35 if 'glucose' in name else rule.high}
+                for side, value in ends.items():
+                    if (name, side) in self.HARMLESS:
+                        continue
+                    payload = {**calm, name: [value] * 3 if hasattr(rule, 'at_least') else value}
+                    for engine, result in answers(modality, payload):
+                        report = result['clinical_report']
+                        found = any(f['direction'] in {'risk_up', 'quality_warn'} and f['factor'] != 'HbA1c Not Given'
+                                    for f in report['risk_factors'])  # fmt: skip
+                        named = f'very {side} {name}' in report.get('readings_without_limit', [])
+                        with self.subTest(engine=engine, name=name, side=side):
+                            self.assertTrue(found or named or result['risk_tier'] in TIERS[2:] or name in report.get('readings_not_scored', []))
+                            if named:
+                                self.assertIn(f'very {side} {name}', result['fhir_diagnostic_report']['conclusion'])
+
+    def test_low_is_no_title_when_nothing_was_reached(self):
+        for modality, calm in self.CALM.items():
+            for engine, result in answers(modality, calm):
+                report = result['clinical_report']
+                self.assertNotIn('LOW', report.get('primary_classification', ''), engine)
+                self.assertIn(hosted_readings.NOTHING_REACHED_NOTE, report['summary'])
+
+    def test_what_is_stored_still_names_it(self):
+        result = hosted('clinical_lab_panel', {'systolic_bp_mmhg': 57, 'egfr_ml_min': 90})
+        report, fhir = hosted_engine.strip_echoed_inputs(
+            result['clinical_report'], result['fhir_diagnostic_report'],
+            risk_tier=result['risk_tier'], risk_score=result['risk_score'],
+        )  # fmt: skip
+        for text in ('Systolic Blood Pressure is below range', 'very high egfr_ml_min'):
+            self.assertIn(text, report['summary'])
+            self.assertIn(text, fhir['conclusion'])
+        self.assertNotStored('57', report, fhir)
+        stored = strip_readings(edge('clinical_lab_panel', {'spo2_pct': 98})['fhir_diagnostic_report'])
+        self.assertIn(hosted_readings.NOTHING_REACHED_NOTE, stored['conclusion'])
+        stored = strip_readings(edge('clinical_lab_panel', {'spo2_pct': 81})['fhir_diagnostic_report'])
+        self.assertNotIn('Oxygen', json.dumps(stored))
+        self.assertNotIn('spo2_pct', json.dumps(stored))
 
 
 class ReassuringWordsTests(EngineReadingsTestCase):
@@ -178,7 +308,7 @@ class ReassuringWordsTests(EngineReadingsTestCase):
     def test_a_finding_is_named_before_a_calm_rhythm(self):
         for reading, label in (
             ({'qtc_ms': 600}, 'QTc Prolongation'), ({'qrs_duration_ms': 200}, 'QRS Widening'),
-            ({'pr_interval_ms': 400}, 'PR Interval Prolongation'), ({'qtc_ms': 250}, hosted_readings.NOTHING_REACHED),
+            ({'pr_interval_ms': 400}, 'PR Interval Prolongation'), ({'qtc_ms': 300}, 'QTc Interval Below Range'), ({'qrs_duration_ms': 40}, hosted_readings.NOTHING_REACHED),
         ):  # fmt: skip
             report = hosted('ecg_biosignal', {'heart_rate_bpm': 72, 'irregular_rhythm': False, **reading})['clinical_report']
             self.assertEqual(report['primary_classification'], label)

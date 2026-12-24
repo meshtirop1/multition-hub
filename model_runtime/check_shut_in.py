@@ -50,6 +50,12 @@ def ask(message: dict, payload: bytes = b'', seconds: float = 90) -> dict:
     return caller.ask(SOCKET, message, payload, seconds=seconds)[0]
 
 
+def restart() -> None:
+    """Linux refuses many starts within seconds, which is right on a server, so the count starts again here."""
+    command('systemctl', 'reset-failed', UNIT)
+    command('systemctl', 'restart', UNIT)
+
+
 def show(name: str) -> str:
     return command('systemctl', 'show', '--value', '-p', name, UNIT)
 
@@ -167,7 +173,7 @@ class WallTests(unittest.TestCase):
 
 class RunningUnitTests(unittest.TestCase):
     def setUp(self):
-        command('systemctl', 'restart', UNIT)
+        restart()
         self.assertNotIn('error', ask({'do': 'about'}))
 
     def load(self, data: bytes) -> dict:
@@ -193,7 +199,7 @@ class RunningUnitTests(unittest.TestCase):
     def test_a_secret_of_the_whole_machine_is_noticed_and_never_reaches_the_model(self):
         command('systemctl', 'set-environment', 'MADE_UP_SECRET=1')
         try:
-            command('systemctl', 'restart', UNIT)
+            restart()
             self.assertFalse(ask({'do': 'about'})['place']['no_secrets'])
             self.assertNotIn('MADE_UP_SECRET', settings_of(processes()['child']))
         finally:
