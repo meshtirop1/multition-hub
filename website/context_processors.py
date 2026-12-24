@@ -70,7 +70,8 @@ def site_metadata(request):
         'SITE': site_dict,
         'SITE_SETTINGS': site_settings,
         'CUSTOM_SITE_PAGES': custom_pages,
-        'SEO': build_base_seo(request, site_dict),
+        # Only the pages that print it ask for it. An error page must also work while the database is down.
+        'SEO': SimpleLazyObject(lambda: build_base_seo(request, site_dict)),
         'APP_ASSETS': resolve_app_assets(request),
         'SITE_FRAME': SiteFrame(request),
         'PRODUCTS_URL': SimpleLazyObject(products_url),

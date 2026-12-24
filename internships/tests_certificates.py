@@ -264,7 +264,8 @@ class NoLongerValidTests(CertificatesSetUp):
             self.client.force_login(person)
             answer = self.client.get(self.pdf(self.newer))
             self.assertEqual((answer.status_code, answer['Cache-Control']), (200, 'private, no-store, max-age=0'))
-            answer.close()
+            # Reading to the end closes the file. close() would also end the PostgreSQL connection of the test.
+            self.assertTrue(b''.join(answer.streaming_content).startswith(b'%PDF'))
             self.assertEqual(self.client.get(self.pdf(self.replaced)).status_code, 404)
         self.assertEqual(self.client.get(self.pdf(self.revoked)).status_code, 403)
         self.client.force_login(self.jane.intern)

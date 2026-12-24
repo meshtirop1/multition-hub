@@ -171,7 +171,7 @@ class JournalSiteTests(TestCase):
         self.assertIn(f'<meta property="article:author" content="http://{MAIN}/publishing/authors/ada-author/">', page)
         blocks = [json.loads(block) for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', page, re.S)]
         text = json.dumps(blocks)
-        for address in (f'http://{MAIN}/#organization', f'http://{MAIN}/papers/?q=', f'http://{MAIN}/publishing/"'):
+        for address in (f'http://{MAIN}/#organization', f'http://{MAIN}/publishing/publications/?q=', f'http://{MAIN}/publishing/journals/"'):
             self.assertIn(address, text)
         own = {'', *(path.split('/')[0] for path in ('articles/', 'volume/', 'archive/'))}
         found = re.findall(rf'http://{re.escape(OWN)}/([a-z]*)', page)
