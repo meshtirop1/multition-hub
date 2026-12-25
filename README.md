@@ -115,6 +115,7 @@ uv run python manage.py test
 
 ## Documentation
 
+- [**Where the project stands: start here after a fresh clone**](docs/STATUS.md)
 - [**Master Platform Technical, Operational & Commercial Documentation** (Full System, 9 Diagrams, Flows, 7 Use Cases, SDKs & Runbooks)](docs/MULTITION_PLATFORM_MASTER_DOCUMENTATION.md)
 - [Clinical AI Distribution, Licensing, Flows & Hardware OEM Architecture](docs/CLINICAL_AI_DISTRIBUTION_AND_LICENSING.md)
 - [Research Institute Platform Specification & Implementation (M1-M14)](docs/RESEARCH_INSTITUTE_PLATFORM.md)
