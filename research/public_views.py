@@ -28,6 +28,7 @@ from divisions.services import division_frame
 from multition.addresses import main_url
 from research.calls import attach_open_journals, journal_of, open_call
 from research.citations import build_paper_bibtex, build_paper_ris
+from multition.query_values import year_or_none
 from research.institute_forms import ResearcherApplicationForm
 from research.models import (
     FeeRule,
@@ -35,7 +36,6 @@ from research.models import (
     PaymentTransaction,
     ResearchCall,
 )
-from multition.query_values import year_or_none
 from payments import discounts
 from payments.fee_rules import is_finance
 from research.desk_rules import fees_hidden_from
@@ -49,6 +49,7 @@ from research.paystack import (
     is_fee_satisfied,
 )
 from payments import paystack as paystack_core
+from publishing.services.rate_limit import check_rate_limit
 from website.cms import get_cms_context
 from website.seo import (
     build_item_list_schema,
@@ -269,7 +270,11 @@ def public_calls_list_view(request):
 def public_call_apply_view(request, slug):
     call = get_object_or_404(ResearchCall, slug=slug, is_open=True)
     form = ResearcherApplicationForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
+    if request.method == 'POST' and form.is_valid() and not check_rate_limit(
+        request, scope='research-application', limit=20, window_seconds=3600, by_address=True
+    )[0]:
+        form.add_error(None, 'You have sent several requests in a short time. Please try again later.')
+    elif request.method == 'POST' and form.is_valid():
         app = form.save(commit=False)
         app.call = call
         app.save()

@@ -15,10 +15,9 @@ from internships.models import (
     IssuedCertificate,
 )
 from internships.permissions import is_ims_coordinator
-from internships.services.workflows import issue_official_certificate
+from internships.services.workflows import issue_official_certificate, why_no_certificate
 from internships.tasks import issue_batch_certificate
 from multition.certificates import batches
-from multition.certificates.drawing import can_print
 from reminders.engine import absolute_url
 
 FINISHED = (InternshipEnrollment.Status.COMPLETED, InternshipEnrollment.Status.ALUMNI)
@@ -37,16 +36,12 @@ def completed_interns():
     ).order_by('-actual_end_date', 'reference_number')
 
 
-def reason_left_out(enrollment, *, replace_valid: bool) -> str:
+def reason_left_out(enrollment, *, replace_valid: bool, by) -> str:
     """Why this person gets no certificate, or nothing. For rows of ``chosen_interns`` and ``completed_interns``."""
     if enrollment.status not in FINISHED or not enrollment.completion_approved_at:
         return 'The completion of this internship is not approved.'
-    if not enrollment.intern.is_active:
-        return 'The account is closed.'
-    if not enrollment.intern.full_name.strip():
-        return 'There is no name in the account.'
-    if not can_print(enrollment.intern.full_name):
-        return 'The name has letters that we cannot print.'
+    if reason := why_no_certificate(enrollment.intern, issuer=by):
+        return reason
     if enrollment.has_certificate and not replace_valid:
         return 'Has a valid certificate already.'
     return ''
@@ -62,11 +57,11 @@ def chosen_interns(ids) -> list[InternshipEnrollment]:
     return found
 
 
-def split(people, *, replace_valid: bool) -> tuple[list, list]:
+def split(people, *, replace_valid: bool, by) -> tuple[list, list]:
     """Who gets a certificate, and who does not, with the reason."""
     ready, left_out = [], []
     for person in people:
-        reason = reason_left_out(person, replace_valid=replace_valid)
+        reason = reason_left_out(person, replace_valid=replace_valid, by=by)
         if reason:
             left_out.append((person, reason))
         else:
@@ -88,7 +83,7 @@ def start_batch(
         if batch.created_by_id != by.pk:
             raise ValidationError('This list was started already.')
         return batch
-    ready, left_out = split(chosen_interns(ids), replace_valid=replace_valid)
+    ready, left_out = split(chosen_interns(ids), replace_valid=replace_valid, by=by)
     if not ready:
         raise ValidationError('Nobody on this list can get a certificate.')
     CertificateBatchItem.objects.bulk_create([
@@ -119,7 +114,7 @@ def issue_line(item: CertificateBatchItem) -> IssuedCertificate:
     if not batch.created_by.is_active or not is_ims_coordinator(batch.created_by):
         raise ValidationError('The person who started this list may no longer issue certificates.')
     person = _with_facts(InternshipEnrollment.objects.filter(pk=item.enrollment_id)).get()
-    if reason := reason_left_out(person, replace_valid=batch.replace_valid):
+    if reason := reason_left_out(person, replace_valid=batch.replace_valid, by=batch.created_by):
         raise ValidationError(reason)
     return issue_official_certificate(
         enrollment=person,
@@ -131,7 +126,13 @@ def issue_line(item: CertificateBatchItem) -> IssuedCertificate:
     )
 
 
-def try_again(batch: CertificateBatch) -> None:
+def try_again(batch: CertificateBatch, *, by) -> None:
+    """
+    Only for the one who started the list, because the certificates are issued in that name. Somebody else on the list
+    would otherwise issue their own.
+    """
+    if batch.created_by_id != by.pk:
+        raise ValidationError('Only the person who started this list can try it again. You can start a new list.')
     batches.try_again(batch, issue_batch_certificate)
 
 

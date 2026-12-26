@@ -343,7 +343,7 @@ class ApplicationPaymentTests(ApplicationCase):
         self.assertEqual((first['ok'], first['duplicate']), (True, False))
         refunded = send({
             'event_id': 'evt-2', 'application_number': self.app.application_number,
-            'event_type': 'payment.refunded', 'payment_reference': 'RFD-1',
+            'event_type': 'payment.refunded', 'payment_reference': 'GW-REF-1',
         })
         self.assertEqual((refunded['ok'], refunded['fee_status']), (True, FeeStatus.REFUNDED))
         replayed = send({
@@ -360,6 +360,41 @@ class ApplicationPaymentTests(ApplicationCase):
         })
         self.assertEqual((other['ok'], other['status_code']), (False, 409))
         self.assertEqual(self.issues(), [('late', 'GW-REF-OTHER')])
+
+    @override_settings(IMS_FEE_WEBHOOK_SECRET='test-webhook-secret')
+    def test_older_fee_webhook_leaves_doubtful_messages_to_finance(self):
+        import hashlib
+        import hmac
+        import json
+
+        from internships.services.workflows import verify_and_record_application_fee_webhook
+
+        def send(event_id, event_type, **extra):
+            body = json.dumps({
+                'event_id': event_id, 'application_number': self.app.application_number, 'event_type': event_type, **extra,
+            }).encode('utf-8')
+            answer = verify_and_record_application_fee_webhook(
+                body, hmac.new(b'test-webhook-secret', body, hashlib.sha256).hexdigest()
+            )
+            self.app.refresh_from_db()
+            return answer['ok'], self.app.fee_status
+
+        paid = {'payment_reference': 'GW-1'}
+        self.assertEqual(send('e1', 'payment.succeeded', **paid), (False, FeeStatus.UNPAID), 'No amount.')
+        self.assertEqual(self.app.status, Status.AWAITING_PAYMENT)
+        self.assertEqual(send('e2', 'payment.succeeded', amount='10.00', **paid), (True, FeeStatus.PAID))
+        for event_id, extra in (
+            ('e3', {'payment_reference': 'GW-2', 'amount': '10.00'}), ('e4', {}), ('e5', {**paid, 'amount': '4.00'}),
+            ('e6', {**paid, 'amount': '6.00'}), ('e7', {**paid, 'amount': '10.00', 'currency': 'KES'}),
+            ('e8', {**paid, 'amount': 'NaN'}), ('e8', {**paid, 'amount': 'NaN'}),
+        ):
+            with self.subTest(event_id):
+                self.assertEqual(send(event_id, 'payment.refunded', **extra), (False, FeeStatus.PAID))
+        self.assertCountEqual(self.issues(), [
+            ('mismatch', 'GW-1'), ('refund_first', 'GW-2'), ('refund_first', 'e4'),
+            *(('partly_refunded', event_id) for event_id in ('e5', 'e6', 'e7', 'e8')),
+        ])
+        self.assertEqual(send('e9', 'payment.refunded', amount='10.00', currency='USD', **paid), (True, FeeStatus.REFUNDED))
 
 
 class FinanceTests(ApplicationCase):

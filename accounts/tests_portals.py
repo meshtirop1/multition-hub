@@ -82,6 +82,20 @@ class PortalSignInTests(TestCase):
         self.assertEqual(self.client.get('/publishing/portal/author/').status_code, 302)
         self.assertEqual(self.client.get('/internships/portal/profile/').status_code, 200)
 
+    def test_a_copied_session_does_not_open_another_portal(self):
+        boss = make_user('boss@example.org', portal=WORKSPACE, is_staff=True, is_superuser=True)
+        for user in (self.staff, boss):
+            for portal, page in ((INTERNSHIPS, '/internships/portal/profile/'), (WORKSPACE, '/workspace/')):
+                with self.subTest(user=user.email, portal=portal):
+                    self.client = Client()
+                    self.assertEqual(self._publishing_login(user.email).status_code, 302)
+                    self.assertEqual(self.client.get('/publishing/portal/author/').status_code, 200)
+                    stolen = Client()
+                    stolen.cookies[session_cookie_name(portal)] = self.client.cookies[session_cookie_name(PUBLISHING)].value
+                    self.assertIn('login', stolen.get(page).get('Location', ''))
+                    # The session that was copied is over, also where it began.
+                    self.assertIn('login', self.client.get('/publishing/portal/author/').get('Location', ''))
+
     def test_registering_with_an_email_from_the_other_portal_is_refused(self):
         response = self.client.post(
             '/internships/register/',
@@ -291,6 +305,31 @@ class SelfDeleteTests(TestCase):
         self.assertEqual(dsr.status, DataSubjectRequest.Status.COMPLETED)
         self.assertEqual(mail.outbox[-1].to, ['leaver@example.org'])
         self.assertEqual(self.client.get('/internships/portal/profile/').status_code, 302)
+
+    def test_an_unconfirmed_address_opens_and_deletes_nothing_of_its_owner(self):
+        from security_ops.models import DataSubjectRequest
+        from website.models import Inquiry
+
+        inquiry = Inquiry.objects.create(full_name='The Owner', email=self.person.email, subject='Hello', message='Private')
+        type(self.person).objects.filter(pk=self.person.pk).update(email_verified_at=None)
+        page = self.client.get('/internships/portal/account/delete/')
+        self.assertNotContains(page, 'Website inquiries')
+        self.assertContains(page, 'only this account')
+        self.client.post('/internships/portal/account/delete/', {'password': PASSWORD, 'confirm': 'DELETE'})
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.is_active)
+        self.assertEqual(self.person.internship_profile.phone, '')
+        inquiry.refresh_from_db()
+        self.assertEqual(inquiry.message, 'Private')
+        self.assertIn('never confirmed', DataSubjectRequest.objects.get(subject_email='leaver@example.org').notes)
+
+    def test_a_confirmed_address_names_the_records_under_it(self):
+        from website.models import Inquiry
+
+        Inquiry.objects.create(full_name='Leaving Person', email=self.person.email, subject='Hello', message='Private')
+        self.assertContains(self.client.get('/internships/portal/account/delete/'), 'Website inquiries')
+        self.client.post('/internships/portal/account/delete/', {'password': PASSWORD, 'confirm': 'DELETE'})
+        self.assertFalse(Inquiry.objects.exists())
 
     def test_staff_cannot_self_delete(self):
         staff = make_user('boss@example.org', is_staff=True)

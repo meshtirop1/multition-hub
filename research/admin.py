@@ -165,7 +165,10 @@ class ResearcherProfileAdmin(admin.ModelAdmin):
 
 
 @admin.register(DataAccessRequest)
-class DataAccessRequestAdmin(admin.ModelAdmin):
+class DataAccessRequestAdmin(ReadOnlyAdmin):
+    # Asked for and decided on the page of the requests, where nobody approves their own.
+    # Deleting stays possible, because a study or account that is deleted takes its requests along.
+    has_delete_permission = admin.ModelAdmin.has_delete_permission
     list_display = ('request_code', 'dataset', 'study', 'requester', 'status', 'expires_at', 'reviewed_by')
     list_filter = ('status', 'dua_verified', 'ethics_verified')
     search_fields = ('request_code', 'dataset__dataset_id', 'requester__email')

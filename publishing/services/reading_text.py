@@ -18,6 +18,7 @@ from xml.etree import ElementTree
 from pypdf import PdfReader
 
 from publishing.models import AuthorProfile, ManuscriptVersion
+from publishing.services.blinding import BlindingRefused, review_copy_of
 from publishing.services.lifecycle import scan_document_security_and_hidden_text
 from publishing.services.verification_engine import open_docx_safely
 
@@ -394,10 +395,13 @@ def text_to_send(version: ManuscriptVersion, *, longest: int) -> str:
     if not version.anonymized_review_file:
         raise CopyRefused('no copy without names')
     try:
-        with version.anonymized_review_file.open('rb') as file:
+        # The same cleaned file that a blinded reviewer gets, never the one that somebody uploaded.
+        with review_copy_of(version).open('rb') as file:
             raw = file.read()
     except OSError:
         raise CopyRefused('unreadable file') from None
+    except BlindingRefused:
+        raise CopyRefused('not cleaned') from None
     copy = read_copy(raw)
     if len(copy.text) > longest:
         raise CopyRefused('too long')

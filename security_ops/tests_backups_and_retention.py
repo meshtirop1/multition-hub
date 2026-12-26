@@ -488,8 +488,12 @@ class ApplicationBackupCoverageAndRestoreTests(TestCase):
             403,
         )
 
-        # Authorized officer must supply the exact confirmation phrase.
+        # Seeing the audit log is not enough either.
         self.client.force_login(self.sec_user)
+        self.assertEqual(self.client.post(restore_url, {'confirmation': f'RESTORE {snap.label}'}).status_code, 403)
+
+        # Authorized officer must supply the exact confirmation phrase.
+        Role.objects.filter(pk=self.sec_role.pk).update(can_restore_backups=True)
         resp = self.client.post(restore_url, {'confirmation': 'WRONG'}, follow=True)
         self.assertContains(resp, 'Restore cancelled')
         self.assertFalse(RecoveryDrillLog.objects.filter(operation=RecoveryDrillLog.OperationType.RESTORE).exists())

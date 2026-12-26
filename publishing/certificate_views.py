@@ -63,6 +63,7 @@ def _check_page(request, number: str = '', certificate=None):
     named = bool(certificate and certificate.reviewer_name) and getattr(
         getattr(certificate.reviewer, 'publishing_profile', None), 'named_on_certificates', True
     )
+    request.robots = 'noindex, nofollow' if number else ''  # SeoHeadersMiddleware says the same in a header.
     return render(request, 'publishing/public_verify_certificate.html', {
         'number': number,
         'certificate': certificate,
@@ -71,7 +72,7 @@ def _check_page(request, number: str = '', certificate=None):
         'page_seo': {
             'title': 'Check a reviewer certificate | Multition',
             'description': 'Check whether a certificate for a peer reviewer is real, with its number or its QR code.',
-            'robots': 'noindex, nofollow' if number else '',
+            'robots': request.robots,
         },
     })
 

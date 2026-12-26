@@ -46,6 +46,7 @@ from publishing.models import (
     VerificationReport,
 )
 from publishing.services.screening_providers import run_ai_content_screening
+from publishing.testing_files import pdf_file
 from publishing.services.template_generator import (
     build_author_guidelines_pdf_bytes,
     build_author_template_docx_bytes,
@@ -78,6 +79,7 @@ def _make_noncompliant_docx_bytes() -> bytes:
     r_t.font.name = 'Arial'
     r_t.font.size = Pt(12)  # Expected 16pt
 
+    doc.add_paragraph('Abstract')
     p_body = doc.add_paragraph()
     p_body.alignment = WD_ALIGN_PARAGRAPH.LEFT
     p_body.paragraph_format.line_spacing = 2.0  # Expected 1.15
@@ -359,10 +361,10 @@ class AcademicPublishingPlatformTests(TestCase):
         cfg = ExternalProviderConfig.objects.get(service_type=ExternalProviderConfig.ServiceType.AI_DETECTION)
         cfg.is_enabled = True
         cfg.api_base_url = 'https://ai-detector.example.org/v1/scan'
-        cfg.api_key_env_var = 'TEST_AI_DETECTOR_KEY'
+        cfg.api_key_env_var = 'PUBLISHING_AI_DETECTOR_API_KEY'
         cfg.save()
 
-        with patch.dict('os.environ', {'TEST_AI_DETECTOR_KEY': 'test-key-123'}), patch(
+        with patch.dict('os.environ', {'PUBLISHING_AI_DETECTOR_API_KEY': 'test-key-123'}), patch(
             'publishing.services.screening_providers._post_json_api',
             return_value={'ai_score_pct': 82.5, 'detector_version': '2.4', 'sections': [{'section': 'Introduction', 'score': 82.5}]},
         ):
@@ -582,6 +584,8 @@ class AcademicPublishingPlatformTests(TestCase):
                     pdf_bytes,
                     content_type='application/pdf',
                 ),
+                # The guidelines show an email address, so blinded reviewers need another copy.
+                'anonymized_review_file': SimpleUploadedFile('review.pdf', pdf_file()),
             },
         )
         self.assertEqual(resp.status_code, 302)
@@ -1467,7 +1471,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
         cfg = ExternalProviderConfig.objects.get(service_type=ExternalProviderConfig.ServiceType.AI_DETECTION)
         cfg.is_enabled = True
         cfg.api_base_url = 'https://ai-provider.example.org/scan'
-        cfg.api_key_env_var = 'TEST_V2_AI_KEY'
+        cfg.api_key_env_var = 'PUBLISHING_AI_DETECTOR_API_KEY'
         cfg.save()
 
         ms = Manuscript.objects.create(
@@ -1489,7 +1493,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
             file_format=ManuscriptVersion.FileFormat.DOCX, extracted_text=same_text, uploaded_by=self.author,
         )
 
-        with patch.dict('os.environ', {'TEST_V2_AI_KEY': 'key-xyz'}), patch(
+        with patch.dict('os.environ', {'PUBLISHING_AI_DETECTOR_API_KEY': 'key-xyz'}), patch(
             'publishing.services.screening_providers._post_json_api',
             return_value={'ai_score_pct': 18.0, 'detector_version': '3.0', 'cost_usd': 0.45},
         ) as mock_post:
@@ -1527,7 +1531,8 @@ class SpecV2PublishingGovernanceTests(TestCase):
 
     def test_spec_v2_editor_coi_barrier_blinded_scrubber_cope_and_appeals(self):
         from publishing.models import IntegrityAllegationCase, ManuscriptAppeal
-        from publishing.services.lifecycle import strip_docx_identifying_metadata
+        from publishing.services.blinding import Identity
+        from publishing.services.blinding.word import blind_word
 
         # 1. Editor COI Barrier: an editor who authored/co-authored a paper gets HTTP 403 on editorial_manage
         ms_coi = Manuscript.objects.create(
@@ -1554,7 +1559,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
         doc_with_author.core_properties.author = 'Dr. Secret Identifying Author'
         buf_ident = io.BytesIO()
         doc_with_author.save(buf_ident)
-        blinded = strip_docx_identifying_metadata(buf_ident.getvalue())
+        blinded = blind_word(buf_ident.getvalue(), Identity([]), ms_coi.title)
         blinded_doc = Document(io.BytesIO(blinded))
         self.assertNotIn('Secret Identifying Author', blinded_doc.core_properties.author or '')
 
@@ -1836,6 +1841,7 @@ class SpecV2PublishingGovernanceTests(TestCase):
             'invoice_number': inv.invoice_number,
             'event_type': 'payment.succeeded',
             'external_reference': 'ch_live_987654',
+            'amount': '250.00',
         }).encode('utf-8')
 
         r_bad = self.client.post(webhook_url, data=payload, content_type='application/json', HTTP_X_PUBLISHING_SIGNATURE='deadbeef')

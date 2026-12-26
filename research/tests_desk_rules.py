@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from io import StringIO
+from unittest import mock
 
 from django.core.management import call_command
 from django.test import TestCase
@@ -10,6 +11,7 @@ from django.utils import timezone
 
 from accounts.models import AuditEvent, Role, UserRoleAssignment
 from multition.testing import make_user
+from research import paystack
 from research.models import (
     EditorialDecision,
     FeeRule,
@@ -526,3 +528,22 @@ class CountCommandTests(DeskCase):
         for private in ('Jane', 'writer.example', 'MS-B', self.reader_one.email, REAL_DOI):
             self.assertNotIn(private, text)
         self.assertEqual((ManuscriptSubmission.objects.count(), AuditEvent.objects.count()), before)
+
+
+class RefundTests(DeskCase):
+    def test_two_clicks_ask_paystack_once(self):
+        paid = PaymentTransaction.objects.create(
+            reference='REF-TWICE', submission=self.paper, fee_type='submission_fee', payer_email='jane@writer.example',
+            amount_usd=Decimal('10'), status=PaymentTransaction.Status.PAID,
+        )
+        first, second = (PaymentTransaction.objects.get(pk=paid.pk) for _ in range(2))
+        with (
+            mock.patch.object(paystack.paystack_core, 'live_enabled', return_value=True),
+            mock.patch.object(
+                paystack.paystack_core, 'refund_transaction', return_value={'ok': True, 'refund_reference': 'R1'}
+            ) as ask,
+        ):
+            self.assertTrue(paystack.issue_paystack_refund(first, 'Sent twice')[0])
+            self.assertFalse(paystack.issue_paystack_refund(second, 'Sent twice')[0])
+        self.assertEqual(ask.call_count, 1)
+        self.assertEqual((first.status, first.refund_reference), (PaymentTransaction.Status.REFUNDED, 'R1'))

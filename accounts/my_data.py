@@ -10,21 +10,22 @@ from __future__ import annotations
 import tempfile
 
 from django import forms
+from django.conf import settings
 from django.http import FileResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from accounts.signin import may_confirm_password
 from publishing.services.rate_limit import check_rate_limit, rate_limit_exceeded_response
 
-PASSWORD_LIMIT, PASSWORD_WINDOW = 5, 900
+PASSWORD_WINDOW = settings.LOGIN_LOCKOUT_SECONDS
 COPY_LIMIT, COPY_WINDOW = 3, 86400
 TOO_MANY_PASSWORDS = 'Too many tries. Please wait 15 minutes and try again.'
 
 
 def too_many_passwords(request) -> bool:
     """Pages of an open session that ask for the password again must not be a place to guess it."""
-    allowed, _ = check_rate_limit(request, scope='password_again', limit=PASSWORD_LIMIT, window_seconds=PASSWORD_WINDOW)
-    return not allowed
+    return not may_confirm_password(request.user)
 
 
 class PasswordAgainForm(forms.Form):

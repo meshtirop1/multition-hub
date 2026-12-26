@@ -39,12 +39,16 @@
           {% if can_approve %}
             <section style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.65rem;">
               {% if dar.status == 'pending' %}
-                <form method="post" style="margin: 0;">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="approve_access">
-                  <input type="hidden" name="dar_pk" value="{{ dar.pk }}">
-                  <button type="submit" class="btn btn-primary btn-sm">Approve Access</button>
-                </form>
+                {% if dar.requester_id == request.user.pk %}
+                  <span class="text-xs text-muted">Somebody else approves this</span>
+                {% else %}
+                  <form method="post" style="margin: 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="approve_access">
+                    <input type="hidden" name="dar_pk" value="{{ dar.pk }}">
+                    <button type="submit" class="btn btn-primary btn-sm">Approve Access</button>
+                  </form>
+                {% endif %}
                 <form method="post" style="margin: 0;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="deny_access">
@@ -52,7 +56,7 @@
                   <button type="submit" class="btn btn-outline btn-sm">Deny</button>
                 </form>
               {% elif dar.status == 'approved' %}
-                {% if dar.dataset.access_class == 'restricted' and not dar.second_approver %}
+                {% if dar.dataset.access_class == 'restricted' and not dar.second_approver and dar.requester_id != request.user.pk %}
                   <form method="post" style="margin: 0;">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="second_approve_access">

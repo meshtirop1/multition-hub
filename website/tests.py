@@ -1,5 +1,7 @@
+from django.core import mail
+from django.core.cache import cache
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from accounts.models import AuditEvent
@@ -106,6 +108,17 @@ class PublicWebsiteTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(Inquiry.objects.count(), 1)
         self.assertTrue(AuditEvent.objects.filter(action='website.inquiry.submitted').exists())
+
+    def test_one_address_cannot_flood_the_inbox_by_leaving_out_the_cookie(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        for number in range(25):
+            answer = Client().post(reverse('website:careers'), {
+                'full_name': 'Jane Doe', 'email': f'jane{number}@hospital.org', 'role_title': 'Nurse', 'subject': 'Work',
+                'message': 'Hello.', 'consent_given': 'on',
+            })
+        self.assertContains(answer, 'several messages in a short time')
+        self.assertEqual((Inquiry.objects.count(), len(mail.outbox)), (20, 20))
 
 
 class AdminEditablePagesTests(TestCase):

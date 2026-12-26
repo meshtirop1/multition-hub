@@ -64,6 +64,11 @@ class JournalSiteTests(TestCase):
             with self.subTest(path=path):
                 self.assertRedirects(self.ask(path), f'http://{MAIN}{path}', fetch_redirect_response=False)
         self.assertEqual(self.client.post('/publishing/login/', {}, headers={'host': OWN}).status_code, 404)
+        # A private link is passed on from the address of a journal, but not from a name that nobody has.
+        for path in ('/publishing/coauthor-confirm/x/', '/account/verify-email/x/'):
+            with self.subTest(path=path):
+                self.assertRedirects(self.ask(path), f'http://{MAIN}{path}', fetch_redirect_response=False)
+                self.assertEqual(self.ask(path, f'nobody.{MAIN}').status_code, 404)
 
     def test_no_session_is_opened_at_the_address_of_a_journal(self):
         self.client.force_login(make_user('reader@uni.ac.ke'))

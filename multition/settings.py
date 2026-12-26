@@ -9,6 +9,8 @@ import hashlib
 import os
 from pathlib import Path
 
+from multition.secrets_check import require_own_secret
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -504,6 +506,10 @@ MULTITION_BACKUP_ENCRYPTION_KEY = os.environ.get(
     'MULTITION_BACKUP_ENCRYPTION_KEY',
     MULTITION_DATA_ENCRYPTION_KEY,
 ).strip()
+if not DEBUG:
+    require_own_secret('DJANGO_SECRET_KEY', SECRET_KEY)
+    require_own_secret('MULTITION_DATA_ENCRYPTION_KEY', MULTITION_DATA_ENCRYPTION_KEY, required=False)
+    require_own_secret('MULTITION_BACKUP_ENCRYPTION_KEY', MULTITION_BACKUP_ENCRYPTION_KEY, required=False)
 # Offline model licenses are signed with an Ed25519 private key that never leaves this server; clients get
 # only the public key. Development derives a throwaway key. In production an empty value means licenses
 # cannot be issued or checked until one is set (manage.py generate_license_keys).
@@ -548,6 +554,10 @@ CLINICAL_ANALYSIS_ENABLED = os.environ.get(
 ).lower() in {'1', 'true', 'yes', 'on'}
 SESSION_IDLE_TIMEOUT_SECONDS = int(os.environ.get('SESSION_IDLE_TIMEOUT_SECONDS', '1800'))
 LOGIN_MAX_ATTEMPTS = int(os.environ.get('LOGIN_MAX_ATTEMPTS', '5'))
+# Failed sign-ins from one address with any account. Higher, because an office shares one address.
+LOGIN_MAX_ATTEMPTS_PER_ADDRESS = int(os.environ.get('LOGIN_MAX_ATTEMPTS_PER_ADDRESS', '50'))
+# Failed sign-ins to one account from everywhere. A browser that signed in to it before has attempts of its own.
+LOGIN_MAX_ATTEMPTS_PER_ACCOUNT = int(os.environ.get('LOGIN_MAX_ATTEMPTS_PER_ACCOUNT', '20'))
 LOGIN_LOCKOUT_SECONDS = int(os.environ.get('LOGIN_LOCKOUT_SECONDS', '900'))
 WAF_AUTO_BLOCK_STRIKES = int(os.environ.get('WAF_AUTO_BLOCK_STRIKES', '5'))
 WAF_AUTO_BLOCK_MINUTES = int(os.environ.get('WAF_AUTO_BLOCK_MINUTES', '60'))

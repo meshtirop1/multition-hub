@@ -23,6 +23,17 @@ from django.test import Client
 from django.test.runner import DiscoverRunner
 from django.test.utils import iter_test_cases
 
+KEYS_OF_SERVICES = (
+    'PAYSTACK_SECRET_KEY',
+    'PAYSTACK_PUBLIC_KEY',
+    'PAYSTACK_WEBHOOK_SIGNING_SECRET',
+    'PAYSTACK_WEBHOOK_SECRET',
+    'ORCID_CLIENT_ID',
+    'ORCID_CLIENT_SECRET',
+    'INDEXNOW_KEY',
+    'OFFSITE_BACKUP_BUCKET',
+)
+
 _original_set_login_cookies = Client._set_login_cookies
 _original_session = Client.session
 
@@ -91,6 +102,13 @@ class PortalAwareRunner(DiscoverRunner):
         super().setup_test_environment(**kwargs)
         from django.conf import settings
 
+        # A key in the .env file of this computer would let tests talk to the real service. Tests bring their own.
+        for name in KEYS_OF_SERVICES:
+            if hasattr(settings, name):
+                setattr(settings, name, '')
+        # The publishing services read theirs from the environment each time.
+        for name in [name for name in os.environ if name.startswith('PUBLISHING_') and name.endswith('_API_KEY')]:
+            del os.environ[name]
         if not settings.MULTITION_DATA_ENCRYPTION_KEY:
             settings.MULTITION_DATA_ENCRYPTION_KEY = 'test-only-data-encryption-key'
         # The real hashers are slow on purpose, and tests make thousands of accounts. Nothing here is a secret.

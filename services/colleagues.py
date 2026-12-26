@@ -95,7 +95,7 @@ def _invite(organization, *, email, full_name, by, request) -> None:
         link = absolute_url(reverse('partner_portal:service_requests'))
         transaction.on_commit(lambda: tasks.send_email.delay(user.email, *WELCOME, link), robust=True)
     else:
-        if not user.invitation_token:  # A link that was already sent keeps working.
+        if not user.invitation_is_open:  # A link that still works is sent again.
             user.generate_invitation()
         transaction.on_commit(lambda: tasks.send_invitation.delay(str(user.pk), 'Client reviewer'), robust=True)
 

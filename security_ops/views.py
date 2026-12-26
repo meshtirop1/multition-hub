@@ -1,8 +1,10 @@
 from datetime import timedelta
 
+from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -10,6 +12,7 @@ from django.views.decorators.http import require_http_methods
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent
 from accounts.permissions import require_workspace_permission
+from accounts.signin import TooManyCodes, UsedCode, check_second_factor
 from security_ops.crypto import get_key_fingerprint
 from security_ops.models import (
     AuditIntegrityRecord,
@@ -185,6 +188,7 @@ def recovery_vault_view(request):
             'snapshots': snapshots,
             'offsite_configured': offsite_is_configured(),
             'drills': drills,
+            'can_restore': request.user.has_workspace_permission('can_restore_backups'),
             'backup_key_fp': get_key_fingerprint('backup'),
         },
     )
@@ -233,7 +237,21 @@ def drill_backup_view(request, snapshot_id):
     return redirect('security_ops:recovery_vault')
 
 
-@require_workspace_permission('can_view_audit_logs')
+def _why_no_restore(request) -> str:
+    """A restore changes everything, so an open session is not enough: it needs a new code from the phone."""
+    if not request.user.has_totp_enrolled:
+        return 'Restore cancelled: set up an authenticator app on your security page first.'
+    try:
+        if check_second_factor(request, request.user, request.POST.get('code', '')):
+            return ''
+    except TooManyCodes:
+        return 'Too many tries. Please wait 15 minutes.'
+    except UsedCode as exc:
+        return f'Restore cancelled. {exc.message}'
+    return 'Restore cancelled: the code from your authenticator app is not correct.'
+
+
+@require_workspace_permission('can_restore_backups')
 @require_http_methods(['POST'])
 def restore_backup_view(request, snapshot_id):
     snapshot = get_object_or_404(BackupSnapshot, pk=snapshot_id)
@@ -243,6 +261,14 @@ def restore_backup_view(request, snapshot_id):
             request,
             f'Restore cancelled: confirmation phrase must match exactly "RESTORE {snapshot.label}".',
         )
+        return redirect('security_ops:recovery_vault')
+    refused = _why_no_restore(request)
+    if refused:
+        log_audit_event(
+            action='security.recovery.refused', resource_type='backup_snapshot', resource_id=str(snapshot.id),
+            outcome=AuditEvent.Outcome.DENIED, request=request,
+        )
+        messages.error(request, refused)
         return redirect('security_ops:recovery_vault')
 
     drill = restore_backup_snapshot(snapshot, actor=request.user, create_safety_backup=True)
@@ -295,10 +321,13 @@ def update_incident_view(request, incident_id):
 @require_workspace_permission('can_view_audit_logs')
 @require_http_methods(['POST'])
 def block_ip_view(request):
-    ip_address = (request.POST.get('ip_address') or '').strip()
     reason = (request.POST.get('reason') or 'Manual SOC block').strip()
-    duration_hours = int(request.POST.get('duration_hours') or 24)
-    if ip_address:
+    try:
+        ip_address = IPBlockRule._meta.get_field('ip_address').clean((request.POST.get('ip_address') or '').strip(), None)
+        duration_hours = forms.IntegerField(min_value=0, max_value=24 * 365).clean(request.POST.get('duration_hours') or 24)
+    except ValidationError:
+        messages.error(request, 'Enter an IP address, and hours from 0 to 8760.')
+    else:
         expires = timezone.now() + timedelta(hours=duration_hours) if duration_hours > 0 else None
         rule, _ = IPBlockRule.objects.update_or_create(
             ip_address=ip_address,

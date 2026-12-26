@@ -502,6 +502,11 @@ def verify_signature(raw_body: bytes, signature_header: str, paystack_signature:
     return hmac.compare_digest(expected, signature_header.strip())
 
 
+def metadata_text(event: ChargeEvent, key: str) -> str:
+    value = (event.metadata or {}).get(key)
+    return value.strip()[:140] if isinstance(value, str) else ''
+
+
 def resolve_kind(reference: str, metadata: dict | None = None) -> str:
     kind = str((metadata or {}).get('kind') or '').strip()
     if kind in HANDLERS:

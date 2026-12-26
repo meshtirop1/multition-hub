@@ -41,6 +41,16 @@ PORTAL_LOGIN_URLS = {
 }
 
 
+# In the session: the portal whose sign-in page began it.
+SESSION_PORTAL = '_portal'
+
+
+def keep_session_in_portal(sender, request, user, **kwargs) -> None:
+    """Runs at every sign-in. ``PortalAccountGuardMiddleware`` ends a session that turns up in another portal."""
+    if portal := getattr(request, 'portal', None):
+        request.session[SESSION_PORTAL] = portal
+
+
 def portal_for_path(path: str) -> str:
     for portal, prefix in PORTAL_PREFIXES.items():
         if path.startswith(prefix):

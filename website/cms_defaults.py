@@ -677,6 +677,7 @@ DEFAULT_PAGES = [
                     'We practice minimal, privacy-respecting web engineering. We do **not** deploy third-party '
                     'advertising cookies, behavioral tracking pixels, social-media retargeting scripts, or cross-site profiling.\n\n'
                     '- **Strictly Necessary Security & Session Cookies:** `csrftoken` (protects web forms against Cross-Site Request Forgery) and `sessionid`, `mlt_publishing_session` and `mlt_internships_session` (keep you signed in to the Staff Workspace and Partner Portal, the publishing portal and the internship portal, configured with `HttpOnly`, `SameSite=Lax`, and `Secure` attributes in production).\n'
+                    '- **Known-Device Cookie:** `mlt_device_` and a code, for 90 days after you sign in. It lets you still sign in on this browser when somebody else typed wrong passwords for your account. It holds no name or address, never replaces your password, and ends when you change your password.\n'
                     '- **Server Access & Request ID Logs:** Standard HTTP request metadata (timestamp, URL path, HTTP status, unique `X-Request-ID`, and IP address) retained solely for availability monitoring, abuse rate-limiting, and security incident investigation.'
                 ),
             },

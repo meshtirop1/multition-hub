@@ -16,7 +16,6 @@ import re
 
 from django.db.models import Q
 from django.urls import reverse
-from django.utils import timezone
 
 from research.models import (
     AssistantQueryLog,
@@ -57,12 +56,10 @@ def get_permitted_datasets_for_user(user):
     Even staff/admins do NOT bypass controlled-data isolation in the AI assistant unless they
     own the dataset or hold an approved, non-expired DataAccessRequest.
     """
-    today = timezone.localdate()
-    approved_ids = DataAccessRequest.objects.filter(
-        requester=user,
-        status=DataAccessRequest.Status.APPROVED,
-        expires_at__gte=today,
-    ).values_list('dataset_id', flat=True)
+    approved = DataAccessRequest.objects.filter(
+        requester=user, status=DataAccessRequest.Status.APPROVED
+    ).select_related('dataset')
+    approved_ids = [access.dataset_id for access in approved if access.is_currently_valid]
 
     return Dataset.objects.filter(
         Q(access_class__in=[Dataset.AccessClass.PUBLIC_BENCHMARK, Dataset.AccessClass.INTERNAL])

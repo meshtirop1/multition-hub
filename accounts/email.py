@@ -5,6 +5,8 @@ import logging
 from django.conf import settings
 from django.core.mail import send_mail
 
+from accounts.models import INVITATION_DAYS
+
 logger = logging.getLogger(__name__)
 
 
@@ -32,6 +34,7 @@ def send_invitation_email(*, recipient_email: str, full_name: str, role_name: st
         f'You have been invited to join Multition Health Tech with the role: {role_name}.\n\n'
         f'Activate your account and set a strong password using the link below:\n'
         f'{invitation_link}\n\n'
+        f'The link works for {INVITATION_DAYS} days. After that, ask for a new one.\n\n'
         'If you did not expect this invitation, please contact security@multition.com.\n\n'
         '- Multition Health Tech Governance & Security'
     )

@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 import segno
 from django.contrib.auth.hashers import check_password, make_password
+from django.db import transaction
 
 
 def generate_base32_secret(num_bytes: int = 20) -> str:
@@ -91,16 +92,14 @@ def generate_recovery_codes(count: int = 8) -> tuple[list[str], list[str]]:
 def consume_recovery_code(user, raw_code: str) -> bool:
     """Verify a recovery code against the user's stored hashes and consume it if valid."""
     normalized = (raw_code or '').strip().upper().replace(' ', '')
-    if not normalized or not user.mfa_recovery_hashes:
+    if not normalized:
         return False
-    remaining = []
-    matched = False
-    for stored_hash in user.mfa_recovery_hashes:
-        if not matched and check_password(normalized, stored_hash):
-            matched = True
-            continue
-        remaining.append(stored_hash)
-    if matched:
-        user.mfa_recovery_hashes = remaining
+    # The row is locked, so two simultaneous requests cannot both use the same code.
+    with transaction.atomic():
+        stored = type(user)._default_manager.select_for_update().get(pk=user.pk).mfa_recovery_hashes or []
+        used = next((stored_hash for stored_hash in stored if check_password(normalized, stored_hash)), None)
+        if used is None:
+            return False
+        user.mfa_recovery_hashes = [stored_hash for stored_hash in stored if stored_hash != used]
         user.save(update_fields=['mfa_recovery_hashes'])
-    return matched
+    return True

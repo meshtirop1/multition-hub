@@ -16,6 +16,7 @@ from multition.certificates.batches import CertificateBatchBase, CertificateBatc
 from multition.certificates.numbers import new_reviewer_number
 from multition.plain_text import refuse_control_characters
 from publishing.journal_sites import validate_name_format, validate_name_not_reserved
+from publishing.provider_rules import provider_problems
 
 
 def default_required_sections() -> list[str]:
@@ -576,21 +577,26 @@ class ExternalProviderConfig(models.Model):
     class Meta:
         ordering = ['service_type']
 
-    def clean(self):
+    def setting_problems(self) -> dict[str, str]:
         if self.service_type != self.ServiceType.READING_HELP:
-            return
-        errors = {}
+            return provider_problems(self.service_type, self.api_base_url, self.api_key_env_var)
+        problems = {}
         if self.api_base_url.rstrip('/') != self.READING_HELP_ADDRESS:
-            errors['api_base_url'] = f'Reading help only uses {self.READING_HELP_ADDRESS}'
+            problems['api_base_url'] = f'Reading help only uses {self.READING_HELP_ADDRESS}'
         if not self.READING_HELP_VARIABLE.fullmatch(self.api_key_env_var or ''):
-            errors['api_key_env_var'] = (
+            problems['api_key_env_var'] = (
                 'Write the name of the variable, not the key. The name starts with PUBLISHING_GEMINI, for example '
                 'PUBLISHING_GEMINI_API_KEY.'
             )
-        if self.is_enabled and not self.paid_project_confirmed:
-            errors['paid_project_confirmed'] = 'Confirm this before you enable reading help.'
-        if errors:
-            raise ValidationError(errors)
+        return problems
+
+    def clean(self):
+        super().clean()
+        problems = self.setting_problems()
+        if self.service_type == self.ServiceType.READING_HELP and self.is_enabled and not self.paid_project_confirmed:
+            problems['paid_project_confirmed'] = 'Confirm this before you enable reading help.'
+        if problems:
+            raise ValidationError(problems)
 
     @property
     def _reading_help_problem(self) -> str:
@@ -604,8 +610,9 @@ class ExternalProviderConfig(models.Model):
         return '' if self.paid_project_confirmed else 'nobody confirmed that the Google project is paid'
 
     def get_api_key(self) -> str:
+        """The key, or an empty string. Settings that are not allowed get none, also when they were saved long ago."""
         env_name = (self.api_key_env_var or '').strip()
-        if not env_name:
+        if not env_name or self.setting_problems():
             return ''
         return os.environ.get(env_name, '').strip()
 
@@ -621,6 +628,8 @@ class ExternalProviderConfig(models.Model):
             return 'Disabled in Admin'
         if self._reading_help_problem:
             return f'Not Yet Connected ({self._reading_help_problem})'
+        if self.setting_problems():
+            return 'Not connected (the address or the key name is not allowed)'
         if not self.api_base_url or not self.get_api_key():
             return f'Not Yet Connected (set {self.api_key_env_var or "API key env var"})'
         return 'Connected'
@@ -1028,6 +1037,12 @@ class ManuscriptVersion(models.Model):
         blank=True,
         help_text='Anonymized copy used for double-blind peer review.',
     )
+    clean_review_copy_name = models.CharField(
+        max_length=200,
+        blank=True,
+        editable=False,
+        help_text='The file that was cleaned of personal details. Another file in its place counts as not cleaned.',
+    )
     tracked_changes_file = models.FileField(
         upload_to='publishing/manuscripts/tracked_changes/',
         blank=True,
@@ -1062,6 +1077,15 @@ class ManuscriptVersion(models.Model):
         indexes = [
             models.Index(fields=['manuscript', '-version_number'], name='pub_msver_ms_num_idx'),
         ]
+
+    @property
+    def has_clean_review_copy(self) -> bool:
+        return bool(self.anonymized_review_file) and self.anonymized_review_file.name == self.clean_review_copy_name
+
+    def keep_review_copy(self, copy) -> None:
+        """Attach a copy that was just cleaned. The caller saves the version."""
+        self.anonymized_review_file.save(copy.name, copy, save=False)
+        self.clean_review_copy_name = self.anonymized_review_file.name
 
     def compute_sha256(self) -> str:
         if not self.manuscript_file:

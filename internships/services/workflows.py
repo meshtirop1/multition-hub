@@ -48,6 +48,7 @@ from multition.addresses import main_url
 from multition.certificates.drawing import can_print
 from multition.csv_cells import safe_cell
 from multition.plain_text import without_control_characters
+from multition.uploads import check_upload
 from payments import discounts
 
 ALLOWED_APPLICATION_EXTENSIONS = {'.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg'}
@@ -106,15 +107,7 @@ def validate_ims_upload(uploaded_file, *, allowed_extensions: set[str] | None = 
     ext = os.path.splitext(name)[1].lower()
     if ext in FORBIDDEN_EXTENSIONS:
         raise ValidationError(f'File type "{ext}" is blocked for security reasons.')
-    allowed = allowed_extensions or ALLOWED_SUBMISSION_EXTENSIONS
-    if ext not in allowed:
-        raise ValidationError(f'Unsupported file type "{ext}". Allowed types: {", ".join(sorted(allowed))}.')
-    size = getattr(uploaded_file, 'size', 0) or 0
-    if size <= 0:
-        raise ValidationError('Uploaded file appears empty.')
-    if size > max_bytes:
-        mb = round(max_bytes / (1024 * 1024))
-        raise ValidationError(f'File exceeds maximum allowed size of {mb} MB.')
+    check_upload(uploaded_file, allowed_extensions or ALLOWED_SUBMISSION_EXTENSIONS, max_bytes)
 
 
 def notify_ims_user(
@@ -384,6 +377,19 @@ def approve_internship_completion(
     return enrollment
 
 
+def why_no_certificate(intern, *, issuer) -> str:
+    """Why this person gets no certificate from this issuer, or nothing."""
+    if intern.pk == issuer.pk:
+        return 'This is you. Somebody else must issue your certificate.'
+    if not intern.is_active:
+        return 'The account is closed.'
+    if not intern.full_name.strip():
+        return 'There is no name in the account.'
+    if not can_print(intern.full_name):
+        return 'The name has letters that we cannot print.'
+    return ''
+
+
 @transaction.atomic
 def issue_official_certificate(
     *,
@@ -411,9 +417,8 @@ def issue_official_certificate(
         raise ValidationError('Choose a type of certificate from the list.')
     if template and not template.is_active:
         raise ValidationError(f'The template "{template.name}" is not in use any more. Choose another one.')
-    recipient = enrollment.intern.full_name or enrollment.intern.email
-    if not can_print(recipient):
-        raise ValidationError('The name has letters that we cannot print.')
+    if reason := why_no_certificate(enrollment.intern, issuer=issued_by):
+        raise ValidationError(reason)
     title = custom_title.strip() or without_control_characters(enrollment.title)
     if not can_print(title):
         raise ValidationError('The title has letters that we cannot print.')
@@ -443,7 +448,7 @@ def issue_official_certificate(
         template=tpl,
         certificate_type=certificate_type,
         version_number=next_version,
-        recipient_full_name=recipient,
+        recipient_full_name=enrollment.intern.full_name.strip(),
         internship_or_project_title=title,
         department_name=enrollment.department.name,
         start_date=enrollment.start_date,
@@ -498,6 +503,11 @@ def issue_official_certificate(
 def revoke_certificate(*, certificate: IssuedCertificate, actor, reason: str, request=None) -> IssuedCertificate:
     if not (reason or '').strip():
         raise ValidationError('A clear reason is required to revoke an issued certificate.')
+    certificate = IssuedCertificate.objects.select_for_update().get(pk=certificate.pk)
+    if certificate.enrollment.intern_id == actor.pk:
+        raise ValidationError('This is your certificate. Somebody else must revoke it.')
+    if certificate.status != IssuedCertificate.Status.VALID:
+        raise ValidationError('This certificate is not valid any more, so there is nothing to revoke.')
     certificate.status = IssuedCertificate.Status.REVOKED
     certificate.revocation_reason = reason.strip()
     certificate.revoked_by = actor
@@ -563,7 +573,7 @@ def verify_and_record_application_fee_webhook(raw_body: bytes, signature_header:
         if event_type in paid_events:
             error = _apply_webhook_payment(app, payload, payment_ref, payment_method)
         else:
-            error = _apply_webhook_refund(app)
+            error = _apply_webhook_refund(app, payload, event_id)
         if error:
             return error
         app.fee_webhook_event_id = event_id[:120]
@@ -618,29 +628,39 @@ def _apply_webhook_payment(app: InternshipApplication, payload: dict, reference:
             Kind.LATE, 409, 'The payment arrived when nothing was due any more. Refund it.',
             f'Application fee is {app.fee_status} and cannot be marked paid.',
         )
-    # When the sender reports amount/currency, it must cover what is owed.
+    # The amount must cover what is owed.
     if currency and currency != app.fee_currency.upper():
         error = f'Currency mismatch: expected {app.fee_currency}.'
         return refuse(Kind.MISMATCH, 400, f'{error} The fee stays open.', error)
-    if paid is not None and paid < app.fee_amount:
+    if paid is None:
+        return refuse(
+            Kind.MISMATCH, 400, 'The message does not say how much was paid. The fee stays open.', 'The amount is missing.'
+        )
+    if paid < app.fee_amount:
         error = f'Amount mismatch: expected {app.fee_amount}, got {paid}.'
         return refuse(Kind.MISMATCH, 400, f'{error} The fee stays open.', error)
-    if paid is not None and paid > app.fee_amount:
+    if paid > app.fee_amount:
         refuse(Kind.OVERPAID, 200, f'Expected {app.fee_amount}, got {paid}. Refund the difference.', '')
     app.fee_status = InternshipApplication.FeeStatus.PAID
     app.paid_at = timezone.now()
     app.payment_reference = reference[:140]
     app.payment_method = method[:64]
-    if paid is not None:
-        app.paid_amount, app.paid_currency, app.exchange_rate = paid, app.fee_currency, Decimal('1')
+    app.paid_amount, app.paid_currency, app.exchange_rate = paid, app.fee_currency, Decimal('1')
     return None
 
 
-def _apply_webhook_refund(app: InternshipApplication) -> dict | None:
+def _apply_webhook_refund(app: InternshipApplication, payload: dict, event_id: str) -> dict | None:
+    from internships.services.payments import as_fee
     from payments.issues import close_refund_due
+    from payments.settlement import why_not_refunded
 
     if app.fee_status != InternshipApplication.FeeStatus.PAID:
         return {'ok': False, 'status_code': 409, 'error': f'Application fee is {app.fee_status}; only paid fees can be refunded.'}
+    if why := why_not_refunded(
+        as_fee(app), reference=str(payload.get('payment_reference') or '').strip()[:140], event_id=event_id,
+        amount=payload.get('amount'), currency=str(payload.get('currency') or ''),
+    ):
+        return {'ok': False, 'status_code': 409, 'error': why}
     app.fee_status = InternshipApplication.FeeStatus.REFUNDED
     close_refund_due(
         flow='internships', record=app.application_number, reference=app.payment_reference, resolution='Refunded.'
@@ -658,7 +678,7 @@ def build_csv_export(headers: list[str], rows: list[list]) -> bytes:
     writer = csv.writer(buf)
     writer.writerow(headers)
     for row in rows:
-        writer.writerow([v if isinstance(v, (int, float, Decimal)) else safe_cell(v) for v in row])
+        writer.writerow([safe_cell(v) for v in row])
     return buf.getvalue().encode('utf-8-sig')
 
 

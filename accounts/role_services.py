@@ -6,6 +6,7 @@ commands and in other apps:
 
 - nobody changes their own roles, except to give one up
 - people grant roles only for a place they control
+- a workspace role is granted by user managers who hold every right of that role themselves
 - a role that can itself grant roles is given from one level higher, and for the whole group by a superuser
 - a grant is never deleted or reopened, only ended
 
@@ -25,6 +26,7 @@ from accounts.access import can, forget_grants
 from accounts.audit import log_audit_event
 from accounts.models import Role, User, UserRoleAssignment
 from accounts.role_registry import GROUP, GROUP_LABEL, RoleSpec, places, roles, subjects
+from accounts.role_rules import may_hand_out
 
 
 def place_name(place) -> str:
@@ -138,13 +140,13 @@ def check_grant(*, person, role: str, place, by, starts_at=None, ends_at=None) -
     scope_type, scope_id = place_key(place)
     spec = roles.get(role)
     if spec is None:
-        # A workspace role: its switches know no place, and user managers hand it out.
+        # A workspace role: its switches know no place. ``role_rules`` says who hands it out.
         if place is not None:
             raise ValidationError('A workspace role is always for the whole group.')
-        if by is not None and (by.pk == person.pk or not by.has_workspace_permission('can_manage_users')):
-            raise ValidationError('You cannot grant this workspace role to this person.')
         if not Role.objects.filter(slug=role).exists():
             raise ValidationError('This role does not exist.')
+        if by is not None and (by.pk == person.pk or not may_hand_out(by, role)):
+            raise ValidationError('You cannot grant this workspace role to this person.')
     elif scope_type not in spec.places:
         raise ValidationError(f'The role "{spec.name}" cannot be granted for {place_name(place)}.')
     else:

@@ -15,3 +15,8 @@
     <p><button type="submit" class="mt-button">Verify and continue</button></p>
   </form>
 {% endblock %}
+{% block auth_footer %}
+        <a href="{% url login_page %}" class="text-small">&larr; Back to sign in</a>
+        &nbsp;&middot;&nbsp;
+        <a href="{% url 'website:home' %}" class="text-small">Return to website</a>
+{% endblock %}

@@ -9,13 +9,12 @@ production and LocMemCache locally.
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 
 from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse
 
-from accounts.audit import get_client_ip
+from accounts.audit import client_network, get_client_ip
 
 
 def _client_fingerprint(request) -> str:
@@ -26,12 +25,8 @@ def _client_fingerprint(request) -> str:
 
 
 def _address_fingerprint(request) -> str:
-    """One internet connection. With IPv6 a home or an office has a whole /64 of addresses, so those count together."""
-    address = get_client_ip(request) or 'unknown'
-    if ':' in address:
-        ipv4 = ipaddress.ip_address(address).ipv4_mapped
-        address = str(ipv4 or ipaddress.ip_network((address, 64), strict=False))
-    return f'ip:{hashlib.sha256(address.encode("utf-8")).hexdigest()[:16]}'
+    """One internet connection."""
+    return f'ip:{hashlib.sha256(client_network(request).encode("utf-8")).hexdigest()[:16]}'
 
 
 def check_rate_limit(

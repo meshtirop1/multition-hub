@@ -101,12 +101,16 @@
                     {% if can_approve_expenses %}
                       <section style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
                         {% if exp.status == 'submitted' %}
-                          <form method="post" style="margin: 0;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="approve_expense">
-                            <input type="hidden" name="expense_id" value="{{ exp.pk }}">
-                            <button type="submit" class="btn btn-primary btn-sm">Approve</button>
-                          </form>
+                          {% if exp.is_own %}
+                            <span class="text-xs text-muted">Somebody else approves this</span>
+                          {% else %}
+                            <form method="post" style="margin: 0;">
+                              {% csrf_token %}
+                              <input type="hidden" name="action" value="approve_expense">
+                              <input type="hidden" name="expense_id" value="{{ exp.pk }}">
+                              <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+                            </form>
+                          {% endif %}
                           <form method="post" style="margin: 0;">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="reject_expense">

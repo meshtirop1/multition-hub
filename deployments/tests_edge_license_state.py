@@ -300,6 +300,9 @@ class SyncTests(EdgeAnalysisOn, TestCase):
         self.device('active')
         self.sync()
         self.assertEqual(self.reason(), '')
+        self.device('decommissioned')
+        self.assertIn('decommissioned', self.sync()['device_refused'])
+        self.assertIn('Device is decommissioned', self.reason())
 
     def test_a_revoked_license_is_noticed_when_the_api_key_is_refused(self):
         ModelLicenseCertificate.objects.update(revoked_at=datetime.now(timezone.utc))

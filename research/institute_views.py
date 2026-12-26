@@ -11,8 +11,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from accounts.models import Role, User, UserRoleAssignment
+from accounts.invitations import send_invitation
+from accounts.models import User
 from accounts.permissions import require_workspace_permission
+from accounts.role_rules import is_protected, onboarding_roles
+from accounts.role_services import grant_role
 from multition.csv_cells import safe_cell
 from multition.form_ids import own_ids
 from multition.query_values import id_or_none, sent_object_or_404
@@ -68,6 +71,7 @@ from research.paystack import (
     is_fee_satisfied,
     issue_paystack_refund,
 )
+from research.release_rules import same_person
 
 
 # =============================================================================
@@ -189,8 +193,11 @@ def access_and_references_view(request):
             if not can_approve:
                 messages.error(request, 'Only authorized Data Stewards or Research Leads may approve or revoke access.')
                 return redirect('research:access_and_references')
-            dar = sent_object_or_404(DataAccessRequest.objects.select_related('dataset'), request.POST.get('dar_pk'))
+            dar = sent_object_or_404(DataAccessRequest.objects.select_related('dataset', 'requester', 'reviewed_by'), request.POST.get('dar_pk'))
             notes = request.POST.get('review_notes', '').strip()
+            if action in {'approve_access', 'second_approve_access'} and same_person(dar.requester, request.user):
+                messages.error(request, 'Somebody else has to approve a request that you made yourself.')
+                return redirect('research:access_and_references')
             if action == 'approve_access':
                 dar.status = DataAccessRequest.Status.APPROVED
                 dar.reviewed_by = request.user
@@ -207,8 +214,10 @@ def access_and_references_view(request):
                 )
                 messages.success(request, f'Approved {dar.request_code} until {dar.expires_at}.')
             elif action == 'second_approve_access':
-                if dar.reviewed_by_id == request.user.id:
+                if same_person(dar.reviewed_by, request.user):
                     messages.warning(request, 'Two-person rule requires a different approver for second sign-off.')
+                elif dar.status != DataAccessRequest.Status.APPROVED:
+                    messages.warning(request, 'The first approval has to be given before the second one.')
                 else:
                     dar.second_approver = request.user
                     dar.save(update_fields=['second_approver'])
@@ -619,6 +628,19 @@ def grants_hub_view(request):
 # =============================================================================
 
 
+def _why_not_onboard(account, role, *, by) -> str:
+    """The reason why this application cannot be turned into an account with this role, or an empty string."""
+    if role is None:
+        return 'This role is not given with an application. Ask a user manager.'
+    if account is None:
+        return ''
+    if account.pk == by.pk:
+        return 'You cannot give a role to yourself. Ask someone else.'
+    if not account.is_active or is_protected(account):
+        return 'This address belongs to an account that already has a role or is switched off. Ask a user manager.'
+    return ''
+
+
 @require_workspace_permission('can_access_research', resource_type='research_call')
 def calls_manage_view(request):
     call_form = ResearchCallForm()
@@ -675,12 +697,24 @@ def calls_manage_view(request):
             role_slug = request.POST.get('role_slug', 'ai-engineer-data-scientist')
             track = request.POST.get('track', ResearcherProfile.Track.COMPUTATIONAL)
 
-            user, created = User.objects.get_or_create(
-                email=app.email.lower(),
-                defaults={'full_name': app.full_name, 'is_active': True},
-            )
-            if created:
-                user.generate_invitation()
+            role = onboarding_roles().filter(slug=role_slug).first()
+            user = User.objects.filter(email__iexact=app.email).first()
+            refusal = _why_not_onboard(user, role, by=request.user)
+            if refusal:
+                messages.error(request, refusal)
+                return redirect('research:calls_manage')
+            is_new = user is None
+            try:
+                with transaction.atomic():
+                    if is_new:
+                        user = User.objects.create_user(email=app.email, full_name=app.full_name, email_verified=False)
+                    grant_role(
+                        user, role.slug, by=request.user, note=f'Accepted for the call {app.call.slug}.', request=request
+                    )
+            except ValidationError as error:
+                messages.error(request, ' '.join(error.messages))
+                return redirect('research:calls_manage')
+            invited = send_invitation(request, user, role.name) if is_new else True
 
             ResearcherProfile.objects.update_or_create(
                 user=user,
@@ -692,15 +726,6 @@ def calls_manage_view(request):
                     'is_verified_reviewer': track in {ResearcherProfile.Track.REVIEWER, ResearcherProfile.Track.PI, ResearcherProfile.Track.EDITOR},
                 },
             )
-            # Only the research roles the page offers. The slug comes from the browser.
-            role = Role.objects.filter(slug=role_slug, can_access_research=True).first() or Role.objects.filter(can_access_research=True).first()
-            if role and not UserRoleAssignment.objects.filter(user=user, role=role, revoked_at__isnull=True).exists():
-                UserRoleAssignment.objects.create(
-                    user=user,
-                    role=role,
-                    scope=f'call:{app.call.slug}',
-                    assigned_by=request.user,
-                )
 
             app.stage = ResearcherApplication.Stage.ACCEPTED
             app.onboarded_user = user
@@ -710,17 +735,19 @@ def calls_manage_view(request):
                 resource_type='researcher_application',
                 resource_id=str(app.id),
                 request=request,
-                metadata={'email': user.email, 'role': role.slug if role else '', 'track': track},
+                metadata={'email': user.email, 'role': role.slug, 'track': track},
             )
             messages.success(
                 request,
                 f'{app.full_name} accepted & onboarded! Profile & role assigned ({user.email}).',
             )
+            if not invited:
+                messages.error(request, 'The mail with the invitation could not be sent. Ask a system administrator.')
             return redirect('research:calls_manage')
 
     calls = ResearchCall.objects.select_related('journal').annotate(paper_count=Count('papers'))
     applications = ResearcherApplication.objects.select_related('call', 'onboarded_user').all()
-    research_roles = Role.objects.filter(can_access_research=True)
+    research_roles = onboarding_roles()
     return render(
         request,
         'research/calls_manage.html',

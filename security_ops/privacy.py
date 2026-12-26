@@ -7,8 +7,11 @@ Design:
   there, and a test fails when a new model is in neither. Erasure has its own plan below.
 - Exports are a readable page, JSON and the files that belong to the records, zipped. Staff make one for a
   request (stored privately, audited), and people with an account download their own (accounts.my_data).
-  Internal assessments (reviewer/screener notes) are withheld and the README says so.
-- An account other than the requester's reads ANOTHER_PERSON, so an author does not learn who handled a paper.
+  Internal assessments (reviewer/screener notes) are withheld and the README says so. The same holds for other
+  people: their names, addresses and links stay out, and an account other than the requester's reads
+  ANOTHER_PERSON. Every row goes through _rows(), which sees to that.
+- Reviewers and authors of a paper must not learn about each other through an export, so someone who is
+  part of the journals does not handle the request of another person who is.
 - Erasure never silently destroys records the law or the scholarly record requires us to keep. Every
   record is either DELETED, ANONYMIZED, or RETAINED with the stated legal basis, and the officer sees the
   full plan (dry run) before executing it.
@@ -19,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import secrets
 import shutil
 import tempfile
@@ -57,7 +61,19 @@ WITHHELD_FIELDS = {
     'confidential_comments_to_editor',
     'paystack_access_code',
     'paystack_authorization_url',
+    # Written by the person, but about others.
+    'suggested_reviewers',
+    'opposed_reviewers',
+    'referees',
+    'emergency_contact_name',
+    'emergency_contact_phone',
 }
+ABOUT_OTHERS = {'suggested_reviewers', 'opposed_reviewers', 'referees', 'emergency_contact_name', 'emergency_contact_phone'}
+ACTIVITY_WITHHELD = {'metadata'}  # What was changed, often on the record of someone else.
+MESSAGE_KINDS = {'publishing_notifications', 'internship_notifications', 'workspace_notifications'}
+MESSAGE_TEXTS = {'subject', 'title', 'body'}
+WORK_MESSAGE = '(left out: a message about the work or the data of other people)'
+LINK = re.compile(r'https?://\S+')
 
 
 # In words, for the person who asked. Fixed for a kind of record, so it says nothing about a single one.
@@ -68,6 +84,9 @@ SECRET_FIELDS = {
 }
 WHY_SECRETS = 'Security secrets such as password hashes, tokens and payment codes are left out, because they protect the account.'
 WHY_NOTES = 'Internal notes of staff and reviewers are left out, because they are part of an assessment.'
+WHY_OTHERS = 'Names and contact details of other people are left out, because they belong to them.'
+WHY_MESSAGES = 'Links are left out, because they can open an account. The text of a message about the work of other people is left out too.'
+WHY_ACTIVITY = 'What exactly was changed is left out, because it is often about the record of another person.'
 NOTHING_HELD_BACK = 'Nothing is left out.'
 THE_PERSON = 'you'
 ANOTHER_PERSON = 'another person'
@@ -94,12 +113,15 @@ def _withheld(model) -> set[str]:
     return (WITHHELD_FIELDS - shown) | getattr(model, 'WITHHELD_FROM_EXPORT', frozenset())
 
 
-def held_back(model) -> str:
+def held_back(model, key: str = '') -> str:
     """Which kinds of data an export leaves out for this kind of record, and why."""
     left_out = _withheld(model) & {field.name for field in model._meta.concrete_fields}
     reasons = [
         *([WHY_SECRETS] if left_out & SECRET_FIELDS else []),
-        *([WHY_NOTES] if left_out & (WITHHELD_FIELDS - SECRET_FIELDS) else []),
+        *([WHY_NOTES] if left_out & (WITHHELD_FIELDS - SECRET_FIELDS - ABOUT_OTHERS) else []),
+        *([WHY_OTHERS] if left_out & ABOUT_OTHERS else []),
+        *([WHY_MESSAGES] if key in MESSAGE_KINDS else []),
+        *([WHY_ACTIVITY] if key == 'activity_log' else []),
         *([model.WHY_WITHHELD] if hasattr(model, 'WITHHELD_FROM_EXPORT') else []),
     ]
     return ' '.join(reasons) or NOTHING_HELD_BACK
@@ -129,6 +151,71 @@ def find_subject(email: str) -> Subject:
 
     email = (email or '').strip().lower()
     return Subject(email=email, user=User.objects.filter(email__iexact=email).first())
+
+
+def _is_member_of_staff(user) -> bool:
+    if user.is_staff or user.is_superuser or user.role_assignments.exists():
+        return True
+    profile = getattr(user, 'internship_profile', None)
+    tasks = ('is_supervisor', 'is_mentor', 'is_recruitment_officer', 'is_coordinator', 'is_director')
+    return profile is not None and any(getattr(profile, task) for task in tasks)
+
+
+def _written_by(subject: Subject) -> Q:
+    q = Q(authors__email__iexact=subject.email)
+    return q | Q(submitting_author=subject.user) if subject.user else q
+
+
+def _message_rows(notices, is_own, person) -> list[dict]:
+    """Messages as they were sent, without links, and without the text of those that came with a task."""
+    rows = []
+    for notice in notices:
+        row = serialize_instance(notice, person)
+        for name in MESSAGE_TEXTS & row.keys():
+            row[name] = LINK.sub('(link left out)', row[name]) if is_own(notice) else WORK_MESSAGE
+        rows.append(row)
+    return rows
+
+
+def _rows(key: str, records, subject: Subject) -> list[dict]:
+    if key == 'publishing_notifications':
+        from publishing.models import Manuscript
+
+        own = set(Manuscript.objects.filter(_written_by(subject)).values_list('pk', flat=True))
+        return _message_rows(records, lambda notice: notice.manuscript_id is None or notice.manuscript_id in own, subject.user)
+    if key in ('internship_notifications', 'workspace_notifications'):
+        about_work = subject.user is not None and _is_member_of_staff(subject.user)
+        return _message_rows(records, lambda notice: not about_work, subject.user)
+    rows = [serialize_instance(record, subject.user) for record in records]
+    if key == 'activity_log':
+        rows = [{name: value for name, value in row.items() if name not in ACTIVITY_WITHHELD} for row in rows]
+    return rows
+
+
+def _is_part_of_the_journals(subject: Subject) -> bool:
+    """Everyone with a paper to write, review or decide, and everyone with a role to handle papers in some journal."""
+    from accounts.access import live_grants
+    from accounts.role_registry import roles_with
+    from publishing.access_rules import HANDLE_PAPER
+    from publishing.models import Manuscript
+
+    if subject.user is not None and any(grant.role.slug in roles_with(HANDLE_PAPER) for grant in live_grants(subject.user)):
+        return True
+    q = _written_by(subject)
+    if subject.user is not None:
+        for relation in ('peer_reviews__reviewer', 'assigned_editor', 'editorial_decisions__editor'):
+            q |= Q(**{relation: subject.user})
+    return Manuscript.objects.filter(q).exists()
+
+
+def needs_another_officer(officer, email: str) -> bool:
+    """
+    Whether someone else has to handle the data of this person.
+
+    It does not matter if both are part of the same paper. An answer that depends on that would itself tell
+    an author who reviews the paper.
+    """
+    return _is_part_of_the_journals(find_subject(officer.email)) and _is_part_of_the_journals(find_subject(email))
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +455,7 @@ def _summary(subject: Subject, found) -> dict:
         'has_account': subject.user is not None,
         'generated_at': timezone.now().isoformat(),
         'sections': {
-            key: {'label': label, 'held_back': held_back(model), 'records': [serialize_instance(obj, subject.user) for obj in rows]}
+            key: {'label': label, 'held_back': held_back(model, key), 'records': _rows(key, rows, subject)}
             for key, label, model, rows in found
         },
     }
@@ -389,10 +476,11 @@ response to a data subject access request under the Kenya Data Protection Act, 2
 - personal_data.json : the same records for a computer, grouped by where they are stored.
 - files/             : the files that belong to the records (for example CVs, papers and certificates).
 
+Staff, editors and reviewers who handled a record are not named: they read "another person".
 Withheld: internal assessment notes written by staff or reviewers (screening scores, reviewer notes,
-internal triage notes), security secrets (password hashes, MFA secrets) and payment-provider session codes.
-Staff, editors and reviewers who handled a record are not named: they read "another person". Messages the
-requester already received are given as they were sent.
+internal triage notes), security secrets (password hashes, MFA secrets), links and payment-provider session codes.
+Names and contact details of other people (for example referees, suggested reviewers and emergency contacts),
+and the text of messages about the work of other people.
 Each group of records in personal_data.json says under "held_back" what is left out there and why.
 Contact the Data Protection Officer if you have questions about this export.
 """
@@ -482,6 +570,7 @@ class ErasurePlan:
     anonymize: dict = field(default_factory=dict)
     retain: dict = field(default_factory=dict)  # label -> (count, basis)
     executed: bool = False
+    only_account: bool = False  # Kept with the request. A restore of a backup needs to know it.
 
     def as_dict(self) -> dict:
         return {
@@ -491,6 +580,7 @@ class ErasurePlan:
             'anonymize': self.anonymize,
             'retain': {k: {'count': v[0], 'basis': v[1]} for k, v in self.retain.items()},
             'executed': self.executed,
+            'only_account': self.only_account,
         }
 
 
@@ -498,7 +588,11 @@ def _count(qs) -> int:
     return qs.count()
 
 
-def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan:
+def plan_or_execute_erasure(email: str, *, execute: bool = False, only_account: bool = False) -> ErasurePlan:
+    """
+    ``only_account`` finds records through the account alone, not through its email address. It is for a person who
+    did not confirm the address: records under it may belong to somebody else, so they are neither named nor changed.
+    """
     from accounts.models import AuditEvent
     from accounts.role_services import end_all_grants
     from annotation import privacy as annotation
@@ -535,8 +629,10 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
     from workspace.models import Applicant, Notification
 
     subject = find_subject(email)
-    plan = ErasurePlan(email=subject.email)
+    plan = ErasurePlan(email=subject.email, only_account=only_account)
     user = subject.user
+    if only_account:
+        subject = Subject(email=f'unconfirmed-{secrets.token_hex(16)}@erased.invalid', user=user)  # Finds no record.
 
     if user is not None and (user.is_staff or user.is_superuser or user.active_roles.exists()):
         plan.blocked_reason = (
@@ -687,7 +783,9 @@ def plan_or_execute_erasure(email: str, *, execute: bool = False) -> ErasurePlan
             github_url='',
         )
         # Financial rows keep the money trail but drop the contact address.
-        PaymentTransaction.objects.filter(payer_email__iexact=subject.email).update(payer_email=tombstone)
+        PaymentTransaction.objects.filter(_q_user_or_email(subject, 'payer_user', 'payer_email')).update(
+            payer_email=tombstone
+        )
         discounts.update(payer_email=tombstone)
 
         if user is not None:

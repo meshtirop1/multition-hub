@@ -554,8 +554,13 @@ def restore_backup_snapshot(snapshot: BackupSnapshot, *, actor=None, create_safe
     Controlled Point-in-Time Restore:
     1. Automatically takes a pre-restore AES-256-GCM safety snapshot (rollback guarantee).
     2. Verifies target snapshot AES-256-GCM tag and SHA-256 hashes.
-    3. Restores inside a database transaction via Django loaddata.
+    3. Restores inside a database transaction via Django loaddata. Closed accounts, ended roles, revoked keys and
+       erased people do not come back, see security_ops/restore_rules.py.
     """
+    from django.core.serializers.json import DjangoJSONEncoder
+
+    from security_ops import restore_rules
+
     start = time.perf_counter()
     safety_snapshot = None
     if create_safety_backup:
@@ -573,17 +578,17 @@ def restore_backup_snapshot(snapshot: BackupSnapshot, *, actor=None, create_safe
             raise ValueError('Backup payload is not a JSON fixture list.')
         ordered = order_serialized_records_for_restore(parsed)
         obj_count = len(ordered)
-        ordered_json_bytes = json.dumps(ordered).encode('utf-8')
-
-        with tempfile.NamedTemporaryFile(mode='wb', suffix='.json', delete=False) as tmp:
-            tmp.write(ordered_json_bytes)
-            tmp_path = Path(tmp.name)
-
+        tmp_path = None
         try:
             with transaction.atomic():
+                prepared = restore_rules.prepare(ordered)
+                with tempfile.NamedTemporaryFile(mode='wb', suffix='.json', delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
+                    tmp.write(json.dumps(prepared.records, cls=DjangoJSONEncoder).encode('utf-8'))
                 call_command('loaddata', str(tmp_path), verbosity=0, ignore=True)
+                decisions = restore_rules.finish(prepared)
         finally:
-            if tmp_path.exists():
+            if tmp_path is not None and tmp_path.exists():
                 tmp_path.unlink()
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
@@ -596,7 +601,7 @@ def restore_backup_snapshot(snapshot: BackupSnapshot, *, actor=None, create_safe
             pre_restore_snapshot=safety_snapshot,
             summary=(
                 f'Point-in-time restore COMPLETED in {elapsed_ms} ms ({obj_count} records applied). '
-                f'Pre-restore safety snapshot: {safety_snapshot.label if safety_snapshot else "skipped"}.'
+                f'Pre-restore safety snapshot: {safety_snapshot.label if safety_snapshot else "skipped"}.{decisions}'
             ),
             executed_by=actor,
         )

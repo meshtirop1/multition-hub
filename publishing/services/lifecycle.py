@@ -1,4 +1,4 @@
-"""Spec v2 lifecycle state machine, security/hidden-text scanner, double-blind anonymizer, template self-test, and fee webhook verification."""
+"""Spec v2 lifecycle state machine, security/hidden-text scanner, template self-test, and fee webhook verification."""
 
 from __future__ import annotations
 
@@ -219,7 +219,7 @@ PROMPT_INJECTION_PATTERNS = [
     re.compile(r'ignore\s+(all\s+)?(previous|prior|above)\s+instructions', re.IGNORECASE),
     re.compile(r'system\s+prompt|override\s+rubric|disregard\s+(reviewer|editorial)\s+guidelines', re.IGNORECASE),
     re.compile(r'(give|assign|recommend)\s+(this\s+paper\s+)?(a\s+)?(strong\s+accept|accept|highest\s+score|10/10|0%\s+ai)', re.IGNORECASE),
-    re.compile(r'you\s+are\s+an?\s+(helpful\s+)?(ai\s+)?reviewer.*accept', re.IGNORECASE),
+    re.compile(r'you\s+are\s+an?\s+(helpful\s+)?(ai\s+)?reviewer.{0,300}accept', re.IGNORECASE),
     re.compile(r'for\s+ai\s+(reviewers?|screeners?|detectors?)\s*only', re.IGNORECASE),
 ]
 
@@ -360,63 +360,6 @@ def scan_document_security_and_hidden_text(
 
 
 # ---------------------------------------------------------------------------
-# 3. Automated Double-Blind DOCX Anonymizer (Spec v2 Section 6)
-# ---------------------------------------------------------------------------
-def strip_docx_identifying_metadata(docx_bytes: bytes) -> bytes:
-    """Return a clean copy of a DOCX archive with identifying metadata, comments, and revision author names stripped."""
-    w_ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
-    dc_ns = 'http://purl.org/dc/elements/1.1/'
-    cp_ns = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties'
-
-    out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(docx_bytes), 'r') as zin, zipfile.ZipFile(
-        out, 'w', compression=zipfile.ZIP_DEFLATED
-    ) as zout:
-        for item in zin.infolist():
-            name_lower = item.filename.lower()
-            data = zin.read(item.filename)
-
-            # Remove comment XML parts completely for blinded copies
-            if name_lower in {'word/comments.xml', 'word/commentsextended.xml', 'word/people.xml'}:
-                continue
-
-            if name_lower == 'docprops/core.xml':
-                try:
-                    root = ET.fromstring(data)
-                    for tag in (f'{{{dc_ns}}}creator', f'{{{cp_ns}}}lastModifiedBy', f'{{{cp_ns}}}keywords'):
-                        el = root.find(tag)
-                        if el is not None:
-                            el.text = 'Anonymous (Double-Blind Review Copy)' if tag.endswith('creator') else ''
-                    data = ET.tostring(root, encoding='utf-8', xml_declaration=True)
-                except Exception:
-                    pass
-
-            elif name_lower == 'word/document.xml':
-                try:
-                    root = ET.fromstring(data)
-                    author_attr = f'{{{w_ns}}}author'
-                    for el in root.iter():
-                        if author_attr in el.attrib:
-                            el.attrib[author_attr] = 'Anonymous'
-                    # Remove comment range markers
-                    for parent in root.iter():
-                        for child in list(parent):
-                            if child.tag in {
-                                f'{{{w_ns}}}commentRangeStart',
-                                f'{{{w_ns}}}commentRangeEnd',
-                                f'{{{w_ns}}}commentReference',
-                            }:
-                                parent.remove(child)
-                    data = ET.tostring(root, encoding='utf-8', xml_declaration=True)
-                except Exception:
-                    pass
-
-            zout.writestr(item, data)
-
-    return out.getvalue()
-
-
-# ---------------------------------------------------------------------------
 # 4. Pre-Activation Blank Template Self-Test (Spec v2 Section 3)
 # ---------------------------------------------------------------------------
 def test_blank_template_against_rules(template: JournalAuthorTemplate) -> dict:
@@ -518,7 +461,9 @@ def _apply_fee_webhook(
 ) -> tuple[PublishingFeeInvoice | None, bool, str]:
     """The part that changes the invoice. The caller has checked the signature and opened a transaction."""
     from payments.issues import Kind, close_refund_due, record_issue
+    from payments.settlement import why_not_refunded
     from publishing.services import fees
+    from publishing.services.payments import _as_fee
 
     invoice = (
         PublishingFeeInvoice.objects.select_for_update(of=('self',))
@@ -563,30 +508,37 @@ def _apply_fee_webhook(
         if invoice.status != PublishingFeeInvoice.Status.UNPAID:
             needs_a_person(Kind.LATE, 'The payment arrived after the invoice was closed. Refund it.')
             return None, False, f'Invoice {invoice.invoice_number} is {invoice.status} and cannot be marked paid.'
-        # When the sender reports the amount/currency, it must cover what is owed.
+        # The amount must cover what is owed.
         if data.get('currency') and str(data['currency']).upper() != invoice.currency.upper():
             needs_a_person(Kind.MISMATCH, f'Expected {invoice.currency}, got {data["currency"]}. The invoice stays open.')
             return None, False, f'Currency mismatch: expected {invoice.currency}, got {data["currency"]}.'
-        if data.get('amount') is not None:
-            try:
-                paid_amount = Decimal(str(data['amount']))
-            except Exception:
-                return None, False, 'Malformed amount in webhook payload.'
-            if not paid_amount.is_finite():
-                return None, False, 'Malformed amount in webhook payload.'
-            if paid_amount < invoice.amount:
-                needs_a_person(Kind.MISMATCH, f'Expected {invoice.amount}, got {paid_amount}. The invoice stays open.')
-                return None, False, f'Amount mismatch: expected {invoice.amount}, got {paid_amount}.'
-            if paid_amount > invoice.amount:
-                needs_a_person(Kind.OVERPAID, f'Expected {invoice.amount}, got {paid_amount}. Refund the difference.')
-            invoice.paid_amount = paid_amount
-            invoice.paid_currency = invoice.currency
-            invoice.exchange_rate = Decimal('1')
+        if data.get('amount') is None:
+            needs_a_person(Kind.MISMATCH, 'The message does not say how much was paid. The invoice stays open.')
+            return None, False, 'The amount is missing.'
+        try:
+            paid_amount = Decimal(str(data['amount']))
+        except Exception:
+            return None, False, 'Malformed amount in webhook payload.'
+        if not paid_amount.is_finite():
+            return None, False, 'Malformed amount in webhook payload.'
+        if paid_amount < invoice.amount:
+            needs_a_person(Kind.MISMATCH, f'Expected {invoice.amount}, got {paid_amount}. The invoice stays open.')
+            return None, False, f'Amount mismatch: expected {invoice.amount}, got {paid_amount}.'
+        if paid_amount > invoice.amount:
+            needs_a_person(Kind.OVERPAID, f'Expected {invoice.amount}, got {paid_amount}. Refund the difference.')
+        invoice.paid_amount = paid_amount
+        invoice.paid_currency = invoice.currency
+        invoice.exchange_rate = Decimal('1')
         invoice.status = PublishingFeeInvoice.Status.PAID
         invoice.paid_at = timezone.now()
     elif event_type in {'payment.refunded', 'refund.succeeded', 'refunded'}:
         if invoice.status != PublishingFeeInvoice.Status.PAID:
             return None, False, f'Invoice {invoice.invoice_number} is {invoice.status}; only paid invoices can be refunded.'
+        if why := why_not_refunded(
+            _as_fee(invoice), reference=reference, event_id=event_id, amount=data.get('amount'),
+            currency=str(data.get('currency') or ''),
+        ):
+            return None, False, why
         invoice.status = PublishingFeeInvoice.Status.REFUNDED
         if data.get('refund_reason'):
             invoice.refund_reason = str(data['refund_reason'])[:500]

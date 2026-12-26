@@ -4,17 +4,10 @@
 {% block page_heading %}User Invitations &amp; Role Grants{% endblock %}
 
 {% block content %}
-  {% if invitation_link %}
-    <section class="callout">
-      <strong>Invitation link generated (share securely with the new staff member):</strong>
-      <section class="font-mono text-small" style="margin-top: 0.4rem; word-break: break-all;">{{ invitation_link }}</section>
-    </section>
-  {% endif %}
-
   <section class="split-2">
     <section class="card">
       <h2>Invite New Staff Member</h2>
-      <p class="text-small text-muted">Creates an invited account, assigns an RBAC role, and records an audit event.</p>
+      <p class="text-small text-muted">Creates the account with its role and mails a link to the new person. You can give roles that open what is open to you.</p>
       <form method="post">
         {% csrf_token %}
         {% for field in form %}

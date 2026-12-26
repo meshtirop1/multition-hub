@@ -17,18 +17,23 @@ from django.utils.text import slugify
 
 PHOTO_MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 PHOTO_SIZE = 600
+PHOTO_MAX_PIXELS = 40_000_000  # About 120 MB of memory while it is decoded.
+PHOTO_FORMATS = ('JPEG', 'PNG', 'WEBP')
 
 
 def process_profile_photo(uploaded) -> ContentFile:
     from PIL import Image, ImageOps
 
     try:
-        image = Image.open(uploaded)
-        image.load()
+        # Opening reads only the beginning of the file, so the size is known before anything is decoded.
+        image = Image.open(uploaded, formats=PHOTO_FORMATS)
+        too_large = image.width * image.height > PHOTO_MAX_PIXELS
+        if not too_large:
+            image.load()
     except Exception as exc:
         raise forms.ValidationError('That file is not a picture we can read. Upload a JPEG, PNG or WebP image.') from exc
-    if image.format not in {'JPEG', 'PNG', 'WEBP'}:
-        raise forms.ValidationError('Upload a JPEG, PNG or WebP image.')
+    if too_large:
+        raise forms.ValidationError('The picture has too many pixels. It can have 40 million at most.')
     image = ImageOps.exif_transpose(image)
     if image.mode not in ('RGB', 'L'):
         background = Image.new('RGB', image.size, (255, 255, 255))

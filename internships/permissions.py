@@ -43,7 +43,7 @@ def get_or_create_ims_profile(user) -> InternshipProfile:
 def is_ims_admin_or_director(user) -> bool:
     if not user or not user.is_authenticated:
         return False
-    if user.is_superuser or user.is_staff or user.has_workspace_permission('can_manage_users'):
+    if user.is_superuser or user.has_workspace_permission('can_manage_users'):
         return True
     profile = getattr(user, 'internship_profile', None)
     return bool(profile and profile.is_director)

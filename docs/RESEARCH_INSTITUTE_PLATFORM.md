@@ -192,18 +192,18 @@ flowchart LR
 
 ## 4. REST API Endpoints Added (`/api/v1/`)
 
-All endpoints are OpenAPI 3.0 documented at `/api/v1/docs/` and validated with `drf-spectacular --validate --fail-on-warn`.
+Research records are read only here; they change on the pages. All endpoints are OpenAPI 3.0 documented at `/api/v1/docs/` and validated with `drf-spectacular --validate --fail-on-warn`.
 
 | Endpoint | Access | Module |
 | --- | --- | --- |
 | `GET /api/v1/public/papers/` & `/{slug}/` | Public (Published/Retracted ONLY) | M13 |
 | `GET /api/v1/public/calls/` & `/{slug}/` | Public (Open Calls) | M11 |
-| `GET/POST /api/v1/research/samples/` | Research Staff | M2 |
+| `GET /api/v1/research/samples/` | Research Staff | M2 |
 | `GET /api/v1/research/eln/` | Research Staff | M2 |
-| `GET/POST /api/v1/research/access-requests/` | Research Staff | M1 |
+| `GET /api/v1/research/access-requests/` | Research Staff | M1 |
 | `GET /api/v1/research/references/` | Research Staff | M3 |
 | `GET /api/v1/research/pipelines/` | Research Staff | M4 |
-| `GET/POST /api/v1/research/workflow-runs/` | Research Staff | M4 |
+| `GET /api/v1/research/workflow-runs/` | Research Staff | M4 |
 | `GET /api/v1/research/sessions/` | Research Staff | M5 |
 | `GET /api/v1/research/knowledge/` | Research Staff | M8 |
 | `GET /api/v1/research/literature/` | Research Staff | M8 |

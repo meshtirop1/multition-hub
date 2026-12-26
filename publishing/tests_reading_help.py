@@ -176,11 +176,15 @@ class ReadingHelpSetUp(TestCase):
 
     @classmethod
     def add_version(cls, paper, copy, number=1):
-        return ManuscriptVersion.objects.create(
+        version = ManuscriptVersion(
             manuscript=paper, version_number=number, uploaded_by=paper.submitting_author,
             manuscript_file=ContentFile(b'%PDF full', 'full.pdf'),
-            anonymized_review_file=ContentFile(copy, 'blind.docx') if copy else '',
         )
+        if copy:
+            # Marked as cleaned, so these tests see what the second look at the file finds by itself.
+            version.keep_review_copy(ContentFile(copy, 'blind.docx'))
+        version.save()
+        return version
 
     @classmethod
     def add_review(cls, person, **extra):
@@ -190,7 +194,8 @@ class ReadingHelpSetUp(TestCase):
         })
 
     def set_copy(self, copy):
-        self.version.anonymized_review_file.save('blind.docx', ContentFile(copy))
+        self.version.keep_review_copy(ContentFile(copy, 'blind.docx'))
+        self.version.save()
 
     def press(self, review=None, *, run=True):
         """What the button does. Fetched again, like a new request."""
@@ -725,7 +730,7 @@ class ConsentTests(ReadingHelpSetUp):
     def test_yes_on_the_final_submission(self):
         self.author.email_verified_at = timezone.now()
         self.author.save()
-        file = ContentFile(word_file(), 'paper.docx')
+        file = ContentFile(word_file('Abstract', FILLER), 'paper.docx')
         with mock.patch('publishing.portal_views.dispatch_verification_pipeline'):
             self.client.post(self.ADDRESS, self.data(title='Sent', reading_help_agreed='on', manuscript_file=file))
         paper = Manuscript.objects.get(title='Sent')
@@ -954,6 +959,20 @@ class NameTests(ReadingHelpSetUp):
         self.version.anonymized_review_file.storage.delete(self.version.anonymized_review_file.name)
         with self.assertRaises(reading_text.CopyRefused):
             reading_text.text_to_send(self.version, longest=120000)
+
+    def test_a_copy_that_was_not_cleaned_is_cleaned_before_it_is_read(self):
+        copy = word_file('Njoki Öztürk', 'Abstract', FILLER, author='Njoki Öztürk')
+        self.version.anonymized_review_file.save('own.docx', ContentFile(copy))
+        text = reading_text.text_to_send(self.version, longest=120000)
+        self.assertIn('blood pressure of forty adults', text)
+        self.assertNotIn('Öztürk', text)
+        self.version.refresh_from_db()
+        self.assertTrue(self.version.has_clean_review_copy)
+
+        self.version.anonymized_review_file.save('own.docx', ContentFile(b'plain text'))
+        with self.assertRaises(reading_text.CopyRefused) as refused:
+            reading_text.text_to_send(self.version, longest=120000)
+        self.assertEqual(refused.exception.reason, 'not cleaned')
 
     def test_the_full_file_is_never_the_one_that_is_read(self):
         for model in Journal.ReviewModel.values:

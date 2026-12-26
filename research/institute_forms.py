@@ -2,6 +2,7 @@ import json
 
 from django import forms
 
+from multition.plain_text import refuse_addresses, refuse_control_characters
 from publishing.models import Journal
 from research.desk_rules import REQUIRED_REVIEWS, WORKING_STATUSES
 from research.doi import is_invented
@@ -353,6 +354,13 @@ class ResearcherApplicationForm(forms.ModelForm):
             'referees': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
             'cover_note': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
+
+    def clean_full_name(self):
+        # The invitation after an accepted application greets the person by this name.
+        name = self.cleaned_data['full_name']
+        refuse_control_characters(name)
+        refuse_addresses(name)
+        return name
 
 
 class SubmissionValidationForm(forms.ModelForm):

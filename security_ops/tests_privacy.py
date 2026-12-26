@@ -23,6 +23,7 @@ from multition.testing import make_application, make_internship_setup, make_user
 from research.models import ManuscriptSubmission, PaymentTransaction, ResearchCall, ResearcherApplication
 from security_ops import offsite
 from security_ops.models import BackupSnapshot, DataSubjectRequest, OffsiteMediaObject
+from security_ops import privacy
 from security_ops.privacy import build_export_archive, plan_or_execute_erasure
 from security_ops.retention import apply_retention
 from website.models import Inquiry
@@ -90,6 +91,16 @@ class DataSubjectRequestTests(TempMediaMixin, TestCase):
         with zipfile.ZipFile(io.BytesIO(archive)) as zf:
             self.assertIn('"held_back"', zf.read('README.txt').decode())
             self.assertEqual(json.loads(zf.read('personal_data.json'))['sections'], json.loads(json.dumps(data['sections'], default=str)))
+
+    def test_messages_the_activity_log_and_details_of_others_say_that_something_is_left_out(self):
+        from accounts.models import AuditEvent
+        from internships.models import InternshipNotification, InternshipProfile
+        from publishing.models import Manuscript
+
+        self.assertIn('text of a message', privacy.held_back(InternshipNotification, 'internship_notifications'))
+        self.assertIn('was changed', privacy.held_back(AuditEvent, 'activity_log'))
+        self.assertIn('details of other people', privacy.held_back(InternshipProfile, 'internship_profile'))
+        self.assertIn('details of other people', privacy.held_back(Manuscript, 'manuscripts'))
 
     def test_every_model_that_holds_more_back_says_why(self):
         for model in apps.get_models():

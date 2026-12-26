@@ -111,6 +111,22 @@ class WorkspaceSecurityAndWorkflowTests(TestCase):
             resp = self.client.get(reverse(name))
             self.assertEqual(resp.status_code, 200, f'Failed on {name}')
 
+    def test_documents_have_a_known_file_type(self):
+        self.client.force_login(self.admin_user)
+        data = {'title': 'Policy', 'classification': 'internal', 'retention_months': 12, 'folder': 'F', 'category': 'C'}
+        create = reverse('workspace:document_create')
+        self.assertContains(
+            self.client.post(create, {**data, 'initial_file': SimpleUploadedFile('page.html', b'<p>')}), 'Unsupported file type'
+        )
+        self.assertFalse(Document.objects.filter(title='Policy').exists())
+        self.client.post(create, {**data, 'initial_file': SimpleUploadedFile('policy.txt', b'Text')})
+        document = Document.objects.get(title='Policy')
+        for name, versions in (('run.exe', 1), ('policy.pdf', 2)):
+            self.client.post(document.get_absolute_url(), {
+                'action': 'upload_version', 'file': SimpleUploadedFile(name, b'Text'), 'change_notes': 'New',
+            })
+            self.assertEqual(document.versions.count(), versions, name)
+
     def test_restricted_document_access_and_checksum(self):
         doc = Document.objects.create(
             title='Board Security Strategy',
@@ -243,7 +259,7 @@ class WorkspaceSecurityAndWorkflowTests(TestCase):
         applicant = Applicant.objects.get(email='candidate@example.org')
         self.assertEqual(self.client.get(applicant.get_absolute_url()).status_code, 200)
 
-        # Finance Officer can access finance dashboard, submit and approve an expense
+        # Finance Officer can access finance dashboard, submit an expense
         self.client.force_login(self.finance_user)
         self.assertEqual(self.client.get(reverse('workspace:finance_dashboard')).status_code, 200)
         category = BudgetCategory.objects.get(code='FIN-CLOUD')
@@ -263,6 +279,8 @@ class WorkspaceSecurityAndWorkflowTests(TestCase):
         expense = ExpenseRecord.objects.get(title='Staging cloud hosting')
         self.assertEqual(expense.status, ExpenseRecord.Status.SUBMITTED)
 
+        # A second person approves it.
+        self.client.force_login(self.admin_user)
         resp_approve = self.client.post(
             reverse('workspace:finance_dashboard'),
             {'action': 'approve_expense', 'expense_id': str(expense.pk)},

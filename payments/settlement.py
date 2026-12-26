@@ -187,6 +187,39 @@ def decide_refund(event: paystack.ChargeEvent, fee: Fee, request=None) -> Decisi
     return Decision(True, True, '')
 
 
+def why_not_refunded(fee: Fee, *, reference: str, event_id: str, amount, currency: str) -> str:
+    """
+    For the older signed fee messages: why a refund does not close a paid fee, or nothing when it does.
+
+    The refund must name the payment that settled the fee and cover all of it. Everything else is written down for
+    finance. A message without an amount means the whole payment, as it does for Paystack.
+    """
+    currency = (currency or fee.paid_currency or fee.currency).upper()
+    try:
+        value = None if amount is None else Decimal(str(amount)).quantize(Decimal('0.01'))
+        readable = value is None or value.is_finite()
+    except ArithmeticError:
+        readable = False
+    value = value if readable else None
+    if not fee.paid_reference or reference != fee.paid_reference:
+        kind, key = Kind.REFUND_FIRST, reference or event_id
+        why = f'The refund is for {reference or "a payment without a name"}, not for the payment that settled the fee.'
+    else:
+        whole = {fee.currency.upper(): fee.amount}
+        if fee.paid_amount is not None:
+            whole[fee.paid_currency.upper()] = fee.paid_amount
+        if amount is None or (readable and currency in whole and value >= whole[currency]):
+            return ''
+        # Each part is a message of its own, so finance sees all of them.
+        kind, key = Kind.PARTLY_REFUNDED, event_id
+        why = f'The refund of payment {reference} does not cover all of it.'
+    why = f'{why} The fee still counts as paid.'
+    record_issue(
+        flow=fee.flow, kind=kind, record=fee.record, reference=key, amount=value, currency=currency, detail=why,
+    )
+    return why
+
+
 def paid_minor_for(
     event: paystack.ChargeEvent,
     *,

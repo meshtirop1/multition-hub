@@ -67,7 +67,7 @@ def _completed_on(person) -> str:
 def _preview(request, choice):
     data = choice.cleaned_data
     ready, left_out = service.split(
-        service.chosen_interns(request.POST.getlist('chosen')), replace_valid=data['replace_valid']
+        service.chosen_interns(request.POST.getlist('chosen')), replace_valid=data['replace_valid'], by=request.user
     )
     return render(request, 'certificates/preview.html', {
         'base_template': BASE,
@@ -109,7 +109,7 @@ def _start(request, data):
 def certificate_batch_view(request, batch_id):
     batch = get_object_or_404(CertificateBatch.objects.select_related('template', 'created_by'), pk=batch_id)
     if request.method == 'POST':
-        retry(request, lambda: service.try_again(batch))
+        retry(request, lambda: service.try_again(batch, by=request.user))
         return redirect('internships:certificate_batch', batch_id=batch.pk)
 
     def person(item):
@@ -137,6 +137,7 @@ def certificate_batch_view(request, batch_id):
             zip_url=reverse('internships:certificate_batch_zip', args=[batch.pk]),
             back_url=reverse('internships:bulk_certificates'),
             base_template=BASE,
+            may_try_again=batch.created_by_id == request.user.pk,
         ),
         **_ims_nav_context(request.user),
     })

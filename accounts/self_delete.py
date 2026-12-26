@@ -7,6 +7,8 @@ outcome is identical: personal data is deleted or anonymised, the login is disab
 records the law or the scholarly record requires are kept (published articles, payments, accepted
 internships, security audit events). A completed erasure request is filed for the privacy register.
 
+Records are also found by email address. Somebody who never confirmed the address deletes only the account itself.
+
 Staff accounts cannot delete themselves this way; they are off-boarded by an administrator.
 """
 
@@ -60,7 +62,8 @@ def handle_account_deletion(request, *, portal_label: str, base_template: str, c
     user = request.user
     if request.method == 'POST' and too_many_passwords(request):
         return rate_limit_exceeded_response(TOO_MANY_PASSWORDS, PASSWORD_WINDOW)
-    plan = plan_or_execute_erasure(user.email, execute=False)
+    only_account = not user.is_email_verified
+    plan = plan_or_execute_erasure(user.email, only_account=only_account)
     form = DeleteAccountForm(user, request.POST or None)
 
     if request.method == 'POST' and not plan.blocked_reason and form.is_valid():
@@ -75,14 +78,17 @@ def handle_account_deletion(request, *, portal_label: str, base_template: str, c
             request=request,
             metadata={'portal': portal_label},
         )
-        executed = plan_or_execute_erasure(original_email, execute=True)
+        executed = plan_or_execute_erasure(original_email, execute=True, only_account=only_account)
         now = timezone.now()
         DataSubjectRequest.objects.create(
             request_type=DataSubjectRequest.RequestType.ERASURE,
             subject_email=original_email,
             status=DataSubjectRequest.Status.COMPLETED,
             identity_check_notes=f'Self-service deletion from the {portal_label}: signed in and re-entered the password.',
-            notes='Deleted by the account holder.',
+            notes='Deleted by the account holder.' + (
+                ' The email address was never confirmed, so only the account and its own records were deleted. Records '
+                'under this address may belong to another person and were not touched.' if only_account else ''
+            ),
             erasure_summary=executed.as_dict(),
             received_at=now,
             completed_at=now,
@@ -114,6 +120,7 @@ def handle_account_deletion(request, *, portal_label: str, base_template: str, c
             'base_template': base_template,
             'portal_label': portal_label,
             'plan': plan,
+            'only_account': only_account,
             'form': form,
             'cancel_url': cancel_url,
             'confirm_word': CONFIRM_WORD,

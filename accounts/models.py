@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from datetime import timedelta
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
@@ -9,6 +10,7 @@ from accounts.portals import PORTAL_CHOICES, WORKSPACE
 from multition.plain_text import refuse_control_characters
 
 PARTNER_ROLE = 'clinical-validation-partner'
+INVITATION_DAYS = 7
 
 
 def profile_photo_path(instance, filename):
@@ -110,6 +112,21 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.invitation_token
 
     @property
+    def invitation_is_open(self) -> bool:
+        return bool(
+            self.invitation_token and self.invited_at and not self.invitation_accepted_at
+            and timezone.now() < self.invited_at + timedelta(days=INVITATION_DAYS)
+        )
+
+    @property
+    def can_be_invited_again(self) -> bool:
+        """Somebody was invited and never chose a password."""
+        return bool(
+            self.is_active and self.invitation_token and not self.invitation_accepted_at
+            and not self.has_usable_password() and not self.is_staff and not self.is_superuser
+        )
+
+    @property
     def active_roles(self):
         """
         Workspace roles: those granted for the whole group.
@@ -141,6 +158,7 @@ class User(AbstractBaseUser, PermissionsMixin):
             | models.Q(can_approve_expenses=True)
             | models.Q(can_view_audit_logs=True)
             | models.Q(can_access_restricted_documents=True)
+            | models.Q(can_restore_backups=True)
         ).exists()
 
     @property
@@ -198,6 +216,7 @@ class Role(models.Model):
     can_approve_expenses = models.BooleanField(default=False)
     can_view_audit_logs = models.BooleanField(default=False)
     can_access_partner_portal = models.BooleanField(default=False)
+    can_restore_backups = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
 

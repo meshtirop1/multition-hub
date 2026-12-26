@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from multition.plain_text import without_control_characters
 from publishing.models import ExternalProviderConfig, PublicationRecord
+from publishing.provider_rules import open_without_redirects
 from publishing.seo import article_license_name, license_url
 
 SCHEMA_VERSION = '5.3.1'
@@ -67,8 +68,10 @@ def get_connection() -> CrossrefConnection:
     config = ExternalProviderConfig.objects.filter(service_type=ExternalProviderConfig.ServiceType.DOI_CROSSREF).first()
     if config is None or not config.is_enabled:
         raise CrossrefNotConfigured('Crossref is not enabled in Admin (External Provider Configs, DOI Registration Agency).')
+    if problems := config.setting_problems():
+        raise CrossrefNotConfigured(' '.join(problems.values()))
     base_url = (config.api_base_url or '').strip().rstrip('/')
-    if not base_url.startswith('https://'):
+    if not base_url:
         raise CrossrefNotConfigured('Set the Crossref API base URL to https://test.crossref.org or https://doi.crossref.org.')
     username = (config.account_identifier or '').strip()
     if not username:
@@ -295,7 +298,7 @@ def upload_deposit(connection: CrossrefConnection, xml_bytes: bytes, batch_id: s
         headers={'Content-Type': content_type, 'User-Agent': 'MultitionPublishing/1.0 (Crossref deposit)'},
         method='POST',
     )
-    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
+    with open_without_redirects(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
         text = response.read().decode('utf-8', errors='replace')
     if 'SUCCESS' not in text.upper() or 'FAILURE' in text.upper():
         raise ValueError(f'Crossref did not accept the upload: {_plain(text)[:300]}')
@@ -312,7 +315,7 @@ def fetch_submission_result(connection: CrossrefConnection, batch_id: str) -> by
         headers={'User-Agent': 'MultitionPublishing/1.0 (Crossref status)'},
         method='POST',
     )
-    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
+    with open_without_redirects(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
         return response.read()
 
 

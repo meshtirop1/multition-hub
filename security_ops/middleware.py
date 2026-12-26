@@ -29,6 +29,9 @@ SENSITIVE_PATH_PREFIXES = (
     '/workspace/',
     '/partner-portal/',
     '/admin/',
+    '/account/',
+    '/publishing/portal/',
+    '/internships/portal/',
     '/api/v1/workspace/',
     '/api/v1/research/',
     '/api/v1/partner/',
@@ -44,7 +47,7 @@ WAF_RULES: tuple[tuple[str, str, re.Pattern], ...] = (
         'WAF-SQLI-UNION',
         'SQL Injection (UNION SELECT / boolean tautology)',
         re.compile(
-            r"(?i)(?:\bunion\b\s+(?:all\s+)?\bselect\b|\bselect\b.+\bfrom\b\s+information_schema|"
+            r"(?i)(?:\bunion\b\s+(?:all\s+)?\bselect\b|\bfrom\s+information_schema\b|"
             r"'\s*(?:or|and)\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+|"
             r"\b(?:pg_sleep|benchmark|waitfor\s+delay)\s*\()",
         ),
@@ -141,7 +144,7 @@ class SecurityHeadersAndCSPHeadersMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
 
-        # Strict CSP compatible with our self-hosted CSS/JS, Google Fonts (PT Sans), and inline SVG visuals
+        # Strict CSP compatible with our self-hosted CSS, JS and fonts, and inline SVG visuals
         if 'Content-Security-Policy' not in response:
             response['Content-Security-Policy'] = (
                 "default-src 'self'; "
@@ -322,6 +325,16 @@ class StrictSessionAndMFAEnforcementMiddleware:
         '/workspace/login/',
         '/static/',
         '/api/v1/health/',
+        '/api/v1/public/',
+    )
+    # Everything a privileged account can work with. The public sites and the sign-in pages stay open.
+    MFA_REQUIRED_PREFIXES = (
+        '/workspace/',
+        '/admin/',
+        '/partner-portal/',
+        '/api/',
+        '/publishing/portal/',
+        '/internships/portal/',
     )
 
     def __init__(self, get_response):
@@ -361,9 +374,11 @@ class StrictSessionAndMFAEnforcementMiddleware:
                 getattr(settings, 'SECURITY_ENFORCE_PRIVILEGED_MFA', False)
                 and getattr(user, 'is_privileged', False)
                 and not getattr(user, 'has_totp_enrolled', False)
-                and request.path.startswith('/workspace/')
+                and request.path.startswith(self.MFA_REQUIRED_PREFIXES)
                 and not any(request.path.startswith(p) for p in self.MFA_EXEMPT_PREFIXES)
             ):
+                if request.path.startswith('/api/'):
+                    return _block_response(request, 'Turn on two-factor sign-in for this account first.')
                 messages.warning(
                     request,
                     'Strict Hospital Security Policy requires TOTP Multi-Factor Authentication (MFA) for privileged accounts. Please enroll below.',

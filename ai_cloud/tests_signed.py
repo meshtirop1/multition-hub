@@ -209,8 +209,7 @@ class SignedVersionTests(ReleaseTestCase):
         for name in ('intended_use', 'known_limitations', 'artifact_checksum'):
             answer = api.patch(self.address, {name: 'c' * 64}, format='json')
             with self.subTest(field=name):
-                self.assertEqual(answer.status_code, 400)
-                self.assertIn(RELEASED_STAYS, str(answer.json()))
+                self.assertEqual(answer.status_code, 405)
         self.client.force_login(self.superuser)
         page = self.client.get(reverse('admin:research_modelversion_change', args=[self.version.pk]))
         self.assertFalse(set(RELEASED) & set(page.context['adminform'].form.fields))

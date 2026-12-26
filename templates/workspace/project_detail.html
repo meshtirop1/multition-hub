@@ -110,6 +110,7 @@
           <p class="text-small text-muted">No milestones yet.</p>
         {% endfor %}
 
+        {% if can_manage_project %}
         <form method="post" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
           {% csrf_token %}
           <input type="hidden" name="action" value="add_milestone">
@@ -122,6 +123,7 @@
           {% endfor %}
           <button type="submit" class="btn btn-outline btn-sm">Add Milestone</button>
         </form>
+        {% endif %}
       </section>
 
       <section class="card">
@@ -136,6 +138,7 @@
           </section>
         {% endfor %}
 
+        {% if can_manage_project %}
         <form method="post" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
           {% csrf_token %}
           <input type="hidden" name="action" value="add_member">
@@ -148,6 +151,7 @@
           {% endfor %}
           <button type="submit" class="btn btn-outline btn-sm">Assign Member</button>
         </form>
+        {% endif %}
       </section>
     </section>
   </section>

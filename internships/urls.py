@@ -25,6 +25,7 @@ urlpatterns = [
     # Unified Authentication (reuses accounts.User)
     path('register/', public_views.applicant_register_view, name='register'),
     path('login/', public_views.ims_login_view, name='login'),
+    path('login/mfa/', public_views.ims_login_mfa_view, name='login_mfa'),
     path('logout/', public_views.ims_logout_view, name='logout'),
     # Authenticated Portals (strictly noindex + backend RBAC)
     path('portal/profile/', portal_views.ims_profile_view, name='profile'),

@@ -40,7 +40,9 @@ If something is missing, the reviewer reads "Reading help is not available for t
 
 Only the text of the copy without names, and our rules for the answer. No pictures, no paper number, no name of the journal, no reviewer and no address of ours. Google does see the internet address of the server, as every website does.
 
-**The copy is refused as a whole if it still tells who wrote it.** We never cut names out and send the rest. The check looks at the text, tables, headers, notes, comments, links, descriptions of pictures and file properties for:
+Google gets the same cleaned copy that a blinded reviewer downloads (`publishing/services/blinding`), never the file as it was uploaded. A copy that cannot be cleaned is not sent.
+
+**The cleaned copy is refused as a whole if it still tells who wrote it.** This second check looks at the text, tables, headers, notes, comments, links, descriptions of pictures and file properties for:
 
 - names of all authors, of the person who sent the paper and of who uploaded it: with and without accents, in capitals, surname alone, initials, and forms such as `jmwangi`
 - their email addresses, ORCID iDs, institutions and longer department names
@@ -51,7 +53,7 @@ A surname or first name that is also an ordinary word, such as Young or Grace, c
 
 This means that many papers are refused, and that is on purpose:
 
-- A Word file for a double-blind journal gets an automatic copy without names, but only the properties are cleaned. If the first page names the authors, the copy is refused. **Ask authors to upload their own copy without names.**
+- A paper for a double-blind journal gets a cleaned copy when it is uploaded. If the text still names an author somewhere, that copy is refused here. **Ask authors to upload their own copy without names.**
 - An author who cites their own earlier work by surname is refused too.
 - A single-blind or open journal has no such copy unless the author uploads one. The reviewer there downloads the full file, so page numbers may differ from the places in the answer.
 

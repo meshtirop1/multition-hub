@@ -154,6 +154,37 @@ class ResearchFeeTests(TestCase):
         self.send('charge.success', 'MLT-PAY-2', 10000, 'c2')
         self.assertEqual((self.statuses(), issues()), (['refunded', 'paid'], set()))
 
+    def due(self):
+        return issues(kind=Kind.REFUND_DUE)
+
+    def test_a_refund_at_paystack_stays_with_finance_until_it_is_confirmed(self):
+        self.send('charge.success', 'MLT-PAY-1', 10000, 'c1')
+        self.send('refund.failed', 'MLT-PAY-1', 10000, 'f1')
+        self.assertEqual(self.due(), {(Kind.REFUND_DUE, 'MLT-PAY-1', True)})
+        self.first.refresh_from_db()
+        with (
+            mock.patch.object(paystack, 'live_enabled', return_value=True),
+            mock.patch.object(paystack, 'refund_transaction', return_value={'ok': True, 'refund_reference': 'R1'}),
+        ):
+            self.assertTrue(research_payments.issue_paystack_refund(self.first, 'Withdrawn')[0])
+        self.assertEqual((self.statuses()[0], self.due()), ('refunded', {(Kind.REFUND_DUE, 'MLT-PAY-1', True)}))
+        self.send('refund.failed', 'MLT-PAY-1', 10000, 'f2')
+        self.assertEqual(self.due(), {(Kind.REFUND_DUE, 'MLT-PAY-1', True)})
+        self.send('refund.processed', 'MLT-PAY-1', 10000, 'r1')
+        self.assertEqual((self.statuses()[0], self.due()), ('refunded', {(Kind.REFUND_DUE, 'MLT-PAY-1', False)}))
+
+    def test_a_refund_by_hand_closes_only_its_own_line(self):
+        person = make_user()
+        self.send('charge.success', 'MLT-PAY-1', 10000, 'c1')
+        self.send('charge.success', 'MLT-PAY-2', 10000, 'c2')
+        for reference in ('MLT-PAY-1', 'MLT-PAY-2'):
+            self.send('refund.failed', reference, 10000)
+        self.first.refresh_from_db()
+        with mock.patch.object(paystack, 'live_enabled', return_value=False):
+            self.assertTrue(research_payments.issue_paystack_refund(self.first, 'Bank transfer', actor=person)[0])
+        self.assertEqual(self.due(), {(Kind.REFUND_DUE, 'MLT-PAY-1', False), (Kind.REFUND_DUE, 'MLT-PAY-2', True)})
+        self.assertEqual(PaymentIssue.objects.get(kind=Kind.REFUND_DUE, reference='MLT-PAY-1').resolved_by, person)
+
     def test_too_much_too_little_and_a_failed_refund_reach_finance(self):
         self.assertFalse(self.send('charge.success', 'MLT-PAY-1', 9000)[0])
         self.send('charge.success', 'MLT-PAY-2', 12000)

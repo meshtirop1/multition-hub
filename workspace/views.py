@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -58,19 +59,11 @@ from workspace.models import (
 
 
 def _visible_projects_for(user):
-    qs = Project.objects.select_related('owner', 'department')
-    if user.is_superuser or user.has_workspace_permission('can_manage_projects'):
-        return qs
-    return qs.filter(Q(owner=user) | Q(sponsor=user) | Q(members__user=user)).distinct()
+    return Project.objects.visible_to(user).select_related('owner', 'department')
 
 
 def _visible_documents_for(user):
-    qs = Document.objects.select_related('owner', 'project')
-    if user.is_superuser or user.has_workspace_permission('can_access_restricted_documents'):
-        return qs
-    return qs.exclude(
-        classification__in=[Document.Classification.RESTRICTED, Document.Classification.REGULATED]
-    ) | qs.filter(owner=user)
+    return Document.objects.visible_to(user).select_related('owner', 'project')
 
 
 @login_required
@@ -90,13 +83,13 @@ def dashboard_view(request):
         .order_by('target_date')[:6]
     )
     announcements = Announcement.objects.select_related('author')[:5]
-    recent_documents = _visible_documents_for(user).distinct()[:5]
+    recent_documents = _visible_documents_for(user)[:5]
 
     stats = {
         'active_projects': projects.filter(status__in=[Project.Status.APPROVED, Project.Status.ACTIVE]).count(),
         'my_open_tasks': Task.objects.filter(assignee=user).exclude(status=Task.Status.DONE).count() + len(releases_to_sign),
         'employees_count': Employee.objects.exclude(employment_status=Employee.EmploymentStatus.OFFBOARDED).count(),
-        'documents_count': _visible_documents_for(user).distinct().count(),
+        'documents_count': _visible_documents_for(user).count(),
         'new_inquiries': Inquiry.objects.filter(status=Inquiry.Status.NEW).count()
         if user.has_workspace_permission('can_manage_inquiries')
         else None,
@@ -275,6 +268,7 @@ def project_detail_view(request, pk):
 
     milestone_form = MilestoneForm()
     member_form = ProjectMemberForm()
+    can_manage_project = project.can_user_manage(request.user)
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -306,6 +300,9 @@ def project_detail_view(request, pk):
                 or project.owner_id == request.user.id
             ):
                 raise PermissionDenied('Only the project owner or manager can activate this project.')
+            if project.status not in {Project.Status.APPROVED, Project.Status.ON_HOLD}:
+                messages.error(request, 'Only an approved project can be moved to Active.')
+                return redirect('workspace:project_detail', pk=project.pk)
             project.status = Project.Status.ACTIVE
             project.save(update_fields=['status', 'updated_at'])
             log_audit_event(
@@ -316,6 +313,9 @@ def project_detail_view(request, pk):
             )
             messages.success(request, f'Project {project.code} moved to Active.')
             return redirect('workspace:project_detail', pk=project.pk)
+
+        if action in {'add_milestone', 'add_member'} and not can_manage_project:
+            raise PermissionDenied('Only the project owner, a project lead or a project manager can change the plan or the team.')
 
         if action == 'add_milestone':
             milestone_form = MilestoneForm(request.POST)
@@ -359,7 +359,7 @@ def project_detail_view(request, pk):
     tasks = project.tasks.select_related('assignee', 'milestone').all()
     milestones = project.milestones.all()
     members = project.members.select_related('user').all()
-    documents = [doc for doc in project.documents.select_related('owner').all() if doc.can_user_access(request.user)]
+    documents = _visible_documents_for(request.user).filter(project=project)
 
     return render(
         request,
@@ -372,6 +372,7 @@ def project_detail_view(request, pk):
             'documents': documents,
             'milestone_form': milestone_form,
             'member_form': member_form,
+            'can_manage_project': can_manage_project,
             'can_approve': request.user.has_workspace_permission('can_approve_projects'),
         },
     )
@@ -427,6 +428,8 @@ def task_create_view(request):
 
     if request.method == 'POST' and form.is_valid():
         task = form.save(commit=False)
+        if not task.project.can_user_contribute(request.user):
+            raise PermissionDenied('You can look at this project but not add tasks to it.')
         task.creator = request.user
         task.save()
         log_audit_event(
@@ -461,6 +464,8 @@ def task_detail_view(request, pk):
         action = request.POST.get('action')
         if action == 'update_status':
             new_status = request.POST.get('status')
+            if not task.can_user_edit(request.user):
+                raise PermissionDenied('You can look at this task but not change it.')
             if new_status in dict(Task.Status.choices):
                 old_status = task.status
                 task.status = new_status
@@ -503,7 +508,7 @@ def document_list_view(request):
     classification = request.GET.get('classification', '').strip()
     status = request.GET.get('status', '').strip()
 
-    documents = _visible_documents_for(request.user).distinct()
+    documents = _visible_documents_for(request.user)
     if q:
         documents = documents.filter(
             Q(title__icontains=q) | Q(folder__icontains=q) | Q(category__icontains=q)
@@ -937,6 +942,60 @@ def applicant_detail_view(request, pk):
     return render(request, 'workspace/applicant_detail.html', {'applicant': applicant, 'form': form})
 
 
+@transaction.atomic
+def _decide_expense(request, action):
+    """Approve, reject or pay an expense. Whoever sent it may take it back, but somebody else approves it."""
+    # The lock lets two decisions at the same moment follow each other, so that only the first one counts.
+    exp = sent_object_or_404(ExpenseRecord.objects.select_for_update(), request.POST.get('expense_id'))
+    wanted = ExpenseRecord.Status.APPROVED if action == 'mark_paid' else ExpenseRecord.Status.SUBMITTED
+    if exp.status != wanted:
+        messages.error(request, 'This expense has already been decided. Reload the page to see its state.')
+        return
+    if action == 'approve_expense' and exp.needs_someone_else(request.user):
+        log_audit_event(
+            action='finance.expense.own_approval_refused',
+            resource_type='expense',
+            resource_id=str(exp.id),
+            outcome=AuditEvent.Outcome.DENIED,
+            request=request,
+        )
+        messages.error(request, 'You sent this expense yourself, so somebody else has to approve it.')
+        return
+    if action == 'mark_paid' and not exp.second_person_approved:
+        messages.error(request, 'This expense was not approved by a second person, so it cannot be paid.')
+        return
+    if action == 'approve_expense':
+        exp.status = ExpenseRecord.Status.APPROVED
+        exp.approved_by = request.user
+        exp.approved_at = timezone.now()
+        verb = 'approved'
+    elif action == 'reject_expense':
+        exp.status = ExpenseRecord.Status.REJECTED
+        exp.approved_by = request.user
+        exp.approved_at = timezone.now()
+        verb = 'rejected'
+    else:
+        exp.status = ExpenseRecord.Status.PAID
+        verb = 'marked paid'
+    exp.save(update_fields=['status', 'approved_by', 'approved_at'])
+    log_audit_event(
+        action=f'finance.expense.{exp.status}',
+        resource_type='expense',
+        resource_id=str(exp.id),
+        request=request,
+        metadata={'amount': str(exp.amount), 'currency': exp.currency},
+    )
+    if exp.submitted_by != request.user:
+        notify_user(
+            exp.submitted_by,
+            title=f'Expense {verb}: {exp.title}',
+            body=f'{exp.currency} {exp.amount} ({exp.category.name})',
+            category=Notification.Category.FINANCE,
+            link_url='/workspace/finance/',
+        )
+    messages.success(request, f'Expense "{exp.title}" {verb}.')
+
+
 @require_workspace_permission('can_access_finance', resource_type='finance')
 def finance_dashboard_view(request):
     categories = BudgetCategory.objects.all()
@@ -988,38 +1047,7 @@ def finance_dashboard_view(request):
                     request=request,
                 )
                 raise PermissionDenied('Only authorized finance approvers can change expense approval status.')
-            expense_id = request.POST.get('expense_id')
-            exp = get_object_or_404(ExpenseRecord, pk=expense_id)
-            if action == 'approve_expense':
-                exp.status = ExpenseRecord.Status.APPROVED
-                exp.approved_by = request.user
-                exp.approved_at = timezone.now()
-                verb = 'approved'
-            elif action == 'reject_expense':
-                exp.status = ExpenseRecord.Status.REJECTED
-                exp.approved_by = request.user
-                exp.approved_at = timezone.now()
-                verb = 'rejected'
-            else:
-                exp.status = ExpenseRecord.Status.PAID
-                verb = 'marked paid'
-            exp.save(update_fields=['status', 'approved_by', 'approved_at'])
-            log_audit_event(
-                action=f'finance.expense.{exp.status}',
-                resource_type='expense',
-                resource_id=str(exp.id),
-                request=request,
-                metadata={'amount': str(exp.amount), 'currency': exp.currency},
-            )
-            if exp.submitted_by != request.user:
-                notify_user(
-                    exp.submitted_by,
-                    title=f'Expense {verb}: {exp.title}',
-                    body=f'{exp.currency} {exp.amount} ({exp.category.name})',
-                    category=Notification.Category.FINANCE,
-                    link_url='/workspace/finance/',
-                )
-            messages.success(request, f'Expense "{exp.title}" {verb}.')
+            _decide_expense(request, action)
             return redirect('workspace:finance_dashboard')
 
     total_planned = categories.aggregate(total=Sum('planned_annual_amount'))['total'] or 0
@@ -1030,13 +1058,16 @@ def finance_dashboard_view(request):
         or 0
     )
     pending_count = expenses.filter(status=ExpenseRecord.Status.SUBMITTED).count()
+    shown = list(expenses[:50])
+    for expense in shown:
+        expense.is_own = expense.needs_someone_else(request.user)
 
     return render(
         request,
         'workspace/finance_dashboard.html',
         {
             'categories': categories,
-            'expenses': expenses[:50],
+            'expenses': shown,
             'total_planned': total_planned,
             'total_approved': total_approved,
             'pending_count': pending_count,

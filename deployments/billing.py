@@ -463,9 +463,9 @@ def initialize_invoice_paystack_checkout(
 def _invoice_of(event: paystack_core.ChargeEvent) -> DeploymentInvoice | None:
     """The invoice this payment is for, locked. Checks earlier checkout attempts too."""
     invoices = DeploymentInvoice.objects.select_for_update(of=('self',)).select_related('deployment')
-    number = PaymentCheckout.record_for(flow='deployments', reference=event.reference) or str(
-        (event.metadata or {}).get('invoice_number') or ''
-    )
+    number = PaymentCheckout.record_for(
+        flow='deployments', reference=event.reference
+    ) or paystack_core.metadata_text(event, 'invoice_number')
     return (
         invoices.filter(payment_reference=event.reference).first()
         or (invoices.filter(invoice_number=number).first() if number else None)
@@ -600,7 +600,14 @@ def mark_invoice_paid(
     request=None,
 ) -> DeploymentInvoice:
     """Idempotently settle an invoice, compute tamper-evident SHA-256 receipt hash, and write an audit event."""
-    if invoice.status in CLOSED_STATUSES:
+    # Two callbacks may arrive together: only the first one settles the invoice and sends a receipt.
+    settled = (
+        DeploymentInvoice.objects.filter(pk=invoice.pk)
+        .exclude(status__in=CLOSED_STATUSES)
+        .update(status=DeploymentInvoice.Status.PAID)
+    )
+    if not settled:
+        invoice.refresh_from_db()
         return invoice
 
     invoice.status = DeploymentInvoice.Status.PAID

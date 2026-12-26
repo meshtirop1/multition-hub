@@ -574,7 +574,7 @@ curl -X POST "https://platform.multitionhealth.com/api/v1/deployments/devices/he
 | `GET /api/v1/public/{products,insights,papers,calls}/`, `POST /api/v1/public/inquiries/` | Public (Throttled) | Read-only public catalog & consent-enforced inquiry intake |
 | `/api/v1/deployments/{models,inference,licenses/verify,devices/heartbeat}/` | `X-Multition-Key` (SHA-256) | External Hospital, Health-Tech App & OEM Medical Hardware APIs |
 | `POST /api/v1/ai/run`, `GET /api/v1/ai/calls/<id>` | Test key (SHA-256) + approved contract | Technical test model only. **`404` unless `AI_GATEWAY_ENABLED=true`**. See [AI_CLIENT_API.md](AI_CLIENT_API.md) |
-| `/api/v1/workspace/*`, `/api/v1/research/*`, `/api/v1/partner/*`, `/api/v1/security/*`, `/api/v1/audit/events/` | Session / DRF Token + RBAC | Internal & scoped partner REST endpoints |
+| `/api/v1/workspace/*`, `/api/v1/research/*`, `/api/v1/partner/*`, `/api/v1/security/*`, `/api/v1/audit/events/` | Session / DRF Token + RBAC | Internal & scoped partner REST endpoints, read only except `POST /api/v1/partner/reviews/`. Records change on the pages |
 | `/api/v1/docs/` | **Hidden (`404` Default)** | Returns `404` at Nginx & Django unless `MULTITION_ENABLE_API_DOCS=true` AND authenticated `is_staff` admin |
 | `/api/v1/schema/` | **Admin-Only (`404` to others)** | OpenAPI 3.0 YAML/JSON schema restricted strictly to authenticated staff/admins |
 | `/api/v1/` | **Hidden (`404`)** | `SimpleRouter` disables public endpoint directory enumeration |
@@ -615,8 +615,14 @@ Never reuse the same secret across encryption domains. Provision four distinct 2
 ### 12.2 Operational CLI Commands
 
 ```bash
+# Make new secrets once. The stack has no default secrets and does not start without them.
+python scripts/generate_prod_env.py --domain <your-domain> --email <your-email>
+
 # Bring up the full multi-container production stack (Nginx + Gunicorn + Celery + Beat + PostgreSQL + Redis)
-docker compose up -d --build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production up -d --build
+
+# Check the settings. It fails when a secret still has an example value from this repository
+uv run python manage.py check --deploy
 
 # Create an immediate AES-256-GCM encrypted backup snapshot
 uv run python manage.py backup_data --label "pre-release-snapshot"
@@ -635,12 +641,12 @@ uv run python manage.py test --verbosity=2
 1. **Suspected Compromised Hospital API Key**: Open `/workspace/deployments/clients/<id>/` -> click **Revoke** on the key (takes effect immediately; all subsequent calls return `401`) -> issue a fresh key and notify hospital IT via MFA-authenticated `/partner-portal/integrations/`.
 2. **Stolen or Cloned Medical Hardware Device**: Open `/workspace/deployments/clients/<id>/` -> click **Revoke** on the bound `ModelLicenseCertificate` and mark the `RegisteredEdgeDevice` as `Quarantined` -> online verification and heartbeats immediately return `403`.
 3. **Suspected Brute-Force or Exploit Probe**: Inspect `/workspace/security-ops/incidents/` -> review automatic WAF strike bans or add a manual `IPBlockRule` -> verify `AuditIntegrityRecord` chain integrity.
-4. **Database Corruption or Ransomware Recovery**: Open `/workspace/security-ops/recovery-vault/` -> select the latest verified `BackupSnapshot` -> run **Dry-Run Drill** to confirm AES-256-GCM decryption & SHA-256 integrity -> execute **Full Restore** (automatically captures a pre-restore safety snapshot first).
+4. **Database Corruption or Ransomware Recovery**: Open `/workspace/security-ops/recovery-vault/` -> select the latest verified `BackupSnapshot` -> run **Dry-Run Drill** to confirm AES-256-GCM decryption & SHA-256 integrity -> execute **Full Restore** (needs the super administrator role and a new code from the authenticator app; automatically captures a pre-restore safety snapshot first).
 
 ### 12.4 Pre-Production Go-Live Checklist
 - [ ] `DJANGO_DEBUG=false` and `DJANGO_SECURE_SSL_REDIRECT=true` behind TLS 1.3 termination
 - [ ] `MULTITION_ENABLE_API_DOCS=false` verified (`/api/v1/docs/` returns `404`)
-- [ ] All four cryptographic keys (`DJANGO_SECRET_KEY`, `MULTITION_DATA_ENCRYPTION_KEY`, `MULTITION_BACKUP_ENCRYPTION_KEY`, `MULTITION_LICENSE_PRIVATE_KEY`) rotated from defaults
+- [ ] All four cryptographic keys (`DJANGO_SECRET_KEY`, `MULTITION_DATA_ENCRYPTION_KEY`, `MULTITION_BACKUP_ENCRYPTION_KEY`, `MULTITION_LICENSE_PRIVATE_KEY`) made new for this server (`manage.py check --deploy` refuses the example values)
 - [ ] `SECURITY_WAF_ENABLED=true`, `SECURITY_DLP_ENABLED=true`, `SECURITY_DLP_MODE=block`, `SECURITY_ENFORCE_PRIVILEGED_MFA=true`
 - [ ] `CLINICAL_ANALYSIS_ENABLED` is not set, or `false`, until the clinical owner has approved the rules
 - [ ] Off-site encrypted backup replication enabled for `multition_backups` volume

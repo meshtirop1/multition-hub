@@ -33,6 +33,7 @@ from internships.forms import (
     InternshipProfileForm,
     InternTaskForm,
     InterviewScheduleForm,
+    LearningCompletionForm,
     LearningResourceForm,
     LeaveRequestForm,
     MentoringSessionForm,
@@ -743,18 +744,28 @@ def intern_attendance_view(request, reference_number: str):
             att_form = AttendanceRecordForm(request.POST)
             if att_form.is_valid():
                 cd = att_form.cleaned_data
-                AttendanceRecord.objects.update_or_create(
-                    enrollment=enrollment,
-                    work_date=cd['work_date'],
-                    defaults={
-                        'check_in': cd['check_in'],
-                        'check_out': cd['check_out'],
-                        'hours_logged': cd['hours_logged'],
-                        'status': cd['status'],
-                        'notes': cd['notes'],
-                    },
-                )
-                messages.success(request, f'Attendance logged for {cd["work_date"]}.')
+                with transaction.atomic():
+                    # Locked, so an approval that comes at the same moment is seen.
+                    day = AttendanceRecord.objects.select_for_update().filter(
+                        enrollment=enrollment, work_date=cd['work_date']
+                    ).first()
+                    is_approved = day is not None and day.supervisor_approved
+                    if not is_approved:
+                        AttendanceRecord.objects.update_or_create(
+                            enrollment=enrollment,
+                            work_date=cd['work_date'],
+                            defaults={
+                                'check_in': cd['check_in'],
+                                'check_out': cd['check_out'],
+                                'hours_logged': cd['hours_logged'],
+                                'status': cd['status'],
+                                'notes': cd['notes'],
+                            },
+                        )
+                if is_approved:
+                    messages.error(request, 'This day is already approved. Ask your supervisor if it must change.')
+                else:
+                    messages.success(request, f'Attendance logged for {cd["work_date"]}.')
                 return redirect('internships:intern_attendance', reference_number=enrollment.reference_number)
         elif action == 'request_leave':
             leave_form = LeaveRequestForm(request.POST)
@@ -795,16 +806,18 @@ def intern_learning_view(request, reference_number: str):
     completions = {c.resource_id: c for c in enrollment.learning_completions.all()}
 
     if request.method == 'POST' and enrollment.intern_id == request.user.pk:
-        res_obj = sent_object_or_404(LearningResource, request.POST.get('resource_id'))
-        score_raw = (request.POST.get('assessment_score') or '').strip()
-        skills = (request.POST.get('skills_gained') or res_obj.skill_tag).strip()
-        score_val = Decimal(score_raw) if score_raw else None
+        res_obj = sent_object_or_404(resources, request.POST.get('resource_id'))
+        form = LearningCompletionForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, 'Not saved. The score must be a number from 0 to 100, and the skills at most 240 letters.')
+            return redirect('internships:intern_learning', reference_number=enrollment.reference_number)
+        skills = form.cleaned_data['skills_gained'] or res_obj.skill_tag.strip()
         LearningCompletion.objects.update_or_create(
             enrollment=enrollment,
             resource=res_obj,
             defaults={
                 'is_completed': True,
-                'assessment_score': score_val,
+                'assessment_score': form.cleaned_data['assessment_score'],
                 'skills_gained': skills[:240],
                 'completed_at': timezone.now(),
             },

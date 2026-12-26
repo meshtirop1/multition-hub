@@ -86,7 +86,7 @@ PUBLIC = {
     'download_template_docx', 'download_template_pdf', 'publications_repository', 'authors', 'public_author',
     'public_author_photo', 'article_detail', 'article_download_pdf', 'article_download_version_pdf',
     'article_cite_bibtex', 'article_cite_ris', 'article_xml', 'article_picture', 'coauthor_confirm', 'fee_webhook', 'author_guidelines',
-    'editorial_policies', 'publication_ethics', 'register', 'login', 'logout',
+    'editorial_policies', 'publication_ethics', 'register', 'login', 'login_mfa', 'logout',
     'verify_certificate', 'verify_certificate_detail',
 }
 API_PUBLIC = {
@@ -139,6 +139,7 @@ class JournalsSetUp(TestCase):
             anonymized_review_file=ContentFile(b'%PDF blind', 'blind.pdf'),
             file_format=ManuscriptVersion.FileFormat.PDF, uploaded_by=paper.submitting_author,
         )
+        ManuscriptVersion.objects.filter(pk=version.pk).update(clean_review_copy_name=version.anonymized_review_file.name)
         paper.report = VerificationReport.objects.create(manuscript_version=version)
         paper.version = version
         paper.review = PeerReview.objects.create(

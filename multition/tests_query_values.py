@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from internships.models import InternshipEnrollment
-from multition.query_values import id_or_none, sent_object_or_404
+from multition.query_values import id_or_none, sent_object_or_404, year_or_none
 from multition.testing import make_user
 from workspace.models import Department
 
@@ -30,6 +30,12 @@ class SentIdTests(TestCase):
     def test_an_id_of_the_other_kind_is_no_id(self):
         self.assertIsNone(id_or_none(Department, str(uuid.uuid4())))
         self.assertIsNone(id_or_none(InternshipEnrollment, '1'))
+
+    def test_a_year_has_four_digits(self):
+        self.assertEqual(year_or_none(' 2026 '), 2026)
+        for text in (None, '', 'abc', '0000', '\u00b2', '20266', '9' * 30):
+            with self.subTest(text=text):
+                self.assertIsNone(year_or_none(text))
 
 
 class FormsOfStaffTests(TestCase):
@@ -71,6 +77,7 @@ class FormsOfStaffTests(TestCase):
             ('internships:opportunities_list', 'department'), ('internships:recruitment_dashboard', 'opportunity'),
             ('internships:admin_dashboard', 'department'), ('publishing:publications_repository', 'year'),
             ('research_public:papers_list', 'year'), ('research:lineage_visuals', 'study'), ('workspace:directory', 'department'),
+            ('workspace:task_create', 'project'),
             ('internships:bulk_certificates', 'program'), ('publishing:issue_certificates', 'journal'),
             ('publishing:verify_certificate', 'journal'),
         )

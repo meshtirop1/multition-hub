@@ -28,8 +28,8 @@ def sync_with_multition(
     device_id: str,
 ) -> dict[str, Any]:
     """
-    Returns the answers. ``device_refused`` is there when Multition has quarantined this device. Any other failure
-    of the heartbeat is raised, after the answers about the licenses are saved.
+    Returns the answers. ``device_refused`` is there when Multition has quarantined or decommissioned this device. Any other
+    failure of the heartbeat is raised, after the answers about the licenses are saved.
     """
     changes: dict[str, str | None] = {}
     result: dict[str, Any] = {'synced_count': 0}
@@ -41,11 +41,11 @@ def sync_with_multition(
             device_id=device_id,
             hardware_fingerprint=guard.hardware_fingerprint,
         )
-        if result['cloud_response'].get('status') == 'active':  # a quarantined device never gets this answer
+        if result['cloud_response'].get('status') == 'active':  # a refused device never gets this answer
             changes[DEVICE_REFUSED] = None
     except urllib_error.HTTPError as exc:
         answer = _read_answer(exc)
-        if exc.code == 403 and answer.get('status') == 'quarantined':
+        if exc.code == 403 and answer.get('status') in ('quarantined', 'decommissioned'):
             changes[DEVICE_REFUSED] = result['device_refused'] = _text(answer)
         else:
             failure = exc

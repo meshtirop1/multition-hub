@@ -16,6 +16,7 @@ from divisions.services import contact_form_url, division_frame, live_division, 
 from multition.addresses import main_url
 from research.models import Publication, ResearchStudy
 from publishing.models import Journal
+from publishing.services.rate_limit import check_rate_limit
 from publishing.services.reading_help import journals_that_offer_it
 from website import indexnow
 from website.cms import get_cms_context
@@ -98,10 +99,13 @@ def _notify_inquiry(inquiry: Inquiry, request):
         logger.warning('Website inquiry notification email failed for inquiry %s: %s', inquiry.id, exc)
 
 
-def _check_session_rate_limit(request, key: str, cooldown_seconds: int = 30) -> bool:
+def _may_send(request, key: str, cooldown_seconds: int = 20) -> bool:
+    """The session stops a double click. The address counts too, because a visitor can leave the cookie out."""
     last_ts = request.session.get(key)
     now_ts = int(timezone.now().timestamp())
     if last_ts and (now_ts - int(last_ts)) < cooldown_seconds:
+        return False
+    if not check_rate_limit(request, scope='website-inquiry', limit=20, window_seconds=3600, by_address=True)[0]:
         return False
     request.session[key] = now_ts
     return True
@@ -221,8 +225,8 @@ def partnerships_view(request):
 
     form = PartnershipInquiryForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
-        if not _check_session_rate_limit(request, 'last_partnership_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before sending another message.')
+        if not _may_send(request, 'last_partnership_submit'):
+            messages.warning(request, 'You have sent several messages in a short time. Please try again later.')
         else:
             inquiry = form.save(commit=False)
             inquiry.inquiry_type = (
@@ -251,8 +255,8 @@ def careers_list_view(request):
     open_roles = CareerRole.objects.filter(is_open=True)
     form = CareerInquiryForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
-        if not _check_session_rate_limit(request, 'last_career_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before sending again.')
+        if not _may_send(request, 'last_career_submit'):
+            messages.warning(request, 'You have sent several messages in a short time. Please try again later.')
         else:
             inquiry = form.save(commit=False)
             inquiry.inquiry_type = Inquiry.InquiryType.CAREERS
@@ -293,8 +297,8 @@ def career_detail_view(request, slug):
         initial={'role_title': role.title, 'subject': f'Application: {role.title}'},
     )
     if request.method == 'POST' and form.is_valid():
-        if not _check_session_rate_limit(request, 'last_career_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before sending again.')
+        if not _may_send(request, 'last_career_submit'):
+            messages.warning(request, 'You have sent several messages in a short time. Please try again later.')
         else:
             inquiry = form.save(commit=False)
             inquiry.inquiry_type = Inquiry.InquiryType.CAREERS
@@ -413,8 +417,8 @@ def contact_view(request):
         division=division,
     )
     if request.method == 'POST' and form.is_valid():
-        if not _check_session_rate_limit(request, 'last_contact_submit', cooldown_seconds=20):
-            messages.warning(request, 'Please wait a moment before sending another message.')
+        if not _may_send(request, 'last_contact_submit'):
+            messages.warning(request, 'You have sent several messages in a short time. Please try again later.')
         else:
             inquiry = form.save(commit=False)
             if division:

@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from accounts.audit import log_audit_event
 from accounts.models import AuditEvent, User
+from multition.secrets_check import is_example
 from research.models import DataAccessRequest, Dataset, KnowledgeArticle, LabNotebookEntry
 from security_ops.dlp import scan_text_for_phi
 from security_ops.models import (
@@ -94,7 +95,7 @@ def run_vulnerability_scan(
             remediation='Set DJANGO_DEBUG=false in staging and production environments.',
         )
 
-    if 'django-insecure' in settings.SECRET_KEY or len(settings.SECRET_KEY) < 32:
+    if is_example(settings.SECRET_KEY) or len(settings.SECRET_KEY) < 32:
         add_finding(
             rule_code='CFG-002',
             category='Cryptography & Secrets',
@@ -102,7 +103,7 @@ def run_vulnerability_scan(
             severity=VulnerabilityFinding.Severity.CRITICAL,
             compliance_ref='OWASP A02 / ISO 27001 A.8.24',
             affected_component='DJANGO_SECRET_KEY',
-            evidence='SECRET_KEY uses the local dev placeholder or is shorter than 32 characters.',
+            evidence='SECRET_KEY is an example value or is shorter than 32 characters.',
             remediation='Generate a 64+ byte cryptographically random DJANGO_SECRET_KEY via a secret manager.',
         )
 

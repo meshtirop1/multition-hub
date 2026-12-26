@@ -154,40 +154,21 @@ class ReleaseRulesTests(ReleaseTestCase):
         self.client.post(reverse('research:models_list'), {**data, 'release_state': DRAFT})
         self.assertTrue(ModelVersion.objects.filter(model_id='new').exists())
 
-    def test_the_api_cannot_approve(self):
-        api = APIClient()
+    def test_the_api_changes_nothing(self):
         for person in (self.people['owner'], self.people['lead'], self.boss):
             with self.subTest(person=person.email):
-                api.force_authenticate(person)
+                api = self.api(person)
                 url = reverse('api-models-detail', args=[self.version.pk])
-                self.assertEqual(api.patch(url, {'release_state': APPROVED}, format='json').status_code, 400)
-                created = api.post(reverse('api-models-list'), {
-                    'model_id': 'new', 'version': '1', 'architecture': 'A', 'intended_use': 'I', 'release_state': APPROVED,
-                }, format='json')
-                self.assertEqual(created.status_code, 400)
-                self.assertIn(APPROVE_ON_ITS_PAGE, str(created.json()))
+                self.assertEqual(api.get(url).status_code, 200)
+                self.assertEqual(api.patch(url, {'release_state': APPROVED}, format='json').status_code, 405)
+                self.assertEqual(api.post(reverse('api-models-list'), {}, format='json').status_code, 405)
                 self.assert_not_approved()
-        self.assertFalse(ModelVersion.objects.filter(model_id='new').exists())
 
-    def test_the_api_still_changes_other_things(self):
-        api = APIClient()
-        api.force_authenticate(self.people['owner'])
-        url = reverse('api-models-detail', args=[self.version.pk])
-        self.assertEqual(api.patch(url, {'release_state': 'internal_eval'}, format='json').status_code, 200)
-        self.version.refresh_from_db()
-        self.version.approve_for_release(self.people['lead'])
-        self.assertEqual(
-            api.patch(url, {'release_state': APPROVED, 'evaluation_summary': 'x'}, format='json').status_code, 200
-        )
-
-    def test_the_api_cannot_give_an_approved_version_the_training_run_of_its_approver(self):
+    def test_an_approved_version_cannot_get_the_training_run_of_its_approver(self):
         self.version.approve_for_release(self.boss)
-        api = APIClient()
-        api.force_authenticate(self.people['owner'])
-        response = api.patch(
-            reverse('api-models-detail', args=[self.version.pk]), {'training_run': str(self.boss_run.pk)}, format='json'
-        )
-        self.assertEqual(response.status_code, 400)
+        self.version.training_run = self.boss_run
+        with self.assertRaises(ValidationError):
+            self.version.save()
         self.version.refresh_from_db()
         self.assertEqual(self.version.training_run, self.training)
 
@@ -250,7 +231,6 @@ class ApprovedStaysTests(ReleaseTestCase):
             'intended_use': 'Other', 'prohibited_use': 'Other', 'known_limitations': 'Other',
             'leakage_check_passed': False, 'leakage_checked_by': self.people['evaluator'],
         }
-        self.address = reverse('api-models-detail', args=[self.version.pk])
         self.before = self.stored()
 
     def stored(self):
@@ -289,18 +269,6 @@ class ApprovedStaysTests(ReleaseTestCase):
                 setattr(version, name, value)
                 version.save()
 
-    def test_the_api(self):
-        for name, value in self.changes.items():
-            if name in ('owner', 'leakage_check_passed', 'leakage_checked_by'):
-                continue  # Not writable there.
-            with self.subTest(field=name):
-                data = {name: str(value.pk) if name == 'training_run' else value}
-                answer = self.api(self.people['owner']).patch(self.address, data, format='json')
-                self.assertEqual(answer.status_code, 400)
-                self.assertIn(APPROVED_STAYS, str(answer.json()))
-        self.assertEqual(self.api(self.boss).delete(self.address).status_code, 400)
-        self.assert_unchanged()
-
     def test_the_admin(self):
         self.client.force_login(self.boss)
         url = reverse('admin:research_modelversion_change', args=[self.version.pk])
@@ -325,12 +293,10 @@ class ApprovedStaysTests(ReleaseTestCase):
         self.assert_unchanged()
 
     def test_the_training_run_and_the_evaluations_stay(self):
-        api = self.api(self.people['trainer'])
         run, report = self.training, self.version.evaluation_reports.get()
-        run_address = reverse('api-experiments-detail', args=[run.pk])
-        self.assertEqual(api.patch(run_address, {'code_commit': 'other'}, format='json').status_code, 400)
-        self.assertEqual(api.delete(run_address).status_code, 400)
-        self.assertEqual(api.delete(reverse('api-evaluations-detail', args=[report.pk])).status_code, 400)
+        run.code_commit = 'other'
+        with self.assertRaises(ValidationError):
+            run.save()
         for record in (run, report, self.version):
             with self.subTest(record=record), self.assertRaises(ProtectedError), transaction.atomic():
                 record.delete()
@@ -409,15 +375,6 @@ class OwnerSignsNothingTests(ReleaseTestCase):
                 answer = self.client.post(self.new_url, {'action': 'sign_eval', 'report': report})
                 self.assertEqual(answer.status_code, 404)
 
-    def test_a_report_over_the_api(self):
-        data = {**self.report, 'model_version': str(self.new.pk), 'subgroup_audit_passed': True}
-        for person, reviewer in ((self.owner, None), (self.people['evaluator'], self.people['evaluator'])):
-            with self.subTest(person=person.email):
-                answer = self.api(person).post(reverse('api-evaluations-list'), data, format='json')
-                self.assertEqual(answer.status_code, 201)
-                report = EvaluationReport.objects.get(pk=answer.json()['id'])
-                self.assertEqual((report.reviewer, bool(report.signed_off_at)), (reviewer, reviewer is not None))
-
     def test_code_cannot_sign_for_the_owner(self):
         with self.assertRaisesMessage(OwnWork, OWNER_DOES_NOT_SIGN):
             EvaluationReport.objects.create(
@@ -433,9 +390,9 @@ class OwnerSignsNothingTests(ReleaseTestCase):
 
     def test_what_was_signed_stays(self):
         report = self.version.evaluation_reports.get()
-        address = reverse('api-evaluations-detail', args=[report.pk])
-        answer = self.api(self.owner).patch(address, {'limitations': 'None'}, format='json')
-        self.assertEqual(answer.status_code, 400)
-        self.assertIn(SIGNED_STAYS, str(answer.json()))
+        report.limitations = 'None'
+        with self.assertRaisesMessage(ValidationError, SIGNED_STAYS):
+            report.save()
+        report.refresh_from_db()
         with self.assertRaisesMessage(ValidationError, SIGNED_STAYS):
             sign_evaluation(report, by=self.people['checker'])

@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+import zlib
 from collections import Counter
 from copy import deepcopy
 from decimal import Decimal
@@ -42,7 +43,8 @@ EMU_PER_CM = 360000.0
 EMU_PER_INCH = 914400.0
 POINTS_PER_CM = 28.3464567
 
-EMAIL_RE = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+EMAIL_RE = re.compile(r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+FOOTNOTE_RE = re.compile(r'<w:footnote\s[^<>]*w:id="[1-9]\d*"')
 IEEE_REF_RE = re.compile(r'^\s*\[\d+\]\s+.+')
 VANCOUVER_REF_RE = re.compile(r'^\s*\d+\.\s+.+')
 YEAR_RE = re.compile(r'\b(19|20)\d{2}\b')
@@ -911,9 +913,16 @@ def _inspect_zip_safety(raw_bytes: bytes) -> None:
                 raise InvalidDocxUploadError(
                     'Uploaded .docx archive was rejected due to an unsafe compression ratio.'
                 )
+            for info in infos:
+                # Word never writes a document type. One can hide entities that grow or point to other files.
+                if info.filename.lower().endswith(('.xml', '.rels')) and b'<!DOCTYPE' in zf.read(info).replace(b'\0', b''):
+                    raise InvalidDocxUploadError(
+                        'The uploaded .docx file contains code that a Word document does not need. '
+                        'Please open it in Microsoft Word and save it again as "Word Document (.docx)".'
+                    )
     except InvalidDocxUploadError:
         raise
-    except zipfile.BadZipFile as exc:
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError) as exc:
         raise InvalidDocxUploadError(
             'The uploaded .docx file is corrupted, password-protected, or not a valid ZIP-based Word document. '
             'Please open it in Microsoft Word and save it again as "Word Document (.docx)".'
@@ -942,7 +951,7 @@ def open_docx_safely(raw_bytes: bytes, filename: str = '') -> tuple[Document, bo
 
     try:
         return Document(io.BytesIO(raw_bytes)), False
-    except (KeyError, PackageNotFoundError, zipfile.BadZipFile, ValueError) as exc:
+    except (KeyError, PackageNotFoundError, zipfile.BadZipFile, ValueError, SyntaxError) as exc:
         # Attempt Strict Open XML (.docx) automatic namespace normalization before failing
         normalized = _normalize_strict_ooxml_bytes(raw_bytes)
         if normalized is not None:
@@ -1475,7 +1484,7 @@ def _inspect_docx(version: ManuscriptVersion, rules: TemplateFormattingRule) -> 
             if 'word/footnotes.xml' in zf.namelist():
                 fn_xml = zf.read('word/footnotes.xml').decode('utf-8', errors='ignore')
                 # Standard Word documents have 2 separator footnotes (id -1 and 0); user footnotes have positive ids
-                footnotes_count = len(re.findall(r'w:footnote[^>]+w:id="[1-9]\d*"', fn_xml))
+                footnotes_count = len(FOOTNOTE_RE.findall(fn_xml))
     except Exception:
         pass
 
@@ -2071,7 +2080,7 @@ def build_verification_report_pdf_bytes(report: VerificationReport) -> bytes:
     rows = [['Check', 'Status', 'Expected', 'Observed & Recommendation']]
     for found in report.checks_json or []:
         # The checks quote the file of the author, so nothing in them is markup.
-        item = {name: escape(str(value or '')) for name, value in found.items()}
+        item = {name: escape(str(value)) for name, value in found.items() if value is not None}
         rec = f'<br/><i>Action: {item["recommendation"]}</i>' if item.get('recommendation') else ''
         rows.append(
             [

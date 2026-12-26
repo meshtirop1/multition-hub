@@ -1,6 +1,7 @@
 from django import forms
 
 from accounts.models import User
+from multition.uploads import check_upload
 from website.models import CareerRole, Inquiry
 from workspace.models import (
     ActionItem,
@@ -185,6 +186,10 @@ class DocumentForm(forms.ModelForm):
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
 
+    def clean_initial_file(self):
+        check_upload(self.cleaned_data['initial_file'])
+        return self.cleaned_data['initial_file']
+
 
 class DocumentVersionForm(forms.ModelForm):
     class Meta:
@@ -195,6 +200,10 @@ class DocumentVersionForm(forms.ModelForm):
             'storage_reference': forms.TextInput(attrs={'class': 'form-control'}),
             'change_notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Summary of changes in this revision'}),
         }
+
+    def clean_file(self):
+        check_upload(self.cleaned_data['file'])
+        return self.cleaned_data['file']
 
 
 class AnnouncementForm(forms.ModelForm):

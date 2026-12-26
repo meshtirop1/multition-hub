@@ -95,6 +95,17 @@ class Employee(models.Model):
         return f'{self.full_name} ({self.employee_number})'
 
 
+class ProjectQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """The one rule for lists, single pages and the API."""
+        if user.has_workspace_permission('can_manage_projects'):
+            return self
+        return self.filter(
+            models.Q(owner=user) | models.Q(sponsor=user)
+            | models.Q(pk__in=ProjectMember.objects.filter(user=user).values('project'))
+        )
+
+
 class Project(models.Model):
     class Status(models.TextChoices):
         PROPOSED = 'proposed', 'Proposed'
@@ -142,6 +153,8 @@ class Project(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = ProjectQuerySet.as_manager()
+
     class Meta:
         ordering = ['-updated_at']
 
@@ -152,11 +165,21 @@ class Project(models.Model):
         return reverse('workspace:project_detail', kwargs={'pk': self.pk})
 
     def can_user_view(self, user) -> bool:
+        return Project.objects.visible_to(user).filter(pk=self.pk).exists()
+
+    def can_user_manage(self, user) -> bool:
+        """Who sets the plan and the team: the owner, the sponsor, a project lead or a project manager."""
         if user.is_superuser or user.has_workspace_permission('can_manage_projects'):
             return True
-        if self.owner_id == user.id or self.sponsor_id == user.id:
+        if user.id in (self.owner_id, self.sponsor_id):
             return True
-        return self.members.filter(user=user).exists()
+        return self.members.filter(user=user, access_scope=ProjectMember.AccessScope.LEAD).exists()
+
+    def can_user_contribute(self, user) -> bool:
+        """Who adds and moves tasks: everybody on the project except those who only look on."""
+        if self.can_user_manage(user):
+            return True
+        return self.members.filter(user=user).exclude(access_scope=ProjectMember.AccessScope.VIEWER).exists()
 
 
 class ProjectMember(models.Model):
@@ -254,6 +277,9 @@ class Task(models.Model):
     def get_absolute_url(self):
         return reverse('workspace:task_detail', kwargs={'pk': self.pk})
 
+    def can_user_edit(self, user) -> bool:
+        return self.assignee_id == user.id or self.project.can_user_contribute(user)
+
 
 class TaskComment(models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='comments')
@@ -266,6 +292,21 @@ class TaskComment(models.Model):
 
     def __str__(self):
         return f'Comment on {self.task_id}'
+
+
+class DocumentQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """The one rule for lists, single pages and the API."""
+        kinds = Document.Classification
+        hidden = models.Q(pk__in=[])
+        if not user.has_workspace_permission('can_access_restricted_documents'):
+            hidden |= models.Q(classification__in=[kinds.RESTRICTED, kinds.REGULATED])
+        if not user.has_workspace_permission('can_manage_documents'):
+            # A confidential document of a project is for the people of that project.
+            hidden |= models.Q(classification=kinds.CONFIDENTIAL, project__isnull=False) & ~models.Q(
+                project__in=Project.objects.visible_to(user)
+            )
+        return self.filter(models.Q(owner=user) | ~hidden)
 
 
 class Document(models.Model):
@@ -311,6 +352,8 @@ class Document(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = DocumentQuerySet.as_manager()
+
     class Meta:
         ordering = ['-updated_at']
 
@@ -325,13 +368,7 @@ class Document(models.Model):
         return self.versions.order_by('-version_number').first()
 
     def can_user_access(self, user) -> bool:
-        if user.is_superuser or self.owner_id == user.id:
-            return True
-        if self.classification in {self.Classification.RESTRICTED, self.Classification.REGULATED}:
-            return user.has_workspace_permission('can_access_restricted_documents')
-        if self.project and self.classification == self.Classification.CONFIDENTIAL:
-            return self.project.can_user_view(user) or user.has_workspace_permission('can_manage_documents')
-        return True
+        return Document.objects.visible_to(user).filter(pk=self.pk).exists()
 
 
 def document_upload_path(instance, filename):
@@ -664,4 +701,14 @@ class ExpenseRecord(models.Model):
 
     def __str__(self):
         return f'{self.title} ({self.currency} {self.amount})'
+
+    def needs_someone_else(self, person) -> bool:
+        """Whether this person sent the expense, so that somebody else has to approve it. Superusers are no exception."""
+        from payments.fee_rules import same_person
+
+        return same_person(self.submitted_by, person)
+
+    @property
+    def second_person_approved(self) -> bool:
+        return self.approved_by is not None and not self.needs_someone_else(self.approved_by)
 

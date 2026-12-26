@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.core.paginator import Paginator
@@ -13,9 +14,19 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from accounts.audit import get_client_ip, log_audit_event
-from accounts.email_verification import send_verification_email
+from accounts.email_verification import safe_next, send_verification_email
 from accounts.models import User
 from accounts.portals import INTERNSHIPS
+from accounts.signin import (
+    LOCKED_MESSAGE,
+    may_try_password,
+    password_accepted,
+    password_refused,
+    remember_device,
+    second_step,
+    start_second_step,
+    typed_email,
+)
 from divisions.services import division_frame
 from internships.forms import ApplicantRegistrationForm, IMSLoginForm
 from internships.models import (
@@ -232,6 +243,7 @@ def opportunity_detail_view(request, slug: str):
         and opportunity.visibility == InternshipOpportunity.Visibility.PUBLIC
         and opportunity.is_in_public_division
     )
+    request.robots = '' if indexable else 'noindex, follow'  # SeoHeadersMiddleware says the same in a header.
     jsonld_blocks = []
     if indexable:
         posting = {
@@ -281,7 +293,7 @@ def opportunity_detail_view(request, slug: str):
                 'title': page_title(opportunity.title, 'Internship at Multition', 'Internship', always=True),
                 'description': summary(opportunity.description),
                 'jsonld_blocks': jsonld_blocks,
-                'robots': '' if indexable else 'noindex, follow',
+                'robots': request.robots,
             },
         },
     )
@@ -323,6 +335,7 @@ def verify_certificate_detail_view(request, certificate_number: str):
         ip_address=get_client_ip(request),
     )
 
+    request.robots = 'noindex, nofollow'  # It names a person. Only who has the number should find it.
     return render(
         request,
         'internships/public_verify_certificate.html',
@@ -331,7 +344,7 @@ def verify_certificate_detail_view(request, certificate_number: str):
             'queried_number': queried,
             'page_seo': {
                 'title': f'Certificate Verification: {queried} | Multition',
-                'robots': 'noindex, nofollow',  # It names a person. Only who has the number should find it.
+                'robots': request.robots,
                 'description': f'Official online verification record for Multition Health Tech certificate {queried}.',
             },
         },
@@ -370,20 +383,18 @@ def applicant_register_view(request):
                 actor=user,
                 request=request,
             )
-            next_url = request.POST.get('next') or request.GET.get('next')
+            next_url = safe_next(request, request.POST.get('next') or request.GET.get('next') or '')
             send_verification_email(
                 user,
                 request,
-                next_url=next_url if next_url and next_url.startswith('/') else '/internships/portal/applicant/',
+                next_url=next_url or '/internships/portal/applicant/',
                 force=True,
             )
             messages.success(
                 request,
                 f'Account created. We sent a confirmation link to {user.email}: confirm it before submitting an application.',
             )
-            if next_url and next_url.startswith('/'):
-                return redirect(next_url)
-            return redirect('internships:applicant_dashboard')
+            return redirect(next_url or 'internships:applicant_dashboard')
     else:
         form = ApplicantRegistrationForm()
 
@@ -394,27 +405,41 @@ def applicant_register_view(request):
     )
 
 
+def finish_ims_login(request, user, next_url):
+    get_or_create_ims_profile(user)
+    next_url = safe_next(request, next_url)
+    return redirect(next_url) if next_url else _smart_portal_redirect(user)
+
+
+def ims_login_mfa_view(request):
+    return second_step(request, login_page='internships:login', finish=finish_ims_login)
+
+
 def ims_login_view(request):
     if request.user.is_authenticated:
         return _smart_portal_redirect(request.user)
 
+    next_url = request.POST.get('next') or request.GET.get('next') or ''
     if request.method == 'POST':
+        email = typed_email(request)
+        if not may_try_password(request, email):
+            return rate_limit_exceeded_response(LOCKED_MESSAGE, settings.LOGIN_LOCKOUT_SECONDS)
         form = IMSLoginForm(request, request.POST)
         if form.is_valid():
+            password_accepted(request)
             user = form.get_user()
+            if user.has_totp_enrolled:
+                return start_second_step(request, user, next_url, 'internships:login_mfa')
             login(request, user)
-            get_or_create_ims_profile(user)
-            next_url = request.POST.get('next') or request.GET.get('next')
-            if next_url and next_url.startswith('/'):
-                return redirect(next_url)
-            return _smart_portal_redirect(user)
+            return remember_device(request, finish_ims_login(request, user, next_url), user)
+        password_refused(request, email)
     else:
         form = IMSLoginForm(request)
 
     return render(
         request,
         'internships/auth_login.html',
-        {'form': form, 'next': request.GET.get('next', '')},
+        {'form': form, 'next': next_url},
     )
 
 

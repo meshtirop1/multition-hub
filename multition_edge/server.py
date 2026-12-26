@@ -74,6 +74,7 @@ def create_edge_server(host: str, port: int, config: EdgeServerConfig) -> Thread
 
     class EdgeRequestHandler(BaseHTTPRequestHandler):
         server_version = 'MultitionEdge/1.0'
+        timeout = 30  # Seconds without data after which a connection is closed, so that silent clients hold no thread.
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return

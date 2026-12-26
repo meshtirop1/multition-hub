@@ -81,7 +81,7 @@ class CrossrefDepositTests(TestCase):
             service_type=ExternalProviderConfig.ServiceType.DOI_CROSSREF,
             provider_name='Crossref',
             api_base_url='https://test.crossref.org',
-            api_key_env_var='TEST_CROSSREF_PASSWORD',
+            api_key_env_var='PUBLISHING_CROSSREF_API_KEY',
             account_identifier='mult',
             is_enabled=True,
         )
@@ -97,7 +97,7 @@ class CrossrefDepositTests(TestCase):
             publication_date=date(2026, 12, 5),
             is_published=True,
         )
-        env = patch.dict('os.environ', {'TEST_CROSSREF_PASSWORD': 'role-password'})
+        env = patch.dict('os.environ', {'PUBLISHING_CROSSREF_API_KEY': 'role-password'})
         env.start()
         self.addCleanup(env.stop)
 
@@ -148,7 +148,7 @@ class CrossrefDepositTests(TestCase):
             self.assertTrue(schema.validate(document), schema.error_log)
 
     def test_deposit_marks_submitted_never_registered(self):
-        with patch('urllib.request.urlopen', return_value=FakeResponse(b'<h2>SUCCESS</h2><p>Your batch submission was successfully received.</p>')) as opened:
+        with patch('publishing.services.crossref.open_without_redirects', return_value=FakeResponse(b'<h2>SUCCESS</h2><p>Your batch submission was successfully received.</p>')) as opened:
             result = crossref.deposit_publication(self.publication)
         self.assertEqual(result['status'], 'submitted')
         self.assertTrue(result['test_system'])
@@ -161,7 +161,7 @@ class CrossrefDepositTests(TestCase):
         self.assertNotIn('role-password', str(self.publication.doi_registration_log))
 
     def test_rejected_upload_is_recorded_as_failed(self):
-        with patch('urllib.request.urlopen', return_value=FakeResponse(b'<h2>FAILURE</h2><p>Login failed</p>')):
+        with patch('publishing.services.crossref.open_without_redirects', return_value=FakeResponse(b'<h2>FAILURE</h2><p>Login failed</p>')):
             result = crossref.deposit_publication(self.publication)
         self.assertEqual(result['status'], 'failed')
         self.publication.refresh_from_db()
@@ -173,20 +173,20 @@ class CrossrefDepositTests(TestCase):
         self.publication.is_published = True
         self.config.is_enabled = False
         self.config.save()
-        with patch('urllib.request.urlopen') as opened:
+        with patch('publishing.services.crossref.open_without_redirects') as opened:
             self.assertEqual(crossref.deposit_publication(self.publication)['status'], 'not_configured')
         opened.assert_not_called()
         self.publication.refresh_from_db()
         self.assertEqual(self.publication.doi_status, PublicationRecord.DOIStatus.PENDING_REGISTRATION)
 
     def _submit(self):
-        with patch('urllib.request.urlopen', return_value=FakeResponse(b'SUCCESS')):
+        with patch('publishing.services.crossref.open_without_redirects', return_value=FakeResponse(b'SUCCESS')):
             crossref.deposit_publication(self.publication)
         self.publication.refresh_from_db()
 
     def test_check_waits_while_crossref_is_still_processing(self):
         self._submit()
-        with patch('urllib.request.urlopen', return_value=FakeResponse(b'<doi_batch_diagnostic status="queued"/>')):
+        with patch('publishing.services.crossref.open_without_redirects', return_value=FakeResponse(b'<doi_batch_diagnostic status="queued"/>')):
             counts = crossref.check_pending_deposits()
         self.assertEqual(counts['pending'], 1)
         self.publication.refresh_from_db()
@@ -195,7 +195,7 @@ class CrossrefDepositTests(TestCase):
     def test_check_registers_doi_after_crossref_confirms(self):
         self._submit()
         log = result_log('completed', 'Success', '10.5555/mjt.e20260001', 'Successfully added')
-        with patch('urllib.request.urlopen', return_value=FakeResponse(log)):
+        with patch('publishing.services.crossref.open_without_redirects', return_value=FakeResponse(log)):
             counts = crossref.check_pending_deposits()
         self.assertEqual(counts['registered'], 1)
         self.publication.refresh_from_db()
@@ -206,7 +206,7 @@ class CrossrefDepositTests(TestCase):
     def test_check_records_crossref_rejection(self):
         self._submit()
         log = result_log('completed', 'Failure', '10.5555/mjt.e20260001', 'Record not processed because of invalid prefix')
-        with patch('urllib.request.urlopen', return_value=FakeResponse(log)):
+        with patch('publishing.services.crossref.open_without_redirects', return_value=FakeResponse(log)):
             crossref.check_pending_deposits()
         self.publication.refresh_from_db()
         self.assertEqual(self.publication.doi_status, PublicationRecord.DOIStatus.FAILED)

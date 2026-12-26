@@ -4,7 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 
 from accounts.portals import WORKSPACE, can_sign_in
 from accounts.models import Role, User
-from accounts.role_registry import roles
+from accounts.role_rules import roles_to_hand_out
 from multition.plain_text import refuse_addresses, refuse_control_characters
 
 
@@ -71,16 +71,25 @@ class InviteUserForm(forms.Form):
         widget=forms.TextInput(attrs={'class': 'form-control'}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, by, **kwargs):
         super().__init__(*args, **kwargs)
         # Roles for a journal or division are granted in the admin, by someone who controls that place.
-        self.fields['role'].queryset = Role.objects.exclude(slug__in=roles)
+        self.fields['role'].queryset = roles_to_hand_out(by)
 
     def clean_email(self):
         email = self.cleaned_data['email'].strip().lower()
-        if User.objects.filter(email=email).exists():
+        self.invited_before = User.objects.filter(email=email).first()
+        if self.invited_before and not self._can_invite_again(self.invited_before):
             raise forms.ValidationError('A user with this email already exists.')
         return email
+
+    def _can_invite_again(self, user) -> bool:
+        """Never for an account with a role that the inviter could not give."""
+        held = set(user.role_assignments.not_ended().values_list('role_id', flat=True))
+        return (
+            user.can_be_invited_again and user.portal == WORKSPACE
+            and held <= set(self.fields['role'].queryset.values_list('pk', flat=True))
+        )
 
 
 class AcceptInvitationForm(forms.Form):

@@ -376,7 +376,7 @@ class PaperPaymentTests(PaperCase):
         self.assertEqual((invoice.pk, dup), (self.invoice.pk, False))
         invoice, dup, _ = send({
             'event_id': 'pub-evt-2', 'invoice_number': self.invoice.invoice_number,
-            'event_type': 'payment.refunded', 'external_reference': 'RFD-REF-1',
+            'event_type': 'payment.refunded', 'external_reference': 'EXT-REF-1',
             'refund_reason': 'Requested',
         })
         self.assertEqual((invoice.status, dup), (Invoice.Status.REFUNDED, False))
@@ -394,6 +394,48 @@ class PaperPaymentTests(PaperCase):
         })
         self.assertEqual((invoice, dup), (None, False))
         self.assertEqual(self.issues(), [('late', 'EXT-REF-OTHER')])
+
+    def test_older_fee_webhook_leaves_doubtful_messages_to_finance(self):
+        import hashlib
+        import hmac
+        import json
+
+        from publishing.services.lifecycle import verify_and_record_fee_webhook
+
+        def send(event_id, event_type, **extra):
+            body = json.dumps({
+                'event_id': event_id, 'invoice_number': self.invoice.invoice_number, 'event_type': event_type, **extra,
+            }).encode('utf-8')
+            invoice, _, _ = verify_and_record_fee_webhook(body, hmac.new(b'key', body, hashlib.sha256).hexdigest(), 'key')
+            self.invoice.refresh_from_db()
+            return invoice is not None, self.invoice.status
+
+        paid = {'external_reference': 'EXT-1'}
+        self.assertEqual(send('e1', 'payment.succeeded', **paid), (False, Invoice.Status.UNPAID), 'No amount.')
+        self.assertEqual(send('e2', 'payment.succeeded', amount='100.00', **paid), (True, Invoice.Status.PAID))
+        for event_id, extra in (
+            ('e3', {'external_reference': 'EXT-2', 'amount': '100.00'}), ('e4', {}), ('e5', {**paid, 'amount': '40.00'}),
+            ('e6', {**paid, 'amount': '60.00'}),
+        ):
+            with self.subTest(event_id):
+                self.assertEqual(send(event_id, 'payment.refunded', **extra), (False, Invoice.Status.PAID))
+        self.assertCountEqual(self.issues(), [
+            ('mismatch', 'EXT-1'), ('refund_first', 'EXT-2'), ('refund_first', 'e4'), ('partly_refunded', 'e5'),
+            ('partly_refunded', 'e6'),
+        ])
+        self.assertEqual(send('e7', 'refunded', amount='100.00', **paid), (True, Invoice.Status.REFUNDED))
+
+    def test_older_fee_webhook_compares_a_refund_with_what_was_paid_in_another_currency(self):
+        from payments.settlement import Fee, why_not_refunded
+
+        fee = Fee('publishing', 'INV-1', 'paid', Decimal('100'), 'USD', 'REF', Decimal('12900'), 'KES')
+        for amount, currency, whole in (
+            ('12900', 'KES', True), ('12900', '', True), ('100', 'USD', True), ('100', 'KES', False), ('100', '', False),
+            (None, '', True),
+        ):
+            with self.subTest(amount=amount, currency=currency):
+                why = why_not_refunded(fee, reference='REF', event_id='e', amount=amount, currency=currency)
+                self.assertEqual(not why, whole)
 
 
 class SubmissionFeeTests(PaperCase):

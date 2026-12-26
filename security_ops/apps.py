@@ -7,4 +7,5 @@ class SecurityOpsConfig(AppConfig):
     verbose_name = 'Security Operations, Data Protection & Recovery'
 
     def ready(self):
+        import security_ops.checks  # noqa: F401
         import security_ops.signals  # noqa: F401

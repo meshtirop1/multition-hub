@@ -29,6 +29,7 @@ from publishing.models import (
     PublicationRecord,
     SimilarityReport,
 )
+from publishing.provider_rules import open_without_redirects
 
 INELIGIBLE_SCREENING_ARTICLE_TYPES = {
     'editorial',
@@ -65,7 +66,7 @@ def _post_json_api(url: str, api_key: str, payload: dict, timeout_sec: int = 20)
         },
         method='POST',
     )
-    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+    with open_without_redirects(req, timeout=timeout_sec) as resp:
         raw = resp.read().decode('utf-8', errors='replace')
         return json.loads(raw) if raw.strip() else {}
 

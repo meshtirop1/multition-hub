@@ -285,7 +285,8 @@ def seed(ctx):
             expires_at=today + timedelta(days=days),
             dua_verified=status != "pending",
             ethics_verified=status in {"approved", "revoked", "expired"},
-            reviewed_by=u["research_lead"] if status != "pending" else None,
+            # Never the person who asked.
+            reviewed_by=u["cto"] if status != "pending" else None,
             reviewed_at=now - timedelta(days=3) if status != "pending" else None,
             second_approver=u["medical_director"] if status == "approved" else None,
             review_notes={

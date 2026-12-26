@@ -1,11 +1,10 @@
-from django.db import connection, transaction
-from django.db.models import ProtectedError, Q
+from django.db import connection
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import generics, permissions, throttling, viewsets
+from rest_framework import generics, mixins, permissions, throttling, viewsets
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from accounts.audit import events_visible_to, log_audit_event
@@ -16,6 +15,8 @@ from api.permissions import (
     CanAccessResearch,
     CanManageRecruitment,
     CanViewAuditLogs,
+    HasInternalRole,
+    IsWorkspaceStaff,
 )
 from api.serializers import (
     ApplicantSerializer,
@@ -49,8 +50,7 @@ from research.models import (
     Publication,
     ResearchStudy,
 )
-from research.partner_views import get_active_partner_grants
-from research.release_rules import may_sign_evaluation
+from research.partner_views import get_active_partner_grants, models_of_study
 from website.models import NewsArticle, Product
 from workspace.models import (
     Applicant,
@@ -143,20 +143,26 @@ class PublicInquiryCreateView(generics.CreateAPIView):
         )
 
 
-class DepartmentViewSet(viewsets.ModelViewSet):
+# From here on everything but the reviews of partners is read only. Records change on the pages, which hold the rules for who may do what.
+
+
+class DepartmentViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [HasInternalRole]
     queryset = Department.objects.select_related('division')
     serializer_class = DepartmentSerializer
     search_fields = ['code', 'name']
 
 
 class EmployeeViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [HasInternalRole]
     queryset = Employee.objects.select_related('user', 'department').all()
     serializer_class = EmployeeSerializer
     filterset_fields = ['department', 'employment_status']
     search_fields = ['full_name', 'employee_number', 'title', 'skills']
 
 
-class ProjectViewSet(viewsets.ModelViewSet):
+class ProjectViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [HasInternalRole]
     queryset = Project.objects.none()
     serializer_class = ProjectSerializer
     filterset_fields = ['status', 'priority', 'department']
@@ -165,24 +171,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False) or not self.request.user.is_authenticated:
             return Project.objects.none()
-        user = self.request.user
-        qs = Project.objects.select_related('owner', 'department').prefetch_related('milestones')
-        if user.is_superuser or user.has_workspace_permission('can_manage_projects'):
-            return qs
-        return qs.filter(Q(owner=user) | Q(sponsor=user) | Q(members__user=user)).distinct()
-
-    def perform_create(self, serializer):
-        project = serializer.save(owner=self.request.user)
-        log_audit_event(
-            action='api.project.created',
-            resource_type='project',
-            resource_id=str(project.id),
-            request=self.request,
-            metadata={'code': project.code},
-        )
+        projects = Project.objects.visible_to(self.request.user)
+        return projects.select_related('owner', 'department').prefetch_related('milestones')
 
 
-class TaskViewSet(viewsets.ModelViewSet):
+class TaskViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [HasInternalRole]
     queryset = Task.objects.none()
     serializer_class = TaskSerializer
     filterset_fields = ['status', 'priority', 'project', 'assignee']
@@ -191,25 +185,12 @@ class TaskViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False) or not self.request.user.is_authenticated:
             return Task.objects.none()
-        user = self.request.user
-        qs = Task.objects.select_related('project', 'assignee')
-        if user.is_superuser or user.has_workspace_permission('can_manage_projects'):
-            return qs
-        return qs.filter(
-            Q(project__owner=user) | Q(project__sponsor=user) | Q(project__members__user=user) | Q(assignee=user)
-        ).distinct()
-
-    def perform_create(self, serializer):
-        task = serializer.save(creator=self.request.user)
-        log_audit_event(
-            action='api.task.created',
-            resource_type='task',
-            resource_id=str(task.id),
-            request=self.request,
-        )
+        projects = Project.objects.visible_to(self.request.user)
+        return Task.objects.filter(project__in=projects).select_related('project', 'assignee')
 
 
-class DocumentViewSet(viewsets.ModelViewSet):
+class DocumentViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [HasInternalRole]
     queryset = Document.objects.none()
     serializer_class = DocumentSerializer
     filterset_fields = ['classification', 'status', 'folder', 'project']
@@ -218,27 +199,10 @@ class DocumentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False) or not self.request.user.is_authenticated:
             return Document.objects.none()
-        user = self.request.user
-        qs = Document.objects.select_related('owner', 'project')
-        if user.is_superuser or user.has_workspace_permission('can_access_restricted_documents'):
-            return qs
-        return qs.filter(
-            Q(owner=user)
-            | ~Q(classification__in=[Document.Classification.RESTRICTED, Document.Classification.REGULATED])
-        )
-
-    def perform_create(self, serializer):
-        doc = serializer.save(owner=self.request.user)
-        log_audit_event(
-            action='api.document.created',
-            resource_type='document',
-            resource_id=str(doc.id),
-            request=self.request,
-            metadata={'classification': doc.classification},
-        )
+        return Document.objects.visible_to(self.request.user).select_related('owner', 'project')
 
 
-class ResearchStudyViewSet(viewsets.ModelViewSet):
+class ResearchStudyViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = ResearchStudy.objects.select_related('principal_investigator', 'division').all()
     serializer_class = ResearchStudySerializer
@@ -246,7 +210,7 @@ class ResearchStudyViewSet(viewsets.ModelViewSet):
     search_fields = ['study_id', 'title', 'objective']
 
 
-class DatasetViewSet(viewsets.ModelViewSet):
+class DatasetViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = Dataset.objects.select_related('data_owner').all()
     serializer_class = DatasetSerializer
@@ -254,54 +218,23 @@ class DatasetViewSet(viewsets.ModelViewSet):
     search_fields = ['dataset_id', 'name', 'source', 'modality']
 
 
-class KeepApproved:
-    """What belongs to an approved model version cannot be deleted. Say so instead of failing."""
-
-    def perform_destroy(self, instance):
-        try:
-            with transaction.atomic():
-                super().perform_destroy(instance)
-        except ProtectedError as exc:
-            raise ValidationError(str(exc.args[0])) from exc
-
-
-class ExperimentRunViewSet(KeepApproved, viewsets.ModelViewSet):
+class ExperimentRunViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = ExperimentRun.objects.select_related('study', 'dataset', 'created_by').all()
     serializer_class = ExperimentRunSerializer
     filterset_fields = ['study', 'dataset', 'status']
     search_fields = ['run_id', 'code_commit', 'study__study_id']
 
-    def perform_create(self, serializer):
-        exp = serializer.save(created_by=self.request.user)
-        log_audit_event(
-            action='api.experiment.logged',
-            resource_type='experiment',
-            resource_id=str(exp.id),
-            request=self.request,
-            metadata={'run_id': exp.run_id},
-        )
 
-
-class ModelVersionViewSet(KeepApproved, viewsets.ModelViewSet):
+class ModelVersionViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = ModelVersion.objects.select_related('owner', 'training_run').all()
     serializer_class = ModelVersionSerializer
     filterset_fields = ['product_line', 'release_state']
     search_fields = ['model_id', 'architecture', 'artifact_checksum']
 
-    def perform_create(self, serializer):
-        mv = serializer.save(owner=self.request.user)
-        log_audit_event(
-            action='api.model.registered',
-            resource_type='model_version',
-            resource_id=str(mv.id),
-            request=self.request,
-            metadata={'model_id': mv.model_id, 'version': mv.version},
-        )
 
-
-class PublicationViewSet(viewsets.ModelViewSet):
+class PublicationViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = Publication.objects.select_related('related_study').all()
     serializer_class = PublicationSerializer
@@ -322,10 +255,10 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
         return events_visible_to(self.request.user)
 
 
-class NotificationViewSet(viewsets.ModelViewSet):
+class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [IsWorkspaceStaff]
     queryset = Notification.objects.none()
     serializer_class = NotificationSerializer
-    http_method_names = ['get', 'patch', 'head', 'options']
     filterset_fields = ['category', 'is_read']
 
     def get_queryset(self):
@@ -334,43 +267,23 @@ class NotificationViewSet(viewsets.ModelViewSet):
         return Notification.objects.filter(recipient=self.request.user)
 
 
-class MeetingViewSet(viewsets.ModelViewSet):
+class MeetingViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [HasInternalRole]
     queryset = Meeting.objects.select_related('chair', 'project').prefetch_related('decisions', 'action_items').all()
     serializer_class = MeetingSerializer
     filterset_fields = ['cadence', 'project']
     search_fields = ['title', 'agenda', 'notes']
 
-    def perform_create(self, serializer):
-        meeting = serializer.save(chair=self.request.user)
-        meeting.participants.add(self.request.user)
-        log_audit_event(
-            action='api.meeting.created',
-            resource_type='meeting',
-            resource_id=str(meeting.id),
-            request=self.request,
-            metadata={'cadence': meeting.cadence},
-        )
 
-
-class ApplicantViewSet(viewsets.ModelViewSet):
+class ApplicantViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanManageRecruitment]
     queryset = Applicant.objects.select_related('role').all()
     serializer_class = ApplicantSerializer
     filterset_fields = ['stage', 'role']
     search_fields = ['full_name', 'email', 'evaluation_notes']
 
-    def perform_create(self, serializer):
-        applicant = serializer.save()
-        log_audit_event(
-            action='api.applicant.created',
-            resource_type='applicant',
-            resource_id=str(applicant.id),
-            request=self.request,
-            metadata={'stage': applicant.stage},
-        )
 
-
-class BudgetCategoryViewSet(viewsets.ModelViewSet):
+class BudgetCategoryViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessFinance]
     queryset = BudgetCategory.objects.all()
     serializer_class = BudgetCategorySerializer
@@ -378,44 +291,20 @@ class BudgetCategoryViewSet(viewsets.ModelViewSet):
     search_fields = ['code', 'name', 'description']
 
 
-class ExpenseRecordViewSet(viewsets.ModelViewSet):
+class ExpenseRecordViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessFinance]
     queryset = ExpenseRecord.objects.select_related('category', 'project', 'submitted_by', 'approved_by').all()
     serializer_class = ExpenseRecordSerializer
     filterset_fields = ['status', 'category', 'project', 'currency']
     search_fields = ['title', 'vendor', 'notes']
 
-    def perform_create(self, serializer):
-        exp = serializer.save(submitted_by=self.request.user)
-        log_audit_event(
-            action='api.expense.submitted',
-            resource_type='expense',
-            resource_id=str(exp.id),
-            request=self.request,
-            metadata={'category': exp.category.code, 'amount': str(exp.amount)},
-        )
 
-
-class EvaluationReportViewSet(KeepApproved, viewsets.ModelViewSet):
+class EvaluationReportViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = EvaluationReport.objects.select_related('model_version', 'reviewer').all()
     serializer_class = EvaluationReportSerializer
     filterset_fields = ['model_version', 'subgroup_audit_passed']
     search_fields = ['test_protocol', 'cohort_description', 'limitations']
-
-    def perform_create(self, serializer):
-        # The owner of a model can hand in a report, but another person signs it.
-        signs = may_sign_evaluation(serializer.validated_data['model_version'], self.request.user)
-        report = serializer.save(
-            reviewer=self.request.user if signs else None, signed_off_at=timezone.now() if signs else None
-        )
-        log_audit_event(
-            action='api.evaluation.recorded',
-            resource_type='model_version',
-            resource_id=str(report.model_version_id),
-            request=self.request,
-            metadata={'protocol': report.test_protocol},
-        )
 
 
 class PartnerStudyViewSet(viewsets.ReadOnlyModelViewSet):
@@ -430,11 +319,10 @@ class PartnerStudyViewSet(viewsets.ReadOnlyModelViewSet):
         return ResearchStudy.objects.select_related('principal_investigator', 'division').filter(id__in=study_ids).distinct()
 
 
-class PartnerReviewNoteViewSet(viewsets.ModelViewSet):
+class PartnerReviewNoteViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessPartnerPortal]
     queryset = PartnerReviewNote.objects.none()
     serializer_class = PartnerReviewNoteSerializer
-    http_method_names = ['get', 'post', 'head', 'options']
     filterset_fields = ['study', 'category', 'severity']
 
     def get_queryset(self):
@@ -447,12 +335,13 @@ class PartnerReviewNoteViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        from rest_framework.exceptions import PermissionDenied as DrfPermissionDenied
-
         study = serializer.validated_data['study']
+        model_version = serializer.validated_data.get('model_version')
         grant = get_active_partner_grants(self.request.user).filter(study=study).first()
         if not grant:
-            raise DrfPermissionDenied('You do not have an active partner grant for this study.')
+            raise PermissionDenied('You do not have an active partner grant for this study.')
+        if model_version and not models_of_study(study).filter(pk=model_version.pk).exists():
+            raise ValidationError({'model_version': ['This model does not belong to the study.']})
         note = serializer.save(author=self.request.user, organization=grant.organization)
         log_audit_event(
             action='api.partner.review_submitted',
@@ -461,5 +350,3 @@ class PartnerReviewNoteViewSet(viewsets.ModelViewSet):
             request=self.request,
             metadata={'category': note.category, 'severity': note.severity},
         )
-
-

@@ -81,6 +81,8 @@ Everything here appears under **Finance, Needs a look**, and somebody closes it 
 | A refund message before the payment message | The payment is not counted |
 | Paystack could not finish a refund | It is listed as still due |
 
+The older signed fee messages (`/publishing/webhooks/fees/` and `/internships/webhooks/application-fee/`) follow the same rules. A payment message must say the amount, and without it the fee stays open. A refund message must give the reference of the payment that settled the fee, and an amount below that payment is a refund of a part. In every other case the fee stays paid and finance gets a line to look at.
+
 Fees can be priced in one currency and paid in another. The amount and currency that were paid and the exchange rate of the checkout are saved with the payment. Payments from before this release have no saved rate.
 
 ## Enough reviews before a paper is accepted

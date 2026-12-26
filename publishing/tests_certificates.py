@@ -485,6 +485,8 @@ class SecretTests(ReviewersSetUp):
         page = self.client.get(address.lower().replace('/publishing/verify/mht', '/publishing/verify/MHT'))
         for words in ('This certificate is valid', 'Ada Reviewer', 'At least 3 peer reviews', self.journal.title, 'noindex'):
             self.assertContains(page, words)
+        self.assertEqual(page['X-Robots-Tag'], 'noindex, nofollow')
+        self.assertNotIn('X-Robots-Tag', self.client.get(reverse('publishing:verify_certificate')))
         AuthorProfile.objects.create(user=self.ada, named_on_certificates=False)
         page = self.client.get(address)
         self.assertNotContains(page, 'Ada Reviewer')

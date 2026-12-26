@@ -34,6 +34,15 @@ def get_client_ip(request):
     return _valid_ip(request.META.get('REMOTE_ADDR'))
 
 
+def client_network(request) -> str:
+    """The caller, for counting. With IPv6 a home or an office has a whole /64 of addresses, so those count together."""
+    address = get_client_ip(request) or 'unknown'
+    if ':' not in address:
+        return address
+    ipv4 = ipaddress.ip_address(address).ipv4_mapped
+    return str(ipv4 or ipaddress.ip_network((address, 64), strict=False))
+
+
 _hidden_events = []
 
 

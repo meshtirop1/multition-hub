@@ -1,0 +1,7 @@
+{% extends "accounts/_auth_base.html" %}
+{% block auth_title %}This invitation has ended{% endblock %}
+{% block auth_description %}This invitation link no longer works.{% endblock %}
+{% block auth_content %}
+  <h1 class="mt-heading">This invitation has ended</h1>
+  <p>For your safety, an invitation works for {{ days }} days. Ask the person who invited you to send a new one.</p>
+{% endblock %}

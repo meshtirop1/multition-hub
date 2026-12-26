@@ -304,10 +304,20 @@ class CertificateTemplateAdmin(admin.ModelAdmin):
 
 @admin.register(IssuedCertificate)
 class IssuedCertificateAdmin(admin.ModelAdmin):
+    """To look things up. Certificates are issued and revoked in the portal, where the rules are."""
+
     list_display = ('certificate_number', 'recipient_full_name', 'certificate_type', 'version_number', 'status', 'issued_at')
     list_filter = ('status', 'certificate_type')
     search_fields = ('certificate_number', 'recipient_full_name', 'internship_or_project_title')
-    readonly_fields = ('certificate_number', 'pdf_sha256', 'issued_at')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(CertificateVerificationLog)

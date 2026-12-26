@@ -5,8 +5,10 @@ from html import unescape
 from io import BytesIO
 from unittest import mock
 
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from docx import Document
@@ -16,7 +18,7 @@ from multition.testing import make_journal, make_user
 from payments.models import FeeRule
 from payments.tests_fee_rules import approved_rule
 from publishing.models import Manuscript
-from research.models import CallPaper, ManuscriptSubmission, Publication, ResearchCall
+from research.models import CallPaper, ManuscriptSubmission, Publication, ResearchCall, ResearcherApplication
 from research.tests_desk_rules import DeskCase
 
 SEND = 'publishing:submit_manuscript'
@@ -96,8 +98,10 @@ class SendingTests(CallCase):
         self.assertEqual(CallPaper.objects.get().manuscript, paper)
 
     def send(self, journal, title):
-        paper = BytesIO()
-        Document().save(paper)
+        paper, document = BytesIO(), Document()
+        document.add_heading('Abstract')  # The clean copy for blinded reviewers starts here.
+        document.add_paragraph('We measured a signal.')
+        document.save(paper)
         return self.client.post(self.address, {
             'journal': journal.pk, 'title': title, 'abstract': ' '.join(['signal'] * 90), 'keywords': 'one, two, three',
             'article_type': 'Original Research', 'funding_declaration': 'None.', 'coi_declaration': 'None.',
@@ -196,3 +200,17 @@ class StudyPublicationDoiTests(CallCase):
         self.assertIn('10.1234/real.99', text)
         self.assertNotIn('10.5555', text)
         self.assertEqual(Publication.objects.get(title='Invented one').doi, '10.5555/typed.by.staff')
+
+
+class ApplicationLimitTests(CallCase):
+    def test_one_address_sends_a_few_applications_each_hour(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        call = self.make_call('people', call_type=ResearchCall.CallType.RESEARCHER_POSITION)
+        for number in range(25):  # A visitor who sends no cookie back.
+            answer = Client().post(reverse('research_public:call_apply', args=[call.slug]), {
+                'full_name': 'Jane Doe', 'email': f'jane{number}@hospital.org', 'affiliation': 'Hospital',
+                'research_interests': 'Hearts',
+            })
+        self.assertContains(answer, 'several requests in a short time')
+        self.assertEqual(ResearcherApplication.objects.count(), 20)

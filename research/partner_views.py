@@ -40,6 +40,11 @@ def get_active_partner_grants(user):
     return qs.filter(partner_user=user)
 
 
+def models_of_study(study):
+    """The model versions a partner of this study may see and write a review about."""
+    return ModelVersion.objects.select_related('training_run').filter(training_run__study=study).distinct()
+
+
 def _require_partner_portal(request):
     if not _can_use_partner_portal(request.user):
         log_audit_event(
@@ -96,7 +101,7 @@ def partner_study_detail_view(request, pk):
         )
         raise PermissionDenied('This research study is not shared with your partner account.')
 
-    study_models = ModelVersion.objects.select_related('training_run').filter(training_run__study=study).distinct()
+    study_models = models_of_study(study)
     study_datasets = Dataset.objects.filter(experiments__study=study).distinct()
     form = PartnerReviewNoteForm(request.POST or None)
     form.fields['model_version'].queryset = study_models

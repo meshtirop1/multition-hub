@@ -15,8 +15,9 @@ from django.db.models import Q
 
 from accounts import role_services
 from accounts.access import allowed, can, can_anywhere
-from accounts.models import Role, User, UserRoleAssignment
+from accounts.models import User, UserRoleAssignment
 from accounts.role_registry import GROUP, GROUP_LABEL, places, roles
+from accounts.role_rules import roles_to_hand_out
 
 MANAGE_WORKSPACE = 'can_manage_users'
 
@@ -106,7 +107,7 @@ class GrantForm(forms.ModelForm):
             if self.controlled[role.grant_action]
         ]
         if self.request.user.has_workspace_permission(MANAGE_WORKSPACE):
-            workspace = Role.objects.exclude(slug__in=roles).values_list('slug', 'name')
+            workspace = roles_to_hand_out(self.request.user).values_list('slug', 'name')
             choices = [('For a place', choices), ('Workspace, always for the whole group', list(workspace))]
             if f'{GROUP}:' not in dict(place_choices(self.controlled)):
                 self.fields['place'].choices.insert(1, (f'{GROUP}:', GROUP_LABEL))

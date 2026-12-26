@@ -304,7 +304,7 @@ class PortalTests(PageTestCase):
         for address in task['addresses'].values():
             self.assertTrue(address.startswith(INTERN_PORTAL))
         content = client.get(task['addresses']['content'])
-        self.assertEqual(content['Cache-Control'], 'private, no-store')
+        self.assert_private(content)
         self.send(client, task['addresses']['save'], RUST)
         self.assertTrue(Label.objects.get(pk=task['id']).by_intern)
 

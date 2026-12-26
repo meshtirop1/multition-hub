@@ -24,7 +24,7 @@ The rules, which the admin checks for you:
 - A role that can itself grant roles comes from one level higher, and for the whole group from a superuser. An editor-in-chief appoints handling editors and reviewers. The manager of the division, or a publishing administrator, also appoints editors-in-chief and production editors.
 - Who appoints editors can open papers through a friend. Give the administrator role to people you trust with that. Every grant is in the audit log.
 - Nobody grants or extends their own role, not even a superuser. You may end your own.
-- The group's own workspace roles (project manager, finance and so on) are always for the whole group and need the right to manage users.
+- The group's own workspace roles (project manager, finance and so on) are always for the whole group and need the right to manage users. Nobody gives a workspace role with a right they do not have themselves.
 - Every change is in the audit log: `role.granted`, `role.dates_changed`, `role.ended`.
 - When a journal or division is deleted, its grants end.
 - Ending someone's role does not end the roles they granted to others. Look at the list of the journal when a chief or manager leaves.
@@ -126,6 +126,12 @@ register_role('publishing-editor', name='Handling editor', description='...', pl
 `limits` returns the records on which no role counts. `own` returns those open for another reason than a role, such as being the author. A person's roles are read once for each request, so a page costs one query for them and one for each question about a record.
 
 Internships still use the helpers in `internships/permissions.py`.
+
+## Who changes what a role opens
+
+- People give only roles that open nothing more than they have themselves (`accounts/role_rules.py`).
+- Only a superuser makes, changes or deletes a workspace role or a Django group. Other staff can look at them.
+- Only the super administrator restores backups. The admin refuses this right for every other role.
 
 ## The release
 

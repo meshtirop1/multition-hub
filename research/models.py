@@ -742,8 +742,10 @@ class DataAccessRequest(models.Model):
             return False
         if self.expires_at and self.expires_at < timezone.localdate():
             return False
-        if self.dataset.access_class == Dataset.AccessClass.RESTRICTED and not self.second_approver_id:
-            return False
+        if self.requester_id in {self.reviewed_by_id, self.second_approver_id}:
+            return False  # Nobody approves their own request.
+        if self.dataset.access_class == Dataset.AccessClass.RESTRICTED:
+            return bool(self.second_approver_id) and self.second_approver_id != self.reviewed_by_id
         return True
 
 

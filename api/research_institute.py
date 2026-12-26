@@ -386,15 +386,12 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
 # ---------------------------------------------------------------------------
 
 
-class BiosampleViewSet(viewsets.ModelViewSet):
+class BiosampleViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = Biosample.objects.select_related('study', 'parent_sample').all()
     serializer_class = BiosampleSerializer
     filterset_fields = ['study', 'biosafety_level', 'consent_verified']
     search_fields = ['sample_id', 'barcode', 'tissue_source', 'freezer_location']
-
-    def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
 
 
 class LabNotebookEntryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -405,15 +402,12 @@ class LabNotebookEntryViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['entry_id', 'title', 'content']
 
 
-class DataAccessRequestViewSet(viewsets.ModelViewSet):
+class DataAccessRequestViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = DataAccessRequest.objects.select_related('dataset', 'study', 'requester').all()
     serializer_class = DataAccessRequestSerializer
     filterset_fields = ['status', 'dataset', 'study']
     search_fields = ['request_code', 'dataset__dataset_id', 'requester__email']
-
-    def perform_create(self, serializer):
-        serializer.save(requester=self.request.user)
 
 
 class ReferenceDataAssetViewSet(viewsets.ReadOnlyModelViewSet):
@@ -432,15 +426,12 @@ class WorkflowPipelineViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['pipeline_id', 'name', 'description']
 
 
-class WorkflowRunViewSet(viewsets.ModelViewSet):
+class WorkflowRunViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [CanAccessResearch]
     queryset = WorkflowRun.objects.select_related('pipeline', 'study', 'launched_by').all()
     serializer_class = WorkflowRunSerializer
     filterset_fields = ['status', 'queue_name', 'pipeline', 'study']
     search_fields = ['run_id', 'pipeline__pipeline_id', 'study__study_id']
-
-    def perform_create(self, serializer):
-        serializer.save(launched_by=self.request.user)
 
 
 class AnalysisSessionViewSet(viewsets.ReadOnlyModelViewSet):

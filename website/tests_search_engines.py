@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from multition.testing import make_journal, make_manuscript, make_publication, make_user
 from publishing.full_text import article_sections
-from publishing.models import PublicationRecord
+from publishing.models import ManuscriptAuthor, PublicationRecord
 from website import indexnow
 from website.seo import INDEXABLE, list_page_seo, page_title, summary
 from website.tasks import tell_search_engines
@@ -117,6 +117,25 @@ class ArticleTests(TestCase):
         self.change(is_published=False)
         self.assertNotContains(self.client.get('/sitemap.xml'), archive)
         self.assertContains(self.client.get(archive), '<meta name="robots" content="noindex, follow">')
+
+    def test_pages_about_one_person_or_one_message_are_left_out(self):
+        author = make_user()
+        row = ManuscriptAuthor.objects.create(
+            manuscript=self.article.manuscript, order=1, full_name='Co Author', email='co@example.org'
+        )
+        confirm = self.client.get(reverse('publishing:coauthor_confirm', args=[row.confirmation_token]))
+        self.assertContains(confirm, '<meta name="robots" content="noindex, nofollow">')
+        self.client.force_login(author)
+        for answer in (
+            confirm,
+            self.client.get(reverse('account:verify_email', args=['wrong'])),
+            *(self.client.get(reverse(name)) for name in (
+                'account:resend_verification', 'publishing:resend_verification', 'internships:resend_verification',
+                'publishing:fee_webhook', 'internships:application_fee_webhook',
+            )),
+        ):
+            with self.subTest(path=answer.request['PATH_INFO']):
+                self.assertEqual(answer['X-Robots-Tag'], 'noindex, nofollow, noarchive, nosnippet')
 
     def test_the_list_of_articles_lets_search_engines_through(self):
         address = reverse('publishing:publications_repository')

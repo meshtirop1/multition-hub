@@ -18,6 +18,7 @@
         <section class="app-grid-2">
           <article class="app-panel">
             <h2>What happens</h2>
+            {% if only_account %}<p>You have not confirmed your email address, so only this account and what belongs to it is deleted. If we may hold other records under your address, confirm it first.</p>{% endif %}
             <h3>Deleted or anonymised</h3>
             <ul class="danger-list">
               <li>Your sign-in: you will be signed out and the password will stop working</li>

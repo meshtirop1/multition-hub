@@ -14,7 +14,6 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Sum
@@ -99,11 +98,17 @@ from publishing.permissions import (
     opens_as_author,
 )
 from publishing.services import orcid as orcid_client
+from publishing.services.blinding import (
+    BlindingRefused,
+    Identity,
+    make_review_copy,
+    review_copy_name,
+    review_copy_of,
+)
 from publishing.services.downloads import build_high_throughput_file_response
 from publishing.services.lifecycle import (
     StatusChangedError,
     can_transition_status,
-    strip_docx_identifying_metadata,
     transition_manuscript_status,
     verify_and_record_fee_webhook,
 )
@@ -262,16 +267,22 @@ def _parse_authors_lines(raw_text: str, submitting_user, profile) -> list[dict]:
     return parsed
 
 
-def _build_auto_blinded_docx(uploaded_file, manuscript_number: str, version_num: int):
-    """If a DOCX is uploaded for a Double-Blind journal without an explicit blinded copy, strip DOCX metadata/comments."""
+def _document_type(file_name: str) -> str:
+    if file_name.lower().endswith('.pdf'):
+        return 'application/pdf'
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+
+def _attach_review_copy(form, journal, people, submitter, title: str) -> bool:
+    """Put a cleaned copy for blinded reviewers in the form, or tell the author why the file cannot be used."""
+    data = form.cleaned_data
+    own = data.get('anonymized_review_file')
     try:
-        pos = uploaded_file.tell()
-        raw = uploaded_file.read()
-        uploaded_file.seek(pos)
-        clean_bytes = strip_docx_identifying_metadata(raw)
-        return ContentFile(clean_bytes, name=f'{manuscript_number}_v{version_num}_blinded.docx')
-    except Exception:
-        return None
+        data['anonymized_review_file'] = make_review_copy(journal, data['manuscript_file'], own, Identity(people, submitter), title)
+    except BlindingRefused as problem:
+        form.add_error('anonymized_review_file' if own else 'manuscript_file', problem)
+        return False
+    return True
 
 
 # =============================================================================
@@ -406,14 +417,16 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             instance=draft_instance,
             is_draft=is_draft_save,
         )
-        if form.is_valid():
-            author_rows = _parse_authors_lines(
-                form.cleaned_data.get('co_authors_lines', ''),
-                request.user,
-                profile,
-            )
-            # A co-author who edits a draft does not take it over.
-            submitter = draft_instance.submitting_author if draft_instance else request.user
+        author_rows = _parse_authors_lines(
+            form.cleaned_data.get('co_authors_lines', ''),
+            request.user,
+            profile,
+        ) if form.is_valid() else []
+        # A co-author who edits a draft does not take it over.
+        submitter = draft_instance.submitting_author if draft_instance else request.user
+        if form.is_valid() and (is_draft_save or _attach_review_copy(
+            form, form.cleaned_data['journal'], author_rows, submitter, form.cleaned_data['title']
+        )):
             if is_draft_save:
                 with transaction.atomic():
                     _lock_draft(draft_instance)
@@ -475,19 +488,17 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
                     ms, agreed=form.cleaned_data.get('reading_help_agreed', False), person=request.user, request=request
                 )
 
-                anon_file = form.cleaned_data.get('anonymized_review_file')
-                if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
-                    anon_file = _build_auto_blinded_docx(uploaded_file, ms.manuscript_number, 1)
-
-                version = ManuscriptVersion.objects.create(
+                version = ManuscriptVersion(
                     manuscript=ms,
                     version_number=1,
                     template_version=ms.template_version,
                     manuscript_file=uploaded_file,
-                    anonymized_review_file=anon_file,
                     file_format=fmt,
                     uploaded_by=request.user,
                 )
+                if form.cleaned_data['anonymized_review_file']:
+                    version.keep_review_copy(form.cleaned_data['anonymized_review_file'])
+                version.save()
 
                 if form.cleaned_data.get('supplementary_file'):
                     SupplementaryFile.objects.create(
@@ -528,9 +539,11 @@ def manuscript_submit_view(request, manuscript_number: str | None = None):
             # Notify registered co-authors with their unique confirmation URL
             from accounts.models import User as AccountsUser
 
+            told = set()  # One message for each address, however often it is in the list.
             for co_row in created_authors:
-                if co_row.coauthor_confirmed or co_row.denied_at:
+                if co_row.coauthor_confirmed or co_row.denied_at or co_row.email.lower() in told:
                     continue
+                told.add(co_row.email.lower())
                 co_user = AccountsUser.objects.filter(email__iexact=co_row.email).first()
                 confirm_url = main_url(
                     request, reverse('publishing:coauthor_confirm', kwargs={'token': co_row.confirmation_token})
@@ -778,29 +791,29 @@ def manuscript_detail_view(request, manuscript_number):
                 )
 
             revision_form = ManuscriptRevisionForm(request.POST, request.FILES)
-            if revision_form.is_valid():
+            if revision_form.is_valid() and _attach_review_copy(
+                revision_form, ms.journal, ms.authors.all(), ms.submitting_author, ms.title
+            ):
                 uploaded_file = revision_form.cleaned_data['manuscript_file']
                 ext = os.path.splitext(uploaded_file.name or '')[1].lower()
                 fmt = ManuscriptVersion.FileFormat.PDF if ext == '.pdf' else ManuscriptVersion.FileFormat.DOCX
                 with transaction.atomic():
                     locked_ms = Manuscript.objects.select_for_update().get(pk=ms.pk)
                     next_num = locked_ms.current_version_number + 1
-                    anon_file = revision_form.cleaned_data.get('anonymized_review_file')
-                    if not anon_file and fmt == ManuscriptVersion.FileFormat.DOCX and locked_ms.journal.review_model == Journal.ReviewModel.DOUBLE_BLIND:
-                        anon_file = _build_auto_blinded_docx(uploaded_file, locked_ms.manuscript_number, next_num)
-
-                    version = ManuscriptVersion.objects.create(
+                    version = ManuscriptVersion(
                         manuscript=locked_ms,
                         version_number=next_num,
                         template_version=locked_ms.template_version,
                         manuscript_file=uploaded_file,
                         tracked_changes_file=revision_form.cleaned_data.get('tracked_changes_file'),
-                        anonymized_review_file=anon_file,
                         file_format=fmt,
                         author_revision_notes=revision_form.cleaned_data['author_revision_notes'],
                         point_by_point_response=revision_form.cleaned_data['point_by_point_response'],
                         uploaded_by=request.user,
                     )
+                    if revision_form.cleaned_data['anonymized_review_file']:
+                        version.keep_review_copy(revision_form.cleaned_data['anonymized_review_file'])
+                    version.save()
                     locked_ms.current_version_number = next_num
                     locked_ms.save(update_fields=['current_version_number', 'updated_at'])
 
@@ -1069,15 +1082,13 @@ def download_manuscript_version_file_view(request, version_id):
     ms = version.manuscript
     enforce_paper(request, OPEN_PAPER, ms, 'Access denied to this manuscript file.')
 
-    content_type = (
-        'application/pdf'
-        if version.file_format == ManuscriptVersion.FileFormat.PDF
-        else 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-    )
-
     # Enforce strict Double-Blind protection for reviewers
     if is_double_blind_masked_for_user(request.user, ms):
-        if version.anonymized_review_file:
+        try:
+            review_copy = review_copy_of(version)
+        except (BlindingRefused, OSError):
+            review_copy = None
+        if review_copy:
             log_audit_event(
                 action='publishing.confidential_file.accessed',
                 resource_type='manuscript_version_blinded',
@@ -1087,14 +1098,14 @@ def download_manuscript_version_file_view(request, version_id):
             )
             return build_high_throughput_file_response(
                 request,
-                version.anonymized_review_file,
-                filename=f'{ms.manuscript_number}_v{version.version_number}_anonymized.{version.file_format}',
-                content_type=content_type,
+                review_copy,
+                filename=review_copy_name(version, review_copy),
+                content_type=_document_type(review_copy.name),
                 as_attachment=True,
                 is_public=False,
             )
         raise PermissionDenied(
-            'Double-blind review is active for this journal, and no anonymized review copy is attached to this version yet. '
+            'This journal hides the authors from the reviewers, and this version has no anonymized copy that we could check. '
             'Please notify the handling editor.'
         )
 
@@ -1115,7 +1126,7 @@ def download_manuscript_version_file_view(request, version_id):
         request,
         version.manuscript_file,
         filename=f'{ms.manuscript_number}_v{version.version_number}.{version.file_format}',
-        content_type=content_type,
+        content_type=_document_type(version.manuscript_file.name),
         as_attachment=True,
         is_public=False,
     )

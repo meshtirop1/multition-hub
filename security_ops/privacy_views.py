@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -10,9 +11,13 @@ from django.utils import timezone
 from accounts.audit import log_audit_event
 from accounts.permissions import require_workspace_permission
 from security_ops.models import DataSubjectRequest
-from security_ops.privacy import collect_personal_data, plan_or_execute_erasure, store_export
+from security_ops.privacy import collect_personal_data, needs_another_officer, plan_or_execute_erasure, store_export
 
 PERMISSION = 'can_manage_users'
+ANOTHER_OFFICER = (
+    'This person writes, reviews or edits papers, and so do you. To keep reviews anonymous, a colleague who does not '
+    'has to handle the export.'
+)
 
 
 @require_workspace_permission(PERMISSION, resource_type='privacy')
@@ -77,6 +82,9 @@ def dsr_detail_view(request, pk):
         elif action == 'generate_export':
             if dsr.status != DataSubjectRequest.Status.IDENTITY_VERIFIED:
                 messages.error(request, 'Verify the requester identity before releasing any personal data.')
+                return redirect('security_ops:dsr_detail', pk=dsr.pk)
+            if needs_another_officer(request.user, dsr.subject_email):
+                messages.error(request, ANOTHER_OFFICER)
                 return redirect('security_ops:dsr_detail', pk=dsr.pk)
             data = store_export(dsr)
             log_audit_event(
@@ -155,6 +163,8 @@ def dsr_export_download_view(request, pk):
     dsr = get_object_or_404(DataSubjectRequest, pk=pk)
     if not dsr.export_file:
         raise Http404('No export available (it may have expired).')
+    if needs_another_officer(request.user, dsr.subject_email):
+        raise PermissionDenied(ANOTHER_OFFICER)
     log_audit_event(
         action='privacy.dsr.export_downloaded',
         resource_type='data_subject_request',

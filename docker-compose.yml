@@ -1,4 +1,5 @@
 # Multition Health Tech - Multi-Layered Hospital-Grade Production Stack
+# The secrets have no default: make them with scripts/generate_prod_env.py and pass --env-file .env.production.
 # Services: Nginx Edge Proxy -> Gunicorn Web + Celery Worker + Celery Beat -> Isolated PostgreSQL & Redis
 
 x-django-common: &django-common
@@ -14,23 +15,23 @@ x-django-common: &django-common
     - .env.example
   environment: &django-env
     DJANGO_DEBUG: "${DJANGO_DEBUG:-false}"
-    DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-replace-with-64-byte-production-secret-key-before-deploying}"
+    DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?run scripts/generate_prod_env.py first}"
     DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,web,nginx}"
     DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost,http://localhost:8000}"
     DJANGO_SECURE_SSL_REDIRECT: "${DJANGO_SECURE_SSL_REDIRECT:-false}"
     TRUSTED_PROXY_COUNT: "${TRUSTED_PROXY_COUNT:-}"
     POSTGRES_DB: "${POSTGRES_DB:-multition}"
     POSTGRES_USER: "${POSTGRES_USER:-multition}"
-    POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-multition_change_me_strong_db_pass}"
+    POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run scripts/generate_prod_env.py first}"
     POSTGRES_HOST: "db"
     POSTGRES_PORT: "5432"
-    REDIS_URL: "redis://:${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}@redis:6379/0"
-    CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}@redis:6379/1"
-    CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}@redis:6379/2"
+    REDIS_URL: "redis://:${REDIS_PASSWORD:?run scripts/generate_prod_env.py first}@redis:6379/0"
+    CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:?run scripts/generate_prod_env.py first}@redis:6379/1"
+    CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:?run scripts/generate_prod_env.py first}@redis:6379/2"
     CELERY_TASK_ALWAYS_EAGER: "false"
     CELERY_WEBHOOK_QUEUE: "${CELERY_WEBHOOK_QUEUE:-webhooks}"
-    MULTITION_DATA_ENCRYPTION_KEY: "${MULTITION_DATA_ENCRYPTION_KEY:-change-me-32-byte-aes256-data-encryption-key}"
-    MULTITION_BACKUP_ENCRYPTION_KEY: "${MULTITION_BACKUP_ENCRYPTION_KEY:-change-me-separate-32-byte-aes256-backup-key}"
+    MULTITION_DATA_ENCRYPTION_KEY: "${MULTITION_DATA_ENCRYPTION_KEY:?run scripts/generate_prod_env.py first}"
+    MULTITION_BACKUP_ENCRYPTION_KEY: "${MULTITION_BACKUP_ENCRYPTION_KEY:?run scripts/generate_prod_env.py first}"
     MULTITION_LICENSE_PRIVATE_KEY: "${MULTITION_LICENSE_PRIVATE_KEY:-}"
     SECURITY_WAF_ENABLED: "${SECURITY_WAF_ENABLED:-true}"
     SECURITY_DLP_ENABLED: "${SECURITY_DLP_ENABLED:-true}"
@@ -142,7 +143,7 @@ services:
     environment:
       POSTGRES_DB: "${POSTGRES_DB:-multition}"
       POSTGRES_USER: "${POSTGRES_USER:-multition}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-multition_change_me_strong_db_pass}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run scripts/generate_prod_env.py first}"
     volumes:
       - multition_pg_data:/var/lib/postgresql/data
     networks:
@@ -162,14 +163,14 @@ services:
       - "redis-server"
       - "/usr/local/etc/redis/redis.conf"
       - "--requirepass"
-      - "${REDIS_PASSWORD:-multition_change_me_strong_redis_pass}"
+      - "${REDIS_PASSWORD:?run scripts/generate_prod_env.py first}"
     volumes:
       - ./docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
       - multition_redis_data:/data
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:-multition_change_me_strong_redis_pass} redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:?run scripts/generate_prod_env.py first} redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5

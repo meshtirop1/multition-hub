@@ -325,7 +325,7 @@ def datasets_export_csv_view(request):
                 ds.record_count or '',
                 ds.access_class,
                 safe_cell(ds.license_terms),
-                ds.permission_status,
+                safe_cell(ds.permission_status),
                 ds.deidentified_confirmed,
                 ds.irb_ethics_verified,
                 ds.dua_signed,

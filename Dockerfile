@@ -27,6 +27,7 @@ FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf6
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
+    DJANGO_DEBUG="false" \
     DJANGO_SETTINGS_MODULE="multition.settings"
 
 # Minimal runtime OS deps: libpq + postgresql-client (for DB readiness/backups) + curl (for healthcheck)

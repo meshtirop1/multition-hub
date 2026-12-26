@@ -5,6 +5,7 @@ Sign in with ORCID, and link a verified ORCID iD to an author account.
 - Signed-out visitor, "Sign in with ORCID": logs in the author whose VERIFIED iD matches. If no account is
   linked yet, the iD is held in the session and linked automatically after they sign in or register.
 - Staff and other privileged accounts cannot use ORCID sign-in: they must use password + MFA.
+- An account with an authenticator app is asked for its code here too.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.audit import log_audit_event
 from accounts.email_verification import safe_next
+from accounts.signin import start_second_step
 from multition.addresses import main_url
 from publishing.models import AuthorProfile
 from publishing.services import orcid as orcid_client
@@ -119,6 +121,9 @@ def orcid_callback_view(request):
     if user.is_privileged:
         messages.error(request, 'Staff accounts must sign in with their password and two-factor authentication.')
         return redirect('publishing:login')
+
+    if user.has_totp_enrolled:
+        return start_second_step(request, user, saved.get('next') or '', 'publishing:login_mfa')
 
     login(request, user, backend='django.contrib.auth.backends.ModelBackend')
     log_audit_event(

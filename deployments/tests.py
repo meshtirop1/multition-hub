@@ -375,6 +375,15 @@ class ClinicalModelDistributionTests(TestCase):
             total += added
             self.assertEqual((response.status_code, response.json()['cumulative_local_inferences']), (200, total), count)
 
+    def test_a_heartbeat_does_not_bring_a_refused_device_back(self):
+        dev = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
+        for status in ('quarantined', 'decommissioned'):
+            RegisteredEdgeDevice.objects.filter(pk=dev.pk).update(status=status)
+            before = RegisteredEdgeDevice.objects.filter(pk=dev.pk).values().get()
+            answer = self.heartbeat(dev.device_id, dev.hardware_fingerprint, '5')
+            self.assertEqual((answer.status_code, answer.json()['status']), (403, status))
+            self.assertEqual(RegisteredEdgeDevice.objects.filter(pk=dev.pk).values().get(), before)
+
     def test_heartbeat_does_not_reveal_another_clients_device(self):
         owned = RegisteredEdgeDevice.objects.get(device_id='DEV-ECG-WARD4-01')
         response = self.api.post(

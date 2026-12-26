@@ -502,6 +502,7 @@ class InternshipManagementSystemTests(TestCase):
             'application_number': app.application_number,
             'event_type': 'payment.succeeded',
             'payment_reference': 'GATEWAY-USD10-9910',
+            'amount': '10.00',
             'payment_method': 'Stripe USD Checkout',
         }).encode('utf-8')
         bad_wh = self.client.post(

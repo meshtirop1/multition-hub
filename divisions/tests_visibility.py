@@ -145,11 +145,12 @@ class DraftDivisionTests(VisibilityTestCase):
         self.assertFalse(Inquiry.objects.exists())
 
     def test_people_keep_what_is_theirs(self):
-        applicant, stranger = make_user(), make_user()
+        applicant, stranger, director = make_user(), make_user(), make_user()
+        InternshipProfile.objects.create(user=director, is_director=True)
         application = make_application(self.position, applicant)
         self.set_status('draft')
         address = '/internships/opportunities/zposition/'
-        for user, status in ((applicant, 200), (self.intern, 200), (stranger, 404), (make_user(is_staff=True), 200)):
+        for user, status in ((applicant, 200), (self.intern, 200), (stranger, 404), (director, 200)):
             self.client.force_login(user)
             self.assertEqual(self.client.get(address).status_code, status)
         self.client.force_login(applicant)

@@ -109,13 +109,13 @@ def finance_ledger_csv_view(request):
             [
                 timezone.localtime(e.occurred_at).strftime('%Y-%m-%d %H:%M'),
                 e.flow_label,
-                e.reference,
+                safe_cell(e.reference),
                 safe_cell(e.party),
                 safe_cell(e.description),
                 e.currency,
                 f'{e.amount:.2f}',
                 e.status_label,
-                e.status_detail,
+                safe_cell(e.status_detail),
             ]
         )
     return response

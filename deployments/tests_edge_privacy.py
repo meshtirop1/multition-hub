@@ -12,6 +12,7 @@ import json
 import re
 import sqlite3
 import tempfile
+import socket
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -103,6 +104,16 @@ class EdgePrivacyTests(EdgeAnalysisOn, SimpleTestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_a_silent_connection_is_closed(self):
+        server = create_edge_server('127.0.0.1', 0, SimpleNamespace(local_token=''))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.assertEqual(server.RequestHandlerClass.timeout, 30)
+        server.RequestHandlerClass.timeout = 0.2
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with socket.create_connection(server.server_address, timeout=5) as connection:
+            self.assertEqual(connection.recv(1), b'')
 
     def post(self, base: str, package_code: str) -> dict:
         body = {'package_code': package_code, 'external_study_ref': STUDY_REF, 'payload': SUBMISSIONS[package_code]}

@@ -363,23 +363,34 @@ def issue_paystack_refund(
     """
     Refund a paid transaction. With a live key the refund is requested at Paystack; otherwise staff are
     recording a refund made outside Paystack (bank transfer, M-Pesa reversal) and it is labelled MANUAL.
+
+    A note for finance that this payment must go back is closed by a refund made by hand. A refund at Paystack can still
+    fail, so then the note stays until Paystack confirms that the money went back.
     """
-    if tx.status != PaymentTransaction.Status.PAID:
-        return False, 'Only paid transactions can be refunded.'
+    with transaction.atomic():
+        # Locked and read again, so a second click waits and then sees that the money was already sent back.
+        current = PaymentTransaction.objects.select_for_update().get(pk=tx.pk)
+        if current.status != PaymentTransaction.Status.PAID:
+            return False, 'Only paid transactions can be refunded.'
 
-    if paystack_core.live_enabled():
-        res = paystack_core.refund_transaction(tx.paystack_reference or tx.reference, reason)
-        if not res.get('ok'):
-            return False, res.get('error') or 'Paystack refund failed.'
-        refund_ref = res['refund_reference']
-    else:
-        refund_ref = f'MANUAL-RFD-{tx.reference}'
+        if paystack_core.live_enabled():
+            res = paystack_core.refund_transaction(current.paystack_reference or current.reference, reason)
+            if not res.get('ok'):
+                return False, res.get('error') or 'Paystack refund failed.'
+            refund_ref = res['refund_reference']
+        else:
+            refund_ref = f'MANUAL-RFD-{current.reference}'
+            close_refund_due(
+                flow='research', record=current.submission.submission_code, person=actor,
+                reference=current.paystack_reference or current.reference, resolution=f'Refunded: {reason[:200]}',
+            )
 
-    tx.status = PaymentTransaction.Status.REFUNDED
-    tx.refund_reference = refund_ref
-    tx.refunded_at = timezone.now()
-    tx.refund_reason = reason[:240]
-    tx.save(update_fields=['status', 'refund_reference', 'refunded_at', 'refund_reason'])
+        current.status = PaymentTransaction.Status.REFUNDED
+        current.refund_reference = refund_ref
+        current.refunded_at = timezone.now()
+        current.refund_reason = reason[:240]
+        current.save(update_fields=['status', 'refund_reference', 'refunded_at', 'refund_reason'])
+    tx.refresh_from_db(fields=['status', 'refund_reference', 'refunded_at', 'refund_reason'])
 
     log_audit_event(
         action='research.payment.refunded',

@@ -58,6 +58,7 @@ ROLES_SPEC = [
         'can_approve_expenses': True,
         'can_access_partner_portal': True,
         'can_view_audit_logs': True,
+        'can_restore_backups': True,
     },
     {
         'slug': 'ceo-managing-director',

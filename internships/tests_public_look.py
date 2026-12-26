@@ -221,9 +221,10 @@ class PublicInternshipLookTests(TestCase):
         )
         applicant = make_user(portal=INTERNSHIPS)
         make_application(draft_opp, applicant)
-        staff = make_user(is_staff=True)
+        director = make_user()
+        InternshipProfile.objects.create(user=director, is_director=True)
 
-        for user in (applicant, staff):
+        for user in (applicant, director):
             with self.subTest(user=user.email):
                 self.client.force_login(user)
                 response = self.client.get(draft_opp.get_absolute_url())
@@ -280,6 +281,7 @@ class PublicInternshipLookTests(TestCase):
         no_code_resp = self.client.get(invite_opp.get_absolute_url())
         self.assertEqual(no_code_resp.status_code, 200)
         self.assertContains(no_code_resp, '<meta name="robots" content="noindex, follow">')
+        self.assertEqual(no_code_resp['X-Robots-Tag'], 'noindex, follow')
         self.assertNotContains(no_code_resp, '"@type":"JobPosting"')
         self.assertNotContains(no_code_resp, 'Start your application')
 
@@ -301,6 +303,7 @@ class PublicInternshipLookTests(TestCase):
         closed_resp = self.client.get(closed_opp.get_absolute_url())
         self.assertEqual(closed_resp.status_code, 200)
         self.assertContains(closed_resp, '<meta name="robots" content="noindex, follow">')
+        self.assertEqual(closed_resp['X-Robots-Tag'], 'noindex, follow')
         self.assertNotContains(closed_resp, '"@type":"JobPosting"')
         self.assertNotContains(closed_resp, 'Start your application')
 

@@ -8,6 +8,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from accounts.totp import generate_base32_secret, get_totp_code
 from multition.testing import make_journal, make_manuscript, make_publication, make_user
 from publishing import oai
 from publishing.forms import AuthorProfileForm
@@ -145,6 +146,15 @@ class OrcidTests(TestCase):
         resp = self._callback(self._start())
         self.assertEqual(resp['Location'], reverse('publishing:author_dashboard'))
         self.assertEqual(str(self.client.session['_auth_user_id']), str(user.pk))
+
+    def test_an_account_with_an_authenticator_is_asked_for_its_code(self):
+        user = make_user('orcid-second-step@uni.ac.ke', mfa_enabled=True, totp_secret=generate_base32_secret())
+        AuthorProfile.objects.create(user=user, orcid=self.ORCID_ID, orcid_verified_at='2026-01-01T00:00:00Z')
+        resp = self._callback(self._start())
+        self.assertRedirects(resp, reverse('publishing:login_mfa'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.client.post(reverse('publishing:login_mfa'), {'code': get_totp_code(user.totp_secret)})
+        self.assertEqual(self.client.session['_auth_user_id'], str(user.pk))
 
     def test_unverified_self_typed_orcid_cannot_be_used_to_sign_in(self):
         victim = make_user('victim@uni.ac.ke')

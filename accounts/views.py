@@ -1,98 +1,78 @@
 from django.contrib import messages
 from django.contrib.auth import login, logout
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from accounts.audit import log_audit_event
-from accounts.email import send_invitation_email, send_mfa_alert_email
+from accounts.audit import client_network, log_audit_event
+from accounts.email import send_mfa_alert_email
+from accounts.email_verification import safe_next
 from accounts.forms import AcceptInvitationForm, InviteUserForm, WorkspaceLoginForm
-from accounts.models import AuditEvent, User, UserRoleAssignment
+from accounts.invitations import send_invitation
+from accounts.models import INVITATION_DAYS, AuditEvent, User, UserRoleAssignment
 from accounts.permissions import require_workspace_permission
 from accounts.role_registry import roles
+from accounts.role_services import end_all_grants
+from accounts.signin import (
+    LOCKED_MESSAGE,
+    TooManyCodes,
+    UsedCode,
+    check_second_factor,
+    count_attempt,
+    hash_text,
+    may_try_password,
+    password_accepted,
+    password_refused,
+    remember_device,
+    second_step,
+    start_second_step,
+    typed_email,
+)
 from accounts.totp import (
     build_otpauth_uri,
-    consume_recovery_code,
     generate_base32_secret,
     generate_recovery_codes,
     render_qr_svg_data_uri,
     verify_totp_code,
 )
-from multition.addresses import main_url
+
+RESETS_PER_PERSON = 5  # in an hour
+RESETS_PER_ADDRESS = 20
 
 
-def _default_post_login_url(user, requested_next: str | None) -> str:
+def _default_post_login_url(request, user, requested_next: str | None) -> str:
+    requested_next = safe_next(request, requested_next or '')
     if user.is_partner_only:
-        if requested_next and requested_next.startswith('/partner-portal/'):
-            return requested_next
-        return '/partner-portal/'
-    if requested_next and requested_next.startswith('/'):
-        return requested_next
-    return reverse('workspace:dashboard')
+        return requested_next if requested_next.startswith('/partner-portal/') else '/partner-portal/'
+    return requested_next or reverse('workspace:dashboard')
 
 
 @require_http_methods(['GET', 'POST'])
 def workspace_login_view(request):
-    from django.conf import settings
-    from django.core.cache import cache
-
-    from accounts.audit import get_client_ip
-    from security_ops.models import SecurityIncident
-
+    """The sign-in page of the workspace, the partner portal and the admin, which share one session."""
     if request.user.is_authenticated:
-        return redirect(_default_post_login_url(request.user, None))
+        return redirect(_default_post_login_url(request, request.user, None))
 
     requested_next = request.GET.get('next') or request.POST.get('next') or ''
     form = WorkspaceLoginForm(request=request, data=request.POST or None)
 
     if request.method == 'POST':
-        attempted_email = (request.POST.get('email') or '').strip().lower()
-        client_ip = get_client_ip(request) or 'unknown'
-        max_attempts = getattr(settings, 'LOGIN_MAX_ATTEMPTS', 5)
-        lockout_seconds = getattr(settings, 'LOGIN_LOCKOUT_SECONDS', 900)
-        fail_key = f'secops:loginfail:{client_ip}:{attempted_email}'
-        current_fails = cache.get(fail_key, 0)
-
-        if current_fails >= max_attempts:
-            log_audit_event(
-                action='auth.login.locked_out',
-                resource_type='user',
-                actor_email=attempted_email,
-                outcome=AuditEvent.Outcome.DENIED,
-                request=request,
-                metadata={'failed_attempts': current_fails},
-            )
-            form.add_error(
-                None,
-                'Too many failed sign-in attempts. Access is temporarily locked for 15 minutes to protect clinical data.',
-            )
-            return render(
-                request,
-                'accounts/login.html',
-                {'form': form, 'next': requested_next},
-                status=429,
-            )
+        email = typed_email(request)
+        if not may_try_password(request, email):
+            form = WorkspaceLoginForm(request=request)
+            context = {'form': form, 'next': requested_next, 'locked_message': LOCKED_MESSAGE}
+            return render(request, 'accounts/login.html', context, status=429)
 
         if form.is_valid():
-            cache.delete(fail_key)
+            password_accepted(request)
             user = form.get_user()
-            target_next = _default_post_login_url(user, requested_next)
-
+            target_next = _default_post_login_url(request, user, requested_next)
             if user.has_totp_enrolled:
-                request.session['pending_mfa_user_id'] = str(user.id)
-                request.session['pending_mfa_next'] = target_next
-                log_audit_event(
-                    action='auth.login.mfa_challenge',
-                    resource_type='user',
-                    resource_id=str(user.id),
-                    actor=user,
-                    outcome=AuditEvent.Outcome.SUCCESS,
-                    request=request,
-                )
-                return redirect('accounts:mfa_verify')
-
+                return start_second_step(request, user, target_next, 'accounts:mfa_verify')
             login(request, user)
             log_audit_event(
                 action='auth.login',
@@ -102,94 +82,37 @@ def workspace_login_view(request):
                 outcome=AuditEvent.Outcome.SUCCESS,
                 request=request,
             )
-            return redirect(target_next)
-        else:
-            new_fails = current_fails + 1
-            cache.set(fail_key, new_fails, timeout=lockout_seconds)
-            if new_fails >= max_attempts:
-                SecurityIncident.objects.create(
-                    category=SecurityIncident.Category.BRUTE_FORCE,
-                    severity=SecurityIncident.Severity.HIGH,
-                    title=f'Authentication brute-force lockout triggered for {attempted_email or "unknown"}',
-                    description=(
-                        f'{new_fails} consecutive failed sign-in attempts from IP {client_ip}. '
-                        f'Account/IP pair locked for {lockout_seconds // 60} minutes.'
-                    ),
-                    source_ip=None if client_ip == 'unknown' else client_ip,
-                    request_path=request.path[:300],
-                    request_id=getattr(request, 'request_id', ''),
-                    actor_email=attempted_email,
-                    blocked=True,
-                    metadata={'failed_attempts': new_fails},
-                )
-            log_audit_event(
-                action='auth.login.failed',
-                resource_type='user',
-                actor_email=attempted_email,
-                outcome=AuditEvent.Outcome.FAILURE,
-                request=request,
-                metadata={'attempt_number': new_fails},
-            )
+            return remember_device(request, redirect(target_next), user)
+        password_refused(request, email)
 
     return render(request, 'accounts/login.html', {'form': form, 'next': requested_next})
 
 
 @require_http_methods(['GET', 'POST'])
 def mfa_verify_view(request):
-    pending_user_id = request.session.get('pending_mfa_user_id')
-    if not pending_user_id:
-        return redirect('accounts:login')
+    def finish(request, user, next_url):
+        return redirect(_default_post_login_url(request, user, next_url))
 
-    user = User.objects.filter(pk=pending_user_id, is_active=True).first()
-    if not user or not user.has_totp_enrolled:
-        request.session.pop('pending_mfa_user_id', None)
-        request.session.pop('pending_mfa_next', None)
-        return redirect('accounts:login')
+    return second_step(request, login_page='accounts:login', finish=finish)
 
-    error_message = ''
-    if request.method == 'POST':
-        code = (request.POST.get('code') or '').strip()
-        method = ''
-        if verify_totp_code(user.totp_secret, code):
-            method = 'totp'
-        elif consume_recovery_code(user, code):
-            method = 'recovery_code'
 
-        if method:
-            target_next = request.session.pop('pending_mfa_next', None)
-            request.session.pop('pending_mfa_user_id', None)
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+class PasswordResetRequestView(auth_views.PasswordResetView):
+    """The answer is the same whether or not an email goes out, so it tells nobody who has an account."""
+
+    def form_valid(self, form):
+        email = form.cleaned_data['email'].strip().lower()
+        for_person = count_attempt(f'signin:reset:{hash_text(email)}', 3600)
+        from_address = count_attempt(f'signin:reset-from:{hash_text(client_network(self.request))}', 3600)
+        if for_person > RESETS_PER_PERSON or from_address > RESETS_PER_ADDRESS:
             log_audit_event(
-                action='auth.login.mfa_verified',
+                action='auth.password_reset.limited',
                 resource_type='user',
-                resource_id=str(user.id),
-                actor=user,
-                outcome=AuditEvent.Outcome.SUCCESS,
-                request=request,
-                metadata={'method': method},
+                actor_email=email,
+                outcome=AuditEvent.Outcome.DENIED,
+                request=self.request,
             )
-            if method == 'recovery_code':
-                messages.warning(
-                    request,
-                    f'Signed in with a one-time recovery code ({len(user.mfa_recovery_hashes)} remaining).',
-                )
-            return redirect(_default_post_login_url(user, target_next))
-
-        log_audit_event(
-            action='auth.login.mfa_failed',
-            resource_type='user',
-            resource_id=str(user.id),
-            actor=user,
-            outcome=AuditEvent.Outcome.FAILURE,
-            request=request,
-        )
-        error_message = 'Invalid authenticator code or recovery code. Please try again.'
-
-    return render(
-        request,
-        'accounts/mfa_verify.html',
-        {'pending_email': user.email, 'error_message': error_message},
-    )
+            return redirect(self.get_success_url())
+        return super().form_valid(form)
 
 
 @require_http_methods(['POST'])
@@ -212,8 +135,23 @@ def workspace_logout_view(request):
 def account_security_view(request):
     user = request.user
 
+    def code_is_right() -> bool:
+        try:
+            return bool(check_second_factor(request, user, (request.POST.get('totp_code') or '').strip()))
+        except TooManyCodes:
+            messages.error(request, 'Too many wrong codes. Please wait 15 minutes and try again.')
+        except UsedCode as exc:
+            messages.error(request, exc.message)
+        return False
+
     if request.method == 'POST':
         action = request.POST.get('action')
+
+        # A session alone must not swap the authenticator: turning the old one off needs its code.
+        if action in ('start_totp', 'confirm_totp') and user.has_totp_enrolled:
+            request.session.pop('pending_totp_secret', None)
+            messages.error(request, 'An authenticator app is already active. Turn it off with a current code first.')
+            return redirect('accounts:security')
 
         if action == 'start_totp':
             secret = generate_base32_secret()
@@ -255,8 +193,7 @@ def account_security_view(request):
             return redirect('accounts:security')
 
         if action == 'regenerate_recovery':
-            code = (request.POST.get('totp_code') or '').strip()
-            if user.has_totp_enrolled and verify_totp_code(user.totp_secret, code):
+            if user.has_totp_enrolled and code_is_right():
                 plain_codes, hashed_codes = generate_recovery_codes(8)
                 user.mfa_recovery_hashes = hashed_codes
                 user.save(update_fields=['mfa_recovery_hashes'])
@@ -273,9 +210,7 @@ def account_security_view(request):
             return redirect('accounts:security')
 
         if action == 'disable_mfa':
-            code = (request.POST.get('totp_code') or '').strip()
-            verified = (not user.totp_secret) or verify_totp_code(user.totp_secret, code)
-            if verified:
+            if not user.totp_secret or code_is_right():
                 user.mfa_enabled = False
                 user.totp_secret = ''
                 user.mfa_recovery_hashes = []
@@ -319,23 +254,20 @@ def account_security_view(request):
     )
 
 
-@require_workspace_permission('can_manage_users', resource_type='user')
-def invite_user_view(request):
-    form = InviteUserForm(request.POST or None)
-    invitation_link = None
+def _invite(request, email: str, choice: dict, invited_before=None) -> bool:
+    """
+    Make the account with its role and mail the invitation. Without a mail nothing is kept.
 
-    if request.method == 'POST' and form.is_valid():
-        user = User.objects.create_user(
-            email=form.cleaned_data['email'],
-            full_name=form.cleaned_data['full_name'],
-            is_active=True,
-        )
-        token = user.generate_invitation()
+    For somebody who never came, the new invitation replaces the old one, with its role.
+    """
+    with transaction.atomic():
+        user = invited_before
+        if user:
+            end_all_grants(user, by=request.user, note='Invited again.', request=request)
+        else:
+            user = User.objects.create_user(email=email, full_name=choice['full_name'], email_verified=False)
         assignment = UserRoleAssignment.objects.create(
-            user=user,
-            role=form.cleaned_data['role'],
-            scope=form.cleaned_data['scope'],
-            assigned_by=request.user,
+            user=user, role=choice['role'], scope=choice['scope'], assigned_by=request.user
         )
         log_audit_event(
             action='user.invited',
@@ -344,17 +276,22 @@ def invite_user_view(request):
             request=request,
             metadata={'invited_email': user.email, 'role': assignment.role.slug},
         )
-        invitation_link = main_url(
-            request, reverse('accounts:accept_invitation', kwargs={'token': token})
-        )
-        send_invitation_email(
-            recipient_email=user.email,
-            full_name=user.full_name,
-            role_name=assignment.role.name,
-            invitation_link=invitation_link,
-        )
-        messages.success(request, f'Invitation created and emailed to {user.email}.')
-        form = InviteUserForm()
+        sent = send_invitation(request, user, assignment.role.name)
+        transaction.set_rollback(not sent)
+    return sent
+
+
+@require_workspace_permission('can_manage_users', resource_type='user')
+def invite_user_view(request):
+    form = InviteUserForm(request.POST or None, by=request.user)
+
+    if request.method == 'POST' and form.is_valid():
+        email = form.cleaned_data['email']
+        if _invite(request, email, form.cleaned_data, form.invited_before):
+            messages.success(request, f'Invitation created and emailed to {email}. It works for {INVITATION_DAYS} days.')
+            form = InviteUserForm(by=request.user)
+        else:
+            messages.error(request, f'The mail to {email} could not be sent, so nobody was invited. Try again later.')
 
     recent_assignments = UserRoleAssignment.objects.exclude(role__slug__in=roles).select_related(
         'user', 'role', 'assigned_by'
@@ -364,7 +301,6 @@ def invite_user_view(request):
         'accounts/invite.html',
         {
             'form': form,
-            'invitation_link': invitation_link,
             'recent_assignments': recent_assignments,
         },
     )
@@ -372,14 +308,18 @@ def invite_user_view(request):
 
 @require_http_methods(['GET', 'POST'])
 def accept_invitation_view(request, token):
-    user = get_object_or_404(User, invitation_token=token, invitation_accepted_at__isnull=True)
+    user = get_object_or_404(User, invitation_token=token, invitation_accepted_at__isnull=True, is_active=True)
+    if not user.invitation_is_open:
+        return render(request, 'accounts/invitation_ended.html', {'days': INVITATION_DAYS}, status=410)
     form = AcceptInvitationForm(request.POST or None)
 
     if request.method == 'POST' and form.is_valid():
         user.set_password(form.cleaned_data['password1'])
         user.invitation_accepted_at = timezone.now()
         user.invitation_token = ''
-        user.save(update_fields=['password', 'invitation_accepted_at', 'invitation_token'])
+        # The link was in a mail to this address, so whoever opens it can read that mailbox.
+        user.email_verified_at = user.email_verified_at or timezone.now()
+        user.save(update_fields=['password', 'invitation_accepted_at', 'invitation_token', 'email_verified_at'])
         log_audit_event(
             action='user.invitation.accepted',
             resource_type='user',

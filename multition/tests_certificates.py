@@ -3,6 +3,7 @@
 import io
 import zipfile
 from dataclasses import replace
+from functools import partial
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
@@ -14,6 +15,7 @@ from multition.certificates.archive import stream_zip
 from multition.certificates.checks import refuse_too_many
 from multition.certificates.drawing import Look, Page, Signatory, can_print, draw_certificate
 from multition.plain_text import refuse_control_characters, without_control_characters
+from multition.testing import make_user
 
 NUMBER = 'MHT-REV-AAAAA-BBBBB-CCCCC-DDDDD'
 PAGE = Page(
@@ -158,10 +160,11 @@ class NamesTests(TestCase):
         from publishing.forms import AuthorProfileForm, AuthorRegistrationForm
         from services.forms import ColleagueForm
 
+        invite = partial(InviteUserForm, by=make_user(is_superuser=True))
         for form in (
-            InviteUserForm, ApplicantRegistrationForm, InternshipProfileForm, AuthorProfileForm, AuthorRegistrationForm, ColleagueForm,
+            invite, ApplicantRegistrationForm, InternshipProfileForm, AuthorProfileForm, AuthorRegistrationForm, ColleagueForm,
         ):
-            with self.subTest(form.__name__):
+            with self.subTest(form=form):
                 self.assertIn('cannot be seen', str(form({'full_name': 'Ada\x07Reviewer'}).errors.get('full_name')))
                 self.assertNotIn('full_name', form({'full_name': GIKUYU}).errors)
 

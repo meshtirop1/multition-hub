@@ -442,7 +442,7 @@ class OtherWaysToGetARoleTests(TestCase):
 
         grant(make_user(), EDITOR, make_journal('INVT'))
         workspace = Role.objects.create(slug='member', name='Member')
-        offered = InviteUserForm().fields['role'].queryset
+        offered = InviteUserForm(by=make_user(is_superuser=True)).fields['role'].queryset
         self.assertIn(workspace, offered)
         self.assertFalse(offered.filter(slug__in=roles).exists())
 
@@ -451,7 +451,7 @@ class OtherWaysToGetARoleTests(TestCase):
         from research.models import ResearchCall, ResearcherApplication
 
         grant(make_user(), EDITOR_IN_CHIEF, make_journal('ONBD'))
-        research = Role.objects.create(slug='research-only', name='Research only', can_access_research=True)
+        Role.objects.create(slug='ai-engineer-data-scientist', name='Researcher', can_access_research=True)
         call = ResearchCall.objects.create(title='Call', slug='call')
         applicant = ResearcherApplication.objects.create(call=call, full_name='New Person', email='new@example.org')
         self.client.force_login(make_user(is_superuser=True))
@@ -459,8 +459,7 @@ class OtherWaysToGetARoleTests(TestCase):
             reverse('research:calls_manage'),
             {'action': 'onboard_applicant', 'app_pk': applicant.pk, 'role_slug': EDITOR_IN_CHIEF},
         )
-        given = UserRoleAssignment.objects.get(user__email='new@example.org')
-        self.assertEqual(given.role, research)
+        self.assertFalse(UserRoleAssignment.objects.filter(user__email='new@example.org').exists())
 
     def test_an_erased_account_keeps_no_open_role(self):
         from security_ops.privacy import plan_or_execute_erasure

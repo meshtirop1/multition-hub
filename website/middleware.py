@@ -14,10 +14,15 @@ SENSITIVE_PATH_PREFIXES = (
     '/publishing/portal/',
     '/publishing/login/',
     '/publishing/register/',
+    '/publishing/account/',
+    '/publishing/webhooks/',
+    '/publishing/coauthor-confirm/',
     '/internships/portal/',
     '/internships/login/',
     '/internships/register/',
+    '/internships/account/',
     '/internships/webhooks/',
+    '/account/',
     '/media/',
 )
 

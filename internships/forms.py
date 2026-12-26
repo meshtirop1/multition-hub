@@ -450,6 +450,11 @@ class AttendanceRecordForm(forms.ModelForm):
         }
 
 
+class LearningCompletionForm(forms.Form):
+    skills_gained = forms.CharField(required=False, max_length=240)
+    assessment_score = forms.DecimalField(required=False, min_value=0, max_value=100, max_digits=5, decimal_places=2)
+
+
 class LeaveRequestForm(forms.ModelForm):
     class Meta:
         model = LeaveRequest

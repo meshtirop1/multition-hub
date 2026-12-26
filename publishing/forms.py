@@ -15,6 +15,7 @@ from pypdf import PdfReader
 from accounts.models import User
 from accounts.portals import PUBLISHING, WORKSPACE, email_taken_message
 from multition.plain_text import refuse_addresses, refuse_control_characters
+from multition.uploads import SUPPLEMENT_TYPES, check_upload
 from publishing.models import (
     AIDetectionReport,
     AuthorProfile,
@@ -40,6 +41,7 @@ from publishing.services.verification_engine import (
 )
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_AUTHORS = 50
 
 
 def validate_manuscript_upload(uploaded_file) -> str:
@@ -166,7 +168,7 @@ class ManuscriptSubmissionForm(forms.ModelForm):
     )
     anonymized_review_file = forms.FileField(
         required=False,
-        label='Anonymized Review Copy (recommended for Double-Blind Review journals)',
+        label='Anonymized Review Copy (for journals that hide the authors from reviewers)',
     )
     co_authors_lines = forms.CharField(
         required=False,
@@ -292,6 +294,16 @@ class ManuscriptSubmissionForm(forms.ModelForm):
             validate_manuscript_upload(f)
         return f
 
+    def clean_supplementary_file(self):
+        check_upload(self.cleaned_data['supplementary_file'], SUPPLEMENT_TYPES)
+        return self.cleaned_data['supplementary_file']
+
+    def clean_co_authors_lines(self):
+        lines = self.cleaned_data['co_authors_lines']
+        if sum(1 for line in lines.splitlines() if line.strip()) > MAX_AUTHORS:
+            raise ValidationError(f'This form takes {MAX_AUTHORS} authors at most. For more, write to the editorial office.')
+        return lines
+
     def clean(self):
         cleaned = super().clean()
         if self.is_draft:
@@ -320,7 +332,7 @@ class ManuscriptRevisionForm(forms.Form):
         required=False,
         label='Tracked-Changes / Marked-Up Copy (optional .docx or .pdf)',
     )
-    anonymized_review_file = forms.FileField(required=False, label='Updated Anonymized Review Copy (optional)')
+    anonymized_review_file = forms.FileField(required=False, label='Updated Anonymized Review Copy (needed when a PDF names the authors)')
     author_revision_notes = forms.CharField(
         widget=forms.Textarea(attrs={'rows': 3}),
         label='Summary of Corrections',

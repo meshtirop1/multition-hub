@@ -5,6 +5,7 @@
   <p class="mt-acc-portal-tag">Workspace</p>
   <h1 class="mt-heading">Sign in to the workspace</h1>
   <p class="mt-muted">For staff and partners. We keep a record of every sign-in.</p>
+  {% if locked_message %}<aside class="alert alert-danger mt-acc-alert" role="alert"><p>{{ locked_message }}</p></aside>{% endif %}
   {% if form.non_field_errors %}<aside class="alert alert-danger mt-acc-alert" role="alert"><p>{{ form.non_field_errors|join:" " }}</p></aside>{% endif %}
   <form method="post" class="mt-acc-form" novalidate>
     {% csrf_token %}

@@ -128,7 +128,7 @@ class WorkTests(CertificatesSetUp):
         self.assertEqual((lines[self.jane.pk].status, lines[self.omar.pk].status), (Line.FAILED, Line.ISSUED))
         self.assertNotIn('secret', lines[self.jane.pk].message)
         with self.captureOnCommitCallbacks(execute=True):
-            service.try_again(batch)
+            service.try_again(batch, by=self.boss)
         self.assertEqual({line.status for line in self.lines(batch).values()}, {Line.ISSUED})
         self.assertEqual(IssuedCertificate.objects.count(), 2)
 
@@ -245,6 +245,75 @@ class IssueTests(CertificatesSetUp):
         self.assertEqual(sent.call_count, 1)
 
 
+class WhoGetsOneTests(CertificatesSetUp):
+    """The same rules for one certificate, for a list and for a list that is tried again."""
+
+    def setUp(self):
+        # A coordinator who was an intern before.
+        self.own = self.make_intern('Boss Before')
+        InternshipEnrollment.objects.filter(pk=self.own.pk).update(intern=self.boss)
+        self.own.refresh_from_db()
+        self.colleague = make_user(full_name='Colleague')
+        InternshipProfile.objects.create(user=self.colleague, is_coordinator=True, is_director=True)
+
+    def test_nobody_issues_their_own(self):
+        with self.assertRaisesMessage(ValidationError, 'Somebody else must issue'):
+            issue_official_certificate(enrollment=self.own, issued_by=self.boss)
+        line = self.lines(self.start(self.own, self.jane))[self.own.pk]
+        self.assertEqual(line.status, Line.LEFT_OUT)
+        self.assertIn('This is you', line.message)
+        self.assertEqual(IssuedCertificate.objects.get().enrollment, self.jane)
+        self.assertTrue(issue_official_certificate(enrollment=self.own, issued_by=self.colleague))
+
+    def test_a_closed_account_and_one_without_a_name_get_none(self):
+        for change, words in (({'is_active': False}, 'closed'), ({'is_active': True, 'full_name': ' '}, 'no name')):
+            type(self.boss).objects.filter(pk=self.jane.intern_id).update(**change)
+            with self.subTest(words), self.assertRaisesMessage(ValidationError, words):
+                issue_official_certificate(enrollment=self.jane, issued_by=self.boss)
+        self.assertFalse(IssuedCertificate.objects.exists())
+
+    def test_nobody_revokes_their_own_and_only_a_valid_one_is_revoked(self):
+        old = issue_official_certificate(enrollment=self.own, issued_by=self.colleague)
+        with self.assertRaisesMessage(ValidationError, 'Somebody else must revoke'):
+            revoke_certificate(certificate=old, actor=self.boss, reason='A private matter')
+        new = issue_official_certificate(enrollment=self.own, issued_by=self.colleague)
+        # ``old`` still says that it is valid. The saved row counts.
+        with self.assertRaisesMessage(ValidationError, 'not valid any more'):
+            revoke_certificate(certificate=old, actor=self.colleague, reason='A private matter')
+        revoke_certificate(certificate=new, actor=self.colleague, reason='The first reason')
+        with self.assertRaisesMessage(ValidationError, 'not valid any more'):
+            revoke_certificate(certificate=new, actor=self.colleague, reason='Another reason')
+        old.refresh_from_db()
+        new.refresh_from_db()
+        self.assertEqual((old.status, new.revocation_reason), ('superseded', 'The first reason'))
+
+    def test_only_who_started_a_list_tries_it_again(self):
+        batch = self.start(self.jane, run=False)
+        batch.items.update(status=Line.FAILED)
+        address = reverse('internships:certificate_batch', args=[batch.pk])
+        for person, offered, status in ((self.colleague, False, Line.FAILED), (self.boss, True, Line.ISSUED)):
+            self.client.force_login(person)
+            with self.subTest(person=person.full_name):
+                self.assertEqual(self.client.get(address).context['may_try_again'], offered)
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(address)
+                self.assertEqual(batch.items.get().status, status)
+
+    def test_the_admin_only_shows_certificates(self):
+        certificate = issue_official_certificate(enrollment=self.jane, issued_by=self.boss)
+        self.client.force_login(make_user(is_staff=True, is_superuser=True))
+        page = reverse('admin:internships_issuedcertificate_change', args=[certificate.pk])
+        self.assertContains(self.client.get(page), certificate.certificate_number)
+        for address in (
+            page, reverse('admin:internships_issuedcertificate_add'),
+            reverse('admin:internships_issuedcertificate_delete', args=[certificate.pk]),
+        ):
+            with self.subTest(address=address):
+                self.assertEqual(self.client.post(address, {'status': 'revoked', 'post': 'yes'}).status_code, 403)
+        certificate.refresh_from_db()
+        self.assertEqual(certificate.status, IssuedCertificate.Status.VALID)
+
+
 class NoLongerValidTests(CertificatesSetUp):
     """A certificate that was revoked or replaced: people learn that it existed, but nobody gets the file."""
 
@@ -263,7 +332,8 @@ class NoLongerValidTests(CertificatesSetUp):
         for person in (self.boss, self.omar.intern):
             self.client.force_login(person)
             answer = self.client.get(self.pdf(self.newer))
-            self.assertEqual((answer.status_code, answer['Cache-Control']), (200, 'private, no-store, max-age=0'))
+            self.assertEqual(answer.status_code, 200)
+            self.assertLessEqual({'private', 'no-store'}, set(answer['Cache-Control'].split(', ')))
             # Reading to the end closes the file. close() would also end the PostgreSQL connection of the test.
             self.assertTrue(b''.join(answer.streaming_content).startswith(b'%PDF'))
             self.assertEqual(self.client.get(self.pdf(self.replaced)).status_code, 404)
@@ -285,6 +355,13 @@ class NoLongerValidTests(CertificatesSetUp):
                     self.assertContains(page, certificate.certificate_number)
                     self.assertNotContains(page, self.pdf(certificate))
         self.assertContains(page, self.pdf(self.newer))
+
+    def test_search_engines_leave_the_page_of_one_certificate_out(self):
+        for certificate in (self.newer, self.revoked):
+            page = self.client.get(certificate.get_verification_url())
+            self.assertContains(page, '<meta name="robots" content="noindex, nofollow">')
+            self.assertEqual(page['X-Robots-Tag'], 'noindex, nofollow')
+        self.assertNotIn('X-Robots-Tag', self.client.get(reverse('internships:verify_certificate')))
 
     def test_only_the_intern_reads_the_reason(self):
         page = self.client.get(self.revoked.get_verification_url())

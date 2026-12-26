@@ -188,6 +188,9 @@ class PortalAccountGuardMiddleware:
 
     Sign-in forms already refuse the wrong portal; this catches anything that slips past them
     (an old shared session cookie, a change of portal by an administrator).
+
+    A session also stays in the portal where it began. The browser keeps the cookies apart, but somebody who copies
+    the value of one cookie into another must not get into the next portal, also with an account that may use both.
     """
 
     def __init__(self, get_response):
@@ -196,11 +199,12 @@ class PortalAccountGuardMiddleware:
     def __call__(self, request):
         from django.contrib.auth import logout
 
-        from accounts.portals import WORKSPACE, can_sign_in
+        from accounts.portals import SESSION_PORTAL, WORKSPACE, can_sign_in
 
         user = getattr(request, 'user', None)
-        if user is not None and user.is_authenticated and not user.is_superuser:
+        if user is not None and user.is_authenticated:
             portal = getattr(request, 'portal', WORKSPACE)
-            if not can_sign_in(user, portal):
+            began_in = request.session.get(SESSION_PORTAL, portal)
+            if began_in != portal or not (user.is_superuser or can_sign_in(user, portal)):
                 logout(request)
         return self.get_response(request)

@@ -49,6 +49,7 @@ urlpatterns = [
     # Researcher / Author Authentication
     path('register/', public_views.author_register_view, name='register'),
     path('login/', public_views.author_login_view, name='login'),
+    path('login/mfa/', public_views.author_login_mfa_view, name='login_mfa'),
     path('logout/', public_views.author_logout_view, name='logout'),
     path('orcid/start/', orcid_views.orcid_start_view, name='orcid_start'),
     path('orcid/callback/', orcid_views.orcid_callback_view, name='orcid_callback'),

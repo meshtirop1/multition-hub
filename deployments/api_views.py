@@ -14,7 +14,8 @@ import ipaddress
 
 from django.conf import settings
 from django.db import DataError, IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Value
+from django.db.models.functions import Least
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -640,6 +641,11 @@ class DeviceHeartbeatApiView(APIView):
                     {'detail': 'Device is quarantined by Multition Security Operations.', 'status': 'quarantined'},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            if device.status == RegisteredEdgeDevice.Status.DECOMMISSIONED:
+                return Response(
+                    {'detail': 'Device is decommissioned. Contact Multition support to use it again.', 'status': 'decommissioned'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             if device.hardware_fingerprint and device.hardware_fingerprint != hardware_fp:
                 return Response(
                     {'detail': 'Hardware fingerprint mismatch detected for registered device.'},
@@ -651,7 +657,11 @@ class DeviceHeartbeatApiView(APIView):
 
         device.last_heartbeat_at = timezone.now()
         device.status = RegisteredEdgeDevice.Status.ACTIVE
-        device.local_inference_count += delta_inferences
+        # Added in the database, so two heartbeats at the same moment are both counted.
+        RegisteredEdgeDevice.objects.filter(pk=device.pk).update(
+            local_inference_count=Least(F('local_inference_count'), Value(MAX_TOTAL_RUNS - delta_inferences)) + delta_inferences
+        )
+        device.refresh_from_db(fields=['local_inference_count'])
         if body.get('firmware_version'):
             device.firmware_version = str(body['firmware_version'])[:48]
         if body.get('installed_model_version'):
@@ -660,7 +670,6 @@ class DeviceHeartbeatApiView(APIView):
             update_fields=[
                 'last_heartbeat_at',
                 'status',
-                'local_inference_count',
                 'firmware_version',
                 'installed_model_version',
             ]

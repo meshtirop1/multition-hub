@@ -266,6 +266,23 @@ class ResearchGovernanceAndPartnerPortalTests(TestCase):
         )
         self.assertEqual(api_review_ok.status_code, 201)
 
+        other_model = ModelVersion.objects.create(
+            model_id='not-shared', architecture='A', intended_use='I', owner=self.pi_user
+        )
+        api_review_other_model = self.client.post(
+            '/api/v1/partner/reviews/',
+            {
+                'study': str(self.granted_study.pk),
+                'model_version': str(other_model.pk),
+                'category': 'clinical_safety',
+                'severity': 'advisory',
+                'summary': 'About a model that is not shared',
+                'details': 'Should be refused.',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(api_review_other_model.status_code, 400)
+
         api_review_denied = self.client.post(
             '/api/v1/partner/reviews/',
             {
@@ -306,7 +323,7 @@ class ResearchInstituteModulesTests(TestCase):
         )
         self.scientist_role = Role.objects.create(
             name='Computational Scientist',
-            slug='computational-scientist-test',
+            slug='ai-engineer-data-scientist',
             can_access_research=True,
         )
 

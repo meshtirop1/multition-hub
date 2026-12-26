@@ -78,14 +78,15 @@
                   <button type="submit" class="btn btn-outline btn-sm">Run Dry-Run Drill</button>
                 </form>
               </section>
-              <details>
+              {% if can_restore %}<details>
                 <summary class="text-xs" style="cursor: pointer; color: #9a3412;">Controlled Point-in-Time Restore</summary>
                 <form method="post" action="{% url 'security_ops:restore_backup' snap.id %}" style="margin-top: 0.4rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
                   {% csrf_token %}
                   <input aria-label="Type the confirmation text" type="text" name="confirmation" class="form-control" style="font-size: 0.8rem; max-width: 260px;" placeholder="Type: RESTORE {{ snap.label }}" required>
+                  <input aria-label="Code from your authenticator app" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" class="form-control" style="font-size: 0.8rem; max-width: 160px;" placeholder="Code from your app" required>
                   <button type="submit" class="btn btn-outline btn-sm" style="border-color: #b91c1c; color: #b91c1c;">Restore (With Safety Snapshot)</button>
                 </form>
-              </details>
+              </details>{% endif %}
             </td>
           </tr>
         {% empty %}

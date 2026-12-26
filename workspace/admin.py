@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from payments.admin import ReadOnlyAdmin
 from workspace.models import (
     ActionItem,
     Announcement,
@@ -120,7 +121,8 @@ class BudgetCategoryAdmin(admin.ModelAdmin):
 
 
 @admin.register(ExpenseRecord)
-class ExpenseRecordAdmin(admin.ModelAdmin):
+class ExpenseRecordAdmin(ReadOnlyAdmin):
+    # Sent, approved and paid on the finance page, where a second person has to approve.
     list_display = ('incurred_date', 'title', 'category', 'currency', 'amount', 'status', 'submitted_by', 'approved_by')
     list_filter = ('status', 'category', 'currency')
     search_fields = ('title', 'vendor', 'notes')

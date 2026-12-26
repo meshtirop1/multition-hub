@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
@@ -14,9 +15,20 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.audit import log_audit_event
-from accounts.email_verification import send_verification_email
+from accounts.email_verification import safe_next, send_verification_email
 from accounts.models import User
 from accounts.portals import PUBLISHING, can_sign_in, wrong_portal_message
+from accounts.signin import (
+    LOCKED_MESSAGE,
+    known_device,
+    may_try_password,
+    password_accepted,
+    password_refused,
+    remember_device,
+    second_step,
+    start_second_step,
+    typed_email,
+)
 from divisions.services import division_frame
 from multition.query_values import year_or_none
 from payments.fees import journal_fees
@@ -785,37 +797,50 @@ def author_register_view(request):
     )
 
 
+def finish_author_login(request, user, next_url):
+    """What follows once the session is open, after the password or after the second factor."""
+    AuthorProfile.objects.get_or_create(user=user)
+    link_pending_orcid_after_login(request)
+    log_audit_event(
+        action='publishing.author.login',
+        resource_type='user',
+        resource_id=str(user.pk),
+        request=request,
+    )
+    next_url = safe_next(request, next_url)
+    return redirect(next_url if next_url.startswith('/publishing/') else 'publishing:author_dashboard')
+
+
+def author_login_mfa_view(request):
+    return second_step(request, login_page='publishing:login', finish=finish_author_login)
+
+
 def author_login_view(request):
     if request.user.is_authenticated:
         return redirect('publishing:author_dashboard')
 
     error_msg = ''
+    next_url = request.POST.get('next') or request.GET.get('next') or ''
     if request.method == 'POST':
+        email = typed_email(request)
         allowed, retry_after = check_rate_limit(request, scope='author_login', limit=20, window_seconds=900)
-        if not allowed:
+        if not allowed and not known_device(request, email):
             return rate_limit_exceeded_response(
                 'Too many sign-in attempts. Please wait a few minutes before retrying.',
                 retry_after,
             )
-        email = (request.POST.get('email') or '').strip().lower()
-        password = request.POST.get('password') or ''
-        user = authenticate(request, email=email, password=password)
-        if user is not None and user.is_active and not can_sign_in(user, PUBLISHING):
-            error_msg = wrong_portal_message(user, PUBLISHING)
-        elif user is not None and user.is_active:
+        if not may_try_password(request, email):
+            return rate_limit_exceeded_response(LOCKED_MESSAGE, settings.LOGIN_LOCKOUT_SECONDS)
+        user = authenticate(request, email=email, password=request.POST.get('password') or '')
+        if user is not None and user.is_active and can_sign_in(user, PUBLISHING):
+            password_accepted(request)
+            if user.has_totp_enrolled:
+                return start_second_step(request, user, next_url, 'publishing:login_mfa')
             login(request, user)
-            AuthorProfile.objects.get_or_create(user=user)
-            link_pending_orcid_after_login(request)
-            log_audit_event(
-                action='publishing.author.login',
-                resource_type='user',
-                resource_id=str(user.pk),
-                request=request,
-            )
-            next_url = request.POST.get('next') or request.GET.get('next') or ''
-            if next_url.startswith('/publishing/'):
-                return redirect(next_url)
-            return redirect('publishing:author_dashboard')
+            return remember_device(request, finish_author_login(request, user, next_url), user)
+        password_refused(request, email)
+        if user is not None and user.is_active:
+            error_msg = wrong_portal_message(user, PUBLISHING)
         else:
             error_msg = 'Invalid email address or password. Please verify your credentials and try again.'
 
@@ -827,7 +852,7 @@ def author_login_view(request):
             'error_msg': error_msg,
             'orcid_enabled': orcid_client.is_configured(),
             'orcid_pending': request.session.get(SESSION_PENDING),
-            'next_url': request.GET.get('next', ''),
+            'next_url': next_url,
             'page_seo': {
                 'title': 'Sign in | Multition Publishing',
                 'description': 'Sign-in for the authors, reviewers and editors of the Multition journals.',

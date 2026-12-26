@@ -3,6 +3,13 @@ set -eu
 
 ROLE="${1:-web}"
 
+case "${ROLE}" in
+  web|celery_*|migrate)
+    echo "[multition] Checking the production settings..."
+    python manage.py check --deploy --tag security
+    ;;
+esac
+
 if [ -n "${POSTGRES_HOST:-}" ]; then
   echo "[multition] Waiting for PostgreSQL at ${POSTGRES_HOST}:${POSTGRES_PORT:-5432}..."
   until pg_isready -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT:-5432}" -U "${POSTGRES_USER:-multition}" >/dev/null 2>&1; do

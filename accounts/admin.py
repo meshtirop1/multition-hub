@@ -1,13 +1,20 @@
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.models import Group
+from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
 
-from accounts.audit import events_visible_to
+from accounts.admin_guard import AccountGuard
+from accounts.audit import events_visible_to, log_audit_event
 from accounts import role_admin  # noqa: F401  registers the page for role grants
+from accounts.invitations import send_invitation
 from accounts.models import AuditEvent, Role, User, UserRoleAssignment
 from accounts.role_registry import roles
+
+SUPER_ADMINISTRATOR = 'super-administrator'
 
 
 class UserRoleAssignmentInline(admin.TabularInline):
@@ -26,19 +33,35 @@ class UserRoleAssignmentInline(admin.TabularInline):
 
 
 @admin.register(User)
-class UserAdmin(BaseUserAdmin):
+class UserAdmin(AccountGuard, BaseUserAdmin):
     list_display = ('email', 'full_name', 'is_active', 'is_staff', 'mfa_enabled', 'last_login')
     list_filter = ('is_active', 'is_staff', 'is_superuser', 'mfa_enabled')
     search_fields = ('email', 'full_name')
     ordering = ('email',)
     inlines = [UserRoleAssignmentInline]
     readonly_fields = ('grant_a_role',)
+    actions = ('send_new_invitation',)
 
     @admin.display(description='Roles')
     def grant_a_role(self, user):
         if not user.pk:
             return ''
         return format_html('<a href="{}?person={}">Grant a role</a>', reverse('admin:accounts_userroleassignment_add'), user.pk)
+
+    @admin.action(description='Send a new invitation to people who never chose a password', permissions=['change'])
+    def send_new_invitation(self, request, queryset):
+        sent = 0
+        for user in queryset:
+            # The permission above is for accounts in general. This one may have rights that this person must not touch.
+            if not user.can_be_invited_again or not self.has_change_permission(request, user):
+                continue
+            names = user.role_assignments.not_ended().values_list('role__name', flat=True)
+            with transaction.atomic():
+                log_audit_event(action='user.invited_again', resource_type='user', resource_id=str(user.pk), request=request)
+                mailed = send_invitation(request, user, ', '.join(names) or 'Member')
+                transaction.set_rollback(not mailed)  # The link they already have keeps working.
+            sent += mailed
+        messages.info(request, f'{sent} of {len(queryset)} invitations sent.')
 
     def save_model(self, request, obj, form, change):
         if change and 'email' in form.changed_data:
@@ -48,7 +71,7 @@ class UserAdmin(BaseUserAdmin):
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
         ('Profile & MFA', {'fields': ('full_name', 'mfa_enabled', 'mfa_enrolled_at')}),
-        ('Invitation', {'fields': ('invitation_token', 'invited_at', 'invitation_accepted_at')}),
+        ('Invitation', {'fields': ('invited_at', 'invitation_accepted_at')}),
         ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'grant_a_role', 'groups', 'user_permissions')}),
         ('Timestamps', {'fields': ('last_login', 'date_joined')}),
     )
@@ -61,6 +84,31 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     )
+
+
+class SuperuserChanges:
+    """
+    What a role or group opens counts for everybody who has it, so only superusers change that.
+
+    With Django's permission for it, staff could otherwise add a right to their own role that they do not hold.
+    """
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_delete_permission(request, obj)
+
+
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class GroupAdmin(SuperuserChanges, BaseGroupAdmin):
+    pass
 
 
 class WorkspaceRoleForm(forms.ModelForm):
@@ -76,9 +124,16 @@ class WorkspaceRoleForm(forms.ModelForm):
             raise forms.ValidationError('This name belongs to a built-in role. Choose another one.')
         return slug
 
+    def clean(self):
+        data = super().clean()
+        slug = self.instance.slug or data.get('slug')
+        if data.get('can_restore_backups') and slug != SUPER_ADMINISTRATOR:
+            self.add_error('can_restore_backups', 'Only the super administrator restores backups.')
+        return data
+
 
 @admin.register(Role)
-class RoleAdmin(admin.ModelAdmin):
+class RoleAdmin(SuperuserChanges, admin.ModelAdmin):
     list_display = (
         'name',
         'slug',
@@ -90,6 +145,7 @@ class RoleAdmin(admin.ModelAdmin):
         'can_access_finance',
         'can_access_partner_portal',
         'can_view_audit_logs',
+        'can_restore_backups',
     )
     form = WorkspaceRoleForm
     search_fields = ('name', 'description')
